@@ -10,8 +10,8 @@ WIDTH, HEIGHT = 800, 800  # Screen dimensions
 GRID_SIZE = 200           # Grid dimensions
 
 # Colors
-LAND_COLOR = (34, 139, 34)  # Green for land
-WATER_COLOR = (30, 144, 255)  # Blue for water
+LAND_COLOR = (155, 255, 34)  # Green for land
+WATER_COLOR = (0, 100, 200)  # Blue for water
 RAFT_COLOR = (139, 69, 19)    # Brown for the raft (ship)
 FORWARD_COLOR = (255, 0, 0)   # Red for the forward-facing side
 TEXT_COLOR = (255, 255, 255)  # White for text
@@ -21,11 +21,12 @@ raft_position = [100, 100]  # Starting in the middle of the grid
 raft_orientation = 0  # 0: Default, 90: Rotated clockwise, 180: Upside down, 270: Rotated counterclockwise
 anchored = False  # Anchor status
 raft_damaged = False
+raft_hitpoints = 100  # Raft starts with 2 hit points
 headwind_start_time = None
 lumber_count = 2  # User starts with 2 lots of lumber
 
 # Wind constants
-WIND_DIRECTIONS = [0, 90, 180, 270]  # Possible wind directions
+WIND_DIRECTIONS = [0, 90, 180, 270]  # Possible wind directionsaa
 current_wind = random.choice(WIND_DIRECTIONS)  # Initialize wind direction
 current_wind_strength = random.randint(1, 5)  # Wind strength level (1-5)
 
@@ -34,7 +35,7 @@ font = pygame.font.Font(None, 36)
 
 # Timing for wind change
 last_wind_change_time = time.time()
-wind_change_interval = random.randint(20, 60)  # Change wind every 20-60 seconds
+wind_change_interval = random.randint(10, 10)  # Change wind every 20-60 seconds
 
 # Load map from text file
 def load_map():
@@ -109,10 +110,12 @@ def draw_wind_direction(screen, wind_direction, wind_strength):
     wind_text = font.render(f"Wind: {directions[wind_direction]} (Strength: {wind_strength})", True, TEXT_COLOR)
     screen.blit(wind_text, (10, 10))
 
-# Display lumber count
-def draw_lumber_count(screen, lumber_count):
+# Display lumber count and raft hit points
+def draw_status(screen, lumber_count, raft_hitpoints):
     lumber_text = font.render(f"Lumber: {lumber_count}", True, TEXT_COLOR)
+    hitpoints_text = font.render(f"Raft HP: {raft_hitpoints}", True, TEXT_COLOR)
     screen.blit(lumber_text, (10, 40))
+    screen.blit(hitpoints_text, (10, 70))
 
 # Move the raft forward
 def move_raft_forward(position, orientation):
@@ -142,7 +145,7 @@ def move_raft_forward(position, orientation):
 # Apply wind effect
 
 def apply_wind(position, wind_direction, wind_strength, orientation, game_map):
-    global headwind_start_time, raft_damaged
+    global headwind_start_time, raft_damaged, raft_hitpoints
 
     raft_shape = [
         [1, 1, 1, 1],
@@ -163,13 +166,14 @@ def apply_wind(position, wind_direction, wind_strength, orientation, game_map):
             headwind_start_time = time.time()
         elapsed_time = time.time() - headwind_start_time
         if wind_strength >= 4:
-            if elapsed_time > 3:  # Raft breaks after 3 seconds of inaction
-                print("The raft has broken due to prolonged headwind!")
-                pygame.quit()
-                exit()
-            elif elapsed_time > 1:  # Raft is damaged if action is taken after 1 second
-                raft_damaged = True
-                print("The raft is damaged! Anchor and repair.")
+            if elapsed_time > 1:  # Headwind longer than 1 second always damages the raft
+                if raft_hitpoints > 0:
+                    raft_hitpoints -= 1
+                    print(f"The raft is damaged! Remaining HP: {raft_hitpoints}")
+                if raft_hitpoints == 0:
+                    print("The raft has broken due to prolonged headwind!")
+                    pygame.quit()
+                    exit()
                 return
         # Move at 1/4 speed otherwise
         if wind_direction == 0:  # Wind blowing upward
@@ -196,17 +200,17 @@ def apply_wind(position, wind_direction, wind_strength, orientation, game_map):
 
 # Repair the raft
 def repair_raft():
-    global raft_damaged, lumber_count
-    if raft_damaged and lumber_count > 0:
+    global raft_damaged, lumber_count, raft_hitpoints
+    if raft_hitpoints < 100 and lumber_count > 0:
         lumber_count -= 1
-        raft_damaged = False
+        raft_hitpoints = 100
         print("The raft has been repaired.")
     elif lumber_count == 0:
         print("No lumber left to repair the raft.")
 
 # Main function
 def main():
-    global anchored, current_wind, current_wind_strength, raft_orientation, last_wind_change_time, wind_change_interval, headwind_start_time, raft_damaged, lumber_count
+    global anchored, current_wind, current_wind_strength, raft_orientation, last_wind_change_time, wind_change_interval, headwind_start_time, raft_damaged, lumber_count, raft_hitpoints
 
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
     pygame.display.set_caption("Against the Current")
@@ -252,7 +256,7 @@ def main():
         draw_map(screen, game_map)
         draw_raft(screen, raft_position, raft_orientation)
         draw_wind_direction(screen, current_wind, current_wind_strength)  # Display wind direction and strength
-        draw_lumber_count(screen, lumber_count)  # Display lumber count
+        draw_status(screen, lumber_count, raft_hitpoints)  # Display lumber count and raft hitpoints
 
         pygame.display.flip()
         clock.tick(15)  # Halve the game speed
