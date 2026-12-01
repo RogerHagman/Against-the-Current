@@ -11,6 +11,9 @@ from market import FOOD, WATER, Hold, Product, new_markets
 
 
 PORT_NAMES = {"1": "Jeddah", "2": "Suakin", "3": "Massawa"}
+# Chart tiles. Sailing only cares about land and water; terrain.py paints each kind.
+WATER_TILES = frozenset("~%")  # open sea, reef shallows
+LAND_TILES = frozenset('.:,"^ATS*')  # sand, salt flat, scrub, fertile, hills, mountains, forest, steppe, snow
 RAFT_RADIUS = 0.58
 DOCK_RANGE = 2.8
 MAX_HULL = 100
@@ -57,7 +60,7 @@ class Chart:
 
     def is_land(self, x, y):
         width, height = self.size
-        return not (0 <= x < width and 0 <= y < height) or self.rows[y][x] == "."
+        return not (0 <= x < width and 0 <= y < height) or self.rows[y][x] in LAND_TILES
 
     def is_navigable(self, position):
         # Check the raft's whole footprint against nearby coast tiles.
@@ -85,7 +88,7 @@ def load_chart(path=None):
     markers = {}
     for y, row in enumerate(rows):
         for x, tile in enumerate(row):
-            if tile in ".~":
+            if tile in LAND_TILES or tile in WATER_TILES:
                 continue
             if tile not in ("@", *PORT_NAMES) or tile in markers:
                 raise ValueError(f"Invalid or repeated chart marker {tile!r} at ({x}, {y}).")
@@ -136,6 +139,8 @@ class Voyage:
     supply_time: dict[Product, float] = field(default_factory=lambda: dict.fromkeys(SUPPLY_RULES, 0.0))
     water_read_time: float = 0.0
     skill_recovery: float = 0.0
+    # Voyage clock in game hours; a real second is one hour. The voyage starts at dawn.
+    hours: float = 6.0
 
     def __post_init__(self):
         self.position = Vector2(self.chart.spawn)
@@ -249,6 +254,7 @@ class Voyage:
     def update(self, seconds, turn, paddling, braking):
         if self.failed:
             return
+        self.hours += seconds
         self.water_read_time = max(0, self.water_read_time - seconds)
         self.skill_recovery = max(0, self.skill_recovery - seconds)
         self.wind_time -= seconds

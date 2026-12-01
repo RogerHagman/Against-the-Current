@@ -1,0 +1,470 @@
+"""Paints a chart of tiles as dense pixel art, and animates the water on top.
+
+The chart is a grid of terrain tiles (see LAND_TILES and WATER_TILES in
+sailing.py). Every tile becomes a 7 x 7 patch of art pixels, each later drawn
+as a 3 x 3 block on screen. Coastlines, depth and relief come from blurred
+versions of the tile grid, so any chart drawn from these tiles gets the same
+treatment: reefs and surf along warm coasts, banded depths with ordered
+dithering, hill shading lit from the north-west, and pixel props such as
+peaks, acacias, palms and port towns.
+"""
+from dataclasses import dataclass
+from math import cos, sin
+from pathlib import Path
+from random import Random
+
+import pygame
+from pygame import Vector2
+
+from sailing import CALM_CURRENT_SPEED, LAND_TILES, current_at
+
+TILE = 21
+PAINT_PIXEL = 3
+FINE = TILE // PAINT_PIXEL
+# The Red Sea chart spans these longitudes and latitudes (west, south, east, north).
+RED_SEA_BOUNDS = (34.0, 11.9, 44.6, 24.0)
+FONT_DIR = Path(__file__).with_name("assets") / "fonts"
+BAYER = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
+
+
+@dataclass(frozen=True)
+class Terrain:
+    name: str
+    ramp: tuple  # five colours, shadow to highlight
+    height: int  # rough elevation, 0-255
+    rough: int  # how broken the surface is
+    reef: bool = True  # warm, dry coasts grow fringing coral
+
+
+TERRAIN = {
+    ".": Terrain("sand", ((182, 134, 84), (206, 162, 106), (224, 188, 130), (238, 207, 154), (248, 225, 180)), 30, 14),
+    ":": Terrain("salt flat", ((178, 160, 126), (196, 180, 146), (210, 196, 164), (220, 208, 180), (230, 220, 196)),
+                 12, 3),
+    ",": Terrain("scrub", ((156, 126, 80), (184, 154, 100), (206, 178, 120), (224, 197, 142), (238, 214, 164)), 40, 16),
+    '"': Terrain("fertile", ((66, 94, 50), (88, 118, 60), (112, 140, 72), (138, 160, 88), (164, 180, 106)), 22, 6),
+    "^": Terrain("hills", ((124, 84, 58), (154, 108, 74), (182, 138, 94), (206, 166, 116), (226, 192, 142)), 105, 46),
+    "A": Terrain("mountains", ((90, 58, 46), (120, 80, 60), (152, 106, 76), (182, 136, 98), (210, 168, 126)), 165, 70),
+    "S": Terrain("steppe", ((98, 110, 64), (124, 134, 76), (150, 156, 92), (176, 176, 110), (198, 194, 130)), 80, 26),
+    "T": Terrain("forest", ((32, 60, 40), (44, 80, 48), (60, 100, 58), (80, 120, 68), (102, 138, 80)), 60, 22, False),
+    "*": Terrain("snow", ((150, 160, 178), (184, 194, 210), (214, 222, 234), (234, 240, 247), (250, 252, 255)),
+                 210, 60, False),
+}
+KINDS = list(TERRAIN)
+BEACH = ((236, 216, 168), (246, 232, 196))
+# Water bands from the open sea toward the coast.
+DEEP_BANDS = ((20, 58, 92), (26, 78, 114), (33, 101, 132), (44, 128, 146))
+REEF_FLAT = ((80, 178, 168), (100, 194, 178))
+REEF_CORAL = (58, 138, 138)
+SURF = (178, 226, 210)
+TOWNS = {
+    # Footprint radius in art pixels, house colours, and whether the town has a minaret.
+    "Jeddah": (15, ((236, 226, 202), (206, 190, 158), (120, 84, 56)), True),
+    "Suakin": (11, ((242, 236, 220), (214, 204, 182), (104, 80, 60)), True),
+    "Massawa": (11, ((232, 220, 196), (200, 184, 152), (128, 92, 62)), True),
+}
+# Period names on the chart: longitude, latitude, text, style.
+CHART_LABELS = (
+    (40.0, 18.55, "Baḥr al-Qulzum", "sea"),
+    (41.3, 22.9, "al-Ḥijāz", "land"),
+    (42.4, 18.0, "Tihāma", "land"),
+    (35.2, 21.4, "Bilād al-Bujja", "land"),
+    (36.0, 14.0, "al-Ḥabasha", "land"),
+    (40.55, 15.45, "Dahlak", "small"),
+    (41.6, 16.55, "Farasān", "small"),
+)
+
+
+def chart_point(position):
+    return round(position.x * TILE), round(position.y * TILE)
+
+
+def mix(first, second, amount):
+    return tuple(round(a + (b - a) * amount) for a, b in zip(first, second))
+
+
+def lonlat_point(longitude, latitude, size):
+    west, south, east, north = RED_SEA_BOUNDS
+    return ((longitude - west) / (east - west) * size[0], (north - latitude) / (north - south) * size[1])
+
+
+# ---------------------------------------------------------------- fields
+
+def tile_field(rows, value):
+    width, height = len(rows[0]), len(rows)
+    small = pygame.Surface((width, height))
+    for y, row in enumerate(rows):
+        for x, tile in enumerate(row):
+            v = value(tile)
+            small.set_at((x, y), (v, v, v))
+    return small
+
+
+def enlarge(small, size, blur=1):
+    # pygame's smoothscale interpolates in C, which keeps chart painting fast without numpy.
+    if blur > 1:
+        small = pygame.transform.smoothscale(small, (max(2, small.get_width() // blur),
+                                                     max(2, small.get_height() // blur)))
+    return pygame.image.tobytes(pygame.transform.smoothscale(small, size), "RGB")[0::3]
+
+
+def noise(size, cells, seed):
+    random = Random(seed)
+    small = pygame.Surface((max(2, size[0] // cells), max(2, size[1] // cells)))
+    for y in range(small.get_height()):
+        for x in range(small.get_width()):
+            v = random.randrange(256)
+            small.set_at((x, y), (v, v, v))
+    if cells == 1:
+        return pygame.image.tobytes(small, "RGB")[0::3]
+    return pygame.image.tobytes(pygame.transform.smoothscale(small, size), "RGB")[0::3]
+
+
+# ---------------------------------------------------------------- painting
+
+@dataclass
+class Painted:
+    surface: pygame.Surface  # final chart at screen scale
+    kinds: bytearray  # 0 for water, else 1 + index into KINDS, per art pixel
+    water_band: bytearray  # 0 open sea ... 4 reef, per art pixel; 255 on land
+    size: tuple
+
+
+def paint_chart(chart, fonts=None):
+    rows = chart.rows
+    width, height = len(rows[0]) * FINE, len(rows) * FINE
+    size = (width, height)
+    is_land = lambda tile: tile in LAND_TILES
+    land_small = tile_field(rows, lambda tile: 255 if is_land(tile) else 0)
+    near = enlarge(land_small, size)
+    middle = enlarge(land_small, size, blur=3)
+    far = enlarge(land_small, size, blur=9)
+    banks = enlarge(tile_field(rows, lambda tile: 255 if tile == "%" else 0), size)
+    reefy = enlarge(tile_field(rows, lambda tile: 0 if tile in TERRAIN and not TERRAIN[tile].reef else 255), size, 2)
+    heights = enlarge(tile_field(rows, lambda tile: TERRAIN[tile].height if tile in TERRAIN else 0), size)
+    roughness = enlarge(tile_field(rows, lambda tile: TERRAIN[tile].rough if tile in TERRAIN else 0), size)
+    coarse, medium, fine = noise(size, FINE + 4, 1), noise(size, 3, 2), noise(size, 1, 3)
+    warp_x, warp_y = noise(size, 5, 4), noise(size, 5, 5)
+
+    kinds = bytearray(width * height)
+    landness = [0.0] * (width * height)
+    elevation = [0.0] * (width * height)
+    for y in range(height):
+        for x in range(width):
+            i = y * width + x
+            value = near[i] + (medium[i] - 128) * 0.30 + (coarse[i] - 128) * 0.22
+            landness[i] = value
+            if value <= 128:
+                continue
+            # Look up the tile through a gentle warp so terrain borders wander like real ground.
+            tx = int(x / FINE + (warp_x[i] - 128) / 290)
+            ty = int(y / FINE + (warp_y[i] - 128) / 290)
+            tile = rows[ty][tx] if 0 <= ty < len(rows) and 0 <= tx < len(rows[0]) else "."
+            if tile not in TERRAIN:
+                tile = rows[y // FINE][x // FINE]
+                tile = tile if tile in TERRAIN else "."
+            kinds[i] = 1 + KINDS.index(tile)
+            elevation[i] = heights[i] + roughness[i] * (coarse[i] - 128) / 42 + roughness[i] * (medium[i] - 128) / 260
+
+    pixels = bytearray(width * height * 3)
+    water_band = bytearray(b"\xff" * (width * height))
+    for y in range(height):
+        for x in range(width):
+            i = y * width + x
+            threshold = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16
+            value = landness[i]
+            kind = kinds[i]
+            if kind:
+                terrain = TERRAIN[KINDS[kind - 1]]
+                if value < 146 and terrain.height < 150:
+                    color = BEACH[fine[i] > 150]
+                else:
+                    se = elevation[min(i + width + 1, len(elevation) - 1)]
+                    nw = elevation[max(i - width - 1, 0)]
+                    lit = (se - nw) / 7 + (fine[i] - 128) / 520
+                    step = 2 + lit + threshold - 0.5
+                    color = terrain.ramp[max(0, min(4, int(step + 0.5)))]
+            else:
+                reef = reefy[i] > 128
+                bank = banks[i]
+                if bank > 12:  # ragged edges and coral heads, only around charted banks
+                    bank += ((medium[i] - 128) * 0.9 + (coarse[i] - 128) * 0.6 + (fine[i] - 128) * 0.15) * min(1, bank / 90)
+                if reef and value > 104:
+                    color, band = REEF_FLAT[fine[i] > 168], 4
+                elif reef and value > 93:
+                    color, band = (SURF if fine[i] > 70 else REEF_FLAT[0]), 4
+                elif bank > 120:
+                    color = REEF_CORAL if fine[i] > 222 else REEF_FLAT[(fine[i] + medium[i]) > 300]
+                    band = 4
+                elif bank > 100:
+                    color, band = SURF if fine[i] > 120 else DEEP_BANDS[3], 3
+                else:
+                    depth = 0.62 * middle[i] + 0.38 * far[i] + (coarse[i] - 128) * 0.25 + max(0, value - 40) * 1.4
+                    band = max(0, min(3, int(depth / 255 * 5.2 + threshold - 0.5)))
+                    color = DEEP_BANDS[band]
+                water_band[i] = band
+            pixels[i * 3:i * 3 + 3] = bytes(color)
+
+    paint = pygame.image.frombytes(bytes(pixels), size, "RGB")
+    random = Random(41)
+    paint_props(paint, kinds, landness, elevation, size, random)
+    for port in chart.ports:
+        paint_town(paint, kinds, landness, size, port, random)
+    surface = pygame.transform.scale(paint, (width * PAINT_PIXEL, height * PAINT_PIXEL))
+    if fonts:
+        draw_labels(surface, fonts)
+    return Painted(surface, kinds, water_band, size)
+
+
+# ---------------------------------------------------------------- props
+
+def make_peak(width, height, ramp, random, snowcap=False):
+    sprite = pygame.Surface((width + 2, height + 2), pygame.SRCALPHA)
+    apex = width // 2 + random.randint(-1, 1)
+    left = [(0, height), (apex, 0)]
+    right = [(apex, 0), (width, height)]
+    # A jagged shoulder on each side keeps the peaks from looking like stamps.
+    shoulder = (apex // 2, height // 2 + random.randint(-1, 1))
+    pygame.draw.polygon(sprite, ramp[3], (left[0], shoulder, (apex, 0), (apex, height)))
+    pygame.draw.polygon(sprite, ramp[1], ((apex, 0), (width, height), (apex, height)))
+    pygame.draw.line(sprite, ramp[4], (apex, 0), shoulder)
+    for _ in range(max(1, width // 4)):
+        gx = random.randint(apex + 1, max(apex + 1, width - 2))
+        gy = random.randint(height // 2, height - 1)
+        sprite.set_at((gx, gy), ramp[0])
+    if snowcap:
+        pygame.draw.polygon(sprite, (244, 246, 250), ((apex, 0), (apex - 2, 2), (apex + 2, 2)))
+    pygame.draw.line(sprite, ramp[0], (0, height), (width, height))
+    return sprite
+
+
+def make_mound(width, height, ramp):
+    sprite = pygame.Surface((width + 1, height + 1), pygame.SRCALPHA)
+    pygame.draw.ellipse(sprite, ramp[1], (0, 0, width, height * 2))
+    pygame.draw.ellipse(sprite, ramp[3], (0, 0, width - 2, height * 2 - 1))
+    sprite.fill((0, 0, 0, 0), (0, height, width + 1, height + 1))
+    pygame.draw.line(sprite, ramp[0], (1, height - 1), (width - 1, height - 1))
+    return sprite
+
+
+def paint_tree(surface, x, y, kind):
+    if kind == "acacia":
+        # Flat-topped thorn tree: a dark canopy, a lit crown and a shadow to the south-east.
+        surface.set_at((x + 1, y + 2), (150, 118, 76))
+        surface.fill((92, 98, 56), (x - 1, y, 4, 1))
+        surface.fill((70, 80, 46), (x - 1, y + 1, 4, 1))
+        surface.set_at((x, y), (124, 128, 72))
+        surface.set_at((x + 1, y + 1), (60, 66, 40))
+    elif kind == "palm":
+        surface.set_at((x, y + 1), (110, 80, 52))
+        surface.set_at((x, y + 2), (96, 70, 46))
+        for dx, dy, color in ((-1, 0, (70, 110, 56)), (1, 0, (70, 110, 56)), (0, -1, (96, 138, 66)),
+                              (-2, 1, (52, 88, 46)), (2, 1, (52, 88, 46)), (0, 0, (84, 124, 60))):
+            surface.set_at((x + dx, y + dy), color)
+    elif kind == "broadleaf":
+        pygame.draw.circle(surface, (36, 66, 42), (x, y), 2)
+        surface.set_at((x - 1, y - 1), (90, 126, 72))
+        surface.set_at((x + 1, y + 2), (26, 44, 32))
+
+
+def paint_props(surface, kinds, landness, elevation, size, random):
+    width, height = size
+    sprites = []
+    mountain, hills = TERRAIN["A"].ramp, TERRAIN["^"].ramp
+    peaks = [make_peak(random.randint(9, 17), random.randint(6, 11), mountain, random) for _ in range(12)]
+    snowy = [make_peak(random.randint(10, 15), random.randint(7, 10), TERRAIN["*"].ramp, random, True)
+             for _ in range(4)]
+    mounds = [make_mound(random.randint(6, 9), random.randint(3, 4), hills) for _ in range(5)]
+    green_mounds = [make_mound(random.randint(6, 9), random.randint(3, 4), TERRAIN["S"].ramp) for _ in range(4)]
+    for gy in range(0, height, 5):
+        for gx in range(0, width, 7):
+            x = gx + random.randint(0, 6)
+            y = gy + random.randint(0, 4)
+            if not (0 <= x < width and 0 <= y < height):
+                continue
+            i = y * width + x
+            if not kinds[i] or landness[i] < 175:
+                continue
+            kind = KINDS[kinds[i] - 1]
+            roll = random.random()
+            if kind == "A" and roll < 0.30 and elevation[i] > 150:
+                sprites.append((y, x, random.choice(peaks)))
+            elif kind == "*" and roll < 0.42:
+                sprites.append((y, x, random.choice(snowy)))
+            elif kind == "^" and roll < 0.10 and elevation[i] > 95:
+                sprites.append((y, x, random.choice(mounds)))
+            elif kind == "S" and roll < 0.12:
+                sprites.append((y, x, random.choice(green_mounds)))
+            elif kind in (",", "S") and roll < 0.30:
+                sprites.append((y, x, "acacia"))
+            elif kind == '"' and roll < 0.75:
+                sprites.append((y, x, "palm"))
+            elif kind == "T" and roll < 0.9:
+                sprites.append((y, x, "broadleaf"))
+            elif kind == "." and roll < 0.025:
+                sprites.append((y, x, "acacia"))
+    for y, x, sprite in sorted(sprites, key=lambda item: item[0]):
+        if isinstance(sprite, str):
+            paint_tree(surface, x, y, sprite)
+        else:
+            surface.blit(sprite, (x - sprite.get_width() // 2, y - sprite.get_height() + 1))
+
+
+def paint_town(surface, kinds, landness, size, port, random):
+    width, height = size
+    dock = Vector2(port.position) * FINE
+    best = None
+    for dy in range(-24, 25):
+        for dx in range(-24, 25):
+            x, y = int(dock.x) + dx, int(dock.y) + dy
+            if 0 <= x < width and 0 <= y < height and landness[y * width + x] > 140:
+                distance = dx * dx + dy * dy
+                if best is None or distance < best[0]:
+                    best = (distance, Vector2(x, y))
+    if best is None:
+        return
+    shore = best[1]
+    inland = (shore - dock).normalize()
+    radius, (roof, wall, wood), minaret = TOWNS.get(port.name, (10, ((230, 220, 200), (200, 186, 156),
+                                                                      (120, 86, 58)), False))
+    center = shore + inland * (radius * 0.75)
+    houses = []
+    for _ in range(radius * 5):
+        offset = Vector2(random.uniform(-radius, radius), random.uniform(-radius, radius) * 0.8)
+        spot = center + offset
+        x, y = int(spot.x), int(spot.y)
+        if offset.length() > radius or not (2 <= x < width - 8 and 6 <= y < height - 2):
+            continue
+        if landness[y * width + x] < 150:
+            continue
+        if any(abs(x - hx) < 5 and abs(y - hy) < 4 for hx, hy, _, _, _ in houses):
+            continue
+        houses.append((x, y, random.randint(3, 6), random.randint(2, 3), random.randint(2, 4)))
+    # A ring of palms and gardens behind the houses.
+    for _ in range(radius * 2):
+        spot = center + Vector2(radius + 2, 0).rotate(random.uniform(0, 360)) * random.uniform(0.8, 1.15)
+        x, y = int(spot.x), int(spot.y)
+        if 0 <= x < width and 0 <= y < height and landness[y * width + x] > 150:
+            paint_tree(surface, x, y, "palm")
+    for x, y, w, d, h in sorted(houses, key=lambda house: house[1]):
+        # Coral-stone houses: a flat lime roof, a shaded south wall and dark windows.
+        surface.fill((60, 46, 38), (x + 1, y - h + 1, w + 1, d + h))
+        surface.fill(wall, (x, y - h + d, w, h))
+        surface.fill(roof, (x, y - h, w, d))
+        pygame.draw.line(surface, mix(roof, (255, 255, 255), 0.35), (x, y - h), (x + w - 1, y - h))
+        for wx in range(x + 1, x + w - 1, 2):
+            surface.set_at((wx, y - h + d + 1), (70, 52, 42))
+        if w >= 5 and random.random() < 0.5:
+            surface.fill(wood, (x + 1, y - h + d, w - 2, 1))
+    if minaret and houses:
+        x, y = int(center.x), int(center.y) - 2
+        surface.fill((60, 46, 38), (x + 1, y - 10, 3, 11))
+        surface.fill(wall, (x, y - 10, 2, 10))
+        surface.fill(roof, (x - 1, y - 7, 4, 1))
+        surface.fill(roof, (x, y - 12, 2, 2))
+        surface.set_at((x, y - 13), (210, 170, 96))
+    # The jetty: planks on posts from the shore out to the anchorage.
+    steps = max(1, int(shore.distance_to(dock)))
+    for step in range(steps + 1):
+        point = shore.lerp(dock, step / steps)
+        surface.fill((152, 112, 72), (int(point.x), int(point.y), 2, 2))
+        if step % 3 == 0:
+            surface.set_at((int(point.x), int(point.y) + 2), (70, 50, 36))
+
+
+def draw_labels(surface, fonts):
+    size = surface.get_size()
+    for longitude, latitude, text, style in CHART_LABELS:
+        font = fonts[style]
+        color = {"sea": (176, 208, 216), "land": (92, 58, 38), "small": (18, 52, 64)}[style]
+        spaced = "\u2009".join(text) if style == "sea" else text
+        image = font.render(spaced, True, color)
+        point = lonlat_point(longitude, latitude, size)
+        if style in ("land", "small"):
+            glow = font.render(spaced, True, (236, 214, 170) if style == "land" else (150, 222, 206))
+            for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2)):
+                surface.blit(glow, glow.get_rect(center=(point[0] + dx, point[1] + dy)))
+        surface.blit(image, image.get_rect(center=point))
+
+
+# ---------------------------------------------------------------- moving water
+
+def crest_frames():
+    frames = []
+    for strength in (0.35, 0.7, 1.0):
+        frame = pygame.Surface((5 * PAINT_PIXEL, 2 * PAINT_PIXEL), pygame.SRCALPHA)
+        color = (170, 214, 226, round(255 * strength))
+        shadow = (14, 40, 64, round(120 * strength))
+        for x, y in ((0, 1), (1, 0), (2, 0), (3, 0), (4, 1)):
+            frame.fill(color, (x * PAINT_PIXEL, y * PAINT_PIXEL, PAINT_PIXEL, PAINT_PIXEL))
+        frame.fill(shadow, (PAINT_PIXEL, PAINT_PIXEL, 3 * PAINT_PIXEL, PAINT_PIXEL))
+        frames.append(frame)
+    return frames
+
+
+class WaterMotion:
+    """Wave crests that come and go on open water, and foam that shows the current when read."""
+
+    def __init__(self, chart, painted):
+        width, height = painted.size
+        random = Random(53)
+        self.frames = crest_frames()
+        self.crests = []
+        for gy in range(2, height - 2, 6):
+            for gx in range(2, width - 6, 9):
+                x, y = gx + random.randint(-3, 3), gy + random.randint(-2, 2)
+                if not (0 <= x < width - 5 and 0 <= y < height):
+                    continue
+                band = painted.water_band[y * width + x]
+                if band <= 2 and painted.water_band[y * width + x + 4] <= 2:
+                    self.crests.append((x * PAINT_PIXEL, y * PAINT_PIXEL, random.random() * 6.28, random.uniform(0.6, 1.1)))
+        self.surf = []
+        for y in range(height):
+            for x in range(width):
+                if painted.water_band[y * width + x] == 4 and random.random() < 0.05:
+                    if any(painted.kinds[(y + dy) * width + x + dx] for dx, dy in ((0, -2), (0, 2), (-2, 0), (2, 0))
+                           if 0 <= x + dx < width and 0 <= y + dy < height):
+                        continue
+                    self.surf.append((x * PAINT_PIXEL, y * PAINT_PIXEL, random.random() * 6.28))
+        self.foam = []
+        cols, rows = chart.size
+        for y in range(1, rows, 2):
+            for x in range(1, cols, 2):
+                point = Vector2(x + random.uniform(-0.65, 0.65), y + random.uniform(-0.65, 0.65))
+                if not chart.is_navigable(point):
+                    continue
+                current = current_at(point)
+                if current.length() < CALM_CURRENT_SPEED or random.random() < 0.17:
+                    continue
+                direction = current.normalize()
+                if chart.can_sail_between(point - direction * 1.5, point + direction * 1.0):
+                    self.foam.append((point, current, direction, random.random()))
+
+    def draw(self, surface, elapsed, raft_position, reading):
+        frames = self.frames
+        for x, y, phase, speed in self.crests:
+            swell = sin(elapsed * speed * 1.3 + phase)
+            if swell > 0.35:
+                surface.blit(frames[min(2, int((swell - 0.35) * 4.6))], (x, y))
+        for x, y, phase in self.surf:
+            if sin(elapsed * 2.1 + phase) > 0.55:
+                surface.fill((226, 244, 236), (x, y, PAINT_PIXEL, PAINT_PIXEL))
+        if reading <= 0:
+            return
+        radius_squared = 8.5 ** 2
+        for point, current, direction, offset in self.foam:
+            distance_squared = point.distance_squared_to(raft_position)
+            if distance_squared >= radius_squared:
+                continue
+            fade = min(1.0, (radius_squared - distance_squared) / 18, reading * 3)
+            progress = (elapsed * 0.48 + offset) % 1
+            fade *= 1 - abs(progress * 2 - 1) * 0.52
+            color = mix((40, 96, 122), (226, 246, 236), fade)
+            head = point + current * ((progress - 0.5) * 2.1)
+            length = (0.35 + current.length() * 1.8) * (0.73 + 0.46 * offset)
+            across = Vector2(-direction.y, direction.x)
+            # Streaks of foam drawn on the pixel grid, thinning toward the tail.
+            for step in range(6):
+                spot = head - direction * (length * step / 5) + across * (offset - 0.5) * 0.25 * step / 5
+                px, py = chart_point(spot)
+                size = PAINT_PIXEL if step else PAINT_PIXEL * 2 - 1
+                surface.fill(color, (px - px % PAINT_PIXEL, py - py % PAINT_PIXEL, size, size))
