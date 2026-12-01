@@ -226,11 +226,12 @@ class Voyage:
         self.water_read_time = READ_WATER_SECONDS
         self.skill_recovery = SKILL_RECOVERY_SECONDS
 
-    def trade(self, product, buying):
+    def trade(self, product, buying, quantity=1):
+        """Trade up to quantity units at the docked port's market; None trades as many as possible."""
         if self.failed or self.docked is None or self.docked.name not in self.markets:
             return
         listing = self.markets[self.docked.name][product]
-        self.notice = self.hold.buy(product, listing) if buying else self.hold.sell(product, listing)
+        self.notice = self.hold.trade(product, listing, quantity, buying)
 
     def consume_supplies(self, seconds):
         if not self.begun:

@@ -1,0 +1,347 @@
+"""The shipyard: every vessel type in the game, each assembled from the ships.py kit.
+
+A type is a builder that takes the wind's angle to the hull (degrees from the bow toward
+starboard, in the direction the air moves) and returns a Model. Register new types with
+@ship_type. Keep each recipe true to its period and coast, and note the evidence it rests on.
+Sizes are in art pixels and compressed on purpose: real lengths run from a few metres to
+well over thirty, but every vessel still has to read on the chart.
+"""
+from dataclasses import dataclass
+from typing import Callable
+
+from pygame import Vector3
+
+from ships import (Model, ShipArt, beam_ends, bowsprit, castle, hull, lateen_rig, lug_rig, oars, post, square_rig,
+                   steering_oar, stern_rudder)
+
+SHIPYARD = {}
+
+
+@dataclass(frozen=True)
+class ShipType:
+    key: str
+    name: str
+    region: str
+    era: str
+    build: Callable[[float], Model]
+
+
+def ship_type(key, name, region, era):
+    def register(build):
+        SHIPYARD[key] = ShipType(key, name, region, era, build)
+        return build
+    return register
+
+
+def art(key):
+    return ShipArt(SHIPYARD[key].build)
+
+
+@ship_type("raft", "Castaway's raft", "anywhere", "any age")
+def raft(wind_angle):
+    """Lashed logs with a small mat sail, a water jar, and the castaway at the steering paddle."""
+    model = Model()
+    length, count, spacing, radius = 26, 6, 2.6, 1.1
+    for index in range(count):
+        offset = index - (count - 1) / 2
+        y = offset * spacing
+        stern = -length * 0.5 + abs(offset) * 0.35
+        bow = length * 0.5 - abs(offset) ** 1.7 * 0.6
+        # Round timbers in alternating tones, so neighbouring logs read as separate stripes.
+        model.prism((stern, y, 0.2), (bow, y, 0.2), radius, "log" if index % 2 else "log_b", "floor", sides=4)
+    half_width = (count - 1) / 2 * spacing + radius
+    for x in (-8.0, 0.0, 8.0):
+        # Rope lashings binding the bundle together.
+        model.box((x, 0, 1.2), (0.9, half_width * 2 + 0.6, 0.35), "rope", "cargo")
+    model.waterline = [Vector3(x, half_width * f, 0) for x, f in
+                       ((-length * 0.5, 0.9), (-length * 0.2, 1.0), (length * 0.2, 1.0), (length * 0.5, 0.55))]
+
+    # Stores lashed amidships: a water jar and a wrapped bundle of food.
+    model.box((-2.0, -3.2, 1.3), (3.0, 3.0, 3.6), "jar", "cargo", top_ramp="spar")
+    model.box((-2.4, 3.2, 1.3), (4.0, 3.2, 2.4), "bale", "cargo")
+    # The castaway stands aft at the steering paddle; the red headcloth marks the player.
+    model.person(-9.0, 0.6, 1.4, headcloth="headcloth", pose="steer")
+    model.face(((-9.4, 1.6, 5.6), (-15.5, 2.6, -0.8), (-15.0, 3.4, -0.8), (-8.8, 2.2, 5.6)), "spar", "outboard")
+    model.box((-15.2, 3.0, -1.2), (2.6, 0.7, 1.6), "spar", "outboard")
+
+    head, foot_a, foot_b, rig = square_rig(model, 4.0, 1.4, 18, 16.5, 4.6, 5.2, 6.0, wind_angle, "mat")
+    model.lines = [(head, Vector3(length * 0.46, 0, 1.4), None), (head, Vector3(-length * 0.40, 0, 1.4), None),
+                   (foot_a, Vector3(-length * 0.22, -half_width * 0.8, 1.4), rig),
+                   (foot_b, Vector3(-length * 0.22, half_width * 0.8, 1.4), rig)]
+    return model
+
+
+@ship_type("jalba", "Jalba", "Red Sea", "12th-14th century")
+def jalba(wind_angle):
+    """The Red Sea's sewn-plank cargo and pilgrim ship.
+
+    Ibn Jubayr (1183): planks sewn with coir, no nails, pilgrims packed aboard.
+    Agius, Classic Ships of Islam: square sails of palm-leaf matting, one or two masts;
+    double-ended with straight raked posts; black hulls in 13th-century paintings, limed
+    below the waterline; stern-hung rudders shown from the 1130s.
+    """
+    model = Model()
+    length, beam, freeboard = 44, 12, 6.4
+    shape = hull(model, length, beam, freeboard,
+                 ((0.0, 0.16, "lime"), (0.16, 0.47, "pitch"), (0.47, 0.80, "pitch_b"), (0.80, 1.0, "rail")),
+                 sheer=0.28, seams=((0.47, "stitch"), (0.80, "stitch")))
+    stem_top = shape.bow + (2.4, 0, 3.4)
+    stern_top = shape.stern + (-2.0, 0, 3.0)
+    post(model, shape.waterline[-1] + (-0.4, 0, 0), stem_top, 1.1, "pitch_b")
+    post(model, shape.waterline[0] + (-0.6, 0, 0), stern_top, 1.1, "pitch_b")
+    tiller = stern_rudder(model, shape.waterline[0], freeboard * 1.25, 4.0, "pitch")
+    model.lines.append((tiller, Vector3(-15.5, 0.6, freeboard * 1.2), None))
+
+    # Bales of cotton and bolts of indigo and madder cloth, water jars forward, a mat awning aft.
+    for x, y, ramp in ((-4.0, -2.4, "bale"), (-4.0, 2.4, "indigo"), (6.0, -2.2, "madder"), (6.0, 2.3, "bale")):
+        model.box((x, y, 2.6), (4.2, 3.6, 3.6), ramp, "cargo")
+    for x in (12.5, 15.0):
+        model.prism((x, -2.0, 3.4), (x, 2.0, 3.4), 1.3, "jar", "cargo")
+    model.box((-11.5, 0, 2.6), (6.0, beam * 0.6, 4.4), "thatch", "cargo")
+    # Pilgrims in white crowd the open hull; the crew wear coloured headcloths.
+    for x, y, cloth in ((-0.6, 2.6, "robe"), (9.5, 0.4, "robe"), (3.4, -1.0, "indigo"), (-7.4, 2.8, "robe")):
+        model.person(x, y, 2.6, headcloth=cloth, pose="sit" if cloth == "robe" and x < 0 else "stand")
+    model.person(-16.2, 0.4, 3.4, headcloth="madder", pose="steer")
+
+    main_head, main_a, main_b, main = square_rig(model, 2.0, 2.4, 34, 31.0, freeboard + 3.2, 10.5, 12.5,
+                                                 wind_angle, "mat")
+    mizzen_head, mizzen_a, mizzen_b, mizzen = square_rig(model, -14.0, 2.6, 22, 19.5, freeboard + 4.0, 5.0, 6.0,
+                                                         wind_angle, "mat")
+    model.lines += [(main_head, stem_top, None), (mizzen_head, main_head + (0, 0, -3), None),
+                    (main_head, Vector3(-6, beam * 0.46, freeboard), None),
+                    (main_head, Vector3(-6, -beam * 0.46, freeboard), None),
+                    (mizzen_head, stern_top, None),
+                    (main_a, Vector3(-8, -beam * 0.45, freeboard * 1.1), main),
+                    (main_b, Vector3(-8, beam * 0.45, freeboard * 1.1), main),
+                    (mizzen_a, Vector3(-19, -beam * 0.3, freeboard * 1.3), mizzen),
+                    (mizzen_b, Vector3(-19, beam * 0.3, freeboard * 1.3), mizzen)]
+    return model
+
+
+@ship_type("cog", "Cog", "North Sea and Baltic", "13th-14th century")
+def cog(wind_angle):
+    """The Hanseatic cargo carrier.
+
+    After the Bremen cog (c. 1380) and town seals: high clinker-built sides of tarred oak,
+    a flat sheer, straight steeply raked stem and sternpost, deck beams pushed through the
+    planking, a stern castle, one square sail and a stern rudder.
+    """
+    model = Model()
+    length, beam, freeboard = 50, 15, 9.0
+    bands = ((0.0, 0.25, "oak"), (0.25, 0.50, "oak_b"), (0.50, 0.75, "oak"), (0.75, 0.88, "oak_b"), (0.88, 1.0, "rail"))
+    shape = hull(model, length, beam, freeboard, bands, sheer=0.12, bilge=0.96,
+                 seams=((0.25, "lap"), (0.50, "lap"), (0.75, "lap")))
+    stem_top = shape.bow + (5.0, 0, 3.0)
+    stern_top = shape.stern + (-4.0, 0, 2.4)
+    post(model, shape.waterline[-1] + (-0.5, 0, 0), stem_top, 1.3, "oak_b")
+    post(model, shape.waterline[0] + (-0.5, 0, 0), stern_top, 1.3, "oak_b")
+    beam_ends(model, shape, (-12, -5, 2, 9, 16), 0.74)
+    stern_rudder(model, shape.waterline[0] + (-1.0, 0, 0), freeboard * 1.25, 5.0, "oak")
+    castle(model, -24.5, -13.0, freeboard * 1.02, 6.0, shape.at(-16).y * 0.98, "oak_b")
+
+    for x in (-6.0, -2.0, 6.0, 10.0):
+        model.prism((x, -3.0, 4.4), (x, 3.0, 4.4), 1.7, "cask", "cargo")
+    for x, y, hood in ((-9.0, -2.0, "madder"), (3.0, 3.0, None), (14.0, -1.6, "indigo")):
+        model.person(x, y, 3.6, headcloth=hood, body="tunic", pose="haul" if hood is None else "stand")
+    model.person(-19.0, 0.6, freeboard * 1.02 + 6.0, headcloth="madder", body="tunic", pose="steer")
+
+    head, foot_a, foot_b, rig = square_rig(model, 1.0, 3.0, 46, 41.0, freeboard + 4.0, 13.0, 14.5, wind_angle,
+                                           "sail", rows=6)
+    model.lines += [(head, stem_top, None), (head, Vector3(-10, beam * 0.48, freeboard), None),
+                    (head, Vector3(-10, -beam * 0.48, freeboard), None),
+                    (foot_a, Vector3(-12, -beam * 0.45, freeboard * 1.05), rig),
+                    (foot_b, Vector3(-12, beam * 0.45, freeboard * 1.05), rig)]
+    return model
+
+
+@ship_type("nef", "Nave", "Mediterranean", "13th century")
+def nef(wind_angle):
+    """A Genoese or Venetian round ship of the crusading fleets.
+
+    Two lateen masts, the foremast the taller, steering oars on both quarters, castles at
+    bow and stern, carvel planking with a heavy wale.
+    """
+    model = Model()
+    length, beam, freeboard = 52, 15, 7.6
+    bands = ((0.0, 0.14, "pitch"), (0.14, 0.46, "teak"), (0.46, 0.54, "pitch_b"), (0.54, 0.84, "teak_b"),
+             (0.84, 1.0, "rail"))
+    shape = hull(model, length, beam, freeboard, bands, sheer=0.34)
+    stem_top = shape.bow + (1.6, 0, 3.6)
+    stern_top = shape.stern + (-1.4, 0, 3.0)
+    post(model, shape.waterline[-1] + (-0.4, 0, 0), stem_top, 1.2, "teak_b")
+    post(model, shape.waterline[0] + (-0.6, 0, 0), stern_top, 1.2, "teak_b")
+    quarter = shape.at(-19)
+    for side in (-1, 1):
+        steering_oar(model, Vector3(quarter.x, side * quarter.y, quarter.z), side, 14)
+    castle(model, -26.0, -15.5, freeboard * 1.25, 4.4, shape.at(-19).y * 0.96, "teak_b")
+    castle(model, 15.5, 24.0, freeboard * 1.2, 3.6, shape.at(19).y * 0.96, "teak_b")
+
+    for x in (-6.0, 0.0, 6.0):
+        model.box((x, 0, 3.0), (4.4, 6.0, 3.4), "bale", "cargo")
+    for x, y, hood in ((-9.0, 2.6, "madder"), (3.0, -2.6, None), (10.0, 2.4, "indigo")):
+        model.person(x, y, 3.0, headcloth=hood, body="tunic", pose="haul" if hood is None else "stand")
+
+    fore_head, fore_clew, fore_lee, fore = lateen_rig(model, 11.0, 3.0, 42, 58, wind_angle, "sail", rake=0.14)
+    main_head, main_clew, main_lee, main = lateen_rig(model, -5.0, 3.0, 34, 46, wind_angle, "sail", rake=0.06,
+                                                      flag=False)
+    model.lines += [(fore_head, stem_top, None), (main_head, fore_head + (0, 0, -4), None),
+                    (fore_head, Vector3(4, beam * 0.48, freeboard), None),
+                    (fore_head, Vector3(4, -beam * 0.48, freeboard), None),
+                    (main_head, stern_top, None),
+                    (fore_clew, Vector3(-4, fore_lee * beam * 0.45, freeboard * 1.1), fore),
+                    (main_clew, Vector3(-20, main_lee * beam * 0.4, freeboard * 1.3), main)]
+    return model
+
+
+@ship_type("junk", "Ocean junk", "South China Sea", "13th century")
+def junk(wind_angle):
+    """A Fujian ocean-going junk of the Song and Yuan.
+
+    After the Quanzhou ship (c. 1272) and travellers' accounts: a broad hull with transom
+    ends and a high stern, lime-putty (chunam) seams, a large stern rudder, and tall
+    battened lug sails of matting on three masts.
+    """
+    model = Model()
+    length, beam, freeboard = 58, 18, 8.0
+    bands = ((0.0, 0.16, "lime"), (0.16, 0.48, "teak"), (0.48, 0.56, "vermilion"), (0.56, 0.86, "teak_b"),
+             (0.86, 1.0, "rail"))
+    shape = hull(model, length, beam, freeboard, bands, sheer=0.22, stern_sheer=0.55, bow=0.34, stern=0.56,
+                 seams=((0.16, "lap"), (0.86, "lap")))
+    tiller = stern_rudder(model, shape.waterline[0] + (-0.6, 0, 0), freeboard * 1.3, 4.6, "teak")
+    # A deckhouse aft, roofed in ochre-washed matting.
+    model.box((-19.0, 0, freeboard * 1.1), (10.0, beam * 0.62, 4.0), "teak_b", "detail", top_ramp="ochre")
+    model.lines.append((tiller, Vector3(-22.0, 0, freeboard * 1.1 + 4.0), None))
+    # The painted eye on the bow that lets the ship see its way.
+    eye = shape.waterline[-1].lerp(shape.bow, 0.72)
+    for side in (-1, 1):
+        spot = Vector3(eye.x - 1.5, side * (eye.y + 0.3), eye.z)
+        model.marks.append(([spot, spot + (1.6, 0, 0)], side, (236, 228, 206)))
+        model.marks.append(([spot + (0.8, 0, 0)], side, (20, 16, 16)))
+
+    for x in (-6.0, 0.0, 6.0, 12.0):
+        model.box((x, 0, 3.4), (4.4, 7.0, 3.6), "bale" if x % 12 else "indigo", "cargo")
+    for x, y in ((-9.0, 3.0), (3.0, -3.4), (15.0, 2.0)):
+        model.person(x, y, 3.4, headcloth=None, body="indigo", pose="haul" if x > 10 else "stand")
+
+    fore_head, fore_clew, fore_lee, fore = lug_rig(model, 20.0, 3.0, 34, 15, freeboard + 4.0, wind_angle, "junk",
+                                                   battens=6, flag=False)
+    main_head, main_clew, main_lee, main = lug_rig(model, 3.0, 3.0, 48, 22, freeboard + 4.0, wind_angle, "junk",
+                                                   battens=8)
+    mizzen_head, mizzen_clew, mizzen_lee, mizzen = lug_rig(model, -13.0, 4.0, 32, 13, freeboard + 6.0, wind_angle,
+                                                           "junk", battens=6, flag=False)
+    model.lines += [(main_clew, Vector3(-8, main_lee * beam * 0.4, freeboard), main),
+                    (fore_clew, Vector3(10, fore_lee * beam * 0.4, freeboard), fore),
+                    (mizzen_clew, Vector3(-24, mizzen_lee * beam * 0.3, freeboard * 1.4), mizzen)]
+    return model
+
+
+@ship_type("caravel", "Caravela latina", "Atlantic coast of Iberia", "15th century")
+def caravel(wind_angle):
+    """The Portuguese exploring caravel of the Henrican voyages.
+
+    Two or three lateen masts, a slim hull (about 3.5 to 1), a shallow draught, a stern rudder and a
+    low sterncastle; the red cross of the Order of Christ on the sails. The flat transom follows
+    modern reconstructions rather than a confirmed period source.
+    """
+    model = Model()
+    length, beam, freeboard = 42, 12, 6.2
+    bands = ((0.0, 0.18, "pitch"), (0.18, 0.50, "oak"), (0.50, 0.58, "pitch_b"), (0.58, 0.86, "oak_b"),
+             (0.86, 1.0, "rail"))
+    shape = hull(model, length, beam, freeboard, bands, sheer=0.30, stern=0.42, stern_sheer=0.25)
+    stem_top = shape.bow + (1.8, 0, 2.6)
+    post(model, shape.waterline[-1] + (-0.4, 0, 0), stem_top, 1.1, "oak_b")
+    tiller = stern_rudder(model, shape.waterline[0] + (-0.4, 0, 0), freeboard * 1.25, 3.6, "oak")
+    castle(model, -19.5, -11.0, freeboard * 1.12, 3.0, shape.at(-14).y * 0.97, "oak_b")
+    model.lines.append((tiller, Vector3(-14.0, 0, freeboard * 1.12), None))
+
+    for x in (-3.0, 3.0):
+        model.prism((x, -2.6, 3.4), (x, 2.6, 3.4), 1.5, "cask", "cargo")
+    model.person(-15.0, 0.4, freeboard * 1.12 + 3.0, headcloth="madder", body="tunic", pose="steer")
+    model.person(6.0, -1.8, 3.0, headcloth=None, body="tunic", pose="haul")
+    model.person(-6.0, 2.2, 3.0, headcloth="indigo", body="tunic")
+
+    main_head, main_clew, main_lee, main = lateen_rig(model, 6.0, 2.6, 36, 46, wind_angle, "sail", rake=0.10,
+                                                      cross=True)
+    mizzen_head, mizzen_clew, mizzen_lee, mizzen = lateen_rig(model, -9.0, 2.6, 26, 30, wind_angle, "sail",
+                                                              rake=0.04, flag=False, cross=True)
+    model.lines += [(main_head, stem_top, None), (main_head, Vector3(0, beam * 0.48, freeboard), None),
+                    (main_head, Vector3(0, -beam * 0.48, freeboard), None), (mizzen_head, main_head + (0, 0, -6), None),
+                    (main_clew, Vector3(-6, main_lee * beam * 0.45, freeboard * 1.1), main),
+                    (mizzen_clew, Vector3(-19, mizzen_lee * beam * 0.35, freeboard * 1.3), mizzen)]
+    return model
+
+
+@ship_type("carrack", "Carrack", "Atlantic and Mediterranean", "late 15th-16th century")
+def carrack(wind_angle):
+    """The great ship of the age of exploration.
+
+    A high forecastle projecting over the bow and a sterncastle behind; square courses on the fore and
+    main masts with a main topsail over a fighting top; a lateen on the mizzen; a bowsprit; heavy wales.
+    """
+    model = Model()
+    length, beam, freeboard = 56, 17, 8.6
+    bands = ((0.0, 0.14, "pitch"), (0.14, 0.40, "oak"), (0.40, 0.47, "pitch_b"), (0.47, 0.70, "oak_b"),
+             (0.70, 0.77, "pitch_b"), (0.77, 0.90, "oak"), (0.90, 1.0, "rail"))
+    shape = hull(model, length, beam, freeboard, bands, sheer=0.32, bilge=0.9)
+    stern_top = shape.stern + (-1.6, 0, 2.6)
+    post(model, shape.waterline[0] + (-0.6, 0, 0), stern_top, 1.3, "oak_b")
+    stern_rudder(model, shape.waterline[0] + (-0.8, 0, 0), freeboard * 1.3, 4.4, "oak")
+    # The forecastle rides high and juts out over the stem; the sterncastle sits lower behind.
+    castle(model, 17.0, 30.5, freeboard * 1.25, 6.0, shape.at(20).y * 0.9, "oak_b")
+    castle(model, -29.0, -14.0, freeboard * 1.2, 5.4, shape.at(-20).y * 0.97, "oak_b")
+    sprit = bowsprit(model, Vector3(28.0, 0, freeboard * 1.25 + 3.0), 14.0, lift=0.35)
+
+    for x in (-6.0, 0.0, 6.0):
+        model.box((x, 0, 3.6), (4.4, 7.0, 3.8), "bale", "cargo")
+    model.person(-21.0, 0.6, freeboard * 1.2 + 5.4, headcloth=None, body="tunic", pose="steer")
+    model.person(23.0, -1.0, freeboard * 1.25 + 6.0, headcloth="madder", body="tunic")
+    model.person(-4.0, 2.6, 3.4, headcloth=None, body="tunic", pose="haul")
+    model.person(9.0, -2.4, 3.4, headcloth="indigo", body="tunic")
+
+    fore_head, fore_a, fore_b, fore = square_rig(model, 19.0, 4.0, 42, 38.0, freeboard * 1.25 + 7.0, 8.5, 10.0,
+                                                 wind_angle, "sail", rows=4, cross=True, flag=False)
+    main_head, main_a, main_b, main = square_rig(model, 1.0, 3.0, 62, 44.0, freeboard + 6.0, 13.0, 15.0,
+                                                 wind_angle, "sail", rows=6, cross=True,
+                                                 topsail=(58.0, 48.0, 6.5, 8.5))
+    mizzen_head, mizzen_clew, mizzen_lee, mizzen = lateen_rig(model, -17.0, freeboard * 1.2 + 5.4, 40, 30,
+                                                              wind_angle, "sail", rake=0.04, flag=False)
+    model.lines += [(fore_head, sprit, None), (main_head, fore_head + (0, 0, -2), None),
+                    (main_head, Vector3(-8, beam * 0.48, freeboard), None),
+                    (main_head, Vector3(-8, -beam * 0.48, freeboard), None),
+                    (mizzen_head, stern_top, None),
+                    (main_a, Vector3(-10, -beam * 0.45, freeboard * 1.1), main),
+                    (main_b, Vector3(-10, beam * 0.45, freeboard * 1.1), main),
+                    (fore_a, Vector3(10, -beam * 0.45, freeboard * 1.05), fore),
+                    (fore_b, Vector3(10, beam * 0.45, freeboard * 1.05), fore),
+                    (mizzen_clew, Vector3(-27, mizzen_lee * beam * 0.35, freeboard * 1.4), mizzen)]
+    return model
+
+
+@ship_type("galley", "Galea sottile", "Mediterranean", "14th-16th century")
+def galley(wind_angle):
+    """The Venetian light war galley.
+
+    Long, narrow and low, rowed by a bank of oars on each side, with a great lateen on a mast that
+    could be lowered, a beaked spur at the bow and an awning over the poop.
+    """
+    model = Model()
+    length, beam, freeboard = 64, 9, 3.4
+    bands = ((0.0, 0.25, "pitch"), (0.25, 0.70, "teak_b"), (0.70, 0.84, "vermilion"), (0.84, 1.0, "rail"))
+    shape = hull(model, length, beam, freeboard, bands, sheer=0.20, stern_sheer=0.5, bilge=0.9)
+    stern_top = shape.stern + (-1.6, 0, 3.8)
+    post(model, shape.waterline[0] + (-0.6, 0, 0), stern_top, 1.1, "teak_b")
+    stern_rudder(model, shape.waterline[0] + (-0.8, 0, 0), freeboard * 1.6, 3.2, "teak")
+    # The spur: a long beak projecting forward at the waterline's height above the stem.
+    bow = shape.bow
+    model.face((bow + (-1.0, 0, -0.6), bow + (11.0, 0, 0.6), bow + (11.0, 0, 1.4), bow + (-1.0, 0, 0.6)),
+               "pitch_b", "detail")
+    # An awning of striped cloth on hoops over the poop.
+    model.box((-25.0, 0, freeboard * 1.15), (10.0, beam * 0.8, 2.8), "madder", "detail", top_ramp="vermilion")
+    oars(model, shape, 16, -18.0, 22.0, 9.0)
+    model.person(-28.5, 0.4, freeboard * 1.4, headcloth="madder", body="tunic", pose="steer")
+
+    head, clew, lee, rig = lateen_rig(model, 8.0, 2.0, 30, 50, wind_angle, "sail", rake=0.06, tack_drop=0.18)
+    model.lines += [(head, bow + (2.0, 0, 1.0), None), (head, Vector3(-8, beam * 0.5, freeboard), None),
+                    (head, Vector3(-8, -beam * 0.5, freeboard), None),
+                    (clew, Vector3(-14, lee * beam * 0.45, freeboard * 1.2), rig)]
+    return model

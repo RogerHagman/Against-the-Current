@@ -1,0 +1,280 @@
+"""The merchant's stall shown beside each port's market, painted in pixel art.
+
+Like the chart and the desk, the scene is drawn at one third of screen resolution
+and enlarged 3x. Each port has its own awning, merchant and run of goods, and the
+merchant greets you with what the market is short of and what it has too much of.
+"""
+from random import Random
+
+import pygame
+
+from market import CLOTH, FOOD, SALT, SPICES, WATER
+
+PIXEL = 3
+INK = (40, 26, 20)
+BAYER = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+
+SKY = ((112, 164, 196), (150, 190, 206), (196, 212, 206), (236, 220, 184))
+SEA = ((40, 92, 116), (56, 116, 138), (92, 150, 164))
+STONE = ((206, 192, 166), (228, 216, 192), (172, 156, 130))  # coral-stone houses: lit, highlight, shade
+GROUND = ((176, 146, 104), (196, 168, 124))
+WOOD = ((70, 44, 28), (108, 72, 44), (146, 104, 64), (176, 134, 86))
+BURLAP = ((120, 94, 60), (156, 126, 84), (188, 160, 112))
+WICKER = ((112, 78, 40), (152, 112, 60), (186, 146, 86))
+CLAY = ((112, 60, 38), (156, 90, 56), (196, 130, 86))
+SKIN = ((96, 58, 38), (134, 86, 58), (164, 112, 78))
+BEARD = (54, 40, 34)
+
+# Each port's stall: awning stripes, the merchant's robe, sash and turban, and which goods are piled out front.
+STALLS = {
+    "Jeddah": {"awning": ((232, 222, 196), (58, 104, 80)), "robe": ((214, 206, 186), (176, 166, 146)),
+               "sash": (58, 104, 80), "turban": ((238, 232, 214), (198, 188, 166))},
+    "Suakin": {"awning": ((232, 214, 178), (150, 52, 36)), "robe": ((92, 110, 150), (62, 76, 112)),
+               "sash": (196, 150, 70), "turban": ((232, 222, 196), (192, 180, 152))},
+    "Massawa": {"awning": ((226, 196, 120), (52, 64, 108)), "robe": ((176, 92, 54), (132, 64, 38)),
+                "sash": (232, 214, 170), "turban": ((242, 236, 220), (204, 194, 172))},
+}
+DEFAULT_STALL = STALLS["Jeddah"]
+
+OPENINGS = {
+    "Jeddah": "Peace be upon you, traveller. Pilgrims' gold flows through Jeddah.",
+    "Suakin": "Welcome to Suakin, friend. The caravans from the Nile came in this week.",
+    "Massawa": "Greetings from Massawa. The highland traders have been and gone.",
+}
+
+
+def dither(art, rect, low, high, level):
+    """Fill rect with a Bayer-dithered mix: level 0 is all low, 16 all high."""
+    x0, y0, w, h = rect
+    for y in range(y0, y0 + h):
+        row = BAYER[y % 4]
+        for x in range(x0, x0 + w):
+            art.set_at((x, y), high if row[x % 4] < level else low)
+
+
+def outline(layer):
+    """Ink a one-pixel outline round everything drawn on layer."""
+    mask = pygame.mask.from_surface(layer, 10)
+    ring = pygame.Mask(layer.get_size())
+    for step in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        ring.draw(mask, step)
+    ring.erase(mask, (0, 0))
+    inked = ring.to_surface(setcolor=INK, unsetcolor=(0, 0, 0, 0))
+    inked.blit(layer, (0, 0))
+    return inked
+
+
+# ---------------------------------------------------------------- the view behind the stall
+
+def harbour(art, width, horizon, random):
+    for y in range(horizon):
+        t = y / horizon * (len(SKY) - 1)
+        band = min(len(SKY) - 2, int(t))
+        dither(art, (0, y, width, 1), SKY[band], SKY[band + 1], int((t - band) * 16))
+    # Low hills across the water, then the sea with sun glints.
+    for x in range(width):
+        top = horizon - 6 - int(3 * abs(((x * 7 + 13) % 40) / 20 - 1))
+        pygame.draw.line(art, (168, 150, 120), (x, top), (x, horizon - 1))
+        art.set_at((x, top), (190, 172, 140))
+    for y in range(horizon, horizon + 22):
+        level = min(16, (y - horizon) * 16 // 22)
+        dither(art, (0, y, width, 1), SEA[1], SEA[0], level)
+    for _ in range(26):
+        x, y = random.randrange(width - 3), random.randrange(horizon + 1, horizon + 18)
+        pygame.draw.line(art, SEA[2], (x, y), (x + random.randint(1, 3), y))
+    # A distant ship under a mat sail.
+    sx, sy = int(width * 0.18), horizon + 7
+    pygame.draw.polygon(art, (60, 44, 34), ((sx, sy), (sx + 13, sy), (sx + 11, sy + 3), (sx + 2, sy + 3)))
+    pygame.draw.line(art, (60, 44, 34), (sx + 6, sy), (sx + 6, sy - 11))
+    pygame.draw.rect(art, (206, 176, 118), (sx + 2, sy - 10, 9, 8))
+    pygame.draw.line(art, (60, 44, 34), (sx + 1, sy - 10), (sx + 12, sy - 10))
+    # Coral-stone houses of the town along the right-hand shore, and a minaret.
+    x = int(width * 0.55)
+    while x < width:
+        w, h = random.randint(8, 14), random.randint(9, 18)
+        top = horizon + 2 - h
+        pygame.draw.rect(art, STONE[0], (x, top, w, h))
+        pygame.draw.rect(art, STONE[2], (x + w - 2, top, 2, h))
+        pygame.draw.line(art, STONE[1], (x, top), (x + w - 1, top))
+        for wx in range(x + 2, x + w - 3, 4):
+            pygame.draw.rect(art, (96, 70, 48), (wx, top + 4, 2, 3))
+        x += w + random.randint(0, 2)
+    mx = int(width * 0.78)
+    pygame.draw.rect(art, STONE[0], (mx, horizon - 34, 5, 34))
+    pygame.draw.rect(art, STONE[2], (mx + 4, horizon - 34, 1, 34))
+    pygame.draw.rect(art, STONE[1], (mx - 1, horizon - 26, 7, 2))
+    pygame.draw.polygon(art, STONE[0], ((mx, horizon - 34), (mx + 2, horizon - 39), (mx + 4, horizon - 34)))
+
+
+def awning(art, width, colors, depth=18):
+    stripe = 9
+    for x in range(width):
+        color = colors[(x // stripe) % 2]
+        pygame.draw.line(art, color, (x, 0), (x, depth))
+        # Scalloped hem: each stripe ends in a rounded tongue.
+        phase = (x % stripe) - stripe / 2
+        hang = depth + 3 - int(phase * phase / 7)
+        pygame.draw.line(art, color, (x, depth), (x, hang))
+        art.set_at((x, hang + 1), INK)
+    for y in range(0, depth, 3):
+        pygame.draw.line(art, tuple(max(0, c - 26) for c in colors[1]), (0, y + 2), (width, y + 2))
+    pygame.draw.line(art, INK, (0, depth - 1), (width, depth - 1))
+    # Shadow cast by the awning.
+    shade = pygame.Surface((width, 6), pygame.SRCALPHA)
+    shade.fill((20, 12, 8, 70))
+    art.blit(shade, (0, depth + 4))
+
+
+# ---------------------------------------------------------------- the merchant
+
+def merchant(layer, cx, base, style):
+    robe, shade = style["robe"]
+    turban, turban_shade = style["turban"]
+    # Robe: broad shoulders tapering to the counter, lit from the left.
+    pygame.draw.polygon(layer, robe, ((cx - 18, base), (cx - 14, base - 30), (cx - 8, base - 36),
+                                      (cx + 8, base - 36), (cx + 14, base - 30), (cx + 18, base)))
+    pygame.draw.polygon(layer, shade, ((cx + 3, base - 36), (cx + 8, base - 36), (cx + 14, base - 30),
+                                       (cx + 18, base), (cx + 6, base)))
+    pygame.draw.line(layer, shade, (cx, base - 34), (cx, base))
+    pygame.draw.rect(layer, style["sash"], (cx - 16, base - 14, 33, 4))
+    # Raised right hand in greeting.
+    pygame.draw.polygon(layer, robe, ((cx - 14, base - 30), (cx - 24, base - 40), (cx - 21, base - 44),
+                                      (cx - 10, base - 34)))
+    pygame.draw.rect(layer, SKIN[2], (cx - 25, base - 50, 5, 7))
+    pygame.draw.line(layer, SKIN[1], (cx - 21, base - 50), (cx - 21, base - 44))
+    # Head: face and beard.
+    pygame.draw.rect(layer, SKIN[2], (cx - 6, base - 52, 12, 14))
+    pygame.draw.rect(layer, SKIN[1], (cx + 3, base - 52, 3, 14))
+    pygame.draw.polygon(layer, BEARD, ((cx - 6, base - 44), (cx + 6, base - 44), (cx + 5, base - 36),
+                                       (cx, base - 33), (cx - 5, base - 36)))
+    pygame.draw.line(layer, SKIN[2], (cx - 2, base - 42), (cx + 2, base - 42))  # mouth in the beard
+    layer.set_at((cx - 3, base - 48), INK)
+    layer.set_at((cx + 2, base - 48), INK)
+    pygame.draw.line(layer, SKIN[0], (cx, base - 47), (cx, base - 45))
+    # A wrapped turban, wider than the head, with its folds.
+    pygame.draw.ellipse(layer, turban, (cx - 10, base - 63, 20, 13))
+    pygame.draw.ellipse(layer, turban_shade, (cx - 2, base - 62, 12, 11))
+    pygame.draw.ellipse(layer, turban, (cx - 9, base - 62, 14, 10))
+    for fold in range(3):
+        pygame.draw.line(layer, turban_shade, (cx - 8 + fold * 4, base - 54 - fold), (cx - 3 + fold * 4, base - 60))
+
+
+# ---------------------------------------------------------------- goods
+
+def sack(layer, x, y, w, h, content, content_shade):
+    pygame.draw.polygon(layer, BURLAP[1], ((x, y + h), (x + 1, y + 4), (x + w - 1, y + 4), (x + w, y + h)))
+    pygame.draw.polygon(layer, BURLAP[0], ((x + w * 2 // 3, y + 4), (x + w - 1, y + 4), (x + w, y + h),
+                                           (x + w * 2 // 3 + 1, y + h)))
+    pygame.draw.line(layer, BURLAP[2], (x + 1, y + 5), (x + w - 2, y + 5))  # rolled-down lip
+    pygame.draw.ellipse(layer, content, (x + 1, y, w - 2, 7))
+    pygame.draw.ellipse(layer, content_shade, (x + w // 2, y + 2, w // 2 - 1, 4))
+    for stitch in range(y + 8, y + h - 1, 3):
+        layer.set_at((x + 2, stitch), BURLAP[0])
+
+
+def basket(layer, x, y, w, content, content_shade):
+    h = 9
+    pygame.draw.rect(layer, WICKER[1], (x, y + 4, w, h))
+    for row in range(y + 5, y + 4 + h, 2):
+        pygame.draw.line(layer, WICKER[0], (x, row), (x + w - 1, row))
+    pygame.draw.line(layer, WICKER[2], (x, y + 4), (x + w - 1, y + 4))
+    # A heaped cone of spice or dates.
+    pygame.draw.polygon(layer, content, ((x + 1, y + 5), (x + w // 2, y - 2), (x + w - 2, y + 5)))
+    pygame.draw.polygon(layer, content_shade, ((x + w // 2, y - 2), (x + w - 2, y + 5), (x + w // 2 + 1, y + 5)))
+
+
+def jar(layer, x, y, h):
+    w = h * 2 // 3
+    pygame.draw.ellipse(layer, CLAY[1], (x, y + 3, w, h - 3))
+    pygame.draw.ellipse(layer, CLAY[0], (x + w // 2, y + 5, w // 2, h - 7))
+    pygame.draw.rect(layer, CLAY[1], (x + w // 2 - 2, y, 5, 4))
+    pygame.draw.line(layer, CLAY[2], (x + w // 2 - 3, y), (x + w // 2 + 2, y))
+    pygame.draw.line(layer, CLAY[2], (x + 2, y + 7), (x + 2, y + h - 6))
+
+
+def bolt(layer, x, y, w, color, shade):
+    pygame.draw.rect(layer, color, (x, y, w, 6))
+    pygame.draw.line(layer, shade, (x, y + 4), (x + w - 1, y + 4))
+    pygame.draw.line(layer, tuple(min(255, c + 30) for c in color), (x, y + 1), (x + w - 1, y + 1))
+    pygame.draw.ellipse(layer, shade, (x + w - 3, y, 4, 6))
+
+
+def stall(size, port):
+    """The full painted scene for one port, at screen size."""
+    width, height = size[0] // PIXEL, size[1] // PIXEL
+    style = STALLS.get(port, DEFAULT_STALL)
+    random = Random(port)
+    art = pygame.Surface((width, height))
+    horizon = int(height * 0.40)
+    harbour(art, width, horizon, random)
+
+    counter_top = int(height * 0.66)
+    # The packed-sand ground of the souk in front of the counter.
+    dither(art, (0, horizon + 22, width, height - horizon - 22), GROUND[0], GROUND[1], 6)
+
+    figure = pygame.Surface((width, height), pygame.SRCALPHA)
+    merchant(figure, width // 2 + 4, counter_top + 2, style)
+    # A hanging balance from the awning, and stacked jars on a shelf behind.
+    pygame.draw.line(figure, INK, (width // 2 + 30, 18), (width // 2 + 30, counter_top - 30))
+    pygame.draw.line(figure, (176, 140, 70), (width // 2 + 22, counter_top - 30), (width // 2 + 38, counter_top - 30))
+    for side in (22, 38):
+        pygame.draw.line(figure, INK, (width // 2 + side, counter_top - 30), (width // 2 + side, counter_top - 24))
+        pygame.draw.line(figure, (196, 160, 84), (width // 2 + side - 3, counter_top - 23),
+                         (width // 2 + side + 3, counter_top - 23))
+    art.blit(outline(figure), (0, 0))
+
+    # The counter: a plank top over a front of boards.
+    pygame.draw.rect(art, WOOD[1], (6, counter_top, width - 12, 18))
+    for board in range(10, width - 12, 12):
+        pygame.draw.line(art, WOOD[0], (board, counter_top + 3), (board, counter_top + 17))
+    pygame.draw.rect(art, WOOD[3], (4, counter_top - 3, width - 8, 3))
+    pygame.draw.line(art, WOOD[2], (4, counter_top), (width - 5, counter_top))
+    pygame.draw.rect(art, INK, (4, counter_top - 4, width - 8, 23), 1)
+    # Wares laid out on the counter: bolts of cloth and a little heap of salt.
+    goods = pygame.Surface((width, height), pygame.SRCALPHA)
+    bolt(goods, 12, counter_top - 9, 22, (52, 64, 112), (36, 44, 80))
+    bolt(goods, 14, counter_top - 15, 20, (164, 62, 42), (118, 42, 30))
+    bolt(goods, width - 40, counter_top - 9, 24, (214, 196, 150), (170, 150, 108))
+    pygame.draw.polygon(goods, (236, 234, 226), ((width - 66, counter_top - 3), (width - 58, counter_top - 10),
+                                                 (width - 50, counter_top - 3)))
+
+    # Sacks, baskets and jars in front, set out a little differently in each port.
+    floor = counter_top + 24
+    spice = [((176, 52, 34), (126, 36, 26)), ((214, 160, 52), (168, 116, 34)), ((122, 74, 44), (88, 52, 32))]
+    random.shuffle(spice)
+    sack(goods, 6, floor + 4, 20, 22, (240, 238, 230), (204, 200, 190))  # salt
+    basket(goods, 30, floor + 12, 16, *spice[0])
+    basket(goods, 48, floor + 16, 14, *spice[1])
+    jar(goods, 66, floor + 2, 24)
+    jar(goods, 82, floor + 6, 20)
+    basket(goods, 100, floor + 14, 16, (110, 64, 40), (82, 46, 30))  # dates
+    sack(goods, width - 26, floor + 6, 20, 20, *spice[2])
+    lower = height - floor - 22
+    sack(goods, 14, floor + lower - 2, 22, 18, (226, 214, 180), (190, 176, 140))  # grain
+    basket(goods, 42, floor + lower + 6, 18, *spice[0])
+    jar(goods, width - 44, floor + lower - 4, 22)
+    bolt(goods, 64, floor + lower + 12, 30, (52, 64, 112), (36, 44, 80))
+    bolt(goods, 66, floor + lower + 6, 26, (164, 62, 42), (118, 42, 30))
+    art.blit(outline(goods), (0, 0))
+
+    # Awning poles and the awning across the top, framing the scene.
+    for pole in (3, width - 6):
+        pygame.draw.rect(art, WOOD[1], (pole, 14, 3, counter_top - 14))
+        pygame.draw.line(art, WOOD[3], (pole, 14), (pole, counter_top - 4))
+        pygame.draw.rect(art, INK, (pole - 1, 14, 5, counter_top - 14), 1)
+    awning(art, width, style["awning"])
+    pygame.draw.rect(art, INK, (0, 0, width, height), 1)
+    return pygame.transform.scale(art, (width * PIXEL, height * PIXEL))
+
+
+def greeting(port, listings):
+    """What the merchant says: a port's welcome, then the good most wanted and the one in glut."""
+    wanted = min(listings.items(), key=lambda item: item[1].stock / item[1].demand)
+    glutted = max(listings.items(), key=lambda item: item[1].stock / item[1].demand)
+    lines = [OPENINGS.get(port, "Welcome, traveller.")]
+    names = {SALT: "salt", CLOTH: "cloth", SPICES: "spice", FOOD: "food", WATER: "fresh water"}
+    if wanted[1].stock < wanted[1].demand * 0.8:
+        lines.append(f"Bring me {names[wanted[0]]} and I pay well; there is little to be had.")
+    if glutted[1].stock > glutted[1].demand * 1.2:
+        lines.append(f"{names[glutted[0]].capitalize()} is cheap this week. The storerooms are full of it.")
+    return lines
