@@ -4,7 +4,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame
 from pygame import Vector2
 
-import ships
+import shipyard
 import ui
 from market import PRODUCTS
 from sailing import PortTraffic, Voyage, load_chart
@@ -15,6 +15,9 @@ WINDOW_TITLE = f"{TITLE} · Red Sea"
 WINDOW_BACK = (6, 10, 14)
 # Where each port's name sits relative to its pier, in screen pixels on the chart.
 PORT_LABEL_OFFSETS = {"Jeddah": (150, 42), "Suakin": (-96, 66), "Massawa": (-60, 84)}
+
+
+LOT_KEYS = (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4)
 
 
 def draw_port_labels(scene, voyage, fonts):
@@ -36,13 +39,21 @@ def draw_port_labels(scene, voyage, fonts):
                               ((right - 16, tag.centery), (right - 10, tag.centery + 7), (right, tag.centery - 9)), 4)
 
 
-def draw_chart(scene, terrain, water, voyage, traffic, raft_art, dhow_art, fonts, elapsed):
+# Speeds, in tiles per second, at which a vessel's wake is fullest.
+RAFT_FULL_WAY = 4.5
+MERCHANT_FULL_WAY = 3.2
+
+
+def draw_chart(scene, terrain, water, voyage, traffic, raft_art, jalba_art, fonts, elapsed):
     scene.blit(terrain, (0, 0))
     water.draw(scene, elapsed, voyage.position, voyage.water_read_time)
-    vessels = [(ship.position, ship.heading, dhow_art) for ship in traffic.ships]
-    vessels.append((voyage.position, voyage.heading, raft_art))
-    for position, heading, art in sorted(vessels, key=lambda vessel: vessel[0].y):
-        art.draw(scene, chart_point(position), heading, voyage.wind)
+    # Each vessel: position, heading, art, how hard it is moving (0-1), and a phase to keep them out of step.
+    vessels = [(ship.position, ship.heading, jalba_art,
+                ship.speed / MERCHANT_FULL_WAY if ship.destination else 0.0, index + 1)
+               for index, ship in enumerate(traffic.ships)]
+    vessels.append((voyage.position, voyage.heading, raft_art, voyage.speed / RAFT_FULL_WAY, 0))
+    for position, heading, art, way, phase in sorted(vessels, key=lambda vessel: vessel[0].y):
+        art.draw(scene, chart_point(position), heading, voyage.wind, elapsed, way, phase)
     draw_port_labels(scene, voyage, fonts)
 
 
@@ -75,10 +86,11 @@ def main():
     desk = ui.Desk(terrain.get_size())
     water = WaterMotion(chart, painted)
     canvas = pygame.Surface(canvas_size).convert()
-    raft_art, dhow_art = ships.raft_art(), ships.dhow_art()
+    raft_art, jalba_art = shipyard.art("raft"), shipyard.art("jalba")
     clock = pygame.time.Clock()
     voyage, traffic, log = Voyage(chart), PortTraffic(chart), ui.ShipLog()
-    market_open, selected = False, 0
+    market_open, selected, lot = False, 0, 0
+    repeating = False
     fullscreen = False
     scaled = None
 
@@ -92,16 +104,20 @@ def main():
                     return
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and market_open:
                     position = game_point(event.pos, viewport, canvas_size)
-                    _, close, rows = desk.market_layout()
+                    _, close, rows, lots = desk.market_layout()
+                    every = pygame.key.get_mods() & pygame.KMOD_SHIFT
                     if close.collidepoint(position):
                         market_open = False
+                    elif any(chip.collidepoint(position) for chip in lots):
+                        lot = next(index for index, chip in enumerate(lots) if chip.collidepoint(position))
                     else:
                         for index, row in enumerate(rows):
                             if row.collidepoint(position):
                                 selected = index
                                 buy, sell = desk.market_buttons(row)
                                 if buy.collidepoint(position) or sell.collidepoint(position):
-                                    voyage.trade(PRODUCTS[index], buying=buy.collidepoint(position))
+                                    voyage.trade(PRODUCTS[index], buy.collidepoint(position),
+                                                 None if every else ui.LOTS[lot][0])
                 if event.type != pygame.KEYDOWN:
                     continue
                 if event.key == pygame.K_F11:
@@ -128,7 +144,10 @@ def main():
                         step = 1 if event.key == pygame.K_DOWN else -1
                         selected = (selected + step) % len(PRODUCTS)
                     elif event.key in (pygame.K_b, pygame.K_s):
-                        voyage.trade(PRODUCTS[selected], buying=event.key == pygame.K_b)
+                        every = event.mod & pygame.KMOD_SHIFT
+                        voyage.trade(PRODUCTS[selected], event.key == pygame.K_b, None if every else ui.LOTS[lot][0])
+                    elif event.key in LOT_KEYS:
+                        lot = LOT_KEYS.index(event.key)
                 elif event.key in (pygame.K_SPACE, pygame.K_a):
                     voyage.toggle_anchor()
                 elif event.key == pygame.K_c:
@@ -139,6 +158,10 @@ def main():
                     voyage = Voyage(chart)
                     log.clear()
 
+            # Holding Buy or Sell keeps trading while the market is open.
+            if market_open != repeating:
+                pygame.key.set_repeat(*((380, 90) if market_open else (0, 0)))
+                repeating = market_open
             keys = pygame.key.get_pressed()
             if seconds:
                 voyage.update(seconds, int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT]),
@@ -148,8 +171,8 @@ def main():
             cursor = game_point(pygame.mouse.get_pos(), viewport, canvas_size)
             desk.draw(canvas, voyage, log, market_open, selected, cursor, fullscreen)
             scene = canvas.subsurface(desk.chart_rect)
-            draw_chart(scene, terrain, water, voyage, traffic, raft_art, dhow_art, fonts, pygame.time.get_ticks() / 1000)
-            desk.draw_overlay(canvas, voyage, market_open, selected, cursor)
+            draw_chart(scene, terrain, water, voyage, traffic, raft_art, jalba_art, fonts, pygame.time.get_ticks() / 1000)
+            desk.draw_overlay(canvas, voyage, market_open, selected, cursor, lot)
             image = canvas
             if viewport.size != canvas_size:
                 if scaled is None or scaled.get_size() != viewport.size:

@@ -82,23 +82,52 @@ class Hold:
             return f"You don't have any {product.name.lower()} to sell."
         return ""
 
-    def buy(self, product, listing):
-        blocker = self.buy_blocker(product, listing)
-        if blocker:
-            return blocker
-        price, _ = listing.prices(product)
-        listing.stock -= 1
-        self.coins -= price
-        inventory = self.supplies if product in SUPPLIES else self.wares
-        inventory[product] += 1
-        return f"Bought one unit of {product.name.lower()} for {price} coins."
+    def buy(self, product, listing, quantity=1):
+        """Buy up to quantity units, one at a time as the price climbs; None buys all you can."""
+        return self.trade(product, listing, quantity, buying=True)
 
-    def sell(self, product, listing):
-        blocker = self.sell_blocker(product)
-        if blocker:
+    def sell(self, product, listing, quantity=1):
+        """Sell up to quantity units as the price falls; None sells everything aboard."""
+        return self.trade(product, listing, quantity, buying=False)
+
+    def trade(self, product, listing, quantity, buying):
+        units = total = 0
+        blocker = ""
+        while quantity is None or units < quantity:
+            blocker = self.buy_blocker(product, listing) if buying else self.sell_blocker(product)
+            if blocker:
+                break
+            buy_price, sell_price = listing.prices(product)
+            if buying:
+                listing.stock -= 1
+                self.coins -= buy_price
+                inventory = self.supplies if product in SUPPLIES else self.wares
+                inventory[product] += 1
+                total += buy_price
+            else:
+                listing.stock += 1
+                self.wares[product] -= 1
+                self.coins += sell_price
+                total += sell_price
+            units += 1
+        if not units:
             return blocker
-        _, price = listing.prices(product)
-        listing.stock += 1
-        self.wares[product] -= 1
-        self.coins += price
-        return f"Sold one unit of {product.name.lower()} for {price} coins."
+        verb, name = ("Bought" if buying else "Sold"), product.name.lower()
+        amount = "one unit" if units == 1 else f"{units} units"
+        message = f"{verb} {amount} of {name} for {total} coins."
+        # Say why a bulk order stopped short, but not when "all" simply ran its course.
+        if quantity is not None and units < quantity and blocker:
+            message += f" {blocker}"
+        return message
+
+    def quote(self, product, listing, quantity, buying):
+        """How many units an order would fill, and for how many coins in all, without trading."""
+        trial_hold = Hold(self.coins, dict(self.supplies), dict(self.wares))
+        trial_listing = Listing(listing.stock, listing.demand)
+        before = trial_hold.coins
+        trial_hold.trade(product, trial_listing, quantity, buying)
+        if buying:
+            units = trial_hold.owned(product) - self.owned(product)
+        else:
+            units = self.owned(product) - trial_hold.owned(product)
+        return units, abs(trial_hold.coins - before)

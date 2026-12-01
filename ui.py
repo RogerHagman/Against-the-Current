@@ -10,6 +10,7 @@ from random import Random
 import pygame
 from pygame import Vector2
 
+import market_art
 from market import CARGO_LIMIT, CLOTH, FOOD, PRODUCTS, SALT, SPICES, SUPPLIES, SUPPLY_LIMIT, WARES, WATER
 from sailing import CALM_CURRENT_SPEED, MAX_FATIGUE, MAX_HEALTH, MAX_HULL, SUPPLY_RULES, current_at
 from terrain import FONT_DIR, RED_SEA_BOUNDS
@@ -42,6 +43,9 @@ LIGHT_TEXT = (232, 216, 180)
 WIND_BLUE = (52, 112, 150)
 CURRENT_TEAL = (40, 132, 120)
 CARDINALS = ("E", "SE", "S", "SW", "W", "NW", "N", "NE")
+# Lot sizes for trading in bulk: units per order, None for as many as possible.
+LOTS = ((1, "1"), (5, "5"), (10, "10"), (None, "All"))
+STALL_SIZE = (420, 576)
 BREEZES = ((0.85, "Light breeze"), (1.1, "Gentle breeze"), (1.35, "Moderate breeze"), (99, "Fresh breeze"))
 
 
@@ -378,6 +382,7 @@ class Desk:
         self.icons = {name: make_icon(name) for name in ICON_ROWS}
         self.dial = Dial(self.fonts)
         self.market_panel, self.market_paper = framed_panel(self.market_rect().size, 19, border=6)
+        self.stalls = {}
         self.shade = pygame.Surface(chart_size, pygame.SRCALPHA)
         self.shade.fill((8, 14, 20, 150))
         self.banner, self.banner_paper = framed_panel((1110, 234), 23, border=5)
@@ -388,17 +393,21 @@ class Desk:
 
     # --- layout of the market, shared with mouse handling in main.py
     def market_rect(self):
-        rect = pygame.Rect(0, 0, 1356, 360 + 96 * len(PRODUCTS))
+        rect = pygame.Rect(0, 0, 1800, 420 + 96 * len(PRODUCTS))
         rect.center = self.chart_rect.center
         rect.x -= rect.x % PIXEL
         rect.y -= rect.y % PIXEL
         return rect
 
     def market_layout(self):
+        """Panel, Leave button, one rect per good, and the lot-size chips."""
         panel = self.market_rect()
+        left = panel.x + 48 + STALL_SIZE[0] + 42
         close = pygame.Rect(panel.right - 230, panel.top + 52, 160, 57)
-        rows = [pygame.Rect(panel.x + 60, panel.y + 222 + row * 96, panel.width - 120, 81) for row in range(len(PRODUCTS))]
-        return panel, close, rows
+        rows = [pygame.Rect(left, panel.y + 222 + row * 96, panel.right - 60 - left, 81) for row in range(len(PRODUCTS))]
+        lots = [pygame.Rect(panel.right - 70 - (len(LOTS) - index) * 96, panel.y + 128, 84, 46)
+                for index in range(len(LOTS))]
+        return panel, close, rows, lots
 
     @staticmethod
     def market_buttons(row):
@@ -410,10 +419,10 @@ class Desk:
         self.draw_sidebar(canvas, voyage, log)
         self.draw_footer(canvas, voyage, market_open, fullscreen)
 
-    def draw_overlay(self, canvas, voyage, market_open, selected, cursor):
+    def draw_overlay(self, canvas, voyage, market_open, selected, cursor, lot=0):
         # Drawn after the chart, over it.
         if market_open and voyage.docked:
-            self.draw_market(canvas, voyage, selected, cursor)
+            self.draw_market(canvas, voyage, selected, cursor, lot)
         elif voyage.failed:
             self.draw_failed(canvas, voyage)
 
@@ -545,8 +554,8 @@ class Desk:
         if voyage.failed:
             keys = (("Enter", "Set out again"), ("Esc", "Quit"))
         elif market_open:
-            keys = (("Up / Down", "Choose a good"), ("B", "Buy"), ("S", "Sell"), ("T / Esc", "Leave market"),
-                    ("E", "Cast off"))
+            keys = (("Up / Down", "Choose a good"), ("1-4", "Lot size"), ("B", "Buy"), ("S", "Sell"),
+                    ("Shift", "All"), ("T / Esc", "Leave market"), ("E", "Cast off"))
         else:
             port = voyage.nearby_port()
             dock = "Cast off" if voyage.docked else f"Dock at {port.name}" if port else "Dock at a pier"
@@ -569,23 +578,59 @@ class Desk:
             label = text(canvas, small, action, (chip.right + 12, chip.centery), LIGHT_TEXT, "midleft")
             x = label.right + 34
 
-    def draw_market(self, canvas, voyage, selected, cursor):
+    def stall(self, port):
+        if port not in self.stalls:
+            self.stalls[port] = market_art.stall(STALL_SIZE, port)
+        return self.stalls[port]
+
+    def draw_market(self, canvas, voyage, selected, cursor, lot=0):
         fonts = self.fonts
         canvas.blit(self.shade, self.chart_rect)
-        panel, close, rows = self.market_layout()
+        panel, close, rows, lots = self.market_layout()
         canvas.blit(self.market_panel, panel)
-        text(canvas, fonts["heading"], "The market of", (panel.x + 64, panel.y + 52), RUBRIC)
-        text(canvas, fonts["market_title"], voyage.docked.name, (panel.x + 60, panel.y + 80))
+        port = voyage.docked.name
+        listings = voyage.markets[port]
+
+        # The merchant's stall, and what he has to say about the market today.
+        scene = pygame.Rect((panel.x + 48, panel.y + 48), STALL_SIZE)
+        canvas.blit(self.stall(port), scene)
+        speech = pygame.Rect(scene.x, scene.bottom + 12, scene.width, panel.bottom - 48 - scene.bottom - 12)
+        pygame.draw.rect(canvas, PARCHMENT_SHADE, speech, border_radius=3)
+        pygame.draw.rect(canvas, INK, speech, 3, border_radius=3)
+        y = speech.y + 14
+        for index, line in enumerate(market_art.greeting(port, listings)):
+            font = fonts["small"] if index == 0 else fonts["italic"]
+            for part in wrap(font, line, speech.width - 32):
+                if y + font.get_linesize() > speech.bottom - 8:
+                    break
+                text(canvas, font, part, (speech.x + 16, y), INK if index == 0 else INK_SOFT)
+                y += font.get_linesize() - 3
+            y += 6
+
+        left = rows[0].x
+        text(canvas, fonts["heading"], "The market of", (left + 4, panel.y + 52), RUBRIC)
+        text(canvas, fonts["market_title"], port, (left, panel.y + 80))
         hover = close.collidepoint(cursor)
         pygame.draw.rect(canvas, PARCHMENT_SHADE if hover else PARCHMENT, close, border_radius=3)
         pygame.draw.rect(canvas, INK, close, 3, border_radius=3)
         text(canvas, fonts["body"], "Leave", close.center, INK, "center")
+        # Lot size: how many units each Buy or Sell moves.
+        text(canvas, fonts["small"], "Lot", (lots[0].x - 16, lots[0].centery), INK_SOFT, "midright")
+        for index, (chip, (_, label)) in enumerate(zip(lots, LOTS)):
+            chosen = index == lot
+            fill = RUBRIC if chosen else BRASS_LIGHT if chip.collidepoint(cursor) else PARCHMENT
+            pygame.draw.rect(canvas, fill, chip, border_radius=3)
+            pygame.draw.rect(canvas, INK, chip, 3, border_radius=3)
+            text(canvas, fonts["bold"], label, chip.center, PARCHMENT if chosen else INK, "center")
+
         columns = ((70, "Good"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"), (1050, "Aboard"))
         for offset, title in columns:
-            text(canvas, fonts["small"], title, (rows[0].x + offset, panel.y + 184), INK_SOFT)
-        listings = voyage.markets[voyage.docked.name]
+            text(canvas, fonts["small"], title, (left + offset, panel.y + 184), INK_SOFT)
+        focus = selected
         for index, (product, row) in enumerate(zip(PRODUCTS, rows)):
             listing = listings[product]
+            if row.collidepoint(cursor):
+                focus = index
             if index == selected:
                 pygame.draw.rect(canvas, PARCHMENT_SHADE, row, border_radius=3)
                 pygame.draw.rect(canvas, RUBRIC, (row.x - 18, row.y + 18, 9, row.height - 36))
@@ -607,8 +652,22 @@ class Desk:
                 text(canvas, fonts["italic"], "for the voyage", (sell_button.x + 8, row.y + 24), INK_FAINT)
                 aboard = f"{voyage.hold.owned(product)} / {SUPPLY_LIMIT}"
             text(canvas, fonts["bold"], aboard, (row.x + 1050, row.y + 20))
-        text(canvas, fonts["italic"], f"Prices in coins per unit. Your purse holds {voyage.hold.coins:,}.",
-             (panel.x + 64, panel.bottom - 76), INK_SOFT)
+
+        # What the chosen lot would cost or bring for the good under the cursor (or the selected one).
+        product = PRODUCTS[focus]
+        quantity, label = LOTS[lot]
+        listing = listings[product]
+        units, cost = voyage.hold.quote(product, listing, quantity, buying=True)
+        name = product.name.lower()
+        size = "all you can" if quantity is None else str(quantity)
+        parts = [f"Buy {size} {name}: {units} for {cost:,} coins" if units else f"Buy {size} {name}: none to be had"]
+        if product in WARES:
+            units, gain = voyage.hold.quote(product, listing, quantity, buying=False)
+            parts.append(f"sell: {units} for {gain:,} coins" if units else "sell: nothing aboard")
+        y = rows[-1].bottom + 30
+        text(canvas, fonts["bold"], "  ·  ".join(parts), (left + 4, y), INK)
+        text(canvas, fonts["italic"], f"Prices are per unit and move with each one traded. Your purse holds "
+             f"{voyage.hold.coins:,} coins.", (left + 4, panel.bottom - 76), INK_SOFT)
 
     def price_button(self, canvas, rect, value, enabled, cursor):
         hover = enabled and rect.collidepoint(cursor)
