@@ -234,6 +234,76 @@ def cog(wind_angle):
     return model
 
 
+@ship_type("balinger", "Balinger", "Channel and Biscay", "14th-15th century")
+def balinger(wind_angle):
+    """The small, quick clinker ship of the Channel: coaster, despatch boat and raider.
+
+    After English and Breton records and seals: a low open clinker hull with a raked stem, a single
+    square sail, a stern rudder, and a few sweeps a side to work in and out of harbour or chase in a calm.
+    """
+    model = Model()
+    length, beam, freeboard = 36, 10, 5.4
+    bands = ((0.0, 0.3, "oak"), (0.3, 0.62, "oak_b"), (0.62, 0.86, "oak"), (0.86, 1.0, "rail"))
+    shape = hull(model, length, beam, freeboard, bands, sheer=0.26, bilge=0.9,
+                 seams=((0.3, "lap"), (0.62, "lap")))
+    stem_top = shape.bow + (2.8, 0, 2.6)
+    stern_top = shape.stern + (-2.0, 0, 2.0)
+    post(model, shape.waterline[-1] + (-0.5, 0, 0), stem_top, 1.1, "oak_b")
+    post(model, shape.waterline[0] + (-0.5, 0, 0), stern_top, 1.1, "oak_b")
+    stern_rudder(model, shape.waterline[0] + (-0.8, 0, 0), freeboard * 1.25, 3.6, "oak")
+    oars(model, shape, 5, -8.0, 9.0, 7.0)
+
+    model.prism((-1.0, -2.0, 2.6), (-1.0, 2.0, 2.6), 1.4, "cask", "cargo")
+    model.person(-14.5, 0.4, freeboard * 1.05, headcloth=None, body="tunic", pose="steer")
+    model.person(10.0, -1.2, 2.4, headcloth="madder", body="tunic", pose="haul")
+
+    head, foot_a, foot_b, rig = square_rig(model, 2.0, 2.0, 34, 30.0, freeboard + 2.6, 9.5, 10.5, wind_angle,
+                                           "sail", rows=5)
+    model.lines += [(head, stem_top, None), (head, stern_top, None),
+                    (foot_a, Vector3(-8, -beam * 0.45, freeboard), rig),
+                    (foot_b, Vector3(-8, beam * 0.45, freeboard), rig)]
+    return model
+
+
+@ship_type("hulk", "Hulk", "North Sea and Baltic", "14th-15th century")
+def hulk(wind_angle):
+    """The great round-hulled bulk carrier of the later Hanse, outgrowing the cog.
+
+    After the seal of New Shoreham (1295) and Hanseatic seals of the 1400s: a deep banana-shaped hull
+    whose planking sweeps up to end at the gunwale with no stem or sternpost, castles built onto both
+    ends, a single great square sail and a fighting top at the masthead.
+    """
+    model = Model()
+    length, beam, freeboard = 56, 18, 10.0
+    bands = ((0.0, 0.2, "pitch"), (0.2, 0.42, "oak"), (0.42, 0.62, "oak_b"), (0.62, 0.82, "oak"),
+             (0.82, 1.0, "rail"))
+    # Planks run up to meet at either end: a high, curving sheer and no posts at all.
+    shape = hull(model, length, beam, freeboard, bands, sheer=0.62, stern_sheer=0.55, bilge=0.97,
+                 seams=((0.2, "lap"), (0.42, "lap"), (0.62, "lap")))
+    stern_rudder(model, shape.waterline[0] + (-0.6, 0, 0), freeboard * 1.35, 5.0, "oak")
+    castle(model, 16.0, 27.0, freeboard * 1.3, 5.6, shape.at(21).y * 0.92, "oak_b")
+    castle(model, -27.5, -15.0, freeboard * 1.25, 6.4, shape.at(-21).y * 0.94, "oak_b")
+    beam_ends(model, shape, (-9, -2, 5, 12), 0.6)
+
+    for x in (-8.0, -3.0, 2.0, 7.0):
+        model.prism((x, -3.4, 4.8), (x, 3.4, 4.8), 1.9, "cask", "cargo")
+    model.box((11.0, 0, 4.6), (4.4, 7.0, 3.6), "bale", "cargo")
+    for x, y, hood in ((-11.0, 2.6, "madder"), (0.0, -3.0, None), (9.0, 3.0, "indigo")):
+        model.person(x, y, 4.0, headcloth=hood, body="tunic", pose="haul" if hood is None else "stand")
+    model.person(-21.0, 0.6, freeboard * 1.25 + 6.4, headcloth="madder", body="tunic", pose="steer")
+    model.person(21.0, -1.0, freeboard * 1.3 + 5.6, headcloth=None, body="tunic")
+
+    # A tiny topsail stands in for the fighting top's crow's nest: the top itself is the box under it.
+    head, foot_a, foot_b, rig = square_rig(model, 0.0, 3.0, 62, 47.0, freeboard + 5.0, 14.5, 16.0, wind_angle,
+                                           "sail", rows=7, topsail=(58.0, 54.0, 3.0, 3.4))
+    model.lines += [(head, shape.bow + (0, 0, 4.0), None), (head, shape.stern + (0, 0, 4.0), None),
+                    (head, Vector3(-10, beam * 0.48, freeboard), None),
+                    (head, Vector3(-10, -beam * 0.48, freeboard), None),
+                    (foot_a, Vector3(-13, -beam * 0.45, freeboard * 1.05), rig),
+                    (foot_b, Vector3(-13, beam * 0.45, freeboard * 1.05), rig)]
+    return model
+
+
 @ship_type("nef", "Nave", "Mediterranean", "13th century")
 def nef(wind_angle):
     """A Genoese or Venetian round ship of the crusading fleets.

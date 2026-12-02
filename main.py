@@ -6,17 +6,14 @@ from pygame import Vector2
 
 import shipyard
 import ui
+from close import CloseView
+from menu import Menu
 from port_ui import PortScreen
 from sailing import PortTraffic, Voyage, load_chart
 from terrain import Camera, WaterMotion, chart_point, paint_chart
 
 TITLE = "Against the Current"
-WINDOW_TITLE = f"{TITLE} · Red Sea"
 WINDOW_BACK = (6, 10, 14)
-# Where each port's name sits relative to its pier, in screen pixels on the chart.
-PORT_LABEL_OFFSETS = {"Jeddah": (150, 42), "Suakin": (-96, 66), "Massawa": (-60, 84), "Quseir": (-120, 40),
-                      "Aden": (0, -60)}
-
 
 
 def draw_port_labels(scene, voyage, fonts, camera):
@@ -24,7 +21,7 @@ def draw_port_labels(scene, voyage, fonts, camera):
         if not camera.visible(chart_point(port.position), margin=40):
             continue
         x, y = camera.to_view(chart_point(port.position))
-        dx, dy = PORT_LABEL_OFFSETS.get(port.name, (0, 48))
+        dx, dy = voyage.sea.port(port.name).label_offset
         visited = port in voyage.visited
         image = fonts["bold"].render(port.name, True, ui.INK)
         tag = image.get_rect(center=(x + dx, y + dy)).inflate(30, 10)
@@ -116,8 +113,45 @@ def game_point(position, viewport, canvas_size):
     return ((x - viewport.x) * canvas_size[0] / viewport.width, (y - viewport.y) * canvas_size[1] / viewport.height)
 
 
-def main():
-    chart = load_chart()
+def present(window, canvas, scaled=None):
+    """Scale the canvas into the window, letterboxed. Returns the scaled surface for reuse."""
+    canvas_size = canvas.get_size()
+    viewport = viewport_for(window.get_size(), canvas_size)
+    image = canvas
+    if viewport.size != canvas_size:
+        if scaled is None or scaled.get_size() != viewport.size:
+            scaled = pygame.Surface(viewport.size).convert()
+        image = pygame.transform.smoothscale(canvas, viewport.size, scaled)
+    if viewport.size != window.get_size():
+        window.fill(WINDOW_BACK)
+    window.blit(image, viewport)
+    pygame.display.flip()
+    return scaled
+
+
+def choose_sea(window, canvas, fonts):
+    """The opening menu. Returns the chosen sea, or None when the player quits."""
+    menu = Menu(fonts)
+    clock = pygame.time.Clock()
+    scaled = None
+    while True:
+        clock.tick(30)
+        viewport = viewport_for(window.get_size(), canvas.get_size())
+        for event in pygame.event.get():
+            position = getattr(event, "pos", None)
+            choice = menu.handle(event, position and game_point(position, viewport, canvas.get_size()))
+            if choice is False:
+                return None
+            if choice:
+                menu.draw(canvas, painting=True)
+                present(window, canvas)
+                return choice
+        menu.draw(canvas)
+        scaled = present(window, canvas, scaled)
+
+
+def main(sea=None):
+    """Run the game. With no sea given, the opening menu asks which sea to start in."""
     pygame.display.init()
     pygame.font.init()
     canvas_size = ui.CANVAS_SIZE
@@ -125,18 +159,26 @@ def main():
     scale = min(1, max(1, desktop[0] - 50) / canvas_size[0], max(1, desktop[1] - 100) / canvas_size[1])
     windowed_size = tuple(max(1, round(side * scale)) for side in canvas_size)
     window = pygame.display.set_mode(windowed_size, pygame.RESIZABLE)
-    pygame.display.set_caption(WINDOW_TITLE)
+    pygame.display.set_caption(TITLE)
 
     fonts = ui.load_fonts()
+    canvas = pygame.Surface(canvas_size).convert()
+    if sea is None:
+        sea = choose_sea(window, canvas, fonts)
+        if sea is None:
+            pygame.quit()
+            return
+    pygame.display.set_caption(f"{TITLE} · {sea.name}")
+    chart = load_chart(sea)
     painted = paint_chart(chart, ui.chart_fonts(fonts))
     terrain = painted.surface.convert()
     desk = ui.Desk()
-    camera = Camera(terrain.get_size(), desk.chart_rect.size)
+    camera = Camera(terrain.get_size(), desk.chart_rect.size, chart.sea.bounds)
     factor = min(desk.chart_rect.width / terrain.get_width(), (desk.chart_rect.height - 90) / terrain.get_height())
     overview = pygame.transform.smoothscale_by(terrain, factor)
     show_overview = False
+    close_view, show_close = None, False
     water = WaterMotion(chart, painted)
-    canvas = pygame.Surface(canvas_size).convert()
     fleet = Fleet()
     port = PortScreen(desk)
     clock = pygame.time.Clock()
@@ -180,6 +222,13 @@ def main():
                     port.open = not port.open
                 elif event.key == pygame.K_m and not port.open:
                     show_overview = not show_overview
+                elif event.key == pygame.K_z and not port.open:
+                    # The close view: the water round the ship four times nearer, ports drawn in full.
+                    show_close = not show_close
+                    if show_close and close_view is None:
+                        close_view = CloseView(chart, painted, voyage.prosperity)
+                    if show_close:
+                        close_view.origin = None
                 elif port.open and voyage.docked:
                     port.handle_key(event, voyage, traffic.ventures)
                 elif event.key in (pygame.K_UP, pygame.K_DOWN) and voyage.vessel.sails:
@@ -212,24 +261,23 @@ def main():
             log.watch(voyage)
             camera.follow(voyage.position, seconds)
             cursor = game_point(pygame.mouse.get_pos(), viewport, canvas_size)
-            desk.draw(canvas, voyage, log, port_open, fullscreen, camera.bounds())
             scene = canvas.subsurface(desk.chart_rect)
-            draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, pygame.time.get_ticks() / 1000, camera)
+            elapsed = pygame.time.get_ticks() / 1000
+            if show_close:
+                close_view.update_towns(voyage.prosperity)
+                close_view.follow(voyage.position, close_view.view_size(scene), seconds)
+                desk.draw(canvas, voyage, log, port_open, fullscreen, close_view.bounds(scene), close=True)
+                close_view.draw(scene, voyage, traffic, fleet, fonts, elapsed, seconds)
+            else:
+                desk.draw(canvas, voyage, log, port_open, fullscreen, camera.bounds())
+                draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, camera)
             if show_overview and not port_open:
                 draw_overview(canvas, desk.chart_rect, overview, voyage, traffic, fonts, camera)
             if port_open:
                 port.draw(canvas, voyage, traffic.ventures, cursor)
             elif voyage.failed:
                 desk.draw_failed(canvas, voyage)
-            image = canvas
-            if viewport.size != canvas_size:
-                if scaled is None or scaled.get_size() != viewport.size:
-                    scaled = pygame.Surface(viewport.size).convert()
-                image = pygame.transform.smoothscale(canvas, viewport.size, scaled)
-            if viewport.size != window.get_size():
-                window.fill(WINDOW_BACK)
-            window.blit(image, viewport)
-            pygame.display.flip()
+            scaled = present(window, canvas, scaled)
     finally:
         pygame.quit()
 

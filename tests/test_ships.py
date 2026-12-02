@@ -6,7 +6,8 @@ from pygame import Vector2
 
 from market import SALT, WATER
 from sailing import MAX_HULL, Voyage, load_chart
-from vessels import JALBA, MARKAB, RAFT, SAILOR_WAGE, SIGNING_FEE, SUNBUQ, crew_factor, polar, trade_in
+from vessels import (JALBA, MARKAB, RAFT, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE, SIGNING_FEE, SUNBUQ, crew_factor,
+                     polar, trade_in)
 
 CHART = load_chart()
 
@@ -55,9 +56,18 @@ class Rigs(unittest.TestCase):
         beating = sail(ship, 150, east)
         self.assertGreater(running, reaching)
         self.assertGreater(reaching, beating * 3)
-        # Struck sails leave her drifting.
-        ship.sail = 0
-        self.assertLess(sail(ship, 0, east), running / 4)
+        # Close-reefed she goes slowly, but no sail setting stops her: only the anchor does.
+        ship.sail, ship.spread = len(SAIL_SETTINGS) - 1, 1.0
+        full = sail(ship, 0, east, seconds=2)
+        ship.sail, ship.spread = 0, SAIL_SPREAD[0]
+        reefed = sail(ship, 0, east, seconds=2)
+        self.assertLess(reefed, full / 2)
+        self.assertGreater(reefed, full / 8)
+        ship.anchored = True
+        start = ship.position.copy()
+        for _ in range(60):
+            ship.update(1 / 30, 0, False, False)
+        self.assertLess(start.distance_to(ship.position), 0.05)
 
     def test_a_sunbuq_points_higher_than_a_jalba(self):
         sunbuq, jalba = docked(), docked()
@@ -66,18 +76,47 @@ class Rigs(unittest.TestCase):
         sunbuq.crew, jalba.crew = SUNBUQ.crew_min, JALBA.crew_min
         self.assertGreater(sail(sunbuq, 118, Vector2(1.2, 0)), sail(jalba, 118, Vector2(1.2, 0)) * 1.5)
 
-    def test_up_and_down_trim_the_sails(self):
+    def test_up_and_down_reef_and_shake_out(self):
+        ship = docked()
+        ship.buy_vessel(SUNBUQ)
+        self.assertEqual(SAIL_SETTINGS[ship.sail], "Full sail")
+        for _ in range(4):
+            ship.trim(-1)
+        self.assertEqual(SAIL_SETTINGS[ship.sail], "Close-reefed")
+        self.assertIn("anchor", ship.notice)  # there is no setting below close-reefed
+        ship.trim(1)
+        self.assertEqual(SAIL_SETTINGS[ship.sail], "Two reefs")
+        raft = docked()
+        raft.trim(-1)
+        self.assertEqual(raft.sail, len(SAIL_SETTINGS) - 1)  # the raft paddles; it has nothing to reef
+
+    def test_the_crew_takes_time_to_reef(self):
         ship = docked()
         ship.buy_vessel(SUNBUQ)
         ship.trim(-1)
         ship.trim(-1)
-        ship.trim(-1)
-        self.assertEqual(ship.sail, 0)
-        ship.trim(1)
-        self.assertEqual(ship.sail, 1)
+        ship.handle_sail(0.2)
+        self.assertGreater(ship.spread, SAIL_SPREAD[ship.sail])  # still taking the reefs in
+        short = docked()
+        short.buy_vessel(SUNBUQ)
+        short.crew = SUNBUQ.crew_min
+        ship.crew = 0
+        for voyage in (ship, short):
+            voyage.spread, voyage.sail = 1.0, 0
+            voyage.handle_sail(0.5)
+        self.assertLess(short.spread, ship.spread)  # a full crew reefs faster
+
+    def test_a_ship_needs_way_on_to_steer(self):
+        ship = docked()
+        ship.buy_vessel(SUNBUQ)
+        ship.speed = 0
+        still = ship.steerage()
+        ship.speed = SUNBUQ.full_way
+        self.assertLess(still, 0.5)
+        self.assertEqual(ship.steerage(), 1.0)
         raft = docked()
-        raft.trim(-1)
-        self.assertEqual(raft.sail, 2)  # the raft paddles; it has nothing to trim
+        raft.speed = 0
+        self.assertEqual(raft.steerage(), 1.0)  # the paddle turns her on the spot
 
 
 class Shipwright(unittest.TestCase):
@@ -158,6 +197,29 @@ class Crew(unittest.TestCase):
         voyage.update(24, 0, False, False)
         self.assertEqual((voyage.crew, voyage.hold.coins), (4, 0))
         self.assertIn("deserted", voyage.notice)
+
+
+
+class Amenities(unittest.TestCase):
+    def test_a_port_only_offers_what_it_has(self):
+        from seas import NARROW_SEAS
+        from vessels import COG
+        chart = load_chart(NARROW_SEAS)
+        names = [port.name for port in chart.ports]
+        voyage = Voyage(chart, Random(2))
+        voyage.hold.coins = 50000
+        voyage.position = chart.ports[names.index("Calais")].position
+        voyage.toggle_dock()
+        voyage.buy_vessel(COG)
+        self.assertIs(voyage.vessel, RAFT)
+        self.assertIn("no shipyard", voyage.notice)
+        voyage.toggle_dock()
+        voyage.position = chart.ports[names.index("Bristol")].position
+        voyage.toggle_dock()
+        voyage.deposit(100)
+        self.assertIn("no counting house", voyage.notice)
+        voyage.buy_vessel(COG)
+        self.assertIs(voyage.vessel, COG)
 
 
 if __name__ == "__main__":

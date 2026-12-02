@@ -6,6 +6,7 @@ import pygame
 
 import main as game
 import sailing
+from seas import NARROW_SEAS, RED_SEA
 from vessels import SUNBUQ
 
 
@@ -59,7 +60,7 @@ class Play(unittest.TestCase):
                  70: [key(pygame.K_m)], 80: [key(pygame.K_m)], 120: [key(pygame.K_F11)], 130: [key(pygame.K_F11)],
                  160: []}
         with Script(steps, start_port=None) as run:
-            game.main()
+            game.main(RED_SEA)
         self.assertIn("Anchor raised.", run.notices)
         self.assertIn("Repeatedly reading the water adds fatigue.", run.notices)
 
@@ -82,7 +83,7 @@ class Play(unittest.TestCase):
             60: [],
         }
         with Script(steps, coins=6000) as run:
-            game.main()
+            game.main(RED_SEA)
         voyage = run.voyage
         text = "\n".join(run.notices)
         self.assertIn("Bought 5 units of salt", text)
@@ -93,12 +94,64 @@ class Play(unittest.TestCase):
         self.assertEqual(round(voyage.account.deposit), 1000)
         self.assertEqual(sum(voyage.account.shares.values()), 1)
         self.assertIsNone(voyage.docked)
-        self.assertEqual(voyage.sail, 1)
-        self.assertIn("Half sail.", text)
+        self.assertEqual(voyage.sail, 2)
+        self.assertIn("One reef.", text)
+
+    def test_the_menu_starts_a_voyage_in_the_narrow_seas(self):
+        steps = {2: [key(pygame.K_RIGHT)], 3: [key(pygame.K_RETURN)], 8: [key(pygame.K_SPACE)],
+                 9: [key(pygame.K_DOWN)], 40: []}
+        with Script(steps, start_port=None) as run:
+            game.main()
+        voyage = run.voyage
+        self.assertIs(voyage.sea, NARROW_SEAS)
+        self.assertEqual(voyage.chart.ports[0].name, "London")
+        self.assertIn("London", run.notices[0])
+
+    def test_the_close_view_follows_the_ship_and_draws_the_town(self):
+        frames = []
+        steps = {3: [key(pygame.K_z)], 5: [key(pygame.K_SPACE)], 70: [key(pygame.K_z)], 80: [key(pygame.K_z)],
+                 120: []}
+        with Script(steps, start_port=0, record=lambda run: frames.append(time.perf_counter())) as run:
+            game.main(NARROW_SEAS)
+        gaps = sorted(b - a for a, b in zip(frames[10:], frames[11:]))
+        self.assertLess(gaps[len(gaps) // 2], 0.06)  # chunks paint a few a frame; the loop keeps going
+
+    def test_every_port_shows_its_amenities_up_close(self):
+        import close
+        import terrain
+        for sea in (RED_SEA, NARROW_SEAS):
+            chart = sailing.load_chart(sea)
+            view = close.CloseView(chart, terrain.Painted(pygame.Surface((8, 8)), b"", b"", (8, 8)))
+            for port in chart.ports:
+                kinds = {building.kind for building in view.towns[port.name].buildings}
+                offered = {"shipwright": "shipyard"}
+                for amenity in sea.port(port.name).amenities:
+                    self.assertIn(offered.get(amenity, amenity), kinds, port.name)
+                self.assertEqual("shipyard" in kinds, "shipwright" in sea.port(port.name).amenities, port.name)
+                self.assertIn("pier", kinds)
+
+    def test_industries_stand_on_ground_that_suits_them_and_grow_with_the_town(self):
+        import town
+        chart = sailing.load_chart(NARROW_SEAS)
+        london = chart.ports[0]
+        poor = town.lay_out(chart, NARROW_SEAS, london, prosperity=0)
+        rich = town.lay_out(chart, NARROW_SEAS, london, prosperity=40)
+        industries = lambda laid: [b for b in laid.buildings if b.kind in town.INDUSTRY]
+        self.assertLess(len(industries(poor)), len(industries(rich)))
+        for building in industries(rich):
+            tile = chart.rows[int(building.y // town.CELL)][int(building.x // town.CELL)]
+            self.assertIn(tile, town.INDUSTRY[building.kind].terrains, building.kind)
+        invested = town.lay_out(chart, NARROW_SEAS, london, prosperity=0, invested=("windmill",))
+        self.assertIn("windmill", [b.kind for b in industries(invested)])
+
+    def test_quitting_from_the_menu(self):
+        with Script({2: [key(pygame.K_ESCAPE)]}, start_port=None) as run:
+            game.main()
+        self.assertIsNone(run.voyage)
 
     def test_the_loop_keeps_pace(self):
         with Script({200: []}, start_port=None) as run:
-            game.main()
+            game.main(RED_SEA)
         frames = sorted(b - a for a, b in zip(run.times[20:], run.times[21:]))
         # Generous, so a busy machine doesn't fail it: the median frame well inside 1/30 s.
         self.assertLess(frames[len(frames) // 2], 1 / 30)

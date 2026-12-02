@@ -13,7 +13,7 @@ from pygame import Vector2
 from market import CLOTH, FOOD, SALT, SPICES, SUPPLIES, WARES, WATER
 from sailing import CALM_CURRENT_SPEED, MAX_FATIGUE, MAX_HEALTH, MAX_HULL, current_at
 from terrain import FONT_DIR, TILE
-from vessels import SAIL_SETTINGS
+from vessels import SAIL_SETTINGS, SAIL_SPREAD
 
 PIXEL = 3
 CANVAS_SIZE = (2560, 1440)
@@ -411,12 +411,13 @@ class Desk:
         self.static.blit(self.sidebar, self.sidebar_rect)
 
     # --- drawing
-    def draw(self, canvas, voyage, log, port_open, fullscreen, bounds):
-        """bounds: the west, south, east and north edges of the chart in view, for the degree scale."""
+    def draw(self, canvas, voyage, log, port_open, fullscreen, bounds, close=False):
+        """bounds: the west, south, east and north edges of the chart in view, for the degree scale.
+        close: whether the close view is showing."""
         canvas.blit(self.static, (0, 0))
         self.scale.draw(canvas, bounds)
         self.draw_sidebar(canvas, voyage, log)
-        self.draw_footer(canvas, voyage, port_open, fullscreen)
+        self.draw_footer(canvas, voyage, port_open, fullscreen, close)
 
     def section(self, canvas, y, title, aside=None):
         x, right = self.paper.x + 30, self.paper.right - 30
@@ -437,7 +438,7 @@ class Desk:
 
         # Navigation
         y = self.section(canvas, y + 104, "Navigation")
-        current = current_at(voyage.position) if voyage.water_read_time > 0 else None
+        current = current_at(voyage.position, voyage.sea.currents) if voyage.water_read_time > 0 else None
         self.dial.draw(canvas, (x + 112, y + 120), voyage.heading, voyage.wind, current)
         column = x + 250
         bearing = round(voyage.heading + 90) % 360
@@ -523,7 +524,10 @@ class Desk:
             short = voyage.crew < vessel.crew_min
             crew = f"Crew {voyage.crew} of {vessel.crew_min}-{vessel.crew_max}"
             text(canvas, fonts["body"], crew, (x, y - 2), RUBRIC if short else INK)
-            text(canvas, fonts["bold"], SAIL_SETTINGS[voyage.sail], (right, y - 2), INK, "topright")
+            goal = SAIL_SPREAD[voyage.sail]
+            setting = (SAIL_SETTINGS[voyage.sail] if abs(voyage.spread - goal) < 0.01
+                       else "Reefing..." if voyage.spread > goal else "Shaking out...")
+            text(canvas, fonts["bold"], setting, (right, y - 2), INK, "topright")
             drive = voyage.sail_drive() if not (voyage.docked or voyage.anchored) else 0.0
             gauge(canvas, pygame.Rect(x, y + 38, (right - x) // PIXEL * PIXEL, 9), drive, WIND_BLUE)
             note = "short-handed" if short else f"wages {voyage.wages} a day" if voyage.crew else ""
@@ -550,7 +554,7 @@ class Desk:
                 y += font.get_linesize() - 4
             y += 6
 
-    def draw_footer(self, canvas, voyage, port_open, fullscreen):
+    def draw_footer(self, canvas, voyage, port_open, fullscreen, close=False):
         y = self.chart_rect.bottom + FRAME + 22
         if voyage.failed:
             keys = (("Enter", "Set out again"), ("Esc", "Quit"))
@@ -561,12 +565,12 @@ class Desk:
             port = voyage.nearby_port()
             dock = "Cast off" if voyage.docked else f"Dock at {port.name}" if port else "Dock at a pier"
             if voyage.vessel.sails:
-                helm = (("Up / Down", "More / less sail"), ("Left / Right", "Steer"))
+                helm = (("Up / Down", "Shake out / take in a reef"), ("Left / Right", "Steer"))
             else:
                 helm = (("Up", "Paddle"), ("Down", "Brake"), ("Left / Right", "Steer"))
             keys = helm + (("Space", "Raise anchor" if voyage.anchored else "Drop anchor"), ("C", "Read the water"),
                            ("E", dock), ("R", "Repair"))
-            keys += (("M", "Whole chart"),)
+            keys += (("Z", "Chart" if close else "Close view"), ("M", "Whole chart"))
             if voyage.docked:
                 keys += (("T", "Port"),)
         keys += (("F11", "Windowed" if fullscreen else "Full screen"),)

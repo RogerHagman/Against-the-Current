@@ -14,7 +14,10 @@ POLARS = {
     "lateen": ((0, 0.76), (45, 0.94), (90, 1.0), (120, 0.78), (140, 0.4), (155, 0.0), (180, 0.0)),
     "lug": ((0, 0.9), (45, 0.96), (90, 0.9), (120, 0.56), (140, 0.16), (150, 0.0), (180, 0.0)),
 }
-SAIL_SETTINGS = ("Sails struck", "Half sail", "Full sail")
+# A ship is never stopped by her sails, only slowed: shorten sail by reefing, and anchor to stop.
+SAIL_SETTINGS = ("Close-reefed", "Two reefs", "One reef", "Full sail")
+SAIL_SPREAD = (0.25, 0.5, 0.75, 1.0)  # share of the full sail area each setting shows to the wind
+SAIL_HANDLING = 0.45  # share of the full sail area a full crew can reef or shake out in a second
 
 
 @dataclass(frozen=True)
@@ -47,15 +50,14 @@ JALBA = VesselClass("jalba", "Jalba", "The sewn pilgrim and cargo ship. Two mat 
                     9000, 60, 48, 8, 20, "square", 8.4, 0.7, 220, 2, 5.2)
 MARKAB = VesselClass("markab", "Markab", "The Karimi merchants' great ship. A deep hold and a big crew to feed.",
                      20000, 120, 80, 18, 40, "square", 8.0, 0.55, 340, 3, 5.0)
-VESSELS = {vessel.key: vessel for vessel in (RAFT, SUNBUQ, JALBA, MARKAB)}
-# What each port's shipwrights will build.
-SHIPWRIGHTS = {
-    "Jeddah": (SUNBUQ, JALBA, MARKAB),
-    "Suakin": (SUNBUQ, JALBA),
-    "Massawa": (SUNBUQ, MARKAB),
-    "Quseir": (SUNBUQ, JALBA),
-    "Aden": (SUNBUQ, JALBA, MARKAB),
-}
+BALINGER = VesselClass("balinger", "Balinger", "A light clinker coaster with one square sail and sweeps. Handy, "
+                       "quick to answer the helm, carries little.", 3000, 32, 30, 3, 8, "square", 7.8, 0.9, 150, 1, 5.0)
+COG = VesselClass("cog", "Cog", "The Hanse's high-sided carrier. One great square sail on a stout clinker hull.",
+                  9000, 64, 48, 8, 20, "square", 8.2, 0.65, 260, 2, 5.0)
+HULK = VesselClass("hulk", "Hulk", "The deep, round-hulled giant of the later Hanse. A vast hold; slow to turn.",
+                   20000, 130, 80, 18, 40, "square", 7.8, 0.5, 360, 3, 4.8)
+VESSELS = {vessel.key: vessel for vessel in (RAFT, SUNBUQ, JALBA, MARKAB, BALINGER, COG, HULK)}
+# What each port's shipwrights build is part of its sea (see seas.py).
 LUMBER_PRICE = 30
 TRADE_IN = 0.5  # share of a ship's price the yard allows for her when you buy another
 SAILOR_WAGE = 6  # coins per sailor per day
