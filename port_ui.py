@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import pygame
 
 import market_art
+import north_art
 import port_art
 from bank import DEPOSIT_RATE, LOAN_RATE
 from market import PRODUCTS, WARES
@@ -27,6 +28,8 @@ LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "inn": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "bank": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All"))}
 BUTTON_X = (640, 836)  # the two action buttons' offsets within a row
+# The scene painted beside each tab, by the sea's style.
+SCENES = {"levant": {"market": market_art.stall, **port_art.SCENES}, "north": north_art.SCENES}
 
 
 @dataclass
@@ -339,10 +342,9 @@ class PortScreen:
                         self.act(voyage, ventures, index, which, every)
 
     # --- drawing
-    def scene(self, key, port):
+    def scene(self, key, port, style="levant"):
         if (key, port) not in self.scenes:
-            paint = market_art.stall if key == "market" else port_art.SCENES[key]
-            self.scenes[key, port] = paint(SCENE_SIZE, port)
+            self.scenes[key, port] = SCENES[style][key](SCENE_SIZE, port)
         return self.scenes[key, port]
 
     def draw(self, canvas, voyage, ventures, cursor):
@@ -367,7 +369,7 @@ class PortScreen:
         pygame.draw.rect(canvas, PARCHMENT, (open_tab.x, panel.y, open_tab.width, 21))
 
         scene = pygame.Rect((panel.x + 48, panel.y + 48), SCENE_SIZE)
-        canvas.blit(self.scene(self.key, port), scene)
+        canvas.blit(self.scene(self.key, port, voyage.sea.style), scene)
         speech = pygame.Rect(scene.x, scene.bottom + 12, scene.width, panel.bottom - 48 - scene.bottom - 12)
         pygame.draw.rect(canvas, PARCHMENT_SHADE, speech, border_radius=3)
         pygame.draw.rect(canvas, INK, speech, 3, border_radius=3)

@@ -144,6 +144,21 @@ class Play(unittest.TestCase):
         invested = town.lay_out(chart, NARROW_SEAS, london, prosperity=0, invested=("windmill",))
         self.assertIn("windmill", [b.kind for b in industries(invested)])
 
+    def test_northern_ports_have_their_own_scenes(self):
+        import port_ui
+        painted = []
+        real = dict(port_ui.SCENES["north"])
+        for tab, paint in real.items():
+            port_ui.SCENES["north"][tab] = lambda size, port, tab=tab, paint=paint: painted.append((tab, port)) or paint(size, port)
+        steps = {5: [key(pygame.K_e)], 8: [key(pygame.K_RIGHT)], 11: [key(pygame.K_RIGHT)],
+                 14: [key(pygame.K_RIGHT)], 18: []}
+        try:
+            with Script(steps) as run:
+                game.main(NARROW_SEAS)
+        finally:
+            port_ui.SCENES["north"].update(real)
+        self.assertEqual(painted, [(tab, "London") for tab in ("market", "shipwright", "inn", "bank")])
+
     def test_quitting_from_the_menu(self):
         with Script({2: [key(pygame.K_ESCAPE)]}, start_port=None) as run:
             game.main()
