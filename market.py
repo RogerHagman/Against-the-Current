@@ -1,9 +1,14 @@
 from dataclasses import dataclass, field
-from math import ceil, floor
+from math import ceil, copysign, floor
 
 
+# The raft's limits; bigger ships carry more (see vessels.py).
 CARGO_LIMIT = 16
 SUPPLY_LIMIT = 18
+# Market depth: how many bales a port's buyers and sellers turn over. Deeper markets move less per bale.
+DEPTH = 12
+# Share of the gap to its usual level a market closes each day, as caravans and other ships come and go.
+DRIFT = 0.2
 
 
 @dataclass(frozen=True)
@@ -26,6 +31,16 @@ PRODUCTS = (*SUPPLIES, *WARES)
 class Listing:
     stock: int
     demand: int
+    usual: int | None = None  # the stock the market drifts back toward
+
+    def __post_init__(self):
+        if self.usual is None:
+            self.usual = self.stock
+
+    def drift(self, fraction=DRIFT):
+        gap = self.usual - self.stock
+        if gap:
+            self.stock += int(copysign(ceil(abs(gap) * fraction), gap))
 
     def prices(self, product):
         buy_price = self.price_for_stock(product, self.stock)
@@ -43,11 +58,23 @@ def new_markets():
         "Jeddah": ((30, 24), (32, 24), (7, 15), (21, 14), (14, 12)),
         "Suakin": ((24, 25), (20, 24), (23, 15), (7, 15), (5, 15)),
         "Massawa": ((28, 21), (25, 21), (16, 15), (8, 16), (20, 13)),
+        # Quseir sends Egypt's grain and linen down the sea and wants the Indies' pepper in return.
+        "Quseir": ((34, 20), (22, 22), (12, 15), (24, 14), (4, 16)),
+        # Aden is where the India ships unload: spice and cotton cheap, food and water dear.
+        "Aden": ((8, 20), (8, 22), (6, 15), (22, 14), (30, 12)),
     }
     return {
-        port: {product: Listing(*numbers) for product, numbers in zip(PRODUCTS, stock)}
-        for port, stock in port_stocks.items()
+        port: {product: Listing(stock * DEPTH, demand * DEPTH) for product, (stock, demand) in zip(PRODUCTS, stocks)}
+        for port, stocks in port_stocks.items()
     }
+
+
+def best_ware(origin, destination):
+    """The ware with the widest gap between buying here and selling there, and that gap per bale."""
+    gaps = [(destination[product].prices(product)[1] - origin[product].prices(product)[0], product)
+            for product in WARES]
+    gap, product = max(gaps, key=lambda pair: pair[0])
+    return product, gap
 
 
 @dataclass
@@ -55,6 +82,8 @@ class Hold:
     coins: int = 1000
     supplies: dict[Product, int] = field(default_factory=lambda: {FOOD: 5, WATER: 6})
     wares: dict[Product, int] = field(default_factory=lambda: dict.fromkeys(WARES, 0))
+    cargo_limit: int = CARGO_LIMIT
+    supply_limit: int = SUPPLY_LIMIT
 
     @property
     def cargo(self):
@@ -69,9 +98,9 @@ class Hold:
             return f"The port is out of {product.name.lower()}."
         if self.coins < price:
             return "You don't have enough coins."
-        if product in SUPPLIES and self.supplies[product] >= SUPPLY_LIMIT:
+        if product in SUPPLIES and self.supplies[product] >= self.supply_limit:
             return f"Your {product.name.lower()} stores are full."
-        if product in WARES and self.cargo >= CARGO_LIMIT:
+        if product in WARES and self.cargo >= self.cargo_limit:
             return "Your cargo hold is full."
         return ""
 
@@ -122,7 +151,7 @@ class Hold:
 
     def quote(self, product, listing, quantity, buying):
         """How many units an order would fill, and for how many coins in all, without trading."""
-        trial_hold = Hold(self.coins, dict(self.supplies), dict(self.wares))
+        trial_hold = Hold(self.coins, dict(self.supplies), dict(self.wares), self.cargo_limit, self.supply_limit)
         trial_listing = Listing(listing.stock, listing.demand)
         before = trial_hold.coins
         trial_hold.trade(product, trial_listing, quantity, buying)

@@ -1,0 +1,426 @@
+"""The port screen: market, shipwright, inn and counting house, as tabs over the chart.
+
+Every tab is the same table: a scene on the left with a word from whoever keeps the place,
+then rows with up to two actions each. Up and Down choose a row, B and S take its two actions,
+1-4 pick the lot size and Shift takes all; Left and Right (or Tab) change tabs.
+"""
+from dataclasses import dataclass, field
+
+import pygame
+
+import market_art
+import port_art
+from bank import DEPOSIT_RATE, LOAN_RATE
+from market import PRODUCTS, WARES
+from sailing import GOSSIP_PRICE
+from ui import (BRASS_LIGHT, GREEN_INK, ICON_FOR, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
+                PARCHMENT_SHADE, PIXEL, RUBRIC, WOOD, WOOD_DARK, framed_panel, text, wrap)
+from vessels import LUMBER_PRICE, SAILOR_WAGE, SHIPWRIGHTS, SIGNING_FEE, trade_in
+
+SCENE_SIZE = (420, 576)
+ROWS = 5
+TABS = (("market", "Market"), ("shipwright", "Shipwright"), ("inn", "Inn"), ("bank", "Counting house"))
+TITLES = {"market": "The market of", "shipwright": "The shipwrights of", "inn": "The funduq of",
+          "bank": "The Karimi house at"}
+# Lot sizes: what each chip moves, per tab. None takes as much as possible.
+LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
+        "shipwright": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
+        "inn": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
+        "bank": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All"))}
+BUTTON_X = (640, 836)  # the two action buttons' offsets within a row
+
+
+@dataclass
+class Button:
+    label: str
+    enabled: bool = True
+    coins: bool = True  # show the coin icon (the label is a price)
+
+
+@dataclass
+class Row:
+    icon: str | None
+    name: str
+    cells: list = field(default_factory=list)  # (offset, text, font, colour)
+    buttons: tuple = (None, None)
+    note: str = ""  # shown where a missing second button would be
+    yours: str = ""  # the last column
+
+
+def lot_quantity(tab, lot, row_is_shares=False):
+    quantity = LOTS[tab][lot][0]
+    if quantity is not None and row_is_shares:
+        return max(1, quantity // 100)  # 100, 500, 1,000 coins' lots become 1, 5, 10 shares
+    return quantity
+
+
+class PortScreen:
+    def __init__(self, desk):
+        self.desk = desk
+        self.fonts = desk.fonts
+        self.panel_art, _ = framed_panel(self.rect().size, 19, border=6)
+        self.scenes = {}
+        self.open = False
+        self.tab = 0
+        self.selected = dict.fromkeys((key for key, _ in TABS), 0)
+        self.lot = 0
+
+    # --- layout, shared by drawing and the mouse
+    def rect(self):
+        rect = pygame.Rect(0, 0, 1800, 420 + 96 * ROWS)
+        rect.center = self.desk.chart_rect.center
+        rect.y += 24  # room for the tabs above
+        rect.x -= rect.x % PIXEL
+        rect.y -= rect.y % PIXEL
+        return rect
+
+    def layout(self):
+        """Panel, Leave button, tab rects, row rects and lot chips."""
+        panel = self.rect()
+        left = panel.x + 48 + SCENE_SIZE[0] + 42
+        close = pygame.Rect(panel.right - 230, panel.top + 52, 160, 57)
+        tabs = [pygame.Rect(panel.x + 36 + index * 330, panel.y - 63, 312, 69) for index in range(len(TABS))]
+        rows = [pygame.Rect(left, panel.y + 222 + row * 96, panel.right - 60 - left, 81) for row in range(ROWS)]
+        lots = [pygame.Rect(panel.right - 70 - (4 - index) * 112, panel.y + 128, 100, 46) for index in range(4)]
+        return panel, close, tabs, rows, lots
+
+    @staticmethod
+    def buttons(row):
+        return [pygame.Rect(row.x + offset, row.y + 12, 170, 57) for offset in BUTTON_X]
+
+    @property
+    def key(self):
+        return TABS[self.tab][0]
+
+    # --- what each tab shows
+    def rows(self, voyage, ventures):
+        return getattr(self, f"{self.key}_rows")(voyage, ventures)
+
+    def market_rows(self, voyage, ventures):
+        fonts, rows = self.fonts, []
+        listings = voyage.markets[voyage.docked.name]
+        hold = voyage.hold
+        for product in PRODUCTS:
+            listing = listings[product]
+            demand = ("Wanted" if listing.stock < listing.demand * 0.8
+                      else "Glutted" if listing.stock > listing.demand * 1.2 else "Steady")
+            colour = RUBRIC if demand == "Wanted" else GREEN_INK if demand == "Glutted" else INK_SOFT
+            buy, sell = listing.prices(product)
+            if product in WARES:
+                buttons = (Button(str(buy), not hold.buy_blocker(product, listing)),
+                           Button(str(sell), not hold.sell_blocker(product)))
+                note, yours = "", str(hold.owned(product))
+            else:
+                buttons = (Button(str(buy), not hold.buy_blocker(product, listing)), None)
+                note, yours = "for the voyage", f"{hold.owned(product)} / {hold.supply_limit}"
+            rows.append(Row(ICON_FOR[product], product.name,
+                            [(262, demand, fonts["italic"], colour), (452, str(listing.stock), fonts["body"], INK_SOFT)],
+                            buttons, note, yours))
+        return rows
+
+    def shipwright_rows(self, voyage, ventures):
+        fonts, rows = self.fonts, []
+        allowance = trade_in(voyage.vessel, voyage.hull)
+        for vessel in SHIPWRIGHTS.get(voyage.docked.name, ()):
+            cost = vessel.price - allowance
+            ours = vessel is voyage.vessel
+            fits = voyage.hold.cargo <= vessel.cargo
+            # A smaller ship can cost less than your trade-in brings; the yard pays you the difference.
+            label = f"{cost:,}" if cost >= 0 else f"+{-cost:,}"
+            button = Button("Yours", False, False) if ours else Button(label, fits and voyage.hold.coins >= cost)
+            rows.append(Row("hull", vessel.name,
+                            [(262, f"{vessel.cargo} bales", fonts["body"], INK),
+                             (452, f"{vessel.crew_min}-{vessel.crew_max} crew", fonts["body"], INK_SOFT)],
+                            (button, None), f"{vessel.rig} rig", f"{vessel.price:,}"))
+        rows.append(Row("lumber", "Lumber", [(262, "for repairs at sea", fonts["italic"], INK_SOFT)],
+                        (Button(str(LUMBER_PRICE), voyage.hold.coins >= LUMBER_PRICE), None),
+                        f"{voyage.vessel.repair_lumber} per repair", str(voyage.lumber)))
+        cost = voyage.yard_repair_cost()
+        rows.append(Row("hull", "Repair", [(262, "the yard makes her good", fonts["italic"], INK_SOFT)],
+                        (Button(f"{cost:,}" if cost else "Sound", bool(cost) and voyage.hold.coins >= cost,
+                                bool(cost)), None), "", f"{voyage.hull}%"))
+        return rows
+
+    def inn_rows(self, voyage, ventures):
+        fonts = self.fonts
+        port = voyage.docked.name
+        waiting = voyage.inns.get(port, 0)
+        vessel = voyage.vessel
+        room = vessel.crew_max - voyage.crew
+        crew = f"{voyage.crew} of {vessel.crew_min}-{vessel.crew_max}" if vessel.crew_max else "just you"
+        return [
+            Row("health", "Sailors", [(262, f"{waiting} seeking a berth", fonts["italic"], INK_SOFT)],
+                (Button(str(SIGNING_FEE), bool(room and waiting) and voyage.hold.coins >= SIGNING_FEE),
+                 Button("Pay off", voyage.crew > 0, False)), "", crew),
+            Row("water", "A round", [(262, "and the talk of other ports", fonts["italic"], INK_SOFT)],
+                (Button(str(GOSSIP_PRICE), voyage.hold.coins >= GOSSIP_PRICE), None), "", ""),
+        ]
+
+    def bank_rows(self, voyage, ventures):
+        fonts = self.fonts
+        account = voyage.account
+        limit = voyage.credit_limit()
+        owed = round(account.debt)
+        rows = [
+            Row("coins", "Deposit", [(262, f"{DEPOSIT_RATE * 100:g}% a day", fonts["italic"], GREEN_INK)],
+                (Button("Pay in", voyage.hold.coins > 0, False), Button("Draw", account.deposit >= 1, False)),
+                "", f"{round(account.deposit):,}"),
+            Row("coins", "Loan", [(262, f"{LOAN_RATE * 100:g}% a day", fonts["italic"], RUBRIC),
+                                  (452, f"up to {limit:,}", fonts["small"], INK_SOFT)],
+                (Button("Borrow", owed < limit, False), Button("Repay", owed > 0 and voyage.hold.coins > 0, False)),
+                "", f"-{owed:,}" if owed else "0"),
+        ]
+        for venture in ventures[:ROWS - len(rows)]:
+            buy, sell = venture.prices()
+            held = account.held(venture)
+            news = venture.last
+            while fonts["italic"].size(news)[0] > 360:
+                news = news.rsplit(" ", 1)[0]
+            rows.append(Row("hull", venture.name, [(262, news, fonts["italic"], INK_SOFT)],
+                            (Button(str(buy), held < venture.shares and voyage.hold.coins >= buy),
+                             Button(str(sell), held > 0)), "", f"{held} / {venture.shares}"))
+        return rows
+
+    def headers(self):
+        return {"market": ((70, "Good"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"),
+                           (1070, "Aboard")),
+                "shipwright": ((70, "Vessel"), (262, "Hold"), (452, "Crew"), (665, "Your cost"),
+                               (1070, "Price")),
+                "inn": ((70, "Hands"), (262, "Tonight"), (665, "Hire"), (861, "Dismiss"), (1070, "Aboard")),
+                "bank": ((70, "Account"), (262, "Terms, or news of the ship"), (665, "In / Buy"),
+                         (861, "Out / Sell"), (1070, "Yours"))}[self.key]
+
+    def greeting(self, voyage, ventures):
+        port = voyage.docked.name
+        if self.key == "market":
+            return market_art.greeting(port, voyage.markets[port])
+        if self.key == "shipwright":
+            allowance = trade_in(voyage.vessel, voyage.hull)
+            return ["Every plank sewn with coir, and not an iron nail in her.",
+                    f"For your {voyage.ship_name} as she floats, I'll allow {allowance:,} coins."
+                    if allowance else "That raft? Keep it for firewood, friend."]
+        if self.key == "inn":
+            waiting = voyage.inns.get(port, 0)
+            return [f"Sit, eat. {waiting} sailors are looking for a berth tonight." if waiting
+                    else "The yard's quiet tonight; every sailor in town has found a berth.",
+                    f"Each signs for {SIGNING_FEE} coins and wants {SAILOR_WAGE} a day, paid at dawn."]
+        return ["The house keeps your account in every port of the sea.",
+                f"Shares pay out when a ship comes in. The house will lend you up to {voyage.credit_limit():,}."]
+
+    def summary(self, voyage, ventures, focus, rows):
+        """The line under the table: a quote, or what the chosen row means."""
+        key = self.key
+        quantity, label = LOTS[key][self.lot]
+        if key == "market":
+            product = PRODUCTS[focus]
+            listing = voyage.markets[voyage.docked.name][product]
+            units, cost = voyage.hold.quote(product, listing, quantity, buying=True)
+            name = product.name.lower()
+            size = "all you can" if quantity is None else str(quantity)
+            parts = [f"Buy {size} {name}: {units} for {cost:,} coins" if units else f"Buy {size} {name}: none to be had"]
+            if product in WARES:
+                units, gain = voyage.hold.quote(product, listing, quantity, buying=False)
+                parts.append(f"sell: {units} for {gain:,} coins" if units else "sell: nothing aboard")
+            return "  ·  ".join(parts)
+        if key == "shipwright":
+            offered = SHIPWRIGHTS.get(voyage.docked.name, ())
+            if focus < len(offered):
+                vessel = offered[focus]
+                return f"{vessel.name}: {vessel.blurb} Stores for {vessel.stores} of each provision."
+            if focus == len(offered):
+                return f"Repairs at sea take {voyage.vessel.repair_lumber} lumber in a {voyage.ship_name}."
+            return "The yard's price rises with the damage and the size of the ship."
+        if key == "inn":
+            if focus == 0:
+                vessel = voyage.vessel
+                if not vessel.crew_max:
+                    return "A raft has no room for a crew. Buy a ship at the shipwright first."
+                return (f"A {vessel.name.lower()} sails best with {vessel.crew_min} to {vessel.crew_max} hands. "
+                        f"Each four sailors eat and drink as much as you do.")
+            return "A round loosens tongues: sailors tell what their home port is paying."
+        if focus < 2:
+            return ("Deposits grow every dawn, wherever you are." if focus == 0 else
+                    "Debts grow every dawn. Let one run far past your limit and the house takes your deposits "
+                    "and shares.")
+        venture = ventures[focus - 2]
+        return (f"The {venture.name} belongs to {venture.owner}. A share is valued at {venture.value:.0f}; "
+                f"70% of each passage's profit is paid out.")
+
+    # --- input
+    def act(self, voyage, ventures, index, which, every=False):
+        key = self.key
+        quantity = None if every else lot_quantity(key, self.lot, key == "bank" and index >= 2)
+        if key == "market":
+            if index < len(PRODUCTS):
+                voyage.trade(PRODUCTS[index], which == 0, quantity)
+        elif key == "shipwright":
+            offered = SHIPWRIGHTS.get(voyage.docked.name, ())
+            if which:
+                return
+            if index < len(offered):
+                voyage.buy_vessel(offered[index])
+            elif index == len(offered):
+                voyage.buy_lumber(quantity)
+            elif index == len(offered) + 1:
+                voyage.yard_repair()
+        elif key == "inn":
+            if index == 0:
+                (voyage.dismiss if which else voyage.hire)(quantity)
+            elif index == 1 and not which:
+                voyage.gossip()
+        elif key == "bank":
+            if index == 0:
+                (voyage.withdraw if which else voyage.deposit)(quantity)
+            elif index == 1:
+                (voyage.repay if which else voyage.borrow)(quantity)
+            elif index - 2 < len(ventures):
+                venture = ventures[index - 2]
+                (voyage.sell_shares if which else voyage.buy_shares)(venture, quantity)
+
+    def switch(self, step):
+        self.tab = (self.tab + step) % len(TABS)
+        self.lot = min(self.lot, len(LOTS[self.key]) - 1)
+
+    def handle_key(self, event, voyage, ventures):
+        """Returns True when the key was the port screen's to handle."""
+        count = len(self.rows(voyage, ventures))
+        if event.key in (pygame.K_LEFT, pygame.K_RIGHT):
+            self.switch(1 if event.key == pygame.K_RIGHT else -1)
+        elif event.key == pygame.K_TAB:
+            self.switch(-1 if event.mod & pygame.KMOD_SHIFT else 1)
+        elif event.key in (pygame.K_UP, pygame.K_DOWN):
+            step = 1 if event.key == pygame.K_DOWN else -1
+            self.selected[self.key] = (self.selected[self.key] + step) % count
+        elif event.key in (pygame.K_b, pygame.K_s):
+            self.act(voyage, ventures, min(self.selected[self.key], count - 1), int(event.key == pygame.K_s),
+                     bool(event.mod & pygame.KMOD_SHIFT))
+        elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
+            self.lot = (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4).index(event.key)
+        else:
+            return False
+        return True
+
+    def handle_click(self, position, every, voyage, ventures):
+        _, close, tabs, rows, lots = self.layout()
+        if close.collidepoint(position):
+            self.open = False
+            return
+        for index, tab in enumerate(tabs):
+            if tab.collidepoint(position):
+                self.switch(index - self.tab)
+                return
+        for index, chip in enumerate(lots):
+            if chip.collidepoint(position):
+                self.lot = index
+                return
+        for index, (row, _) in enumerate(zip(rows, self.rows(voyage, ventures))):
+            if row.collidepoint(position):
+                self.selected[self.key] = index
+                for which, button in enumerate(self.buttons(row)):
+                    if button.collidepoint(position):
+                        self.act(voyage, ventures, index, which, every)
+
+    # --- drawing
+    def scene(self, key, port):
+        if (key, port) not in self.scenes:
+            paint = market_art.stall if key == "market" else port_art.SCENES[key]
+            self.scenes[key, port] = paint(SCENE_SIZE, port)
+        return self.scenes[key, port]
+
+    def draw(self, canvas, voyage, ventures, cursor):
+        fonts, desk = self.fonts, self.desk
+        canvas.blit(desk.shade, desk.chart_rect)
+        panel, close, tabs, row_rects, lots = self.layout()
+        port = voyage.docked.name
+
+        # Folder tabs above the panel; the open one joins the paper below it.
+        for index, (rect, (_, name)) in enumerate(zip(tabs, TABS)):
+            chosen = index == self.tab
+            hover = rect.collidepoint(cursor)
+            pygame.draw.rect(canvas, WOOD_DARK, rect, border_top_left_radius=9, border_top_right_radius=9)
+            inner = rect.inflate(-12, -6).move(0, 3)
+            fill = PARCHMENT if chosen else BRASS_LIGHT if hover else PARCHMENT_SHADE
+            pygame.draw.rect(canvas, fill, inner, border_top_left_radius=6, border_top_right_radius=6)
+            text(canvas, fonts["bold"] if chosen else fonts["body"], name, inner.center, RUBRIC if chosen else INK,
+                 "center")
+        canvas.blit(self.panel_art, panel)
+        open_tab = tabs[self.tab].inflate(-12, 0)
+        pygame.draw.rect(canvas, PARCHMENT, (open_tab.x, panel.y, open_tab.width, 21))
+
+        scene = pygame.Rect((panel.x + 48, panel.y + 48), SCENE_SIZE)
+        canvas.blit(self.scene(self.key, port), scene)
+        speech = pygame.Rect(scene.x, scene.bottom + 12, scene.width, panel.bottom - 48 - scene.bottom - 12)
+        pygame.draw.rect(canvas, PARCHMENT_SHADE, speech, border_radius=3)
+        pygame.draw.rect(canvas, INK, speech, 3, border_radius=3)
+        y = speech.y + 14
+        for index, line in enumerate(self.greeting(voyage, ventures)):
+            font = fonts["small"] if index == 0 else fonts["italic"]
+            for part in wrap(font, line, speech.width - 32):
+                if y + font.get_linesize() > speech.bottom - 8:
+                    break
+                text(canvas, font, part, (speech.x + 16, y), INK if index == 0 else INK_SOFT)
+                y += font.get_linesize() - 3
+            y += 6
+
+        left = row_rects[0].x
+        text(canvas, fonts["heading"], TITLES[self.key], (left + 4, panel.y + 52), RUBRIC)
+        text(canvas, fonts["market_title"], port, (left, panel.y + 80))
+        hover = close.collidepoint(cursor)
+        pygame.draw.rect(canvas, PARCHMENT_SHADE if hover else PARCHMENT, close, border_radius=3)
+        pygame.draw.rect(canvas, INK, close, 3, border_radius=3)
+        text(canvas, fonts["body"], "Leave", close.center, INK, "center")
+        text(canvas, fonts["small"], "Lot", (lots[0].x - 16, lots[0].centery), INK_SOFT, "midright")
+        for index, (chip, (_, label)) in enumerate(zip(lots, LOTS[self.key])):
+            chosen = index == self.lot
+            fill = RUBRIC if chosen else BRASS_LIGHT if chip.collidepoint(cursor) else PARCHMENT
+            pygame.draw.rect(canvas, fill, chip, border_radius=3)
+            pygame.draw.rect(canvas, INK, chip, 3, border_radius=3)
+            text(canvas, fonts["bold"], label, chip.center, PARCHMENT if chosen else INK, "center")
+
+        for offset, title in self.headers():
+            text(canvas, fonts["small"], title, (left + offset, panel.y + 184), INK_SOFT)
+        rows = self.rows(voyage, ventures)
+        selected = min(self.selected[self.key], len(rows) - 1)
+        self.selected[self.key] = selected
+        focus = selected
+        for index, (row, rect) in enumerate(zip(rows, row_rects)):
+            if rect.collidepoint(cursor):
+                focus = index
+            if index == selected:
+                pygame.draw.rect(canvas, PARCHMENT_SHADE, rect, border_radius=3)
+                pygame.draw.rect(canvas, RUBRIC, (rect.x - 18, rect.y + 18, 9, rect.height - 36))
+            pygame.draw.line(canvas, PARCHMENT_EDGE, (rect.x, rect.bottom + 7), (rect.right, rect.bottom + 7), 2)
+            if row.icon:
+                canvas.blit(desk.icons[row.icon], (rect.x + 18, rect.y + 24))
+            name_font = fonts["bold"] if fonts["bold"].size(row.name)[0] < 186 else fonts["small"]
+            text(canvas, name_font, row.name, (rect.x + 70, rect.centery), INK, "midleft")
+            for offset, value, font, colour in row.cells:
+                text(canvas, font, value, (rect.x + offset, rect.centery), colour, "midleft")
+            for button, area in zip(row.buttons, self.buttons(rect)):
+                if button is not None:
+                    self.button(canvas, area, button, cursor)
+            if row.note:
+                text(canvas, fonts["italic"], row.note, (rect.x + BUTTON_X[1] + 8, rect.centery), INK_FAINT, "midleft")
+            if row.yours:
+                text(canvas, fonts["bold"], row.yours, (rect.x + 1070, rect.centery), INK, "midleft")
+
+        y = row_rects[-1].bottom + 30
+        for line in wrap(fonts["bold"], self.summary(voyage, ventures, focus, rows), row_rects[0].width)[:2]:
+            text(canvas, fonts["bold"], line, (left + 4, y), INK)
+            y += fonts["bold"].get_linesize() - 2
+        bank = round(voyage.account.deposit - voyage.account.debt)
+        text(canvas, fonts["italic"], f"Your purse holds {voyage.hold.coins:,} coins; your account stands at "
+             f"{bank:,}. Hull {voyage.hull}%.", (left + 4, panel.bottom - 76), INK_SOFT)
+
+    def button(self, canvas, rect, button, cursor):
+        enabled = button.enabled
+        hover = enabled and rect.collidepoint(cursor)
+        pygame.draw.rect(canvas, BRASS_LIGHT if hover else PARCHMENT if enabled else PARCHMENT_SHADE, rect,
+                         border_radius=3)
+        pygame.draw.rect(canvas, INK if enabled else PARCHMENT_EDGE, rect, 3, border_radius=3)
+        colour = INK if enabled else INK_FAINT
+        if button.coins:
+            canvas.blit(self.desk.icons["coins"], (rect.x + 12, rect.y + 15))
+            text(canvas, self.fonts["bold"], button.label, (rect.right - 18, rect.centery), colour, "midright")
+        else:
+            text(canvas, self.fonts["bold"], button.label, rect.center, colour, "center")

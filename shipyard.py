@@ -118,6 +118,86 @@ def jalba(wind_angle):
     return model
 
 
+@ship_type("sunbuq", "Sunbuq", "Red Sea", "13th-14th century")
+def sunbuq(wind_angle):
+    """A small sewn coasting boat of the Red Sea ports.
+
+    Ibn Battuta (1330s) crossed and coasted the Red Sea in sunbuqs, small open boats that
+    ferried people and goods between the pilgrim ports. The sewn, double-ended hull follows
+    the jalba; the single raked yard is an inference from later Red Sea craft, not a period image.
+    """
+    model = Model()
+    length, beam, freeboard = 32, 9, 4.8
+    shape = hull(model, length, beam, freeboard,
+                 ((0.0, 0.18, "lime"), (0.18, 0.55, "teak"), (0.55, 0.82, "teak_b"), (0.82, 1.0, "rail")),
+                 sheer=0.30, seams=((0.55, "stitch"),))
+    stem_top = shape.bow + (2.6, 0, 3.0)
+    stern_top = shape.stern + (-1.4, 0, 2.2)
+    post(model, shape.waterline[-1] + (-0.4, 0, 0), stem_top, 1.0, "teak_b")
+    post(model, shape.waterline[0] + (-0.5, 0, 0), stern_top, 1.0, "teak_b")
+    tiller = stern_rudder(model, shape.waterline[0], freeboard * 1.25, 3.2, "teak")
+    model.lines.append((tiller, Vector3(-11.0, 0.4, freeboard * 1.1), None))
+
+    model.box((-3.0, 0, 2.2), (4.0, 4.6, 3.0), "bale", "cargo")
+    model.prism((5.0, -1.6, 2.8), (5.0, 1.6, 2.8), 1.1, "jar", "cargo")
+    model.person(1.5, 1.8, 2.2, headcloth="indigo", pose="haul")
+    model.person(-11.4, 0.4, 2.6, headcloth="madder", pose="steer")
+
+    head, clew, lee, rig = lateen_rig(model, 4.0, 2.2, 26, 34, wind_angle, "mat", rake=0.16)
+    model.lines += [(head, stem_top, None), (head, Vector3(-4, beam * 0.46, freeboard), None),
+                    (head, Vector3(-4, -beam * 0.46, freeboard), None),
+                    (clew, Vector3(-9, lee * beam * 0.42, freeboard * 1.1), rig)]
+    return model
+
+
+@ship_type("markab", "Markab", "Red Sea and Indian Ocean", "12th-14th century")
+def markab(wind_angle):
+    """The great sewn ship of the Karimi spice merchants.
+
+    Markab is simply "ship", the word the sources use for the large ocean-going vessels that carried
+    pepper and cloth from Aden up to Aydhab and Jeddah. Sewn teak planking as on the jalba (and as on
+    the earlier Belitung wreck); square mat sails on two masts; a roofed deckhouse aft for the merchants.
+    """
+    model = Model()
+    length, beam, freeboard = 56, 15, 7.6
+    shape = hull(model, length, beam, freeboard,
+                 ((0.0, 0.14, "lime"), (0.14, 0.44, "teak"), (0.44, 0.52, "pitch_b"), (0.52, 0.84, "teak_b"),
+                  (0.84, 1.0, "rail")),
+                 sheer=0.30, seams=((0.44, "stitch"), (0.84, "stitch")))
+    stem_top = shape.bow + (3.0, 0, 3.8)
+    stern_top = shape.stern + (-2.0, 0, 3.4)
+    post(model, shape.waterline[-1] + (-0.4, 0, 0), stem_top, 1.3, "teak_b")
+    post(model, shape.waterline[0] + (-0.6, 0, 0), stern_top, 1.3, "teak_b")
+    tiller = stern_rudder(model, shape.waterline[0], freeboard * 1.3, 4.6, "teak")
+    # The merchants' deckhouse aft, roofed with palm matting; the helmsman stands on its roof.
+    model.box((-17.5, 0, freeboard * 0.9), (11.0, beam * 0.6, 4.2), "teak_b", "detail", top_ramp="thatch")
+    model.lines.append((tiller, Vector3(-21.0, 0.4, freeboard * 0.9 + 4.2), None))
+
+    for x, y, ramp in ((-6.0, -2.6, "bale"), (-6.0, 2.6, "indigo"), (0.0, -2.6, "madder"), (0.0, 2.6, "bale"),
+                       (8.0, 0.0, "bale")):
+        model.box((x, y, 3.0), (4.4, 4.0, 3.8), ramp, "cargo")
+    for x in (14.0, 16.6):
+        model.prism((x, -2.4, 3.6), (x, 2.4, 3.6), 1.4, "jar", "cargo")
+    for x, y, cloth, pose in ((-2.5, 0.2, "madder", "haul"), (11.5, -2.0, "indigo", "stand"),
+                              (4.0, 3.0, "robe", "sit")):
+        model.person(x, y, 3.0, headcloth=cloth, pose=pose)
+    model.person(-20.5, 0.4, freeboard * 0.9 + 4.2, headcloth="madder", pose="steer")
+
+    main_head, main_a, main_b, main = square_rig(model, 0.0, 2.6, 44, 40.0, freeboard + 4.0, 13.5, 15.5,
+                                                 wind_angle, "mat")
+    fore_head, fore_a, fore_b, fore = square_rig(model, 17.0, 3.0, 30, 27.0, freeboard + 4.0, 7.0, 8.0,
+                                                 wind_angle, "mat", flag=False)
+    model.lines += [(fore_head, stem_top, None), (main_head, fore_head + (0, 0, -3), None),
+                    (main_head, Vector3(-8, beam * 0.47, freeboard), None),
+                    (main_head, Vector3(-8, -beam * 0.47, freeboard), None),
+                    (main_head, stern_top, None),
+                    (main_a, Vector3(-11, -beam * 0.45, freeboard * 1.1), main),
+                    (main_b, Vector3(-11, beam * 0.45, freeboard * 1.1), main),
+                    (fore_a, Vector3(9, -beam * 0.45, freeboard * 1.05), fore),
+                    (fore_b, Vector3(9, beam * 0.45, freeboard * 1.05), fore)]
+    return model
+
+
 @ship_type("cog", "Cog", "North Sea and Baltic", "13th-14th century")
 def cog(wind_angle):
     """The Hanseatic cargo carrier.

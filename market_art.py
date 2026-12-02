@@ -33,6 +33,10 @@ STALLS = {
                "sash": (196, 150, 70), "turban": ((232, 222, 196), (192, 180, 152))},
     "Massawa": {"awning": ((226, 196, 120), (52, 64, 108)), "robe": ((176, 92, 54), (132, 64, 38)),
                 "sash": (232, 214, 170), "turban": ((242, 236, 220), (204, 194, 172))},
+    "Quseir": {"awning": ((236, 230, 212), (120, 96, 150)), "robe": ((226, 220, 204), (188, 180, 160)),
+               "sash": (120, 96, 150), "turban": ((150, 52, 36), (112, 38, 28))},
+    "Aden": {"awning": ((214, 160, 60), (122, 40, 34)), "robe": ((60, 86, 70), (42, 62, 50)),
+             "sash": (214, 160, 60), "turban": ((238, 232, 214), (198, 188, 166))},
 }
 DEFAULT_STALL = STALLS["Jeddah"]
 
@@ -40,6 +44,8 @@ OPENINGS = {
     "Jeddah": "Peace be upon you, traveller. Pilgrims' gold flows through Jeddah.",
     "Suakin": "Welcome to Suakin, friend. The caravans from the Nile came in this week.",
     "Massawa": "Greetings from Massawa. The highland traders have been and gone.",
+    "Quseir": "Welcome to Quseir. The camels from Qus bring the Nile's grain over the hills.",
+    "Aden": "Welcome to Aden, the Indies' door. The monsoon ships are in from Calicut.",
 }
 
 
