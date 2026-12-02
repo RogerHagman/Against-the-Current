@@ -1,4 +1,4 @@
-"""The navigator's desk: chart frame, instruments, ledger sidebar and market.
+"""The navigator's desk: chart frame, instruments, ledger sidebar and key footer.
 
 Frames, icons and dials are drawn as pixel art at one third of screen
 resolution and enlarged 3x, so they share the chart's pixel grid. Text is
@@ -10,15 +10,16 @@ from random import Random
 import pygame
 from pygame import Vector2
 
-import market_art
-from market import CARGO_LIMIT, CLOTH, FOOD, PRODUCTS, SALT, SPICES, SUPPLIES, SUPPLY_LIMIT, WARES, WATER
-from sailing import CALM_CURRENT_SPEED, MAX_FATIGUE, MAX_HEALTH, MAX_HULL, SUPPLY_RULES, current_at
-from terrain import FONT_DIR, RED_SEA_BOUNDS
+from market import CLOTH, FOOD, SALT, SPICES, SUPPLIES, WARES, WATER
+from sailing import CALM_CURRENT_SPEED, MAX_FATIGUE, MAX_HEALTH, MAX_HULL, current_at
+from terrain import FONT_DIR, TILE
+from vessels import SAIL_SETTINGS
 
 PIXEL = 3
 CANVAS_SIZE = (2560, 1440)
 FRAME = 42  # chart border: wood, brass and the degree scale
 CHART_ORIGIN = (30 + FRAME, 30 + FRAME)
+CHART_VIEW = (90 * TILE, 59 * TILE)  # the window onto the chart; the world beyond scrolls into it
 SIDEBAR_GAP = 24
 
 NIGHT = (13, 22, 32)
@@ -43,9 +44,6 @@ LIGHT_TEXT = (232, 216, 180)
 WIND_BLUE = (52, 112, 150)
 CURRENT_TEAL = (40, 132, 120)
 CARDINALS = ("E", "SE", "S", "SW", "W", "NW", "N", "NE")
-# Lot sizes for trading in bulk: units per order, None for as many as possible.
-LOTS = ((1, "1"), (5, "5"), (10, "10"), (None, "All"))
-STALL_SIZE = (420, 576)
 BREEZES = ((0.85, "Light breeze"), (1.1, "Gentle breeze"), (1.35, "Moderate breeze"), (99, "Fresh breeze"))
 
 
@@ -205,42 +203,64 @@ def night_backdrop():
     return enlarge(art)
 
 
-def chart_frame(chart_size, fonts):
+def chart_frame(chart_size):
+    """The wood and brass frame round the chart, with a paper margin for the degree scale."""
     width, height = chart_size[0] + FRAME * 2, chart_size[1] + FRAME * 2
     art = pygame.Surface((width // PIXEL, height // PIXEL), pygame.SRCALPHA)
     inner = wood_frame(art, pygame.Rect(0, 0, art.get_width(), art.get_height()), 6, 3)
     pygame.draw.rect(art, PARCHMENT, inner)
     chart_art = pygame.Rect(FRAME // PIXEL, FRAME // PIXEL, chart_size[0] // PIXEL, chart_size[1] // PIXEL)
-    # The degree scale: alternating ink and paper every half degree along the neatline.
-    west, south, east, north = RED_SEA_BOUNDS
-    for side in ("top", "bottom"):
-        y = chart_art.y - 3 if side == "top" else chart_art.bottom + 1
-        for index in range(int((east - west) * 2) + 1):
-            x0 = chart_art.x + round(index / ((east - west) * 2) * chart_art.width)
-            x1 = chart_art.x + round((index + 1) / ((east - west) * 2) * chart_art.width)
-            art.fill(INK if index % 2 == 0 else PARCHMENT, (x0, y, max(1, min(x1, chart_art.right) - x0), 2))
-    for side in ("left", "right"):
-        x = chart_art.x - 3 if side == "left" else chart_art.right + 1
-        for index in range(int((north - south) * 2) + 1):
-            y0 = chart_art.y + round(index / ((north - south) * 2) * chart_art.height)
-            y1 = chart_art.y + round((index + 1) / ((north - south) * 2) * chart_art.height)
-            art.fill(INK if index % 2 == 0 else PARCHMENT, (x, y0, 2, max(1, min(y1, chart_art.bottom) - y0)))
     pygame.draw.rect(art, INK, chart_art.inflate(2, 2), 1)
     art.fill((0, 0, 0, 0), chart_art)
-    frame = enlarge(art)
-    font = fonts["tiny"]
-    origin = Vector2(FRAME, FRAME)
-    for longitude in range(int(west) + 1, int(east) + 1):
-        x = origin.x + (longitude - west) / (east - west) * chart_size[0]
-        text(frame, font, f"{longitude}°E", (x, FRAME - 21), INK, "center")
-        text(frame, font, f"{longitude}°E", (x, FRAME + chart_size[1] + 21), INK, "center")
-    for latitude in range(int(south) + 1, int(north) + 1):
-        y = origin.y + (north - latitude) / (north - south) * chart_size[1]
-        label = font.render(f"{latitude}°N", True, INK)
-        for x in (FRAME - 21, FRAME + chart_size[0] + 21):
-            turned = pygame.transform.rotate(label, 90)
-            frame.blit(turned, turned.get_rect(center=(x, y)))
-    return frame
+    return enlarge(art)
+
+
+class DegreeScale:
+    """The neatline's alternating half-degree bars and whole-degree labels, for whatever is in view."""
+
+    def __init__(self, chart_rect, fonts):
+        self.rect = chart_rect
+        self.font = fonts["tiny"]
+        self.labels = {}
+
+    def label(self, value, turned):
+        if (value, turned) not in self.labels:
+            image = self.font.render(value, True, INK)
+            self.labels[value, turned] = pygame.transform.rotate(image, 90) if turned else image
+        return self.labels[value, turned]
+
+    def draw(self, canvas, bounds):
+        west, south, east, north = bounds
+        rect = self.rect
+        # The static frame under this is plain paper, so only the ink needs drawing.
+        lon_x = lambda lon: rect.x + (lon - west) / (east - west) * rect.width
+        lat_y = lambda lat: rect.y + (north - lat) / (north - south) * rect.height
+        half = int(west * 2)
+        while half / 2 < east:
+            x0, x1 = max(rect.x, lon_x(half / 2)), min(rect.right, lon_x((half + 1) / 2))
+            if x1 > x0 and half % 2 == 0:
+                for y in (rect.y - 9, rect.bottom + 3):
+                    canvas.fill(INK, (round(x0), y, round(x1 - x0), 6))
+            half += 1
+        half = int(south * 2)
+        while half / 2 < north:
+            y0, y1 = max(rect.y, lat_y((half + 1) / 2)), min(rect.bottom, lat_y(half / 2))
+            if y1 > y0 and half % 2 == 0:
+                for x in (rect.x - 9, rect.right + 3):
+                    canvas.fill(INK, (x, round(y0), 6, round(y1 - y0)))
+            half += 1
+        for longitude in range(int(west) + 1, int(east) + 1):
+            x = lon_x(longitude)
+            if rect.x + 30 < x < rect.right - 30:
+                image = self.label(f"{longitude}°E", False)
+                for y in (rect.y - 21, rect.bottom + 21):
+                    canvas.blit(image, image.get_rect(center=(x, y)))
+        for latitude in range(int(south) + 1, int(north) + 1):
+            y = lat_y(latitude)
+            if rect.y + 30 < y < rect.bottom - 30:
+                image = self.label(f"{latitude}°N", True)
+                for x in (rect.x - 21, rect.right + 21):
+                    canvas.blit(image, image.get_rect(center=(x, y)))
 
 
 # ---------------------------------------------------------------- the helm dial
@@ -365,13 +385,14 @@ def wrap(font, value, width):
 
 
 class Desk:
-    """Everything around the chart: frame, sidebar, footer and market."""
+    """Everything around the chart: frame, sidebar and footer. The port screen sits over it (port_ui.py)."""
 
-    def __init__(self, chart_size):
+    def __init__(self, chart_size=CHART_VIEW):
         self.fonts = load_fonts()
         self.chart_rect = pygame.Rect(CHART_ORIGIN, chart_size)
         self.backdrop = night_backdrop()
-        self.frame = chart_frame(chart_size, self.fonts)
+        self.frame = chart_frame(chart_size)
+        self.scale = DegreeScale(self.chart_rect, self.fonts)
         left = self.chart_rect.right + FRAME + SIDEBAR_GAP
         left -= left % PIXEL
         self.sidebar_rect = pygame.Rect(left, 30, CANVAS_SIZE[0] - 30 - left, chart_size[1] + FRAME * 2)
@@ -381,8 +402,6 @@ class Desk:
         self.rope = rope_divider(self.paper.width - 48)
         self.icons = {name: make_icon(name) for name in ICON_ROWS}
         self.dial = Dial(self.fonts)
-        self.market_panel, self.market_paper = framed_panel(self.market_rect().size, 19, border=6)
-        self.stalls = {}
         self.shade = pygame.Surface(chart_size, pygame.SRCALPHA)
         self.shade.fill((8, 14, 20, 150))
         self.banner, self.banner_paper = framed_panel((1110, 234), 23, border=5)
@@ -391,40 +410,13 @@ class Desk:
         self.static.blit(self.frame, (self.chart_rect.x - FRAME, self.chart_rect.y - FRAME))
         self.static.blit(self.sidebar, self.sidebar_rect)
 
-    # --- layout of the market, shared with mouse handling in main.py
-    def market_rect(self):
-        rect = pygame.Rect(0, 0, 1800, 420 + 96 * len(PRODUCTS))
-        rect.center = self.chart_rect.center
-        rect.x -= rect.x % PIXEL
-        rect.y -= rect.y % PIXEL
-        return rect
-
-    def market_layout(self):
-        """Panel, Leave button, one rect per good, and the lot-size chips."""
-        panel = self.market_rect()
-        left = panel.x + 48 + STALL_SIZE[0] + 42
-        close = pygame.Rect(panel.right - 230, panel.top + 52, 160, 57)
-        rows = [pygame.Rect(left, panel.y + 222 + row * 96, panel.right - 60 - left, 81) for row in range(len(PRODUCTS))]
-        lots = [pygame.Rect(panel.right - 70 - (len(LOTS) - index) * 96, panel.y + 128, 84, 46)
-                for index in range(len(LOTS))]
-        return panel, close, rows, lots
-
-    @staticmethod
-    def market_buttons(row):
-        return pygame.Rect(row.x + 640, row.y + 12, 150, 57), pygame.Rect(row.x + 836, row.y + 12, 150, 57)
-
     # --- drawing
-    def draw(self, canvas, voyage, log, market_open, selected, cursor, fullscreen):
+    def draw(self, canvas, voyage, log, port_open, fullscreen, bounds):
+        """bounds: the west, south, east and north edges of the chart in view, for the degree scale."""
         canvas.blit(self.static, (0, 0))
+        self.scale.draw(canvas, bounds)
         self.draw_sidebar(canvas, voyage, log)
-        self.draw_footer(canvas, voyage, market_open, fullscreen)
-
-    def draw_overlay(self, canvas, voyage, market_open, selected, cursor, lot=0):
-        # Drawn after the chart, over it.
-        if market_open and voyage.docked:
-            self.draw_market(canvas, voyage, selected, cursor, lot)
-        elif voyage.failed:
-            self.draw_failed(canvas, voyage)
+        self.draw_footer(canvas, voyage, port_open, fullscreen)
 
     def section(self, canvas, y, title, aside=None):
         x, right = self.paper.x + 30, self.paper.right - 30
@@ -447,7 +439,7 @@ class Desk:
         y = self.section(canvas, y + 104, "Navigation")
         current = current_at(voyage.position) if voyage.water_read_time > 0 else None
         self.dial.draw(canvas, (x + 112, y + 120), voyage.heading, voyage.wind, current)
-        column = x + 262
+        column = x + 250
         bearing = round(voyage.heading + 90) % 360
         heading = Vector2(1, 0).rotate(voyage.heading)
         strength = voyage.wind.length()
@@ -465,7 +457,8 @@ class Desk:
         for index, (name, value, color) in enumerate(rows):
             row_y = y + index * 60
             text(canvas, fonts["small"], name, (column, row_y), INK_SOFT)
-            text(canvas, fonts["body"], value, (column, row_y + 22), color)
+            fits = fonts["body"].size(value)[0] <= right - column
+            text(canvas, fonts["body"] if fits else fonts["small"], value, (column, row_y + (22 if fits else 26)), color)
         y += 244
 
         # Condition
@@ -488,30 +481,33 @@ class Desk:
         y += 154
 
         # Provisions
-        y = self.section(canvas, y, "Provisions", "used at sea")
+        y = self.section(canvas, y, "Provisions", f"up to {voyage.hold.supply_limit} each")
         half = (right - x) // 2
         for index, product in enumerate(SUPPLIES):
             cx = x + index * (half + 12)
             units = voyage.hold.owned(product)
-            interval, _ = SUPPLY_RULES[product]
+            interval = voyage.ration_hours(product)
             canvas.blit(self.icons[ICON_FOR[product]], (cx, y + 2))
             text(canvas, fonts["body"], product.name, (cx + 40, y - 2), INK)
             text(canvas, fonts["bold"], f"{units}", (cx + half - 12, y - 2), RUBRIC if not units else INK, "topright")
             ratio = 1 - voyage.supply_time[product] / interval if units else 0
             gauge(canvas, pygame.Rect(cx, y + 40, (half - 24) // PIXEL * PIXEL, 9), ratio, GREEN_INK)
-            text(canvas, fonts["tiny"], f"one every {interval} h" if units else "none left",
+            text(canvas, fonts["tiny"], f"one every {interval:.3g} h at sea" if units else "none left",
                  (cx, y + 54), INK_SOFT if units else RUBRIC)
         y += 86
-        for index, (icon, name, value) in enumerate((("lumber", "Lumber", str(voyage.lumber)),
-                                                     ("coins", "Coins", f"{voyage.hold.coins:,}"))):
-            cx = x + index * (half + 12)
+        account = voyage.account
+        bank = round(account.deposit - account.debt)
+        for cx, icon, value, label, colour in (
+                (x, "lumber", str(voyage.lumber), "lumber", INK),
+                (x + 116, "coins", f"{voyage.hold.coins:,}", "purse", INK),
+                (x + 272, "coins", f"{bank:,}", "bank", RUBRIC if bank < 0 else INK)):
             canvas.blit(self.icons[icon], (cx, y + 2))
-            text(canvas, fonts["body"], name, (cx + 40, y - 2), INK)
-            text(canvas, fonts["bold"], value, (cx + half - 12, y - 2), INK, "topright")
+            figure = text(canvas, fonts["bold"], value, (cx + 38, y - 2), colour)
+            text(canvas, fonts["tiny"], label, (figure.right + 6, y + 8), INK_SOFT)
         y += 46
 
         # Hold
-        y = self.section(canvas, y, "Hold", f"{voyage.hold.cargo} of {CARGO_LIMIT} bales")
+        y = self.section(canvas, y, "Hold", f"{voyage.hold.cargo} of {voyage.hold.cargo_limit} bales")
         third = (right - x) // 3
         for index, product in enumerate(WARES):
             cx = x + index * third
@@ -520,18 +516,23 @@ class Desk:
             text(canvas, fonts["bold"], str(voyage.hold.owned(product)), (name.right + 10, y - 2), INK)
         y += 46
 
-        # Port calls
-        y = self.section(canvas, y, "Port calls", f"{len(voyage.visited)} of {len(voyage.chart.ports)}")
-        for index, port in enumerate(voyage.chart.ports):
-            cx = x + index * third
-            visited = port in voyage.visited
-            mark = pygame.Rect(cx, y + 6, 21, 21)
-            pygame.draw.rect(canvas, INK, mark, 3)
-            if visited:
-                pygame.draw.lines(canvas, GREEN_INK, False, ((cx + 3, y + 15), (cx + 9, y + 22), (cx + 24, y + 1)), 5)
-            text(canvas, fonts["body"], port.name, (cx + 30, y - 1),
-                 RUBRIC if voyage.docked == port else INK if visited else INK_SOFT)
-        y += 48
+        # The ship and her crew
+        vessel = voyage.vessel
+        y = self.section(canvas, y, vessel.name, f"{vessel.rig} rig" if vessel.sails else "paddle and mat sail")
+        if vessel.sails:
+            short = voyage.crew < vessel.crew_min
+            crew = f"Crew {voyage.crew} of {vessel.crew_min}-{vessel.crew_max}"
+            text(canvas, fonts["body"], crew, (x, y - 2), RUBRIC if short else INK)
+            text(canvas, fonts["bold"], SAIL_SETTINGS[voyage.sail], (right, y - 2), INK, "topright")
+            drive = voyage.sail_drive() if not (voyage.docked or voyage.anchored) else 0.0
+            gauge(canvas, pygame.Rect(x, y + 38, (right - x) // PIXEL * PIXEL, 9), drive, WIND_BLUE)
+            note = "short-handed" if short else f"wages {voyage.wages} a day" if voyage.crew else ""
+            text(canvas, fonts["tiny"], f"sails drawing {round(drive * 100)}%", (x, y + 52), INK_SOFT)
+            text(canvas, fonts["tiny"], note, (right, y + 52), RUBRIC if short else INK_SOFT, "topright")
+            y += 84
+        else:
+            text(canvas, fonts["body"], "You alone, at the paddle.", (x, y - 2), INK_SOFT)
+            y += 44
 
         # Ship's log
         y = self.section(canvas, y, "Ship's log")
@@ -549,21 +550,25 @@ class Desk:
                 y += font.get_linesize() - 4
             y += 6
 
-    def draw_footer(self, canvas, voyage, market_open, fullscreen):
+    def draw_footer(self, canvas, voyage, port_open, fullscreen):
         y = self.chart_rect.bottom + FRAME + 22
         if voyage.failed:
             keys = (("Enter", "Set out again"), ("Esc", "Quit"))
-        elif market_open:
-            keys = (("Up / Down", "Choose a good"), ("1-4", "Lot size"), ("B", "Buy"), ("S", "Sell"),
-                    ("Shift", "All"), ("T / Esc", "Leave market"), ("E", "Cast off"))
+        elif port_open:
+            keys = (("Left / Right", "Place"), ("Up / Down", "Choose"), ("1-4", "Lot"), ("B / S", "Buy, sell"),
+                    ("Shift", "All"), ("T / Esc", "Leave"), ("E", "Cast off"))
         else:
             port = voyage.nearby_port()
             dock = "Cast off" if voyage.docked else f"Dock at {port.name}" if port else "Dock at a pier"
-            keys = (("Up", "Paddle"), ("Down", "Brake"), ("Left / Right", "Steer"),
-                    ("Space", "Raise anchor" if voyage.anchored else "Drop anchor"), ("C", "Read the water"),
-                    ("E", dock), ("R", "Repair"))
+            if voyage.vessel.sails:
+                helm = (("Up / Down", "More / less sail"), ("Left / Right", "Steer"))
+            else:
+                helm = (("Up", "Paddle"), ("Down", "Brake"), ("Left / Right", "Steer"))
+            keys = helm + (("Space", "Raise anchor" if voyage.anchored else "Drop anchor"), ("C", "Read the water"),
+                           ("E", dock), ("R", "Repair"))
+            keys += (("M", "Whole chart"),)
             if voyage.docked:
-                keys += (("T", "Market"),)
+                keys += (("T", "Port"),)
         keys += (("F11", "Windowed" if fullscreen else "Full screen"),)
         x = self.chart_rect.x - FRAME
         font, small = self.fonts["bold"], self.fonts["small"]
@@ -577,106 +582,6 @@ class Desk:
             canvas.blit(image, image.get_rect(center=chip.center))
             label = text(canvas, small, action, (chip.right + 12, chip.centery), LIGHT_TEXT, "midleft")
             x = label.right + 34
-
-    def stall(self, port):
-        if port not in self.stalls:
-            self.stalls[port] = market_art.stall(STALL_SIZE, port)
-        return self.stalls[port]
-
-    def draw_market(self, canvas, voyage, selected, cursor, lot=0):
-        fonts = self.fonts
-        canvas.blit(self.shade, self.chart_rect)
-        panel, close, rows, lots = self.market_layout()
-        canvas.blit(self.market_panel, panel)
-        port = voyage.docked.name
-        listings = voyage.markets[port]
-
-        # The merchant's stall, and what he has to say about the market today.
-        scene = pygame.Rect((panel.x + 48, panel.y + 48), STALL_SIZE)
-        canvas.blit(self.stall(port), scene)
-        speech = pygame.Rect(scene.x, scene.bottom + 12, scene.width, panel.bottom - 48 - scene.bottom - 12)
-        pygame.draw.rect(canvas, PARCHMENT_SHADE, speech, border_radius=3)
-        pygame.draw.rect(canvas, INK, speech, 3, border_radius=3)
-        y = speech.y + 14
-        for index, line in enumerate(market_art.greeting(port, listings)):
-            font = fonts["small"] if index == 0 else fonts["italic"]
-            for part in wrap(font, line, speech.width - 32):
-                if y + font.get_linesize() > speech.bottom - 8:
-                    break
-                text(canvas, font, part, (speech.x + 16, y), INK if index == 0 else INK_SOFT)
-                y += font.get_linesize() - 3
-            y += 6
-
-        left = rows[0].x
-        text(canvas, fonts["heading"], "The market of", (left + 4, panel.y + 52), RUBRIC)
-        text(canvas, fonts["market_title"], port, (left, panel.y + 80))
-        hover = close.collidepoint(cursor)
-        pygame.draw.rect(canvas, PARCHMENT_SHADE if hover else PARCHMENT, close, border_radius=3)
-        pygame.draw.rect(canvas, INK, close, 3, border_radius=3)
-        text(canvas, fonts["body"], "Leave", close.center, INK, "center")
-        # Lot size: how many units each Buy or Sell moves.
-        text(canvas, fonts["small"], "Lot", (lots[0].x - 16, lots[0].centery), INK_SOFT, "midright")
-        for index, (chip, (_, label)) in enumerate(zip(lots, LOTS)):
-            chosen = index == lot
-            fill = RUBRIC if chosen else BRASS_LIGHT if chip.collidepoint(cursor) else PARCHMENT
-            pygame.draw.rect(canvas, fill, chip, border_radius=3)
-            pygame.draw.rect(canvas, INK, chip, 3, border_radius=3)
-            text(canvas, fonts["bold"], label, chip.center, PARCHMENT if chosen else INK, "center")
-
-        columns = ((70, "Good"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"), (1050, "Aboard"))
-        for offset, title in columns:
-            text(canvas, fonts["small"], title, (left + offset, panel.y + 184), INK_SOFT)
-        focus = selected
-        for index, (product, row) in enumerate(zip(PRODUCTS, rows)):
-            listing = listings[product]
-            if row.collidepoint(cursor):
-                focus = index
-            if index == selected:
-                pygame.draw.rect(canvas, PARCHMENT_SHADE, row, border_radius=3)
-                pygame.draw.rect(canvas, RUBRIC, (row.x - 18, row.y + 18, 9, row.height - 36))
-            pygame.draw.line(canvas, PARCHMENT_EDGE, (row.x, row.bottom + 7), (row.right, row.bottom + 7), 2)
-            canvas.blit(self.icons[ICON_FOR[product]], (row.x + 18, row.y + 24))
-            text(canvas, fonts["bold"], product.name, (row.x + 70, row.y + 20))
-            demand = ("Wanted" if listing.stock < listing.demand * 0.8
-                      else "Glutted" if listing.stock > listing.demand * 1.2 else "Steady")
-            text(canvas, fonts["italic"], demand, (row.x + 262, row.y + 24),
-                 RUBRIC if demand == "Wanted" else GREEN_INK if demand == "Glutted" else INK_SOFT)
-            text(canvas, fonts["body"], str(listing.stock), (row.x + 452, row.y + 20), INK_SOFT)
-            buy, sell = listing.prices(product)
-            buy_button, sell_button = self.market_buttons(row)
-            self.price_button(canvas, buy_button, str(buy), not voyage.hold.buy_blocker(product, listing), cursor)
-            if product in WARES:
-                self.price_button(canvas, sell_button, str(sell), not voyage.hold.sell_blocker(product), cursor)
-                aboard = str(voyage.hold.owned(product))
-            else:
-                text(canvas, fonts["italic"], "for the voyage", (sell_button.x + 8, row.y + 24), INK_FAINT)
-                aboard = f"{voyage.hold.owned(product)} / {SUPPLY_LIMIT}"
-            text(canvas, fonts["bold"], aboard, (row.x + 1050, row.y + 20))
-
-        # What the chosen lot would cost or bring for the good under the cursor (or the selected one).
-        product = PRODUCTS[focus]
-        quantity, label = LOTS[lot]
-        listing = listings[product]
-        units, cost = voyage.hold.quote(product, listing, quantity, buying=True)
-        name = product.name.lower()
-        size = "all you can" if quantity is None else str(quantity)
-        parts = [f"Buy {size} {name}: {units} for {cost:,} coins" if units else f"Buy {size} {name}: none to be had"]
-        if product in WARES:
-            units, gain = voyage.hold.quote(product, listing, quantity, buying=False)
-            parts.append(f"sell: {units} for {gain:,} coins" if units else "sell: nothing aboard")
-        y = rows[-1].bottom + 30
-        text(canvas, fonts["bold"], "  ·  ".join(parts), (left + 4, y), INK)
-        text(canvas, fonts["italic"], f"Prices are per unit and move with each one traded. Your purse holds "
-             f"{voyage.hold.coins:,} coins.", (left + 4, panel.bottom - 76), INK_SOFT)
-
-    def price_button(self, canvas, rect, value, enabled, cursor):
-        hover = enabled and rect.collidepoint(cursor)
-        pygame.draw.rect(canvas, BRASS_LIGHT if hover else PARCHMENT if enabled else PARCHMENT_SHADE, rect,
-                         border_radius=3)
-        pygame.draw.rect(canvas, INK if enabled else PARCHMENT_EDGE, rect, 3, border_radius=3)
-        canvas.blit(self.icons["coins"], (rect.x + 12, rect.y + 15))
-        text(canvas, self.fonts["bold"], value, (rect.right - 18, rect.centery), INK if enabled else INK_FAINT,
-             "midright")
 
     def draw_failed(self, canvas, voyage):
         canvas.blit(self.shade, self.chart_rect)

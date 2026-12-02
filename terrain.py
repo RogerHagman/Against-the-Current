@@ -21,8 +21,9 @@ from sailing import CALM_CURRENT_SPEED, LAND_TILES, current_at
 TILE = 21
 PAINT_PIXEL = 3
 FINE = TILE // PAINT_PIXEL
-# The Red Sea chart spans these longitudes and latitudes (west, south, east, north).
-RED_SEA_BOUNDS = (34.0, 11.9, 44.6, 24.0)
+# The chart spans these longitudes and latitudes (west, south, east, north): the Red Sea from Suez
+# and Aqaba down to the Gulf of Aden. tools/extend_map.py grows it region by region.
+WORLD_BOUNDS = (31.998, 11.080, 46.013, 29.947)
 FONT_DIR = Path(__file__).with_name("assets") / "fonts"
 BAYER = (0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
 
@@ -61,6 +62,8 @@ TOWNS = {
     "Jeddah": (15, ((236, 226, 202), (206, 190, 158), (120, 84, 56)), True),
     "Suakin": (11, ((242, 236, 220), (214, 204, 182), (104, 80, 60)), True),
     "Massawa": (11, ((232, 220, 196), (200, 184, 152), (128, 92, 62)), True),
+    "Quseir": (9, ((236, 228, 210), (210, 196, 168), (116, 84, 58)), False),
+    "Aden": (14, ((226, 214, 190), (196, 178, 146), (110, 80, 56)), True),
 }
 # Period names on the chart: longitude, latitude, text, style.
 CHART_LABELS = (
@@ -71,6 +74,12 @@ CHART_LABELS = (
     (36.0, 14.0, "al-Ḥabasha", "land"),
     (40.55, 15.45, "Dahlak", "small"),
     (41.6, 16.55, "Farasān", "small"),
+    (33.95, 28.55, "Ṭūr Sīnāʾ", "land"),
+    (33.2, 25.2, "al-Ṣaʿīd", "land"),
+    (36.9, 28.0, "Madyan", "land"),
+    (42.0, 27.2, "Najd", "land"),
+    (45.3, 14.2, "al-Yaman", "land"),
+    (45.3, 11.55, "Bilād al-Barbar", "land"),
 )
 
 
@@ -78,12 +87,57 @@ def chart_point(position):
     return round(position.x * TILE), round(position.y * TILE)
 
 
+class Camera:
+    """The part of the painted chart in view, following the ship across the world."""
+
+    FOLLOW = 3.0  # how quickly the view catches up, per second
+
+    def __init__(self, world_size, view_size):
+        self.world = Vector2(world_size)
+        self.view = Vector2(view_size)
+        self.origin = Vector2()
+
+    def target(self, position):
+        goal = Vector2(chart_point(position)) - self.view / 2
+        return Vector2(max(0.0, min(self.world.x - self.view.x, goal.x)),
+                       max(0.0, min(self.world.y - self.view.y, goal.y)))
+
+    def follow(self, position, seconds=None):
+        """Ease toward centring position; with no time given, jump straight there."""
+        goal = self.target(position)
+        if seconds is None:
+            self.origin = goal
+        else:
+            self.origin += (goal - self.origin) * min(1.0, seconds * self.FOLLOW)
+
+    @property
+    def offset(self):
+        # Whole art pixels, so the chart's pixel grid never shimmers as the view slides.
+        return (round(self.origin.x / PAINT_PIXEL) * PAINT_PIXEL, round(self.origin.y / PAINT_PIXEL) * PAINT_PIXEL)
+
+    def to_view(self, point):
+        x, y = self.offset
+        return point[0] - x, point[1] - y
+
+    def visible(self, point, margin=0):
+        x, y = self.to_view(point)
+        return -margin <= x < self.view.x + margin and -margin <= y < self.view.y + margin
+
+    def bounds(self):
+        """West, south, east and north edges of the view, in degrees."""
+        west, south, east, north = WORLD_BOUNDS
+        x, y = self.offset
+        lon = lambda px: west + px / self.world.x * (east - west)
+        lat = lambda py: north - py / self.world.y * (north - south)
+        return lon(x), lat(y + self.view.y), lon(x + self.view.x), lat(y)
+
+
 def mix(first, second, amount):
     return tuple(round(a + (b - a) * amount) for a, b in zip(first, second))
 
 
 def lonlat_point(longitude, latitude, size):
-    west, south, east, north = RED_SEA_BOUNDS
+    west, south, east, north = WORLD_BOUNDS
     return ((longitude - west) / (east - west) * size[0], (north - latitude) / (north - south) * size[1])
 
 
@@ -439,14 +493,20 @@ class WaterMotion:
                 if chart.can_sail_between(point - direction * 1.5, point + direction * 1.0):
                     self.foam.append((point, current, direction, random.random()))
 
-    def draw(self, surface, elapsed, raft_position, reading):
+    def draw(self, surface, elapsed, raft_position, reading, offset=(0, 0)):
         frames = self.frames
+        ox, oy = offset
+        width, height = surface.get_size()
         for x, y, phase, speed in self.crests:
+            x, y = x - ox, y - oy
+            if not (-16 < x < width and -8 < y < height):
+                continue
             swell = sin(elapsed * speed * 1.3 + phase)
             if swell > 0.35:
                 surface.blit(frames[min(2, int((swell - 0.35) * 4.6))], (x, y))
         for x, y, phase in self.surf:
-            if sin(elapsed * 2.1 + phase) > 0.55:
+            x, y = x - ox, y - oy
+            if 0 <= x < width and 0 <= y < height and sin(elapsed * 2.1 + phase) > 0.55:
                 surface.fill((226, 244, 236), (x, y, PAINT_PIXEL, PAINT_PIXEL))
         if reading <= 0:
             return
@@ -466,5 +526,6 @@ class WaterMotion:
             for step in range(6):
                 spot = head - direction * (length * step / 5) + across * (offset - 0.5) * 0.25 * step / 5
                 px, py = chart_point(spot)
+                px, py = px - ox, py - oy
                 size = PAINT_PIXEL if step else PAINT_PIXEL * 2 - 1
                 surface.fill(color, (px - px % PAINT_PIXEL, py - py % PAINT_PIXEL, size, size))
