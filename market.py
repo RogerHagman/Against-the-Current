@@ -52,20 +52,14 @@ class Listing:
         return product.base_price * max(0.65, min(1.65, 1 + scarcity * 0.65))
 
 
-def new_markets():
-    # Each pair is starting stock and the stock local buyers would comfortably absorb.
-    port_stocks = {
-        "Jeddah": ((30, 24), (32, 24), (7, 15), (21, 14), (14, 12)),
-        "Suakin": ((24, 25), (20, 24), (23, 15), (7, 15), (5, 15)),
-        "Massawa": ((28, 21), (25, 21), (16, 15), (8, 16), (20, 13)),
-        # Quseir sends Egypt's grain and linen down the sea and wants the Indies' pepper in return.
-        "Quseir": ((34, 20), (22, 22), (12, 15), (24, 14), (4, 16)),
-        # Aden is where the India ships unload: spice and cotton cheap, food and water dear.
-        "Aden": ((8, 20), (8, 22), (6, 15), (22, 14), (30, 12)),
-    }
+def new_markets(sea=None):
+    """Every port's market. Each port's stocks pair a starting stock with what local buyers comfortably absorb."""
+    if sea is None:
+        from seas import RED_SEA as sea
     return {
-        port: {product: Listing(stock * DEPTH, demand * DEPTH) for product, (stock, demand) in zip(PRODUCTS, stocks)}
-        for port, stocks in port_stocks.items()
+        port.name: {product: Listing(stock * DEPTH, demand * DEPTH)
+                    for product, (stock, demand) in zip(PRODUCTS, port.stocks)}
+        for port in sea.ports
     }
 
 

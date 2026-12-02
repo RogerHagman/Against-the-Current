@@ -15,13 +15,12 @@ from market import PRODUCTS, WARES
 from sailing import GOSSIP_PRICE
 from ui import (BRASS_LIGHT, GREEN_INK, ICON_FOR, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
                 PARCHMENT_SHADE, PIXEL, RUBRIC, WOOD, WOOD_DARK, framed_panel, text, wrap)
-from vessels import LUMBER_PRICE, SAILOR_WAGE, SHIPWRIGHTS, SIGNING_FEE, trade_in
+from vessels import LUMBER_PRICE, SAILOR_WAGE, SIGNING_FEE, trade_in
 
 SCENE_SIZE = (420, 576)
 ROWS = 5
 TABS = (("market", "Market"), ("shipwright", "Shipwright"), ("inn", "Inn"), ("bank", "Counting house"))
-TITLES = {"market": "The market of", "shipwright": "The shipwrights of", "inn": "The funduq of",
-          "bank": "The Karimi house at"}
+TITLES = {"market": "The market of", "shipwright": "The shipwrights of"}  # the inn and bank are named by the sea
 # Lot sizes: what each chip moves, per tab. None takes as much as possible.
 LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "shipwright": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
@@ -62,6 +61,7 @@ class PortScreen:
         self.scenes = {}
         self.open = False
         self.tab = 0
+        self.tabs = TABS  # the tabs this port offers: only the amenities it has
         self.selected = dict.fromkeys((key for key, _ in TABS), 0)
         self.lot = 0
 
@@ -79,7 +79,7 @@ class PortScreen:
         panel = self.rect()
         left = panel.x + 48 + SCENE_SIZE[0] + 42
         close = pygame.Rect(panel.right - 230, panel.top + 52, 160, 57)
-        tabs = [pygame.Rect(panel.x + 36 + index * 330, panel.y - 63, 312, 69) for index in range(len(TABS))]
+        tabs = [pygame.Rect(panel.x + 36 + index * 330, panel.y - 63, 312, 69) for index in range(len(self.tabs))]
         rows = [pygame.Rect(left, panel.y + 222 + row * 96, panel.right - 60 - left, 81) for row in range(ROWS)]
         lots = [pygame.Rect(panel.right - 70 - (4 - index) * 112, panel.y + 128, 100, 46) for index in range(4)]
         return panel, close, tabs, rows, lots
@@ -90,7 +90,23 @@ class PortScreen:
 
     @property
     def key(self):
-        return TABS[self.tab][0]
+        return self.tabs[self.tab][0]
+
+    def visit(self, voyage):
+        """Show only the tabs for what this port has: no counting house in Bristol, no yard at Calais."""
+        if voyage.docked is None:
+            return
+        amenities = voyage.sea.port(voyage.docked.name).amenities
+        tabs = tuple(tab for tab in TABS if tab[0] in amenities)
+        if tabs != self.tabs:
+            key = self.key
+            self.tabs = tabs
+            keys = [name for name, _ in tabs]
+            self.tab = keys.index(key) if key in keys else 0
+            self.lot = min(self.lot, len(LOTS[self.key]) - 1)
+
+    def title(self, voyage):
+        return {"inn": voyage.sea.inn, "bank": voyage.sea.house}.get(self.key) or TITLES[self.key]
 
     # --- what each tab shows
     def rows(self, voyage, ventures):
@@ -121,7 +137,7 @@ class PortScreen:
     def shipwright_rows(self, voyage, ventures):
         fonts, rows = self.fonts, []
         allowance = trade_in(voyage.vessel, voyage.hull)
-        for vessel in SHIPWRIGHTS.get(voyage.docked.name, ()):
+        for vessel in voyage.shipwright():
             cost = vessel.price - allowance
             ours = vessel is voyage.vessel
             fits = voyage.hold.cargo <= vessel.cargo
@@ -196,7 +212,7 @@ class PortScreen:
             return market_art.greeting(port, voyage.markets[port])
         if self.key == "shipwright":
             allowance = trade_in(voyage.vessel, voyage.hull)
-            return ["Every plank sewn with coir, and not an iron nail in her.",
+            return [voyage.sea.yard_talk,
                     f"For your {voyage.ship_name} as she floats, I'll allow {allowance:,} coins."
                     if allowance else "That raft? Keep it for firewood, friend."]
         if self.key == "inn":
@@ -223,7 +239,7 @@ class PortScreen:
                 parts.append(f"sell: {units} for {gain:,} coins" if units else "sell: nothing aboard")
             return "  ·  ".join(parts)
         if key == "shipwright":
-            offered = SHIPWRIGHTS.get(voyage.docked.name, ())
+            offered = voyage.shipwright()
             if focus < len(offered):
                 vessel = offered[focus]
                 return f"{vessel.name}: {vessel.blurb} Stores for {vessel.stores} of each provision."
@@ -254,7 +270,7 @@ class PortScreen:
             if index < len(PRODUCTS):
                 voyage.trade(PRODUCTS[index], which == 0, quantity)
         elif key == "shipwright":
-            offered = SHIPWRIGHTS.get(voyage.docked.name, ())
+            offered = voyage.shipwright()
             if which:
                 return
             if index < len(offered):
@@ -278,11 +294,12 @@ class PortScreen:
                 (voyage.sell_shares if which else voyage.buy_shares)(venture, quantity)
 
     def switch(self, step):
-        self.tab = (self.tab + step) % len(TABS)
+        self.tab = (self.tab + step) % len(self.tabs)
         self.lot = min(self.lot, len(LOTS[self.key]) - 1)
 
     def handle_key(self, event, voyage, ventures):
         """Returns True when the key was the port screen's to handle."""
+        self.visit(voyage)
         count = len(self.rows(voyage, ventures))
         if event.key in (pygame.K_LEFT, pygame.K_RIGHT):
             self.switch(1 if event.key == pygame.K_RIGHT else -1)
@@ -301,6 +318,7 @@ class PortScreen:
         return True
 
     def handle_click(self, position, every, voyage, ventures):
+        self.visit(voyage)
         _, close, tabs, rows, lots = self.layout()
         if close.collidepoint(position):
             self.open = False
@@ -330,11 +348,12 @@ class PortScreen:
     def draw(self, canvas, voyage, ventures, cursor):
         fonts, desk = self.fonts, self.desk
         canvas.blit(desk.shade, desk.chart_rect)
+        self.visit(voyage)
         panel, close, tabs, row_rects, lots = self.layout()
         port = voyage.docked.name
 
         # Folder tabs above the panel; the open one joins the paper below it.
-        for index, (rect, (_, name)) in enumerate(zip(tabs, TABS)):
+        for index, (rect, (_, name)) in enumerate(zip(tabs, self.tabs)):
             chosen = index == self.tab
             hover = rect.collidepoint(cursor)
             pygame.draw.rect(canvas, WOOD_DARK, rect, border_top_left_radius=9, border_top_right_radius=9)
@@ -363,7 +382,7 @@ class PortScreen:
             y += 6
 
         left = row_rects[0].x
-        text(canvas, fonts["heading"], TITLES[self.key], (left + 4, panel.y + 52), RUBRIC)
+        text(canvas, fonts["heading"], self.title(voyage), (left + 4, panel.y + 52), RUBRIC)
         text(canvas, fonts["market_title"], port, (left, panel.y + 80))
         hover = close.collidepoint(cursor)
         pygame.draw.rect(canvas, PARCHMENT_SHADE if hover else PARCHMENT, close, border_radius=3)

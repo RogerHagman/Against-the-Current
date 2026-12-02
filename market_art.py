@@ -37,6 +37,21 @@ STALLS = {
                "sash": (120, 96, 150), "turban": ((150, 52, 36), (112, 38, 28))},
     "Aden": {"awning": ((214, 160, 60), (122, 40, 34)), "robe": ((60, 86, 70), (42, 62, 50)),
              "sash": (214, 160, 60), "turban": ((238, 232, 214), (198, 188, 166))},
+    # The north: woollen gowns and chaperon hoods in dyed broadcloth.
+    "London": {"awning": ((226, 214, 184), (150, 40, 36)), "robe": ((120, 44, 40), (88, 30, 28)),
+               "sash": (60, 50, 42), "turban": ((40, 52, 88), (28, 38, 66))},
+    "Brugge": {"awning": ((222, 208, 170), (40, 70, 120)), "robe": ((44, 60, 104), (30, 42, 76)),
+               "sash": (190, 150, 70), "turban": ((120, 30, 40), (88, 22, 30))},
+    "Southampton": {"awning": ((226, 216, 190), (70, 96, 60)), "robe": ((96, 110, 70), (70, 82, 50)),
+                    "sash": (110, 76, 46), "turban": ((140, 110, 70), (108, 84, 52))},
+    "Calais": {"awning": ((232, 224, 200), (52, 74, 120)), "robe": ((150, 130, 100), (116, 98, 74)),
+               "sash": (52, 74, 120), "turban": ((150, 40, 36), (112, 30, 26))},
+    "Harfleur": {"awning": ((226, 210, 160), (40, 60, 110)), "robe": ((60, 74, 120), (42, 54, 90)),
+                 "sash": (214, 180, 90), "turban": ((80, 64, 50), (58, 46, 36))},
+    "Bremen": {"awning": ((230, 222, 200), (150, 40, 36)), "robe": ((80, 72, 64), (58, 52, 46)),
+               "sash": (150, 40, 36), "turban": ((40, 40, 44), (28, 28, 32))},
+    "Bristol": {"awning": ((222, 212, 186), (110, 60, 90)), "robe": ((110, 62, 92), (80, 44, 66)),
+                "sash": (60, 50, 42), "turban": ((92, 104, 64), (66, 76, 46))},
 }
 DEFAULT_STALL = STALLS["Jeddah"]
 
@@ -46,6 +61,13 @@ OPENINGS = {
     "Massawa": "Greetings from Massawa. The highland traders have been and gone.",
     "Quseir": "Welcome to Quseir. The camels from Qus bring the Nile's grain over the hills.",
     "Aden": "Welcome to Aden, the Indies' door. The monsoon ships are in from Calicut.",
+    "London": "Good morrow. The wool fleet is loading at the Custom House quay.",
+    "Brugge": "Welcome to Brugge. The Venetian galleys are in at Sluis with pepper and silk.",
+    "Southampton": "Good day to you. The Genoese carracks will take every bale of wool we have.",
+    "Calais": "Welcome to the Staple. Every sack of English wool is weighed and sealed here.",
+    "Harfleur": "Bienvenue. Bay salt and Seine wine, as much as you can lift.",
+    "Bremen": "Gott gruesse Euch. The cogs are in from Bergen with stockfish.",
+    "Bristol": "Welcome to Bristol. Gascon wine in, Cotswold cloth out, as ever.",
 }
 
 

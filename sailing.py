@@ -9,14 +9,16 @@ from pygame import Vector2
 
 from bank import LOAN_RATE, Account, Venture
 from market import FOOD, SUPPLIES, WARES, WATER, Hold, Product, best_ware, new_markets
-from vessels import (JALBA, LUMBER_PRICE, MARKAB, MESS, RAFT, SAIL_SETTINGS, SAILOR_WAGE, SHIPWRIGHTS, SIGNING_FEE,
-                     SUNBUQ, VesselClass, crew_factor, polar, trade_in)
+from seas import RED_SEA, Sea
+from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
+                     SIGNING_FEE, VesselClass, crew_factor, polar, trade_in)
 
 
-PORT_NAMES = {"1": "Jeddah", "2": "Suakin", "3": "Massawa", "4": "Quseir", "5": "Aden"}
 # Chart tiles. Sailing only cares about land and water; terrain.py paints each kind.
-WATER_TILES = frozenset("~%")  # open sea, reef shallows
-LAND_TILES = frozenset('.:,"^ATS*')  # sand, salt flat, scrub, fertile, hills, mountains, forest, steppe, snow
+WATER_TILES = frozenset("~%")  # open sea, and shallows: coral reef in warm seas, sand and mud flats in cold
+# Sand, salt flat, scrub, fertile, hills, mountains, forest, steppe, snow; and the northern field, bocage,
+# heath and moor, fen and marsh, downs and pinewood.
+LAND_TILES = frozenset('.:,"^ATS*FBHfDP')
 RAFT_RADIUS = 0.58
 DOCK_RANGE = 2.8
 MAX_HULL = 100
@@ -33,20 +35,12 @@ READ_WATER_SECONDS = 6.0
 SKILL_RECOVERY_SECONDS = 12.0
 CALM_CURRENT_SPEED = 0.07
 HOURS_PER_DAY = 24
-# Sailors idling at each port's inn on an ordinary day.
-INN_SAILORS = {"Jeddah": 30, "Suakin": 16, "Massawa": 22, "Quseir": 14, "Aden": 36}
+AMENITY_NAMES = {"market": "market", "shipwright": "shipyard", "inn": "inn", "bank": "counting house"}
 GOSSIP_PRICE = 8
 WINDAGE = 0.2  # how much a sailing ship is pushed bodily downwind
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
-# Center, direction, length, width, and peak speed of each local flow.
-CURRENT_REGIONS = (
-    (Vector2(53, 40.5), Vector2(-1.04, -1).normalize(), 12.5, 6.8, 0.52),
-    (Vector2(65, 55), Vector2(1, -0.24).normalize(), 11, 5, 0.43),
-    (Vector2(80, 71.5), Vector2(1.13, 1).normalize(), 13, 5.5, 0.51),
-    # The northern sea sets south-east down the middle; the Gulf of Aden flows in through the strait.
-    (Vector2(42, 22), Vector2(0.62, 1).normalize(), 12, 4.5, 0.38),
-    (Vector2(106, 86), Vector2(-1, -0.3).normalize(), 10, 3.5, 0.46),
-)
+# A ship steers by the water flowing past her rudder: with little way on she barely answers the helm.
+STEERAGE_FLOOR = 0.3
 
 
 @dataclass(frozen=True)
@@ -65,6 +59,7 @@ class Chart:
     rows: tuple[str, ...]
     ports: tuple[Port, ...]
     spawn: tuple[float, float]
+    sea: Sea = RED_SEA
 
     @property
     def size(self):
@@ -90,10 +85,9 @@ class Chart:
         return all(self.is_navigable(start.lerp(end, step / steps)) for step in range(1, steps + 1))
 
 
-def load_chart(path=None):
-    if path is None:
-        path = Path(__file__).with_name("map.txt")
-    rows = tuple(Path(path).read_text(encoding="utf-8").splitlines())
+def load_chart(sea=RED_SEA):
+    port_names = sea.port_names
+    rows = tuple(Path(sea.chart_file).read_text(encoding="utf-8").splitlines())
     if not rows or not rows[0] or any(len(row) != len(rows[0]) for row in rows):
         raise ValueError("The chart must be a non-empty rectangle.")
 
@@ -102,22 +96,22 @@ def load_chart(path=None):
         for x, tile in enumerate(row):
             if tile in LAND_TILES or tile in WATER_TILES:
                 continue
-            if tile not in ("@", *PORT_NAMES) or tile in markers:
+            if tile not in ("@", *port_names) or tile in markers:
                 raise ValueError(f"Invalid or repeated chart marker {tile!r} at ({x}, {y}).")
             markers[tile] = (x + 0.5, y + 0.5)
 
-    if markers.keys() != {"@", *PORT_NAMES}:
-        raise ValueError(f"The chart needs a launch point (@) and every port ({', '.join(PORT_NAMES)}).")
-    ports = tuple(Port(name, *markers[marker]) for marker, name in PORT_NAMES.items())
-    chart = Chart(rows, ports, markers["@"])
+    if markers.keys() != {"@", *port_names}:
+        raise ValueError(f"The chart needs a launch point (@) and every port ({', '.join(port_names)}).")
+    ports = tuple(Port(name, *markers[marker]) for marker, name in port_names.items())
+    chart = Chart(rows, ports, markers["@"], sea)
     if not all(chart.is_navigable(Vector2(point)) for point in markers.values()):
         raise ValueError("The launch and docks must have enough water around them for the raft.")
     return chart
 
 
-def current_at(position):
+def current_at(position, currents=RED_SEA.currents):
     current = Vector2()
-    for center, direction, length, width, strength in CURRENT_REGIONS:
+    for center, direction, length, width, strength in currents:
         delta = position - center
         along = delta.dot(direction) / length
         across = delta.cross(direction) / width
@@ -142,11 +136,11 @@ class Voyage:
     lumber: int = 2
     docked: Port | None = None
     visited: set[Port] = field(default_factory=set)
-    notice: str = "Raise anchor with Space. Jeddah is to the east."
+    notice: str = ""
     speed: float = 0.0
     collision_cooldown: float = 0.0
     hold: Hold = field(default_factory=Hold)
-    markets: dict = field(default_factory=new_markets)
+    markets: dict = None
     begun: bool = False
     supply_time: dict[Product, float] = field(default_factory=lambda: dict.fromkeys(SUPPLY_RULES, 0.0))
     water_read_time: float = 0.0
@@ -155,14 +149,30 @@ class Voyage:
     hours: float = 6.0
     vessel: VesselClass = RAFT
     crew: int = 0  # sailors besides yourself
-    sail: int = 2  # an index into SAIL_SETTINGS
+    sail: int = len(SAIL_SETTINGS) - 1  # the setting ordered, an index into SAIL_SETTINGS
+    spread: float = 1.0  # the sail actually set, as a share of full sail; the crew brings it to the order
     account: Account = field(default_factory=Account)
-    inns: dict[str, int] = field(default_factory=lambda: dict(INN_SAILORS))
+    inns: dict[str, int] = None
+    # How well each port is doing. It sets how many industries stand round the town; trade and investment
+    # are to raise it.
+    prosperity: dict[str, int] = None
     ventures: list[Venture] = field(default_factory=list)  # the merchant ships' ventures, shared with traffic
 
     def __post_init__(self):
         self.position = Vector2(self.chart.spawn)
         self.day = int(self.hours // HOURS_PER_DAY)
+        sea = self.chart.sea
+        self.notice = self.notice or sea.opening
+        if self.markets is None:
+            self.markets = new_markets(sea)
+        if self.inns is None:
+            self.inns = {port.name: port.sailors for port in sea.ports}
+        if self.prosperity is None:
+            self.prosperity = {port.name: port.sailors for port in sea.ports}
+
+    @property
+    def sea(self):
+        return self.chart.sea
 
     @property
     def speed_knots(self):
@@ -247,19 +257,43 @@ class Voyage:
         return SUPPLY_RULES[product][0] / self.mouths
 
     def trim(self, step):
-        """Set more sail (step 1) or shorten it (step -1)."""
+        """Shake out a reef (step 1) or take one in (step -1). The crew needs a moment to do it."""
         if self.failed or not self.vessel.sails:
             return
         sail = max(0, min(len(SAIL_SETTINGS) - 1, self.sail + step))
         if sail != self.sail:
             self.sail = sail
             self.notice = f"{SAIL_SETTINGS[sail]}."
+        elif step < 0:
+            self.notice = "She's close-reefed. Drop anchor to stop."
 
-    # --- the port's services; each needs the ship docked
-    def ashore(self):
+    def handle_sail(self, seconds):
+        """The crew reefs or shakes out toward the order, quicker with a full crew."""
+        goal = SAIL_SPREAD[self.sail]
+        rate = SAIL_HANDLING * crew_factor(self.vessel, self.crew) if self.vessel.crew_min else SAIL_HANDLING
+        step = rate * seconds
+        self.spread = goal if abs(goal - self.spread) <= step else self.spread + step * (1 if goal > self.spread else -1)
+
+    def steerage(self):
+        """How well she answers the helm: a raft always turns, a ship needs way on."""
+        if not self.vessel.sails:
+            return 1.0
+        return min(1.0, STEERAGE_FLOOR + (1 - STEERAGE_FLOOR) * self.speed / (self.vessel.full_way * 0.45))
+
+    # --- the port's services; each needs the ship docked at a port that offers it
+    def ashore(self, amenity=None):
         if self.failed or self.docked is None:
             return None
-        return self.docked.name
+        port = self.docked.name
+        if amenity and amenity not in self.sea.port(port).amenities:
+            self.notice = f"{port} has no {AMENITY_NAMES.get(amenity, amenity)}."
+            return None
+        return port
+
+    def shipwright(self, port=None):
+        """The vessels built where you are docked, or at the named port."""
+        name = port or (self.docked.name if self.docked else None)
+        return self.sea.port(name).shipwright if name else ()
 
     def collateral(self):
         return trade_in(self.vessel, self.hull)
@@ -271,14 +305,14 @@ class Voyage:
         return ceil((MAX_HULL - self.hull) * (2 + self.vessel.price / 2000))
 
     def buy_vessel(self, vessel):
-        port = self.ashore()
+        port = self.ashore("shipwright")
         if port is None:
             return
         allowance = trade_in(self.vessel, self.hull)
         cost = vessel.price - allowance
         if vessel is self.vessel:
             self.notice = f"You already sail a {vessel.name.lower()}."
-        elif vessel not in SHIPWRIGHTS.get(port, ()):
+        elif vessel not in self.shipwright(port):
             self.notice = f"No one in {port} builds a {vessel.name.lower()}."
         elif self.hold.cargo > vessel.cargo:
             self.notice = f"Your {self.hold.cargo} bales won't fit in a {vessel.name.lower()}'s hold."
@@ -286,7 +320,7 @@ class Voyage:
             self.notice = f"The {vessel.name.lower()} costs {cost:,} coins after your trade-in. You're short."
         else:
             self.hold.coins -= cost
-            self.vessel, self.hull, self.sail = vessel, MAX_HULL, len(SAIL_SETTINGS) - 1
+            self.vessel, self.hull, self.sail, self.spread = vessel, MAX_HULL, len(SAIL_SETTINGS) - 1, 1.0
             self.hold.cargo_limit, self.hold.supply_limit = vessel.cargo, vessel.stores
             ashore = max(0, self.crew - vessel.crew_max)
             self.crew -= ashore
@@ -298,7 +332,7 @@ class Voyage:
             self.notice = f"Bought a {vessel.name.lower()} {deal}, with your old ship traded in.{short}"
 
     def buy_lumber(self, quantity=1):
-        if self.ashore() is None:
+        if self.ashore("shipwright") is None:
             return
         affordable = self.hold.coins // LUMBER_PRICE
         count = affordable if quantity is None else min(quantity, affordable)
@@ -310,7 +344,7 @@ class Voyage:
         self.notice = f"Bought {count} lumber for {count * LUMBER_PRICE} coins."
 
     def yard_repair(self):
-        if self.ashore() is None:
+        if self.ashore("shipwright") is None:
             return
         cost = self.yard_repair_cost()
         if not cost:
@@ -323,7 +357,7 @@ class Voyage:
             self.notice = f"The shipwrights made good the hull for {cost:,} coins."
 
     def hire(self, quantity=1):
-        port = self.ashore()
+        port = self.ashore("inn")
         if port is None:
             return
         room = self.vessel.crew_max - self.crew
@@ -345,7 +379,7 @@ class Voyage:
             self.notice = f"Signed on {hands} for {count * SIGNING_FEE} coins."
 
     def dismiss(self, quantity=1):
-        port = self.ashore()
+        port = self.ashore("inn")
         if port is None:
             return
         count = self.crew if quantity is None else min(self.crew, quantity)
@@ -358,7 +392,7 @@ class Voyage:
 
     def gossip(self):
         """Buy a round at the inn and hear what another port is paying."""
-        port = self.ashore()
+        port = self.ashore("inn")
         if port is None:
             return
         if self.hold.coins < GOSSIP_PRICE:
@@ -377,7 +411,7 @@ class Voyage:
             self.notice = f"A sailor from {other} grumbles that nothing from {port} pays there this week."
 
     def deposit(self, quantity):
-        if self.ashore() is None:
+        if self.ashore("bank") is None:
             return
         amount = self.hold.coins if quantity is None else min(quantity, self.hold.coins)
         if amount <= 0:
@@ -388,7 +422,7 @@ class Voyage:
         self.notice = f"Deposited {amount:,} coins with the house."
 
     def withdraw(self, quantity):
-        if self.ashore() is None:
+        if self.ashore("bank") is None:
             return
         held = floor(self.account.deposit)
         amount = held if quantity is None else min(quantity, held)
@@ -400,7 +434,7 @@ class Voyage:
         self.notice = f"Withdrew {amount:,} coins."
 
     def borrow(self, quantity):
-        if self.ashore() is None:
+        if self.ashore("bank") is None:
             return
         room = max(0, self.credit_limit() - ceil(self.account.debt))
         amount = room if quantity is None else min(quantity, room)
@@ -412,7 +446,7 @@ class Voyage:
         self.notice = f"Borrowed {amount:,} coins at {LOAN_RATE * 100:g}% a day."
 
     def repay(self, quantity):
-        if self.ashore() is None:
+        if self.ashore("bank") is None:
             return
         owed = ceil(self.account.debt)
         amount = min(owed, self.hold.coins) if quantity is None else min(quantity, owed, self.hold.coins)
@@ -426,7 +460,7 @@ class Voyage:
             self.notice = "Debt cleared." if not self.account.debt else f"Repaid {amount:,} coins."
 
     def buy_shares(self, venture, quantity=1):
-        if self.ashore() is None:
+        if self.ashore("bank") is None:
             return
         price, _ = venture.prices()
         free = venture.shares - self.account.held(venture)
@@ -443,7 +477,7 @@ class Voyage:
             self.notice = f"Bought {count} share{'s' * (count > 1)} in the {venture.name} for {count * price:,} coins."
 
     def sell_shares(self, venture, quantity=1):
-        if self.ashore() is None:
+        if self.ashore("bank") is None:
             return
         _, price = venture.prices()
         held = self.account.held(venture)
@@ -460,8 +494,10 @@ class Voyage:
         for listings in self.markets.values():
             for listing in listings.values():
                 listing.drift()
-        for port, usual in INN_SAILORS.items():
-            self.inns[port] = max(0, round(self.inns.get(port, 0) * 0.6 + usual * 0.4 + self.random.randint(-3, 3)))
+        for port in self.sea.ports:
+            usual = port.sailors
+            self.inns[port.name] = max(0, round(self.inns.get(port.name, 0) * 0.6 + usual * 0.4
+                                                + self.random.randint(-3, 3)))
         self.account.accrue()
         notices = []
         if self.crew:
@@ -498,6 +534,8 @@ class Voyage:
     def trade(self, product, buying, quantity=1):
         """Trade up to quantity units at the docked port's market; None trades as many as possible."""
         if self.failed or self.docked is None or self.docked.name not in self.markets:
+            return
+        if self.ashore("market") is None:
             return
         listing = self.markets[self.docked.name][product]
         self.notice = self.hold.trade(product, listing, quantity, buying)
@@ -549,7 +587,8 @@ class Voyage:
         if self.failed:
             self.finish("You collapsed after running out of supplies.")
             return
-        self.heading = (self.heading + turn * TURN_RATE * self.vessel.turn * seconds) % 360
+        self.handle_sail(seconds)
+        self.heading = (self.heading + turn * TURN_RATE * self.vessel.turn * self.steerage() * seconds) % 360
         if self.anchored:
             self.update_fatigue(seconds, recovery=6)
             return
@@ -567,7 +606,7 @@ class Voyage:
                 force += forward * (PADDLE_ACCELERATION * effort + wind_along_heading * 1.1)
             drag = 5.2 if braking else 1.55
         self.velocity = (self.velocity + force * seconds) * exp(-drag * seconds)
-        motion = self.velocity + current_at(self.position)
+        motion = self.velocity + current_at(self.position, self.sea.currents)
         previous = self.position.copy()
         impact = self.move(motion * seconds, motion)
         self.speed = previous.distance_to(self.position) / seconds
@@ -591,8 +630,7 @@ class Voyage:
     def sail_drive(self):
         """Share of full drive the sails give on this heading, with this crew and sail setting."""
         vessel = self.vessel
-        return (polar(vessel.rig, self.point_of_sail()) * self.sail / (len(SAIL_SETTINGS) - 1)
-                * crew_factor(vessel, self.crew))
+        return polar(vessel.rig, self.point_of_sail()) * self.spread * crew_factor(vessel, self.crew)
 
     def sail_force(self, forward, seconds):
         vessel = self.vessel
@@ -600,7 +638,7 @@ class Voyage:
         # The keel resists being pushed sideways; what's left of the wind's shove is leeway.
         side = Vector2(-forward.y, forward.x)
         self.velocity -= side * self.velocity.dot(side) * (1 - exp(-KEEL_GRIP * seconds))
-        short = max(0.0, 1 - self.crew / vessel.crew_min) if self.sail else 0.0
+        short = max(0.0, 1 - self.crew / vessel.crew_min)
         self.update_fatigue(seconds, short_handed=short, recovery=0 if short else 3)
         return forward * drive + self.wind * WINDAGE
 
@@ -653,12 +691,6 @@ def port_route(chart, origin, destination):
     return tuple(route)
 
 
-# The merchant ships trading between the ports: name, owner, vessel, speed, and how many bales she lifts.
-MERCHANTS = (
-    ("Mubaraka", "a Jeddah pilgrim broker", JALBA, 2.7, 14),
-    ("Fath al-Khayr", "the Karimi house of Ibn Kuwayk", MARKAB, 2.4, 24),
-    ("Nasim", "a Suakin fishing family", SUNBUQ, 3.1, 8),
-)
 # Pilgrims and other people's freight pay a venture's running costs and a little over; its own cargo
 # is the gamble. Both as shares of the venture's capital per passage.
 FREIGHT = (0.01, 0.05)
@@ -706,7 +738,8 @@ class PortTraffic:
         self.ships = [
             MerchantShip(port, speed, index * 2.5 + self.random.uniform(0.5, 2.4), Venture(name, owner), vessel,
                          capacity)
-            for index, (port, (name, owner, vessel, speed, capacity)) in enumerate(zip(self.ports, MERCHANTS))
+            for index, (port, (name, owner, vessel, speed, capacity))
+            in enumerate(zip(self.ports, chart.sea.merchants))
         ]
 
     @property
