@@ -22,11 +22,24 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 | Worst | 65.8 ms | 35.0 ms |
 | Frames over 16.7 ms | 30 (1.8%) | 1 (0.1%) |
 
-**Roger's slow frames come almost exactly once a second.** The comparison runs on nearly the same CPU, with the same median, but differ in the slow frames:
+**Roger's slow frames came almost exactly once a second, and the cause was the machine, not the game.** The comparison ran on nearly the same CPU, with the same median, but the slow frames differed:
 
-- Roger's slow frames come 1.00 s apart, in windowed and headless runs of 0.11 and 0.12 alike. Antler's have no such rhythm.
-- On those frames, every part of the game is slow at once. That points to something on Roger's machine interrupting the game each second, not to the game's own work.
-- The candidates still to rule out are a desktop applet or monitor that updates every second, Python 3.14 against 3.12, and the wider two-screen desktop.
+- Roger's slow frames came 1.00 s apart, in windowed and headless runs of 0.11 and 0.12 alike. Antler's had no such rhythm.
+- **It wasn't the game.** A compiled C loop with no game code slowed down 6.5 times on the same beat, as did Python 3.12. Probes on two P-cores and an E-core all stalled at the same instant, so the whole CPU was stopping at once.
+- **The cause was netdata,** a system monitor running on that machine. Its `debugfs.plugin` reads every hardware sensor through libsensors once a second. On Dell and Alienware machines, the fan and temperature sensors go through the `dell_smm` driver, which asks the BIOS for each reading. While the BIOS answers (a system management interrupt), every core is frozen. Each Dell sensor read took 3–21 ms, and the plugin's sweep froze the machine for 45–60 ms each second. The plugin's busy moments (x.29–x.34 s) lined up exactly with the stalls (x.29 s). Reading the sensors by hand at other moments caused new stalls at exactly those moments.
+- **The fix** was to turn off netdata's debugfs plugin: set `debugfs = no` under `[plugins]` in `/opt/netdata/etc/netdata/netdata.conf`, then restart netdata. Alternatively, keep it and set `update every = 10s` under `[plugin:debugfs]`, for one stall every ten seconds instead of every second.
+
+The same headless benchmark on Roger's machine, before and after turning off the plugin (`roger-0.14-netdata-fixed` in [docs/benchmarks/machines](docs/benchmarks/machines)):
+
+| Headless | Before (0.11) | After the fix (0.14) |
+| --- | ---: | ---: |
+| Visible hitches | 38 (2.3%) | 1 (0.1%) |
+| Frames over 16.7 ms | 42 (2.5%) | 3 (0.2%) |
+| p99 | 45.9 ms | 14.9 ms |
+| Worst | 68.5 ms | 40.6 ms |
+| Median | 7.6 ms | 7.5 ms |
+
+The few slow frames left are the close view painting new terrain, as on Antler's machine.
 
 ## 0.13 — 2026-12-03: Saving and continuing a voyage
 

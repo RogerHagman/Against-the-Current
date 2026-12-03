@@ -132,6 +132,8 @@ To compare two runs, such as your machine and a friend's, keep each `.txt` repor
 
 This writes `compare-tail.svg` (the slow frames, median to worst) and `compare-timeline.svg` (every frame through the run). [docs/benchmarks/machines](docs/benchmarks/machines) holds the first comparison.
 
+If a run shows slow frames at a steady beat, for instance once a second whatever the game is doing, look outside the game first: something on the machine is interrupting it. A common cause is a system monitor polling hardware sensors that the BIOS answers, which freezes every core while it does. Dell and Alienware machines read their fans and temperatures that way, through the `dell_smm` driver. On one tester's machine, netdata's sensor plugin did this once a second; [CHANGELOG.md](CHANGELOG.md) (0.14) has the details and the fix.
+
 | Key | Action |
 | --- | --- |
 | Up | Raft: paddle forward. Ship: shake out a reef |
