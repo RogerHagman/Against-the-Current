@@ -8,8 +8,13 @@ from random import Random
 from pygame import Vector2
 
 from bank import LOAN_RATE, Account, Venture
-from market import FOOD, SUPPLIES, WARES, WATER, Hold, Product, best_ware, new_markets
-from seas import RED_SEA, Sea
+from gamedata import ECONOMY
+
+SKILLS = ECONOMY["skills"]
+from market import SPECIALS, SUPPLIES, WARES, Hold, Product, best_ware, new_markets, rare_listing
+from seas import RED_SEA, Sea, neighbour
+from weather import (CLIMATES, GALE, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
+                     overpressed_drive, press, strength_band, windage, windward)
 from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
                      SIGNING_FEE, VesselClass, crew_factor, polar, trade_in)
 
@@ -25,8 +30,8 @@ MAX_HULL = 100
 LEAK_HULL = 40
 MAX_HEALTH = 100
 MAX_FATIGUE = 100
-# Each supply has a consumption interval and a health loss per second when absent.
-SUPPLY_RULES = {FOOD: (15, 0.85), WATER: (10, 1.65)}
+# Each supply has a consumption interval and a health loss per second when absent (data/goods.toml).
+SUPPLY_RULES = {good: (good.lasts, good.without) for good in SUPPLIES}
 TURN_RATE = 125.0
 PADDLE_ACCELERATION = 6.4
 # On the compressed chart, a tile represents 0.75 nautical miles and a real second one game hour.
@@ -36,11 +41,12 @@ SKILL_RECOVERY_SECONDS = 12.0
 CALM_CURRENT_SPEED = 0.07
 HOURS_PER_DAY = 24
 AMENITY_NAMES = {"market": "market", "shipwright": "shipyard", "inn": "inn", "bank": "counting house"}
-GOSSIP_PRICE = 8
-WINDAGE = 0.2  # how much a sailing ship is pushed bodily downwind
+GOSSIP_PRICE = ECONOMY["crew"]["round_of_drinks"]
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
+RAFT_WINDAGE = 0.45  # how hard the wind shoves the raft bodily
 # A ship steers by the water flowing past her rudder: with little way on she barely answers the helm.
 STEERAGE_FLOOR = 0.3
+EDGE = 1.0  # how near a chart's edge, in tiles, a ship heading out passes onto the next chart
 
 
 @dataclass(frozen=True)
@@ -109,6 +115,16 @@ def load_chart(sea=RED_SEA):
     return chart
 
 
+CHARTS = {}
+
+
+def chart_for(sea):
+    """Each sea's chart, loaded once."""
+    if sea.key not in CHARTS:
+        CHARTS[sea.key] = load_chart(sea)
+    return CHARTS[sea.key]
+
+
 def current_at(position, currents=RED_SEA.currents):
     current = Vector2()
     for center, direction, length, width, strength in currents:
@@ -127,8 +143,17 @@ class Voyage:
     position: Vector2 = field(init=False)
     velocity: Vector2 = field(default_factory=Vector2, init=False)
     heading: float = 0.0
+    # The weather (weather.py, data/weather.toml). wind is what blows now, gusts and all; wind_mean the
+    # wind without its gusts, easing toward wind_goal, the present spell's; wind_time the hours it holds.
     wind: Vector2 = field(default_factory=lambda: Vector2(0.9, -0.5))
-    wind_time: float = 12.0
+    wind_time: float = 0.0
+    wind_goal: Vector2 = None
+    wind_mean: Vector2 = None
+    gust: float = 0.0
+    steady: bool = False  # hold the wind as set_wind left it: no spells, no gusts
+    strain: float = 0.0  # how near the rig is to giving way, out of 100
+    dismasted: bool = False  # the mast went by the board: a scrap of sail on the stump until a new one is stepped
+    press_warned: float = -99.0  # when the log last warned that she carries too much sail, in voyage hours
     anchored: bool = True
     hull: int = MAX_HULL
     health: float = MAX_HEALTH
@@ -153,6 +178,12 @@ class Voyage:
     spread: float = 1.0  # the sail actually set, as a share of full sail; the crew brings it to the order
     account: Account = field(default_factory=Account)
     inns: dict[str, int] = None
+    sold: dict[str, int] = field(default_factory=dict)  # units of wares you've sold in each port
+    opened: set[str] = field(default_factory=set)  # ports whose merchants have shown you their special good
+    rare: dict[str, dict] = field(default_factory=dict)  # by port, what you've sold of wares its market doesn't list
+    # Merchant skill in each category of goods (data/goods.toml). Not yet earned or hired: see skills in
+    # data/economy.toml for what each level will do.
+    skills: dict[str, int] = field(default_factory=dict)
     # How well each port is doing. It sets how many industries stand round the town; trade and investment
     # are to raise it.
     prosperity: dict[str, int] = None
@@ -168,7 +199,46 @@ class Voyage:
         if self.inns is None:
             self.inns = {port.name: port.sailors for port in sea.ports}
         if self.prosperity is None:
-            self.prosperity = {port.name: port.sailors for port in sea.ports}
+            self.prosperity = {}
+        self.meet(sea)
+        if self.wind_goal is None:
+            self.wind_goal, self.wind_time = new_spell(self.random, CLIMATES[sea.key])
+            self.wind = Vector2(self.wind_goal)
+        if self.wind_mean is None:
+            self.wind_mean = Vector2(self.wind)
+
+    def meet(self, sea):
+        """Open the books on a sea's ports the first time the voyage reaches it."""
+        for name, listings in new_markets(sea).items():
+            self.markets.setdefault(name, listings)
+        for port in sea.ports:
+            self.inns.setdefault(port.name, port.sailors)
+            self.prosperity.setdefault(port.name, port.sailors)
+
+    def cross_edge(self, motion):
+        """At a chart's edge and heading out of it, pass onto the next chart of the same world, where
+        there is water to come out on. Returns True when the voyage moved to another chart."""
+        width, height = self.chart.size
+        outward = Vector2((motion.x > 0 and self.position.x > width - EDGE) - (motion.x < 0 and self.position.x < EDGE),
+                          (motion.y > 0 and self.position.y > height - EDGE) - (motion.y < 0 and self.position.y < EDGE))
+        if not outward:
+            return False
+        lon, lat = self.sea.lonlat(self.position + outward * EDGE, self.chart.size)
+        sea = neighbour(self.sea, lon, lat)
+        if sea is None:
+            return False
+        chart = chart_for(sea)
+        # Come out just inside the new chart's edge, at the same longitude and latitude along it.
+        arrival = sea.tile(*self.sea.lonlat(self.position, self.chart.size), chart.size)
+        cols, rows = chart.size
+        arrival.x = min(max(arrival.x, EDGE + 0.3), cols - EDGE - 0.3)
+        arrival.y = min(max(arrival.y, EDGE + 0.3), rows - EDGE - 0.3)
+        if not chart.is_navigable(arrival):
+            return False
+        self.chart, self.position = chart, arrival
+        self.meet(sea)
+        self.notice = f"You sail on into {sea.called}."
+        return True
 
     @property
     def sea(self):
@@ -212,10 +282,11 @@ class Voyage:
         self.anchored = False
         self.docked = port
         self.visited.add(port)
-        if len(self.visited) == len(self.chart.ports):
-            self.notice = f"Docked at {port.name}. All {len(self.visited)} ports visited."
+        if all(other in self.visited for other in self.chart.ports):
+            self.notice = f"Docked at {port.name}. All {len(self.chart.ports)} ports of {self.sea.name} visited."
         else:
             self.notice = f"Docked at {port.name}."
+        self.offer_special(port.name)
 
     def toggle_anchor(self):
         if self.docked or self.failed:
@@ -229,12 +300,22 @@ class Voyage:
         if self.failed:
             return
         need = self.vessel.repair_lumber
-        if self.hull == MAX_HULL:
+        if self.hull == MAX_HULL and self.dismasted:
+            need = self.mast_lumber
+            if self.lumber >= need:
+                self.lumber -= need
+                self.dismasted, self.strain = False, 0.0
+                self.notice = f"The crew steps a new mast. Used {need} lumber."
+            else:
+                self.notice = f"A new mast takes {need} lumber; you have {self.lumber}."
+        elif self.hull == MAX_HULL:
             self.notice = f"The {self.ship_name} is already sound."
         elif self.lumber >= need:
             self.lumber -= need
             self.hull = MAX_HULL
             self.notice = f"Hull repaired. Used {'one lumber' if need == 1 else f'{need} lumber'}."
+            if self.dismasted:
+                self.notice += f" Press R again to step a new mast ({self.mast_lumber} lumber)."
         elif self.lumber:
             self.notice = f"The {self.ship_name} needs {need} lumber to repair; you have {self.lumber}."
         else:
@@ -261,7 +342,10 @@ class Voyage:
         if self.failed or not self.vessel.sails:
             return
         sail = max(0, min(len(SAIL_SETTINGS) - 1, self.sail + step))
-        if sail != self.sail:
+        if self.dismasted and sail > 0:
+            self.notice = (f"Dismasted: only a scrap of sail on the stump. R steps a new mast with {self.mast_lumber} "
+                           "lumber, or any shipwright fits one.")
+        elif sail != self.sail:
             self.sail = sail
             self.notice = f"{SAIL_SETTINGS[sail]}."
         elif step < 0:
@@ -270,9 +354,58 @@ class Voyage:
     def handle_sail(self, seconds):
         """The crew reefs or shakes out toward the order, quicker with a full crew."""
         goal = SAIL_SPREAD[self.sail]
-        rate = SAIL_HANDLING * crew_factor(self.vessel, self.crew) if self.vessel.crew_min else SAIL_HANDLING
-        step = rate * seconds
-        self.spread = goal if abs(goal - self.spread) <= step else self.spread + step * (1 if goal > self.spread else -1)
+        step = SAIL_HANDLING * self.handling() * seconds
+        spread = goal if abs(goal - self.spread) <= step else self.spread + step * (1 if goal > self.spread else -1)
+        # Going aloft to reef or shake out is hard work, harder the more it blows.
+        if self.vessel.sails:
+            work = SAIL["reef_fatigue"] * abs(spread - self.spread) * self.wind.length()
+            self.fatigue = min(MAX_FATIGUE, self.fatigue + work)
+        self.spread = spread
+
+    def handling(self):
+        """How well the crew works her: short-handed or weary, worse; a full crew a little better."""
+        return crew_factor(self.vessel, self.crew) * (1 - SAIL["weary"] * self.fatigue / MAX_FATIGUE)
+
+    @property
+    def mast_lumber(self):
+        return SAIL["mast_lumber"] * self.vessel.repair_lumber
+
+    # --- the weather
+    def set_wind(self, wind, hours=999):
+        """Hold the wind steady as given, with no spells or gusts: for tests and set pieces."""
+        self.wind, self.wind_mean, self.wind_goal = Vector2(wind), Vector2(wind), Vector2(wind)
+        self.wind_time, self.gust, self.steady = hours, 0.0, True
+
+    def update_weather(self, hours):
+        if self.steady:
+            return
+        climate = CLIMATES[self.sea.key]
+        self.wind_time -= hours
+        if self.wind_time <= 0:
+            before = self.wind_goal
+            self.wind_goal, self.wind_time = new_spell(self.random, climate)
+            self.announce_weather(before)
+        self.wind_mean = ease(self.wind_mean, self.wind_goal, hours)
+        self.gust = gust(self.random, self.gust, climate, hours)
+        self.wind = self.wind_mean * max(0.0, 1 + self.gust)
+
+    def announce_weather(self, before):
+        """The log notes a spell that brings a markedly different wind, while there's time to act on it."""
+        old, new = strength_band(before.length()), strength_band(self.wind_goal.length())
+        if old == new or self.docked or self.failed:
+            return
+        where, name = compass(-self.wind_goal), name_for(self.wind_goal.length()).lower()
+        if self.wind_goal.length() >= STORM:
+            self.notice = (f"The sky blackens to the {where}: a storm is coming. No ship can sail against it. "
+                           "Anchor and ride it out, or run before it close-reefed.")
+        elif self.wind_goal.length() >= GALE:
+            self.notice = f"A gale is making up from the {where}. Close-reef, or find an anchorage."
+        elif new > old:
+            self.notice = f"The wind is freshening to a {name} from the {where}. Watch your sail."
+        elif old >= 3:
+            self.notice = f"The {'storm' if before.length() >= STORM else 'gale'} is blowing itself out."
+        else:
+            self.notice = f"The wind is easing to a {name}."
 
     def steerage(self):
         """How well she answers the helm: a raft always turns, a ship needs way on."""
@@ -302,7 +435,9 @@ class Voyage:
         return self.account.credit_limit(self.collateral(), self.ventures)
 
     def yard_repair_cost(self):
-        return ceil((MAX_HULL - self.hull) * (2 + self.vessel.price / 2000))
+        yard = ECONOMY["shipyard"]
+        hull = (MAX_HULL - self.hull) * (yard["repair_per_point"] + self.vessel.price / yard["repair_price_step"])
+        return ceil(hull + (self.vessel.price * SAIL["mast_price"] if self.dismasted else 0))
 
     def buy_vessel(self, vessel):
         port = self.ashore("shipwright")
@@ -321,6 +456,7 @@ class Voyage:
         else:
             self.hold.coins -= cost
             self.vessel, self.hull, self.sail, self.spread = vessel, MAX_HULL, len(SAIL_SETTINGS) - 1, 1.0
+            self.dismasted, self.strain = False, 0.0
             self.hold.cargo_limit, self.hold.supply_limit = vessel.cargo, vessel.stores
             ashore = max(0, self.crew - vessel.crew_max)
             self.crew -= ashore
@@ -353,8 +489,9 @@ class Voyage:
             self.notice = f"The shipwrights want {cost:,} coins to make her good."
         else:
             self.hold.coins -= cost
-            self.hull = MAX_HULL
-            self.notice = f"The shipwrights made good the hull for {cost:,} coins."
+            mast = " and stepped a new mast" if self.dismasted else ""
+            self.hull, self.dismasted, self.strain = MAX_HULL, False, 0.0
+            self.notice = f"The shipwrights made good the hull{mast} for {cost:,} coins."
 
     def hire(self, quantity=1):
         port = self.ashore("inn")
@@ -399,12 +536,12 @@ class Voyage:
             self.notice = "You can't stand a round."
             return
         self.hold.coins -= GOSSIP_PRICE
-        here = self.markets[port]
+        here = self.on_offer(port)
         elsewhere = [name for name in self.markets if name != port]
         other = self.random.choice(elsewhere)
-        product, gap = best_ware(here, self.markets[other])
-        _, sell = self.markets[other][product].prices(product)
-        if gap > 0:
+        product, gap = best_ware(here, self.on_offer(other))
+        if product is not None and gap > 0:
+            _, sell = self.markets[other][product].prices(product)
             self.notice = (f"A sailor from {other} says {product.name.lower()} sells there for {sell}, "
                            f"{gap} more than it costs here.")
         else:
@@ -491,13 +628,14 @@ class Voyage:
 
     def new_day(self):
         """Wages, interest, the markets' drift and fresh faces at the inns."""
-        for listings in self.markets.values():
+        for listings in (*self.markets.values(), *self.rare.values()):
             for listing in listings.values():
                 listing.drift()
         for port in self.sea.ports:
             usual = port.sailors
-            self.inns[port.name] = max(0, round(self.inns.get(port.name, 0) * 0.6 + usual * 0.4
-                                                + self.random.randint(-3, 3)))
+            back, jitter = ECONOMY["crew"]["inn_return"], ECONOMY["crew"]["inn_jitter"]
+            self.inns[port.name] = max(0, round(self.inns.get(port.name, 0) * (1 - back) + usual * back
+                                                + self.random.randint(-jitter, jitter)))
         self.account.accrue()
         notices = []
         if self.crew:
@@ -537,8 +675,87 @@ class Voyage:
             return
         if self.ashore("market") is None:
             return
-        listing = self.markets[self.docked.name][product]
-        self.notice = self.hold.trade(product, listing, quantity, buying)
+        port = self.docked.name
+        listing = self.on_offer(port).get(product) if buying else self.buyer(port, product)
+        if listing is None:
+            self.notice = f"No one in {port} deals in {product.called}."
+            return
+        if not buying and not listing.worth:
+            self.notice = f"No one in {port} will touch your {product.called}."
+            return
+        aboard = self.hold.owned(product)
+        self.notice = self.hold.trade(product, listing, quantity, buying, self.price_walk(product))
+        if not buying and product in WARES:
+            self.sold[port] = self.sold.get(port, 0) + aboard - self.hold.owned(product)
+            self.offer_special(port)
+
+    def buyer(self, port, product):
+        """The listing that takes a ware off your hands in a port: its market's own, or, for a ware the market
+        doesn't list, a rare buyer's. Provisions are never sold."""
+        if product not in WARES:
+            return self.markets[port].get(product)
+        listing = self.markets[port].get(product)
+        if listing is not None:
+            return listing
+        if product not in self.rare.setdefault(port, {}):
+            self.rare[port][product] = rare_listing(product, self.sea.port(port).faith)
+        return self.rare[port][product]
+
+    def is_rare(self, port, product):
+        """Whether a port's market doesn't deal in this ware, so it only buys it as a rarity."""
+        return product in WARES and product not in self.markets[port]
+
+    # --- merchant skills
+    def skill(self, category):
+        return self.skills.get(category, SKILLS["start"])
+
+    def reads_rates(self, product):
+        """Whether you know a good's trade well enough to read its market rate, not just the market's mood."""
+        return self.skill(product.category) >= SKILLS["see_rates_at"]
+
+    def price_walk(self, product):
+        """How far a big order walks the price, as a share of the plain market's walk."""
+        return max(0.0, 1 - SKILLS["bulk_per_level"] * self.skill(product.category))
+
+    # --- each port's special good
+    def on_offer(self, port):
+        """The listings a port's market shows you: all it trades, less a special good it hasn't shown you yet."""
+        listings = self.markets[port]
+        special = SPECIALS.get(port)
+        if special is None or port in self.opened:
+            return listings
+        return {product: listing for product, listing in listings.items() if product is not special[0]}
+
+    def unmet(self, port):
+        """What still keeps a port's special good off the market, as (condition, wanted, have) triples."""
+        if port not in SPECIALS or port in self.opened:
+            return []
+        missing = []
+        for condition, wanted in SPECIALS[port][1].items():
+            if condition == "sold" and self.sold.get(port, 0) < wanted:
+                missing.append((condition, wanted, self.sold.get(port, 0)))
+            elif condition == "prosperity" and self.prosperity.get(port, 0) < wanted:
+                missing.append((condition, wanted, self.prosperity.get(port, 0)))
+            elif condition == "industry" and wanted not in self.industries(port):
+                missing.append((condition, wanted, None))
+        return missing
+
+    def industries(self, port):
+        """The industries standing round a port of this chart's sea, as the close view lays them out."""
+        import town
+        where = next((place for place in self.chart.ports if place.name == port), None)
+        if where is None:
+            return set()
+        laid = town.lay_out(self.chart, self.sea, where, prosperity=self.prosperity.get(port))
+        return {building.kind for building in laid.buildings if building.kind in town.INDUSTRY}
+
+    def offer_special(self, port):
+        """Bring a port's special good to market once its conditions are met, and say so."""
+        if port not in SPECIALS or port in self.opened or self.unmet(port):
+            return
+        self.opened.add(port)
+        good = SPECIALS[port][0]
+        self.notice = f"{self.notice} The merchants of {port} now offer you their {good.called}.".strip()
 
     def consume_supplies(self, seconds):
         if not self.begun:
@@ -571,12 +788,7 @@ class Voyage:
             self.new_day()
         self.water_read_time = max(0, self.water_read_time - seconds)
         self.skill_recovery = max(0, self.skill_recovery - seconds)
-        self.wind_time -= seconds
-        if self.wind_time <= 0:
-            # Keep the direction changes gradual enough to plan around.
-            self.wind = self.wind.normalize().rotate(self.random.uniform(-95, 95))
-            self.wind *= self.random.uniform(0.65, 1.65)
-            self.wind_time = self.random.uniform(14, 23)
+        self.update_weather(seconds)
         self.collision_cooldown = max(0, self.collision_cooldown - seconds)
         if self.docked:
             self.fatigue = max(0.0, self.fatigue - 7 * seconds)
@@ -590,7 +802,9 @@ class Voyage:
         self.handle_sail(seconds)
         self.heading = (self.heading + turn * TURN_RATE * self.vessel.turn * self.steerage() * seconds) % 360
         if self.anchored:
-            self.update_fatigue(seconds, recovery=6)
+            # The anchor holds whatever blows; riding out a gale gives the crew no rest, though.
+            self.update_fatigue(seconds, recovery=SAIL["anchor_recovery"] if self.wind.length() < GALE else 0)
+            self.strain = max(0.0, self.strain - SAIL["strain_ease"] * seconds)
             return
 
         forward = Vector2(1, 0).rotate(self.heading)
@@ -598,7 +812,7 @@ class Voyage:
             force, drag = self.sail_force(forward, seconds), 1.55
         else:
             wind_along_heading = self.wind.dot(forward)
-            force = self.wind * 0.45
+            force = self.wind * (RAFT_WINDAGE * windage(self.wind.length(), 1.0) / SAIL["windage"])
             paddling = paddling and not braking
             self.update_fatigue(seconds, -wind_along_heading if paddling else 0, recovery=0 if paddling else 3)
             if paddling:
@@ -609,6 +823,8 @@ class Voyage:
         motion = self.velocity + current_at(self.position, self.sea.currents)
         previous = self.position.copy()
         impact = self.move(motion * seconds, motion)
+        if self.cross_edge(motion):
+            previous = self.position - motion * seconds
         self.speed = previous.distance_to(self.position) / seconds
         if impact > 2.4 and self.collision_cooldown == 0:
             harm = ((impact - 2.4) * 7 + 4) * 100 / self.vessel.strength
@@ -627,20 +843,71 @@ class Voyage:
             return 0.0
         return abs((forward.angle_to(self.wind) + 180) % 360 - 180)
 
-    def sail_drive(self):
-        """Share of full drive the sails give on this heading, with this crew and sail setting."""
+    def pressure(self):
+        """How hard the wind leans on her rig against what she can carry: above 1 she's overpressed."""
         vessel = self.vessel
-        return polar(vessel.rig, self.point_of_sail()) * self.spread * crew_factor(vessel, self.crew)
+        if not vessel.sails or self.docked or self.anchored:
+            return 0.0
+        point = self.point_of_sail()
+        return press(self.wind.length(), vessel.carries, self.spread, point, polar(vessel.rig, point), self.handling())
+
+    def sail_drive(self):
+        """Share of full drive the sails give on this heading, with this crew, sail setting and press."""
+        vessel = self.vessel
+        drawing = polar(vessel.rig, self.point_of_sail()) * self.spread * self.handling()
+        return drawing * overpressed_drive(self.pressure())
 
     def sail_force(self, forward, seconds):
-        vessel = self.vessel
-        drive = vessel.drive * self.sail_drive() * self.wind.length()
+        vessel, strength = self.vessel, self.wind.length()
+        pressure = self.pressure()
+        drive = vessel.drive * self.sail_drive() * strength
         # The keel resists being pushed sideways; what's left of the wind's shove is leeway.
         side = Vector2(-forward.y, forward.x)
-        self.velocity -= side * self.velocity.dot(side) * (1 - exp(-KEEL_GRIP * seconds))
-        short = max(0.0, 1 - self.crew / vessel.crew_min)
-        self.update_fatigue(seconds, short_handed=short, recovery=0 if short else 3)
-        return forward * drive + self.wind * WINDAGE
+        self.velocity -= side * self.velocity.dot(side) * (1 - exp(-keel_grip(strength, KEEL_GRIP) * seconds))
+        self.work_the_ship(seconds, pressure, strength)
+        if not self.failed:
+            self.strain_rig(seconds, pressure, strength)
+        return forward * drive + self.wind * windage(strength, self.spread)
+
+    def work_the_ship(self, seconds, pressure, strength):
+        """Fatigue under sail: short hands, a leak, beating to windward, fighting too much sail, a gale."""
+        vessel = self.vessel
+        point = self.point_of_sail()
+        effort = max(0.0, 1 - self.crew / vessel.crew_min) * 6 + (4 if self.leaking else 0)
+        effort += SAIL["windward_fatigue"] * windward(point, polar(vessel.rig, point)) * strength
+        effort += SAIL["overpressed_fatigue"] * max(0.0, pressure - 1)
+        effort += SAIL["storm_fatigue"] if strength >= GALE else 0
+        rate = effort if effort else -SAIL["recovery"]
+        self.fatigue = max(0.0, min(MAX_FATIGUE, self.fatigue + rate * seconds))
+
+    def strain_rig(self, seconds, pressure, strength):
+        """Too much sail strains the rig, and when the strain fills, a sail splits or the mast goes."""
+        if pressure > 1.1 and self.hours - self.press_warned > SAIL["warn_hours"]:
+            self.press_warned = self.hours
+            self.notice = "She's overpressed, heeling hard and sagging to leeward. Take in a reef (Down)."
+        straining = self.strain
+        if pressure > SAIL["strain_from"]:
+            self.strain += SAIL["strain_rate"] * (pressure - SAIL["strain_from"]) * seconds
+        elif pressure <= 1:
+            self.strain = max(0.0, self.strain - SAIL["strain_ease"] * seconds)
+        if straining < 30 <= self.strain:
+            self.notice = "The rig groans and the yard bends. Shorten sail, or something will give!"
+        if self.strain < 100:
+            return
+        self.strain = 0.0
+        if strength >= GALE or pressure >= SAIL["breaking_press"]:
+            self.dismasted = True
+            self.sail, self.spread = 0, min(self.spread, SAIL_SPREAD[0])
+            self.hull = max(0, self.hull - SAIL["mast_hull"])
+            if self.failed:
+                self.finish(f"The {self.ship_name}'s mast went by the board and tore her open.")
+                return
+            self.notice = (f"The mast goes by the board! You rig a scrap of sail on the stump. R steps a new mast "
+                           f"({self.mast_lumber} lumber), or any shipwright fits one.")
+        else:
+            self.sail = 0
+            self.fatigue = min(MAX_FATIGUE, self.fatigue + SAIL["split_fatigue"])
+            self.notice = "A sail splits with a crack like a gun! The crew bends on a spare, close-reefed."
 
     def move(self, displacement, motion):
         # Resolve axes separately so a glancing strike can slide along the coast.
@@ -693,13 +960,11 @@ def port_route(chart, origin, destination):
 
 # Pilgrims and other people's freight pay a venture's running costs and a little over; its own cargo
 # is the gamble. Both as shares of the venture's capital per passage.
-FREIGHT = (0.01, 0.05)
-RUNNING_COSTS = 0.02
-HAZARDS = (  # chance per passage, what happens, and the share of the cargo lost
-    (0.03, "lost her cargo on a reef", 1.0),
-    (0.03, "was boarded by pirates", 0.7),
-    (0.08, "shipped water and spoiled bales", 0.3),
-)
+# All three are in data/economy.toml.
+FREIGHT = tuple(ECONOMY["ventures"]["freight"])
+RUNNING_COSTS = ECONOMY["ventures"]["running_costs"]
+HAZARDS = tuple((hazard["chance"], hazard["what"], hazard["loss"])  # chance per passage, what, share of cargo lost
+                for hazard in ECONOMY["ventures"]["hazards"])
 
 
 @dataclass
@@ -756,7 +1021,7 @@ class PortTraffic:
         origin, destination = markets[ship.port.name], markets[ship.destination.name]
         product, gap = best_ware(origin, destination)
         bales = cost = 0
-        listing = origin[product]
+        listing = origin.get(product)
         while gap > 0 and bales < ship.capacity and listing.stock > 0:
             price, _ = listing.prices(product)
             listing.stock -= 1

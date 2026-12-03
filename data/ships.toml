@@ -1,0 +1,172 @@
+# Ships: every vessel a shipwright can build, and how each rig takes the wind.
+#
+# This file is read when the game starts. Edit it freely, then restart; tests/test_data.py checks it.
+# Which ports build which ships is in ports.toml; lumber, trade-in and crew costs are in economy.toml.
+#
+# [rigs] gives each rig's drive by the angle off the wind: pairs of [angle, share of full drive].
+# The angle is between the ship's heading and where the wind blows toward: 0 is running dead
+# before it, 180 is heading straight into it. Between points the drive is interpolated, so the
+# first point must be 0 and the last 180. Square sails love a following wind and point poorly: a
+# square-rigger can claw slowly to windward close-hauled, about 112 here (68 degrees off the wind),
+# with heavy leeway, but no closer than 135. The lateen points highest; the lug sits in between.
+#
+# Every other table, [key], is a ship. Its key matches the shipyard art that draws it. Sizes are
+# game sizes: a cargo unit is a trading lot, and a sailor stands for a handful of hands.
+#
+#   name           what the yard calls her
+#   blurb          the shipwright's line about her
+#   price          coins, new
+#   cargo          units of wares her hold carries
+#   stores         units of each provision she carries
+#   crew           [needed, most]: sailors to work her fully, and room aboard. Short-handed she is
+#                  slow; a full crew makes her a little quicker.
+#   rig            a key of [rigs], or "paddle" for the raft
+#   drive          sail force per unit of wind at full sail on her best point of sailing
+#   carries        the wind she bears at full sail on a beam reach, with a full and rested crew,
+#                  before she is overpressed (weather.toml, under sail). Above it, reef.
+#   turn           how fast she turns, as a share of the raft's rate
+#   strength       how hard a shore strike must be to do her the harm it does the raft (100)
+#   repair_lumber  lumber to make good a damaged hull at sea
+#   full_way       speed in tiles a second at which her wake is fullest (looks only)
+#
+# The order here is the order ships are listed in; the raft must come first.
+
+[rigs]
+square = [[0, 1.0], [45, 0.98], [90, 0.72], [112, 0.42], [125, 0.2], [135, 0.0], [180, 0.0]]
+lateen = [[0, 0.76], [45, 0.94], [90, 1.0], [120, 0.78], [140, 0.4], [155, 0.0], [180, 0.0]]
+lug    = [[0, 0.9], [45, 0.96], [90, 0.9], [120, 0.56], [140, 0.18], [150, 0.0], [180, 0.0]]
+
+[raft]
+name = "Castaway's raft"
+blurb = "Lashed logs, a mat sail and a paddle."
+price = 0
+cargo = 16
+stores = 18
+crew = [0, 0]
+rig = "paddle"
+drive = 0.0
+carries = 0
+turn = 1.0
+strength = 100
+repair_lumber = 1
+full_way = 4.5
+
+[sunbuq]
+name = "Sunbuq"
+blurb = "A small sewn boat with one lateen. Points high, carries little."
+price = 3000
+cargo = 32
+stores = 30
+crew = [3, 8]
+rig = "lateen"
+drive = 7.6
+carries = 1.05
+turn = 0.85
+strength = 150
+repair_lumber = 1
+full_way = 5.0
+
+[jalba]
+name = "Jalba"
+blurb = "The sewn pilgrim and cargo ship. Two mat squaresails; fast off the wind."
+price = 9000
+cargo = 60
+stores = 48
+crew = [8, 20]
+rig = "square"
+drive = 8.4
+carries = 1.2
+turn = 0.7
+strength = 220
+repair_lumber = 2
+full_way = 5.2
+
+[markab]
+name = "Markab"
+blurb = "The Karimi merchants' great ship. A deep hold and a big crew to feed."
+price = 20000
+cargo = 120
+stores = 80
+crew = [18, 40]
+rig = "square"
+drive = 8.0
+carries = 1.35
+turn = 0.55
+strength = 340
+repair_lumber = 3
+full_way = 5.0
+
+[balinger]
+name = "Balinger"
+blurb = "A light clinker coaster with one square sail and sweeps. Handy, quick to answer the helm, carries little."
+price = 3000
+cargo = 32
+stores = 30
+crew = [3, 8]
+rig = "square"
+drive = 7.8
+carries = 1.1
+turn = 0.9
+strength = 150
+repair_lumber = 1
+full_way = 5.0
+
+[cog]
+name = "Cog"
+blurb = "The Hanse's high-sided carrier. One great square sail on a stout clinker hull."
+price = 9000
+cargo = 64
+stores = 48
+crew = [8, 20]
+rig = "square"
+drive = 8.2
+carries = 1.25
+turn = 0.65
+strength = 260
+repair_lumber = 2
+full_way = 5.0
+
+[hulk]
+name = "Hulk"
+blurb = "The deep, round-hulled giant of the later Hanse. A vast hold; slow to turn."
+price = 20000
+cargo = 130
+stores = 80
+crew = [18, 40]
+rig = "square"
+drive = 7.8
+carries = 1.4
+turn = 0.5
+strength = 360
+repair_lumber = 3
+full_way = 4.8
+
+[caravel]
+name = "Caravel"
+blurb = "The Portuguese and Andalusian coaster: two lateens on a slim, shallow hull. Points high, works against wind and current."
+price = 4500
+cargo = 40
+stores = 34
+crew = [4, 10]
+rig = "lateen"
+drive = 8.0
+carries = 1.1
+turn = 0.85
+strength = 170
+repair_lumber = 1
+full_way = 5.2
+
+[nef]
+name = "Nave"
+blurb = "The Genoese and Castilian round ship. Two great lateens, castles fore and aft, a deep hold."
+price = 15000
+cargo = 100
+stores = 70
+crew = [14, 34]
+rig = "lateen"
+drive = 7.6
+carries = 1.3
+turn = 0.55
+strength = 300
+repair_lumber = 3
+full_way = 4.8

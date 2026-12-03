@@ -66,7 +66,7 @@ class Fatigue(unittest.TestCase):
     def test_paddling_into_a_strong_headwind_is_hard_work(self):
         v = Voyage(CHART, Random(2))
         v.toggle_anchor()
-        v.wind, v.wind_time = Vector2(-1.6, 0), 120
+        v.set_wind(Vector2(-1.6, 0))
         start = v.position.copy()
         for _ in range(240):
             v.update(1 / 60, 0, True, False)
@@ -96,8 +96,10 @@ class Ports(unittest.TestCase):
         v.trade(FOOD, True)
         self.assertEqual((v.hold.owned(FOOD), v.hold.cargo), (6, 0))
 
-    def test_every_port_sells_every_good(self):
-        self.assertTrue(all(tuple(market) == PRODUCTS for market in new_markets().values()))
+    def test_every_port_sells_provisions_first_then_its_own_wares(self):
+        for market in new_markets().values():
+            self.assertEqual(tuple(market)[:2], PRODUCTS[:2])
+            self.assertLessEqual(len(market) - 2, 6)
 
 
 class Hold_(unittest.TestCase):

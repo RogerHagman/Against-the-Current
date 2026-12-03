@@ -12,14 +12,15 @@ import market_art
 import north_art
 import port_art
 from bank import DEPOSIT_RATE, LOAN_RATE
-from market import PRODUCTS, WARES
+from market import GLUTTED, WANTED, WARES
 from sailing import GOSSIP_PRICE
-from ui import (BRASS_LIGHT, GREEN_INK, ICON_FOR, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
+from ui import (BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
                 PARCHMENT_SHADE, PIXEL, RUBRIC, WOOD, WOOD_DARK, framed_panel, text, wrap)
 from vessels import LUMBER_PRICE, SAILOR_WAGE, SIGNING_FEE, trade_in
 
 SCENE_SIZE = (420, 576)
-ROWS = 5
+ROWS = 8  # a market's food, water and up to six wares
+PITCH = 84  # from one row to the next
 TABS = (("market", "Market"), ("shipwright", "Shipwright"), ("inn", "Inn"), ("bank", "Counting house"))
 TITLES = {"market": "The market of", "shipwright": "The shipwrights of"}  # the inn and bank are named by the sea
 # Lot sizes: what each chip moves, per tab. None takes as much as possible.
@@ -29,7 +30,8 @@ LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "bank": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All"))}
 BUTTON_X = (640, 836)  # the two action buttons' offsets within a row
 # The scene painted beside each tab, by the sea's style.
-SCENES = {"levant": {"market": market_art.stall, **port_art.SCENES}, "north": north_art.SCENES}
+SCENES = {"levant": {"market": market_art.stall, **port_art.SCENES}, "north": north_art.SCENES,
+          "south": north_art.SOUTH_SCENES}
 
 
 @dataclass
@@ -56,6 +58,38 @@ def lot_quantity(tab, lot, row_is_shares=False):
     return quantity
 
 
+def special_hint(voyage, port):
+    """The merchant's word on the special good still kept back: what would bring it out."""
+    from market import SPECIALS
+    from town import INDUSTRY
+    missing = voyage.unmet(port)
+    if not missing:
+        return []
+    good = SPECIALS[port][0].called
+    condition, wanted, have = missing[0]
+    if condition == "sold":
+        left = wanted - have
+        return [f"Sell me {left} more bale{'s' * (left > 1)} and I'll show you where the {good} is kept."]
+    if condition == "prosperity":
+        return [f"When {port} is a richer town, there will be {good} to be had."]
+    return [f"Were there a {INDUSTRY[wanted].name.lower()} here, I'd have {good} to sell you."]
+
+
+def rare_word(voyage, port):
+    """What the merchant says of wares in your hold that his market doesn't list."""
+    from market import WARES
+    aboard = [product for product in WARES if voyage.hold.owned(product) and voyage.is_rare(port, product)]
+    refused = [product for product in aboard if not voyage.buyer(port, product).worth]
+    wanted = sorted((product for product in aboard if product not in refused),
+                    key=lambda product: -voyage.buyer(port, product).prices(product)[1])  # the dearest first
+    lines = []
+    if wanted:
+        lines.append(f"I don't deal in {wanted[0].called}, but I'll make you an offer for it. (H: your hold)")
+    if refused:
+        lines.append(f"And keep that {refused[0].called} out of sight. No one here will touch it.")
+    return lines
+
+
 class PortScreen:
     def __init__(self, desk):
         self.desk = desk
@@ -70,7 +104,7 @@ class PortScreen:
 
     # --- layout, shared by drawing and the mouse
     def rect(self):
-        rect = pygame.Rect(0, 0, 1800, 420 + 96 * ROWS)
+        rect = pygame.Rect(0, 0, 1800, 420 + PITCH * ROWS)
         rect.center = self.desk.chart_rect.center
         rect.y += 24  # room for the tabs above
         rect.x -= rect.x % PIXEL
@@ -83,13 +117,13 @@ class PortScreen:
         left = panel.x + 48 + SCENE_SIZE[0] + 42
         close = pygame.Rect(panel.right - 230, panel.top + 52, 160, 57)
         tabs = [pygame.Rect(panel.x + 36 + index * 330, panel.y - 63, 312, 69) for index in range(len(self.tabs))]
-        rows = [pygame.Rect(left, panel.y + 222 + row * 96, panel.right - 60 - left, 81) for row in range(ROWS)]
+        rows = [pygame.Rect(left, panel.y + 222 + row * PITCH, panel.right - 60 - left, PITCH - 12) for row in range(ROWS)]
         lots = [pygame.Rect(panel.right - 70 - (4 - index) * 112, panel.y + 128, 100, 46) for index in range(4)]
         return panel, close, tabs, rows, lots
 
     @staticmethod
     def buttons(row):
-        return [pygame.Rect(row.x + offset, row.y + 12, 170, 57) for offset in BUTTON_X]
+        return [pygame.Rect(row.x + offset, row.centery - 28, 170, 57) for offset in BUTTON_X]
 
     @property
     def key(self):
@@ -117,12 +151,14 @@ class PortScreen:
 
     def market_rows(self, voyage, ventures):
         fonts, rows = self.fonts, []
-        listings = voyage.markets[voyage.docked.name]
+        listings = voyage.on_offer(voyage.docked.name)
         hold = voyage.hold
-        for product in PRODUCTS:
-            listing = listings[product]
-            demand = ("Wanted" if listing.stock < listing.demand * 0.8
-                      else "Glutted" if listing.stock > listing.demand * 1.2 else "Steady")
+        for product, listing in listings.items():
+            demand = ("Wanted" if listing.stock < listing.demand * WANTED
+                      else "Glutted" if listing.stock > listing.demand * GLUTTED else "Steady")
+            mood = demand
+            if voyage.reads_rates(product):
+                mood = f"{demand} ({listing.rate(product)})"
             colour = RUBRIC if demand == "Wanted" else GREEN_INK if demand == "Glutted" else INK_SOFT
             buy, sell = listing.prices(product)
             if product in WARES:
@@ -132,8 +168,8 @@ class PortScreen:
             else:
                 buttons = (Button(str(buy), not hold.buy_blocker(product, listing)), None)
                 note, yours = "for the voyage", f"{hold.owned(product)} / {hold.supply_limit}"
-            rows.append(Row(ICON_FOR[product], product.name,
-                            [(262, demand, fonts["italic"], colour), (452, str(listing.stock), fonts["body"], INK_SOFT)],
+            rows.append(Row(product.icon, product.name,
+                            [(262, mood, fonts["italic"], colour), (452, str(listing.stock), fonts["body"], INK_SOFT)],
                             buttons, note, yours))
         return rows
 
@@ -212,7 +248,7 @@ class PortScreen:
     def greeting(self, voyage, ventures):
         port = voyage.docked.name
         if self.key == "market":
-            return market_art.greeting(port, voyage.markets[port])
+            return market_art.greeting(port, voyage.on_offer(port)) + special_hint(voyage, port) + rare_word(voyage, port)
         if self.key == "shipwright":
             allowance = trade_in(voyage.vessel, voyage.hull)
             return [voyage.sea.yard_talk,
@@ -231,14 +267,14 @@ class PortScreen:
         key = self.key
         quantity, label = LOTS[key][self.lot]
         if key == "market":
-            product = PRODUCTS[focus]
-            listing = voyage.markets[voyage.docked.name][product]
-            units, cost = voyage.hold.quote(product, listing, quantity, buying=True)
+            product, listing = list(voyage.on_offer(voyage.docked.name).items())[focus]
+            walk = voyage.price_walk(product)
+            units, cost = voyage.hold.quote(product, listing, quantity, buying=True, walk=walk)
             name = product.name.lower()
             size = "all you can" if quantity is None else str(quantity)
             parts = [f"Buy {size} {name}: {units} for {cost:,} coins" if units else f"Buy {size} {name}: none to be had"]
             if product in WARES:
-                units, gain = voyage.hold.quote(product, listing, quantity, buying=False)
+                units, gain = voyage.hold.quote(product, listing, quantity, buying=False, walk=walk)
                 parts.append(f"sell: {units} for {gain:,} coins" if units else "sell: nothing aboard")
             return "  ·  ".join(parts)
         if key == "shipwright":
@@ -270,8 +306,9 @@ class PortScreen:
         key = self.key
         quantity = None if every else lot_quantity(key, self.lot, key == "bank" and index >= 2)
         if key == "market":
-            if index < len(PRODUCTS):
-                voyage.trade(PRODUCTS[index], which == 0, quantity)
+            sold = list(voyage.on_offer(voyage.docked.name))
+            if index < len(sold):
+                voyage.trade(sold[index], which == 0, quantity)
         elif key == "shipwright":
             offered = voyage.shipwright()
             if which:
@@ -369,7 +406,7 @@ class PortScreen:
         pygame.draw.rect(canvas, PARCHMENT, (open_tab.x, panel.y, open_tab.width, 21))
 
         scene = pygame.Rect((panel.x + 48, panel.y + 48), SCENE_SIZE)
-        canvas.blit(self.scene(self.key, port, voyage.sea.style), scene)
+        canvas.blit(self.scene(self.key, port, voyage.sea.look(port)), scene)
         speech = pygame.Rect(scene.x, scene.bottom + 12, scene.width, panel.bottom - 48 - scene.bottom - 12)
         pygame.draw.rect(canvas, PARCHMENT_SHADE, speech, border_radius=3)
         pygame.draw.rect(canvas, INK, speech, 3, border_radius=3)
@@ -409,10 +446,10 @@ class PortScreen:
                 focus = index
             if index == selected:
                 pygame.draw.rect(canvas, PARCHMENT_SHADE, rect, border_radius=3)
-                pygame.draw.rect(canvas, RUBRIC, (rect.x - 18, rect.y + 18, 9, rect.height - 36))
-            pygame.draw.line(canvas, PARCHMENT_EDGE, (rect.x, rect.bottom + 7), (rect.right, rect.bottom + 7), 2)
+                pygame.draw.rect(canvas, RUBRIC, (rect.x - 18, rect.y + 15, 9, rect.height - 30))
+            pygame.draw.line(canvas, PARCHMENT_EDGE, (rect.x, rect.bottom + 5), (rect.right, rect.bottom + 5), 2)
             if row.icon:
-                canvas.blit(desk.icons[row.icon], (rect.x + 18, rect.y + 24))
+                canvas.blit(desk.icons[row.icon], desk.icons[row.icon].get_rect(midleft=(rect.x + 18, rect.centery)))
             name_font = fonts["bold"] if fonts["bold"].size(row.name)[0] < 186 else fonts["small"]
             text(canvas, name_font, row.name, (rect.x + 70, rect.centery), INK, "midleft")
             for offset, value, font, colour in row.cells:

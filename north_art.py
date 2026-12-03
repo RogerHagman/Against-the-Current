@@ -4,7 +4,10 @@ The same craft as market_art and port_art (painted at one third of screen resolu
 inked round every figure), with the Narrow Seas' own things in them: timber-framed gables and a
 church spire over the harbour, a clinker hull on the stocks, ale by the hearth, and the Italian
 bankers' chequered counting cloth. Each port dresses its people in the colours market_art gives it.
+Christian Iberia uses the same scenes under a southern sun (SOUTH_SCENES): a blue sky, dry hills,
+whitewashed houses under terracotta, and belfries for spires.
 """
+from functools import partial
 from math import sin
 from random import Random
 
@@ -36,6 +39,12 @@ CHEESE = ((186, 140, 58), (226, 188, 96))
 BAIZE = ((34, 70, 44), (50, 96, 60))
 PAPER = ((214, 196, 158), (238, 226, 196))
 GLASS = ((150, 168, 176), (188, 200, 200))
+# The south's light.
+SUN_SKY = ((90, 138, 188), (124, 166, 204), (168, 196, 212), (212, 216, 202))
+BLUE_SEA = ((32, 82, 120), (46, 106, 140), (104, 150, 170))
+DRY_HILLS = ((150, 132, 92), (178, 160, 114))
+WHITEWASH = ((234, 228, 212), (206, 198, 178))
+SAND = ((172, 148, 108), (196, 174, 130), (214, 196, 152))
 FUR = ((200, 192, 176), (236, 230, 218))
 
 
@@ -134,8 +143,18 @@ def merchant(layer, cx, base, style):
 
 # ---------------------------------------------------------------- the harbour behind
 
-def gabled_house(art, x, ground, w, h, random):
-    """A narrow timber-framed house with its gable to the street and a steep tiled roof."""
+def gabled_house(art, x, ground, w, h, random, south=False):
+    """A narrow timber-framed house with its gable to the street and a steep tiled roof; in the south,
+    a whitewashed one under a low terracotta roof."""
+    if south:
+        pygame.draw.rect(art, WHITEWASH[0], (x, ground - h, w, h))
+        pygame.draw.rect(art, WHITEWASH[1], (x + w - 2, ground - h, 2, h))
+        for wx in range(x + 2, x + w - 3, 4):
+            pygame.draw.rect(art, OAK[0], (wx, ground - h + 3, 2, 3))
+        peak = ground - h - w // 4 - 1
+        pygame.draw.polygon(art, ROOF[1], ((x - 1, ground - h), (x + w // 2, peak), (x + w, ground - h)))
+        pygame.draw.polygon(art, ROOF[2], ((x + w // 2, peak), (x + w, ground - h), (x + w // 2, ground - h)))
+        return
     brick = random.random() < 0.3
     wall = ROOF[1] if brick else DAUB[0]
     pygame.draw.rect(art, wall, (x, ground - h, w, h))
@@ -153,8 +172,18 @@ def gabled_house(art, x, ground, w, h, random):
     pygame.draw.line(art, roof[0], (x - 1, ground - h), (x + w // 2, peak))
 
 
-def church(art, x, ground):
-    """A stone church tower with a tall slate spire, and the nave beside it."""
+def church(art, x, ground, south=False):
+    """A stone church tower with a tall slate spire, and the nave beside it; in the south, a whitewashed
+    belfry under a low tiled cap."""
+    if south:
+        pygame.draw.rect(art, WHITEWASH[0], (x + 6, ground - 12, 20, 12))
+        pygame.draw.polygon(art, ROOF[1], ((x + 5, ground - 12), (x + 16, ground - 16), (x + 27, ground - 12)))
+        pygame.draw.rect(art, WHITEWASH[0], (x, ground - 34, 8, 34))
+        pygame.draw.rect(art, WHITEWASH[1], (x + 6, ground - 34, 2, 34))
+        pygame.draw.rect(art, INK, (x + 2, ground - 30, 4, 5))  # the open belfry
+        pygame.draw.polygon(art, ROOF[1], ((x - 1, ground - 34), (x + 4, ground - 40), (x + 9, ground - 34)))
+        art.set_at((x + 4, ground - 42), GOLD[1])
+        return
     pygame.draw.rect(art, STONE[1], (x + 6, ground - 12, 20, 12))
     pygame.draw.polygon(art, SLATE[1], ((x + 5, ground - 12), (x + 16, ground - 19), (x + 27, ground - 12)))
     pygame.draw.rect(art, STONE[1], (x, ground - 30, 8, 30))
@@ -163,6 +192,16 @@ def church(art, x, ground):
     pygame.draw.polygon(art, SLATE[1], ((x - 1, ground - 30), (x + 4, ground - 54), (x + 9, ground - 30)))
     pygame.draw.polygon(art, SLATE[0], ((x + 4, ground - 54), (x + 9, ground - 30), (x + 4, ground - 30)))
     art.set_at((x + 4, ground - 56), GOLD[1])
+
+
+def lateener(art, sx, sy):
+    """A distant caravel: a low hull and two raked lateen yards with their triangles of sail."""
+    hull = (60, 44, 34)
+    pygame.draw.polygon(art, hull, ((sx, sy - 1), (sx + 16, sy - 2), (sx + 13, sy + 2), (sx + 2, sy + 2)))
+    for mast, height in ((sx + 11, 13), (sx + 5, 10)):
+        pygame.draw.line(art, hull, (mast, sy - 1), (mast, sy - height))
+        pygame.draw.polygon(art, CLOUD[2], ((mast - 6, sy - 3), (mast + 3, sy - height - 2), (mast + 1, sy - 2)))
+        pygame.draw.line(art, hull, (mast - 7, sy - 2), (mast + 4, sy - height - 3))
 
 
 def cog(art, sx, sy, scale=1):
@@ -179,13 +218,15 @@ def cog(art, sx, sy, scale=1):
     pygame.draw.line(art, hull, (sx + 2 * s, sy - 15 * s), (sx + 15 * s, sy - 15 * s))
 
 
-def harbour(art, width, horizon, random, town=True):
-    """A grey northern sky, low green hills across the water, a cog, and the town along the shore."""
+def harbour(art, width, horizon, random, town=True, south=False):
+    """A grey northern sky, low green hills across the water, a cog, and the town along the shore; or the
+    south's blue sky, dry hills, a caravel and a white town."""
+    sky, sea, hills = (SUN_SKY, BLUE_SEA, DRY_HILLS) if south else (SKY, SEA, HILLS)
     for y in range(horizon):
-        t = y / horizon * (len(SKY) - 1)
-        band = min(len(SKY) - 2, int(t))
-        dither(art, (0, y, width, 1), SKY[band], SKY[band + 1], int((t - band) * 16))
-    for _ in range(4):
+        t = y / horizon * (len(sky) - 1)
+        band = min(len(sky) - 2, int(t))
+        dither(art, (0, y, width, 1), sky[band], sky[band + 1], int((t - band) * 16))
+    for _ in range(1 if south else 4):
         cx, cy = random.randrange(width), random.randrange(4, max(5, horizon - 20))
         for puff in range(4):
             w = random.randint(14, 26)
@@ -194,24 +235,27 @@ def harbour(art, width, horizon, random, town=True):
         pygame.draw.line(art, CLOUD[2], (cx - 10, cy), (cx + 10, cy))
     for x in range(width):
         top = horizon - 5 - int(3 + 3 * sin(x / 13) + 2 * sin(x / 5 + 1))
-        pygame.draw.line(art, HILLS[0], (x, top), (x, horizon - 1))
-        art.set_at((x, top), HILLS[1])
+        pygame.draw.line(art, hills[0], (x, top), (x, horizon - 1))
+        art.set_at((x, top), hills[1])
     for y in range(horizon, horizon + 22):
-        dither(art, (0, y, width, 1), SEA[1], SEA[0], min(16, (y - horizon) * 16 // 22))
+        dither(art, (0, y, width, 1), sea[1], sea[0], min(16, (y - horizon) * 16 // 22))
     for _ in range(22):
         x, y = random.randrange(width - 3), random.randrange(horizon + 1, horizon + 18)
-        pygame.draw.line(art, SEA[2], (x, y), (x + random.randint(1, 3), y))
-    cog(art, int(width * 0.14), horizon + 8)
+        pygame.draw.line(art, sea[2], (x, y), (x + random.randint(1, 3), y))
+    if south:
+        lateener(art, int(width * 0.14), horizon + 8)
+    else:
+        cog(art, int(width * 0.14), horizon + 8)
     if not town:
         return
     x = int(width * 0.5)
     while x < width:
         w, h = random.randint(9, 13), random.randint(7, 14)
         if abs(x - width * 0.72) < 8:
-            church(art, x, horizon + 2)
+            church(art, x, horizon + 2, south)
             x += 28
             continue
-        gabled_house(art, x, horizon + 2, w, h, random)
+        gabled_house(art, x, horizon + 2, w, h, random, south)
         x += w + random.randint(0, 1)
 
 
@@ -290,13 +334,13 @@ def pentice(art, width, colours, depth=20):
     art.blit(shade, (0, depth + 6))
 
 
-def stall(size, port):
+def stall(size, port, south=False):
     width, height = size[0] // PIXEL, size[1] // PIXEL
     style = STALLS.get(port, DEFAULT_STALL)
     random = Random(f"north {port}")
     art = pygame.Surface((width, height))
     horizon = int(height * 0.40)
-    harbour(art, width, horizon, random)
+    harbour(art, width, horizon, random, south=south)
     counter_top = int(height * 0.66)
     # Cobbles of the market place in front of the counter.
     dither(art, (0, horizon + 22, width, height - horizon - 22), COBBLE[0], COBBLE[1], 7)
@@ -356,17 +400,18 @@ def stall(size, port):
 
 # ---------------------------------------------------------------- the shipwright's slip
 
-def shipyard(size, port):
+def shipyard(size, port, south=False):
     width, height = size[0] // PIXEL, size[1] // PIXEL
     style, gown, hood = gown_and_hood(port)
     random = Random(f"north yard {port}")
     art = pygame.Surface((width, height))
     horizon = int(height * 0.34)
-    harbour(art, width, horizon, random, town=False)
-    dither(art, (0, horizon + 22, width, height - horizon - 22), MUD[0], MUD[1], 7)
+    harbour(art, width, horizon, random, town=False, south=south)
+    ground = SAND if south else MUD
+    dither(art, (0, horizon + 22, width, height - horizon - 22), ground[0], ground[1], 7)
     for _ in range(40):
         x, y = random.randrange(width - 4), random.randrange(horizon + 24, height)
-        pygame.draw.line(art, MUD[2] if random.random() < 0.6 else (176, 150, 96), (x, y), (x + 2, y))
+        pygame.draw.line(art, ground[2] if random.random() < 0.6 else (176, 150, 96), (x, y), (x + 2, y))
 
     work = pygame.Surface((width, height), pygame.SRCALPHA)
     # A cog on the stocks: a flat keel on blocks, straight raked posts, and clinker strakes, each
@@ -475,7 +520,7 @@ def timber_wall(art, width, floor, random):
         art.set_at((x, y), DAUB[2])
 
 
-def inn(size, port):
+def inn(size, port, south=False):
     width, height = size[0] // PIXEL, size[1] // PIXEL
     style, gown, hood = gown_and_hood(port)
     random = Random(f"north inn {port}")
@@ -567,7 +612,7 @@ def inn(size, port):
 
 # ---------------------------------------------------------------- the counting house
 
-def counting_house(size, port):
+def counting_house(size, port, south=False):
     width, height = size[0] // PIXEL, size[1] // PIXEL
     style, gown, hood = gown_and_hood(port)
     random = Random(f"north bank {port}")
@@ -585,7 +630,7 @@ def counting_house(size, port):
             pygame.draw.line(art, OAK[2], (fold, panel_top + 9), (fold, floor - 7))
     # A leaded window over the harbour, its cogs and gables.
     view = pygame.Surface((44, 58))
-    harbour(view, 44, 34, random)
+    harbour(view, 44, 34, random, south=south)
     leaded_window(art, (12, 12, 44, 58), view)
     # Shelves of ledgers and a hanging bag of seals on the right.
     shelf = pygame.Rect(width - 62, 12, 56, panel_top - 18)
@@ -666,3 +711,4 @@ def counting_house(size, port):
 
 
 SCENES = {"market": stall, "shipwright": shipyard, "inn": inn, "bank": counting_house}
+SOUTH_SCENES = {key: partial(paint, south=True) for key, paint in SCENES.items()}

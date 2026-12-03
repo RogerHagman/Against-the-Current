@@ -1,0 +1,145 @@
+# The world economy: every number that sets what things cost, how markets move, and how money
+# grows or drains away.
+#
+# This file is read when the game starts. Edit it freely, then restart; tests/test_data.py checks it.
+# What each good is worth and where it is sold is in goods.toml; what each ship costs is in ships.toml.
+#
+# Time: one real second is one game hour, so a game day passes every 24 seconds. Everything
+# "per day" below happens at dawn.
+
+
+# ---------------------------------------------------------------- a new voyage
+
+[start]
+coins = 1000                         # in your purse when you wash up on the raft
+supplies = { food = 5, water = 6 }   # provisions aboard the raft, by good (goods.toml)
+
+
+# ---------------------------------------------------------------- markets
+#
+# A unit's price follows how far the market's stock is from its demand (goods.toml):
+#
+#   scarcity = (demand - stock) / demand
+#   value    = price * (1 + scarcity * swing), held between price * cheapest and price * dearest
+#
+# With the defaults, a market with no stock at all values a good at 1.65 times its price; one with
+# half again its demand, at about 0.68 times; past that the floor holds it at 0.65 times. You pay the value of the stock left on the shelf, plus the merchant's markup;
+# you are paid the value with your unit added to the shelf, less the merchant's cut. Every unit
+# you buy or sell moves the stock, so a big order walks the price as it goes.
+
+[market]
+depth = 12            # units in the game per lot listed in goods.toml. Deeper markets absorb
+                      # more trade before the price moves.
+swing = 0.65          # how strongly scarcity and glut move the price
+cheapest = 0.65       # the floor: no glut takes the price below this share of the base price
+dearest = 1.65        # the ceiling: no shortage takes it above this share
+buy_markup = 1.08     # you pay the value times this...
+sell_markdown = 0.88  # ...and are paid the value times this. The gap is what a round trip loses.
+drift = 0.2           # share of the gap back to its ordinary stock a market closes each day,
+                      # as caravans and other ships come and go. 0 never recovers; 1 recovers overnight.
+wanted_below = 0.8    # the board says "Wanted" when stock is under this share of demand,
+glutted_above = 1.2   # and "Glutted" when it is over this share
+
+# Rare wares: a port buys any ware you bring, even one its market does not list (goods.toml), as a
+# rarity. It pays as if it held rare_stock lots against a demand of rare_demand: with the defaults,
+# the first bales fetch a premium, and the price falls fast as you sell more, since few buyers want
+# it. What you sell drifts away day by day like any market's stock. Rare wares are sold from the hold.
+rare_stock = 1
+rare_demand = 2
+
+
+# ---------------------------------------------------------------- the shipwright
+
+[shipyard]
+lumber_price = 30     # coins for one lumber, for repairs at sea (ships.toml, repair_lumber)
+trade_in = 0.5        # share of your old ship's price the yard allows when you buy another...
+wreck_trade_in = 0.4  # ...of which a ship with no hull left still earns this share; a sound
+                      # hull earns it all, and the allowance rises in a straight line between.
+                      # The counting house lends against the same figure.
+repair_per_point = 2      # coins a yard charges per point of hull damage...
+repair_price_step = 2000  # ...plus one more per point for every this many coins the ship cost
+
+
+# ---------------------------------------------------------------- the crew and the inn
+
+[crew]
+wage = 6              # coins per sailor per day. Unpaid sailors desert.
+signing_fee = 12      # coins to sign on each sailor at the inn
+mess = 4              # sailors who eat and drink as much as you do: provisions go
+                      # 1 + crew / mess times as fast
+round_of_drinks = 8   # coins for a round at the inn, and a sailor's tip about another port's prices
+inn_return = 0.4      # share of the gap back to a port's ordinary idle sailors (ports.toml) the
+                      # inn closes each day
+inn_jitter = 3        # and up to this many more or fewer turn up, at random
+
+
+# ---------------------------------------------------------------- the counting house
+
+[bank]
+deposit_rate = 0.006  # added to your deposits each day (0.6%)
+loan_rate = 0.015     # added to your debt each day (1.5%)
+base_credit = 1200    # what the house lends anyone with a ship and a name...
+lend_against = 0.5    # ...plus this share of your ship's trade-in value and your shares' worth
+seize_at = 1.25       # once your debt passes this share of your limit, the house takes your
+                      # deposits and then your shares against it
+share_spread = 0.04   # the house's cut each way when it buys or sells shares for you
+
+
+# ---------------------------------------------------------------- merchant ventures
+#
+# Each sea's merchant ships (seas.py) are ventures you can buy shares in. On every passage a ship
+# buys the ware that pays best at her destination and sells it there; other people's freight pays
+# a little on top, less her running costs. Profit is booked to the venture: part is paid out to
+# shareholders, the rest raises the share price. A loss lowers it.
+
+[ventures]
+shares = 40               # shares in each venture
+share_value = 100.0       # the house's opening value of one share
+payout = 0.7              # share of each passage's profit paid out as dividends
+share_floor = 20          # losses never value a share below this
+freight = [0.01, 0.05]    # freight earned per passage, as a share of the venture's capital: a random
+                          # figure between these
+running_costs = 0.02      # wages, victuals and wear per passage, as a share of capital
+
+# What can go wrong on a passage. Each is tried in turn, and the first that strikes is the only
+# one: chance is per passage, loss the share of the cargo lost.
+[[ventures.hazards]]
+chance = 0.03
+what = "lost her cargo on a reef"
+loss = 1.0
+
+[[ventures.hazards]]
+chance = 0.03
+what = "was boarded by pirates"
+loss = 0.7
+
+[[ventures.hazards]]
+chance = 0.08
+what = "shipped water and spoiled bales"
+loss = 0.3
+
+
+# ---------------------------------------------------------------- towns
+
+[towns]
+prosperity_per_industry = 10  # a town has one industry, and another for every this many points of
+                              # prosperity. A port starts with prosperity equal to its idle
+                              # sailors (ports.toml).
+
+
+# ---------------------------------------------------------------- merchant skills
+#
+# Each voyage keeps a skill level for every category of goods (goods.toml's category). Skills are
+# not yet earned or hired, so every voyage stays at the starting level; these set what the levels
+# will do once they are.
+#
+# Without the skill, a market tells you only its mood: "Wanted", "Steady" or "Glutted". With it,
+# the market rate shows too: what a unit is worth at today's stock, before the merchant's markup.
+
+[skills]
+start = 0             # every category's level on a new voyage
+see_rates_at = 1      # from this level in a good's category, the market shows its rate
+bulk_per_level = 0.2  # each level takes this share off how far a big order walks the price unit
+                      # by unit, so a skilled buyer negotiates a large lot nearer the first unit's
+                      # price. Level 0 pays the full walk; five levels at 0.2 would buy it all at
+                      # one price.

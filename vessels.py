@@ -1,19 +1,12 @@
 """Vessel classes: what each ship carries, needs and costs, and how its rig takes the wind.
 
-Each class shares its key with a shipyard type, which draws it. Sizes are game sizes: a bale
-is a trading lot and a sailor stands for a handful of hands, so a markab's forty is a full crew.
+The ships themselves and their rigs are data, in data/ships.toml; the yard's and the crew's costs are
+in data/economy.toml. Each class shares its key with a shipyard type, which draws it.
 """
 from dataclasses import dataclass
 
-# How much of the wind's push a rig turns into drive, by the angle between the heading and the
-# direction the wind blows toward: 0 is running dead before it, 180 is heading straight into it.
-# Square sails love a following wind and cannot point high; the lateen's raked yard points
-# highest; the battened lug sits in between.
-POLARS = {
-    "square": ((0, 1.0), (45, 0.98), (90, 0.72), (112, 0.34), (125, 0.0), (180, 0.0)),
-    "lateen": ((0, 0.76), (45, 0.94), (90, 1.0), (120, 0.78), (140, 0.4), (155, 0.0), (180, 0.0)),
-    "lug": ((0, 0.9), (45, 0.96), (90, 0.9), (120, 0.56), (140, 0.16), (150, 0.0), (180, 0.0)),
-}
+from gamedata import ECONOMY, load
+
 # A ship is never stopped by her sails, only slowed: shorten sail by reefing, and anchor to stop.
 SAIL_SETTINGS = ("Close-reefed", "Two reefs", "One reef", "Full sail")
 SAIL_SPREAD = (0.25, 0.5, 0.75, 1.0)  # share of the full sail area each setting shows to the wind
@@ -32,6 +25,7 @@ class VesselClass:
     crew_max: int
     rig: str  # "paddle" for the raft, else a key of POLARS
     drive: float  # sail force per unit of wind at full sail on her best point
+    carries: float  # the wind she bears at full sail on a beam reach before she's overpressed
     turn: float  # share of the raft's turning rate
     strength: int  # how hard a shore strike must be to do the same harm as to the raft (100)
     repair_lumber: int  # lumber to make good a damaged hull
@@ -42,27 +36,33 @@ class VesselClass:
         return self.rig != "paddle"
 
 
-RAFT = VesselClass("raft", "Castaway's raft", "Lashed logs, a mat sail and a paddle.", 0, 16, 18, 0, 0,
-                   "paddle", 0.0, 1.0, 100, 1, 4.5)
-SUNBUQ = VesselClass("sunbuq", "Sunbuq", "A small sewn boat with one lateen. Points high, carries little.",
-                     3000, 32, 30, 3, 8, "lateen", 7.6, 0.85, 150, 1, 5.0)
-JALBA = VesselClass("jalba", "Jalba", "The sewn pilgrim and cargo ship. Two mat squaresails; fast off the wind.",
-                    9000, 60, 48, 8, 20, "square", 8.4, 0.7, 220, 2, 5.2)
-MARKAB = VesselClass("markab", "Markab", "The Karimi merchants' great ship. A deep hold and a big crew to feed.",
-                     20000, 120, 80, 18, 40, "square", 8.0, 0.55, 340, 3, 5.0)
-BALINGER = VesselClass("balinger", "Balinger", "A light clinker coaster with one square sail and sweeps. Handy, "
-                       "quick to answer the helm, carries little.", 3000, 32, 30, 3, 8, "square", 7.8, 0.9, 150, 1, 5.0)
-COG = VesselClass("cog", "Cog", "The Hanse's high-sided carrier. One great square sail on a stout clinker hull.",
-                  9000, 64, 48, 8, 20, "square", 8.2, 0.65, 260, 2, 5.0)
-HULK = VesselClass("hulk", "Hulk", "The deep, round-hulled giant of the later Hanse. A vast hold; slow to turn.",
-                   20000, 130, 80, 18, 40, "square", 7.8, 0.5, 360, 3, 4.8)
-VESSELS = {vessel.key: vessel for vessel in (RAFT, SUNBUQ, JALBA, MARKAB, BALINGER, COG, HULK)}
-# What each port's shipwrights build is part of its sea (see seas.py).
-LUMBER_PRICE = 30
-TRADE_IN = 0.5  # share of a ship's price the yard allows for her when you buy another
-SAILOR_WAGE = 6  # coins per sailor per day
-SIGNING_FEE = 12  # coins to sign each sailor at the inn
-MESS = 4  # sailors fed by one ration: supplies run out 1 + crew / MESS times as fast
+def read_ships():
+    data = load("ships")
+    rigs = {rig: tuple((angle, float(drive)) for angle, drive in points) for rig, points in data.pop("rigs").items()}
+    vessels = {}
+    for key, ship in data.items():
+        crew_min, crew_max = ship["crew"]
+        vessels[key] = VesselClass(key, ship["name"], ship["blurb"], ship["price"], ship["cargo"], ship["stores"],
+                                   crew_min, crew_max, ship["rig"], float(ship["drive"]), float(ship["carries"]),
+                                   float(ship["turn"]),
+                                   ship["strength"], ship["repair_lumber"], float(ship["full_way"]))
+    return rigs, vessels
+
+
+# How much of the wind's push a rig turns into drive, by the angle off the wind (see data/ships.toml).
+POLARS, VESSELS = read_ships()
+# The ships the code names; data/ships.toml may add more, and ports.toml says who builds them.
+RAFT, SUNBUQ, JALBA, MARKAB = VESSELS["raft"], VESSELS["sunbuq"], VESSELS["jalba"], VESSELS["markab"]
+BALINGER, COG, HULK = VESSELS["balinger"], VESSELS["cog"], VESSELS["hulk"]
+CARAVEL, NEF = VESSELS["caravel"], VESSELS["nef"]
+
+YARD, CREW = ECONOMY["shipyard"], ECONOMY["crew"]
+LUMBER_PRICE = YARD["lumber_price"]
+TRADE_IN = YARD["trade_in"]  # share of a ship's price the yard allows for her when you buy another
+WRECK_TRADE_IN = YARD["wreck_trade_in"]  # share of that allowance a ship with no hull left still earns
+SAILOR_WAGE = CREW["wage"]  # coins per sailor per day
+SIGNING_FEE = CREW["signing_fee"]  # coins to sign each sailor at the inn
+MESS = CREW["mess"]  # sailors fed by one ration: supplies run out 1 + crew / MESS times as fast
 
 
 def polar(rig, angle):
@@ -86,4 +86,4 @@ def crew_factor(vessel, crew):
 
 def trade_in(vessel, hull):
     """What a shipwright allows for your ship, given the state of her hull (percent)."""
-    return round(vessel.price * TRADE_IN * (0.4 + 0.6 * hull / 100))
+    return round(vessel.price * TRADE_IN * (WRECK_TRADE_IN + (1 - WRECK_TRADE_IN) * hull / 100))
