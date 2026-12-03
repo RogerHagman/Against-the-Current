@@ -141,11 +141,27 @@ The benchmark has three options:
 | 1–4 in port | Lot size |
 | B / S in port | A row's first or second action (buy / sell, hire / pay off, deposit / draw, borrow / repay), or click it. Hold to repeat |
 | Shift + B / S or click | As much as you can |
+| F5 | Save the voyage (it also saves each time you dock, and when you quit) |
+| F9 | Go back to the saved voyage, after a wreck or any time |
 | F11 | Toggle full screen |
 | Enter | Restart after the ship breaks or you collapse |
 | Esc | Close the port or quit |
 
-In the opening menu, Left and Right choose a sea, Enter sets out, and Esc quits.
+In the opening menu, Left and Right choose a sea, Enter sets out, and Esc quits. When there's a saved voyage, Continue is offered first.
+
+### Saving
+
+One voyage is kept at a time. It's saved each time you dock, when you press F5, and when you quit. A wreck is never saved, so after one, F9 takes you back to your last save; Enter sets out afresh instead. Continue in the opening menu takes the voyage up again, exactly where you left it: the ship, crew, hold, books, weather, every port's market and inn, and the merchant ships of every sea you've reached.
+
+Saves are JSON files in your own data folder, with the save before the last kept beside it:
+
+| System | Folder |
+| --- | --- |
+| Linux | `~/.local/share/Against the Current/` (or `$XDG_DATA_HOME`) |
+| macOS | `~/Library/Application Support/Against the Current/` |
+| Windows | `%APPDATA%\Against the Current\` |
+
+Set `AGAINST_THE_CURRENT_SAVES` to use another folder. The tests use a folder of their own, and the benchmark never touches your save.
 
 ## The close view
 
