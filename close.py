@@ -32,7 +32,9 @@ CHUNK_ART = CHUNK * CELL
 SPAN_ART = CELL * (SPAN - 1)
 CROP = MARGIN * CELL - CELL // 2  # where the chunk itself starts inside its painted span
 SHIP_SCALE = 2
-PAINT_BUDGET = 0.018  # seconds of chunk painting allowed per frame
+# Seconds of chunk painting allowed per frame. A chunk takes 20 to 35 ms, so it is painted in stages
+# (paint_steps) spread over frames; until it is done the chart's own painting stands in for it.
+PAINT_BUDGET = 0.004
 FOLLOW = 4.0
 
 
@@ -158,6 +160,7 @@ class CloseView:
         self.world = Vector2(self.cols * CELL, self.rows * CELL)
         self.chart_paint = painted.surface
         self.chunks = {}
+        self.painting = None  # the chunk being painted in stages: (key, its paint_steps)
         self.fallbacks = {}
         self.origin = None
         random = Random(seed_of("close", self.sea.key))
@@ -206,6 +209,8 @@ class CloseView:
             px, py = int(port.position.x) // CHUNK, int(port.position.y) // CHUNK
             for key in [key for key in self.chunks if abs(key[0] - px) <= 2 and abs(key[1] - py) <= 2]:
                 del self.chunks[key]
+            if self.painting and abs(self.painting[0][0] - px) <= 2 and abs(self.painting[0][1] - py) <= 2:
+                self.painting = None  # begun before the town changed: start it again
         self.reserved = set().union(*(town.reserved for town in self.towns.values()))
 
     # --- fields
@@ -316,6 +321,12 @@ class CloseView:
 
     # --- painting a chunk
     def paint_chunk(self, cx, cy):
+        """Paint a chunk in one go."""
+        for _ in self.paint_steps(cx, cy):
+            pass
+
+    def paint_steps(self, cx, cy):
+        """Paint a chunk, pausing (yield) between stages so the work can be spread over frames."""
         x0, y0 = cx * CHUNK - MARGIN, cy * CHUNK - MARGIN
         sea = self.sea
         deep, flat, surf, beach = (sea.water[key] for key in ("deep", "flat", "surf", "beach"))
@@ -323,6 +334,7 @@ class CloseView:
         land_value = lambda tile: 255 if tile in LAND_TILES else 0
         solid = self.roughen(self.field(x0, y0, land_value), coarse, medium)
         land = above(solid, level(128))
+        yield
 
         image = pygame.Surface((SPAN_ART, SPAN_ART))
         image.fill(deep[0])
@@ -333,6 +345,7 @@ class CloseView:
         depth.blit(scaled(coarse, 0.2), (0, 0), special_flags=pygame.BLEND_RGB_ADD)
         for band, edge in ((1, 46), (2, 84), (3, 128)):
             paint(above(depth, edge), image, deep[band])
+        yield
         if sea.warm:
             paint(above(solid, level(100)), image, flat[0])
             paint(above(solid, level(110)), image, flat[1])
@@ -344,6 +357,7 @@ class CloseView:
         paint(above(shoal, level(168)), image, flat[1])
         crust = above(shoal, level(150)).overlap_mask(above(self.fine, 230), (0, 0))
         paint(crust, image, sea.water["detail"])
+        yield
 
         # The ground: the most common kind under everything, then each other kind through its own contour.
         tiles = [self.tile(x0 + x, y0 + y) for y in range(SPAN) for x in range(SPAN)]
@@ -351,10 +365,12 @@ class CloseView:
         if kinds:
             base = max(set(kinds), key=kinds.count)
             paint(land, image, texture=self.texture(base))
+            yield
             for kind in sorted(set(kinds) - {base}, key=KINDS.index):
                 contour = self.roughen(self.field(x0, y0, lambda tile, k=kind: 255 if tile == k else 0),
                                        coarse, medium)
                 paint(land.overlap_mask(above(contour, level(128)), (0, 0)), image, texture=self.texture(kind))
+                yield
             # Beaches: the strip of land nearest the sea, except under cliffs and hills.
             strand = land.copy()
             strand.erase(above(solid, level(150)), (0, 0))
@@ -364,6 +380,7 @@ class CloseView:
             sand.fill(beach[0])
             paint(above(self.fine, 150), sand, beach[1])
             paint(strand, image, texture=sand)
+            yield
             # Hill shading, lit from the north-west.
             height = self.field(x0, y0, lambda tile: TERRAIN[tile].height if tile in TERRAIN else 0, 2)
             height.blit(scaled(coarse, 0.25), (0, 0), special_flags=pygame.BLEND_RGB_ADD)
@@ -379,11 +396,14 @@ class CloseView:
             image.blit(masked(land, dark, (0, 0, 0)), (0, 0), special_flags=pygame.BLEND_RGB_SUB)
             image.blit(masked(land, light, (0, 0, 0)), (0, 0), special_flags=pygame.BLEND_RGB_ADD)
             image.blit(masked(land, self.grain, (255, 255, 255)), (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+            yield
             self.paint_props(image, land, x0, y0)
+            yield
 
         area = pygame.Rect(x0 * CELL + CELL // 2, y0 * CELL + CELL // 2, SPAN_ART, SPAN_ART)
         for town in self.towns.values():
             draw_buildings(image, town.buildings, area.topleft, area)
+        yield
 
         crop = pygame.Rect(CROP, CROP, CHUNK_ART, CHUNK_ART)
         chunk = image.subsurface(crop).copy()
@@ -502,13 +522,21 @@ class CloseView:
         return lon(ox), lat(oy + h), lon(ox + w), lat(oy)
 
     def paint_some(self, needed, budget=PAINT_BUDGET):
+        """Carry on painting chunks, nearest needed first, for about budget seconds: stage by stage, so one
+        chunk's 20 to 35 ms is spread over several frames instead of stalling one."""
         start = perf_counter()
-        for key in needed:
-            if key in self.chunks:
-                continue
-            self.paint_chunk(*key)
-            if perf_counter() - start > budget:
-                break
+        while True:  # at least one stage, then on while the budget lasts
+            if self.painting is None or self.painting[0] in self.chunks:
+                key = next((key for key in needed if key not in self.chunks), None)
+                if key is None:
+                    return
+                self.painting = key, self.paint_steps(*key)
+            try:
+                next(self.painting[1])
+            except StopIteration:
+                self.painting = None
+            if perf_counter() - start >= budget:
+                return
 
     def draw(self, scene, voyage, traffic, fleet, fonts, elapsed, seconds=None):
         view = self.view_size(scene)

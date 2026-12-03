@@ -517,6 +517,9 @@ def crest_frames():
     return frames
 
 
+WATER_CELL = 240  # painted pixels along a side of the cells moving water is filed under
+
+
 class WaterMotion:
     """Wave crests that come and go on open water, and foam that shows the current when read."""
 
@@ -554,19 +557,34 @@ class WaterMotion:
                 direction = current.normalize()
                 if chart.can_sail_between(point - direction * 1.5, point + direction * 1.0):
                     self.foam.append((point, current, direction, random.random()))
+        # Crests and surf by square cells of the painted chart, so each frame visits only those in view.
+        self.crest_cells, self.surf_cells = {}, {}
+        for crest in self.crests:
+            self.crest_cells.setdefault((crest[0] // WATER_CELL, crest[1] // WATER_CELL), []).append(crest)
+        for spot in self.surf:
+            self.surf_cells.setdefault((spot[0] // WATER_CELL, spot[1] // WATER_CELL), []).append(spot)
+
+    @staticmethod
+    def in_view(cells, offset, size, margin):
+        ox, oy = offset
+        for cy in range(int(oy - margin) // WATER_CELL, int(oy + size[1]) // WATER_CELL + 1):
+            for cx in range(int(ox - margin) // WATER_CELL, int(ox + size[0]) // WATER_CELL + 1):
+                yield from cells.get((cx, cy), ())
 
     def draw(self, surface, elapsed, raft_position, reading, offset=(0, 0)):
         frames = self.frames
         ox, oy = offset
         width, height = surface.get_size()
-        for x, y, phase, speed in self.crests:
+        crests = []
+        for x, y, phase, speed in self.in_view(self.crest_cells, offset, (width, height), 16):
             x, y = x - ox, y - oy
             if not (-16 < x < width and -8 < y < height):
                 continue
             swell = sin(elapsed * speed * 1.3 + phase)
             if swell > 0.35:
-                surface.blit(frames[min(2, int((swell - 0.35) * 4.6))], (x, y))
-        for x, y, phase in self.surf:
+                crests.append((frames[min(2, int((swell - 0.35) * 4.6))], (x, y)))
+        surface.fblits(crests)
+        for x, y, phase in self.in_view(self.surf_cells, offset, (width, height), 0):
             x, y = x - ox, y - oy
             if 0 <= x < width and 0 <= y < height and sin(elapsed * 2.1 + phase) > 0.55:
                 surface.fill((226, 244, 236), (x, y, PAINT_PIXEL, PAINT_PIXEL))

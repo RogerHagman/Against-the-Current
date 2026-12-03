@@ -97,7 +97,32 @@ Run the rule checks and the headless play-throughs (they drive the real game loo
 .venv/bin/python -m unittest
 ```
 
-The chart and interface are designed at 2560 × 1440. Resize the window to fit your desktop or press F11 for full screen.
+The chart and interface are designed at 2560 × 1440. The game always draws at that size, and the graphics card scales it to the window, with vsync. Resize the window to fit your desktop or press F11 for full screen.
+
+### Benchmark
+
+To measure how smoothly the game runs on a machine, install it as above and run:
+
+```sh
+.venv/bin/python main.py --benchmark
+```
+
+The game sails a scripted voyage for about half a minute, then prints a report:
+
+- the machine: system, CPU, Python, pygame and SDL versions, display and refresh rate;
+- frame times: median, p90, p99 and worst;
+- visible hitches;
+- where the time went, by part of the game.
+
+It saves the report as `benchmark-<version>-<time>.txt` beside the game, and every frame's times to a `.csv` of the same name. Nothing personal is recorded, so the two files can be sent back to compare machines.
+
+The benchmark has three options:
+
+- `--headless` runs without a window, which is best for comparing code changes on one machine;
+- `--window 1920x1080` fixes the window size;
+- `--frames 3000` makes the run longer.
+
+`tools/benchmark_charts.py docs/benchmarks/<version>` draws before-and-after graphs from a folder of `before-*.csv` and `after-*.csv` files. Each version's results are in [CHANGELOG.md](CHANGELOG.md).
 
 | Key | Action |
 | --- | --- |

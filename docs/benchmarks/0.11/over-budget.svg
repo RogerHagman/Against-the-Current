@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 970 306" width="970" height="306" role="img" aria-label="Share of frames over budget and slowest frame, before and after, for each setup" font-family='system-ui, -apple-system, "Segoe UI", sans-serif'>
+<style>
+  .surface { fill: #fcfcfb; }
+  .title { fill: #0b0b0b; font-size: 17px; font-weight: 600; }
+  .subtitle, .label { fill: #52514e; font-size: 13px; }
+  .value { fill: #0b0b0b; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tick { fill: #898781; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .grid { stroke: #e1e0d9; stroke-width: 1; }
+  .axis { stroke: #c3c2b7; stroke-width: 1; }
+  .budget { stroke: #52514e; stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .before { stroke: #86b6ef; fill: none; }
+  .after { stroke: #184f95; fill: none; }
+  .dot.before { fill: #86b6ef; }
+  .dot.after { fill: #184f95; }
+  .dot { stroke: #fcfcfb; }
+  .link { stroke: #c3c2b7; stroke-width: 2; }
+  @media (prefers-color-scheme: dark) {
+    .surface { fill: #1a1a19; }
+    .title, .value { fill: #f0efec; }
+    .subtitle, .label { fill: #c3c2b7; }
+    .grid { stroke: #2c2c2a; }
+    .axis, .link { stroke: #383835; }
+    .budget { stroke: #c3c2b7; }
+    .before { stroke: #1c5cab; }
+    .after { stroke: #86b6ef; }
+    .dot.before { fill: #1c5cab; }
+    .dot.after { fill: #86b6ef; }
+    .dot { stroke: #1a1a19; }
+  }
+</style>
+<rect class="surface" width="970" height="306" rx="8"/>
+<text class="title" x="24.0" y="34.0" text-anchor="start">Fewer frames over budget, and shorter stalls</text>
+<text class="subtitle" x="24.0" y="56.0" text-anchor="start">Drawing measured per frame against the 60 Hz budget of 16.7 ms; each row moves from the old version to the new.</text>
+<line class="before" x1="24" y1="80" x2="42" y2="80" stroke-width="3" stroke-linecap="round"/>
+<text class="label" x="48.0" y="84.0" text-anchor="start">0.10</text>
+<line class="after" x1="104" y1="80" x2="122" y2="80" stroke-width="3" stroke-linecap="round"/>
+<text class="label" x="128.0" y="84.0" text-anchor="start">0.11</text>
+<text class="label" x="190.0" y="116.0" text-anchor="start" font-weight="600">Frames that overran the budget (%)</text>
+<line class="grid" x1="190.0" y1="128" x2="190.0" y2="266"/>
+<text class="tick" x="190.0" y="284.0" text-anchor="middle">0</text>
+<line class="grid" x1="303.3" y1="128" x2="303.3" y2="266"/>
+<text class="tick" x="303.3" y="284.0" text-anchor="middle">2</text>
+<line class="grid" x1="416.7" y1="128" x2="416.7" y2="266"/>
+<text class="tick" x="416.7" y="284.0" text-anchor="middle">4</text>
+<line class="grid" x1="530.0" y1="128" x2="530.0" y2="266"/>
+<text class="tick" x="530.0" y="284.0" text-anchor="middle">6</text>
+<text class="label" x="24.0" y="155.0" text-anchor="start">Headless</text>
+<line class="link" x1="417.3" y1="151.0" x2="332.6" y2="151.0"/>
+<circle class="dot before" cx="417.3" cy="151.0" r="6" stroke-width="2"><title>0.10, Headless: 4.0%</title></circle>
+<circle class="dot after" cx="332.6" cy="151.0" r="6" stroke-width="2"><title>0.11, Headless: 2.5%</title></circle>
+<text class="value" x="429.3" y="155.0" text-anchor="start">4.0%</text>
+<text class="value" x="320.6" y="155.0" text-anchor="end">2.5%</text>
+<text class="label" x="24.0" y="201.0" text-anchor="start">Window, 2560 × 1440</text>
+<line class="link" x1="451.3" y1="197.0" x2="291.9" y2="197.0"/>
+<circle class="dot before" cx="451.3" cy="197.0" r="6" stroke-width="2"><title>0.10, Window, 2560 × 1440: 4.6%</title></circle>
+<circle class="dot after" cx="291.9" cy="197.0" r="6" stroke-width="2"><title>0.11, Window, 2560 × 1440: 1.8%</title></circle>
+<text class="value" x="463.3" y="201.0" text-anchor="start">4.6%</text>
+<text class="value" x="279.9" y="201.0" text-anchor="end">1.8%</text>
+<text class="label" x="24.0" y="247.0" text-anchor="start">Window, 1920 × 1080</text>
+<line class="link" x1="410.6" y1="243.0" x2="302.0" y2="243.0"/>
+<circle class="dot before" cx="410.6" cy="243.0" r="6" stroke-width="2"><title>0.10, Window, 1920 × 1080: 3.9%</title></circle>
+<circle class="dot after" cx="302.0" cy="243.0" r="6" stroke-width="2"><title>0.11, Window, 1920 × 1080: 2.0%</title></circle>
+<text class="value" x="422.6" y="247.0" text-anchor="start">3.9%</text>
+<text class="value" x="290.0" y="247.0" text-anchor="end">2.0%</text>
+<text class="label" x="590.0" y="116.0" text-anchor="start" font-weight="600">Slowest frame (ms)</text>
+<line class="grid" x1="590.0" y1="128" x2="590.0" y2="266"/>
+<text class="tick" x="590.0" y="284.0" text-anchor="middle">0</text>
+<line class="grid" x1="646.7" y1="128" x2="646.7" y2="266"/>
+<text class="tick" x="646.7" y="284.0" text-anchor="middle">20</text>
+<line class="grid" x1="703.3" y1="128" x2="703.3" y2="266"/>
+<text class="tick" x="703.3" y="284.0" text-anchor="middle">40</text>
+<line class="grid" x1="760.0" y1="128" x2="760.0" y2="266"/>
+<text class="tick" x="760.0" y="284.0" text-anchor="middle">60</text>
+<line class="grid" x1="816.7" y1="128" x2="816.7" y2="266"/>
+<text class="tick" x="816.7" y="284.0" text-anchor="middle">80</text>
+<line class="grid" x1="873.3" y1="128" x2="873.3" y2="266"/>
+<text class="tick" x="873.3" y="284.0" text-anchor="middle">100</text>
+<line class="grid" x1="930.0" y1="128" x2="930.0" y2="266"/>
+<text class="tick" x="930.0" y="284.0" text-anchor="middle">120</text>
+<line class="link" x1="828.0" y1="151.0" x2="779.9" y2="151.0"/>
+<circle class="dot before" cx="828.0" cy="151.0" r="6" stroke-width="2"><title>0.10, Headless: 84 ms</title></circle>
+<circle class="dot after" cx="779.9" cy="151.0" r="6" stroke-width="2"><title>0.11, Headless: 67 ms</title></circle>
+<text class="value" x="840.0" y="155.0" text-anchor="start">84 ms</text>
+<text class="value" x="767.9" y="155.0" text-anchor="end">67 ms</text>
+<line class="link" x1="853.9" y1="197.0" x2="741.7" y2="197.0"/>
+<circle class="dot before" cx="853.9" cy="197.0" r="6" stroke-width="2"><title>0.10, Window, 2560 × 1440: 93 ms</title></circle>
+<circle class="dot after" cx="741.7" cy="197.0" r="6" stroke-width="2"><title>0.11, Window, 2560 × 1440: 54 ms</title></circle>
+<text class="value" x="865.9" y="201.0" text-anchor="start">93 ms</text>
+<text class="value" x="729.7" y="201.0" text-anchor="end">54 ms</text>
+<line class="link" x1="899.2" y1="243.0" x2="737.0" y2="243.0"/>
+<circle class="dot before" cx="899.2" cy="243.0" r="6" stroke-width="2"><title>0.10, Window, 1920 × 1080: 109 ms</title></circle>
+<circle class="dot after" cx="737.0" cy="243.0" r="6" stroke-width="2"><title>0.11, Window, 1920 × 1080: 52 ms</title></circle>
+<text class="value" x="911.2" y="247.0" text-anchor="start">109 ms</text>
+<text class="value" x="725.0" y="247.0" text-anchor="end">52 ms</text>
+</svg>

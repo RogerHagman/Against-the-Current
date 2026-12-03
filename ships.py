@@ -713,6 +713,23 @@ def wake_dot(alpha):
     return WAKE_DOT[alpha]
 
 
+# Drawing a ship image takes a few milliseconds, and a turning ship asks for a new one every few
+# degrees. At most this many are drawn in one frame; until a missing image's turn comes, the nearest
+# one already drawn stands in for it.
+RENDERS_PER_FRAME = 1
+renders_left = RENDERS_PER_FRAME
+
+
+# The nearby images that may stand in for a missing one, nearest first.
+STAND_IN_STEPS = sorted(((dh, dw) for dh in range(-3, 4) for dw in range(-3, 4)), key=lambda d: abs(d[0]) + abs(d[1]))
+
+
+def next_frame():
+    """A new frame: ship images may be drawn again (main.py calls this once a frame)."""
+    global renders_left
+    renders_left = RENDERS_PER_FRAME
+
+
 class ShipArt:
     """Builds and caches the image for each heading, apparent wind and pennant frame,
     and draws the vessel afloat: rising and falling on the swell, with a wake when under way."""
@@ -731,9 +748,30 @@ class ShipArt:
         relative = (degrees(atan2(wind.y, wind.x)) - snapped) if wind.length_squared() else 180.0
         wind_step = round(relative / 360 * WIND_STEPS) % WIND_STEPS
         key = heading_step, wind_step, frame % FLUTTER_FRAMES
-        if key not in self.cache:
-            self.cache[key] = render(self.builder(wind_step * 360 / WIND_STEPS), snapped, frame % FLUTTER_FRAMES)
-        return self.cache[key]
+        image = self.cache.get(key)
+        if image is None:
+            image = self.stand_in(key)
+        if image is None:
+            global renders_left
+            renders_left -= 1
+            image = self.cache[key] = render(self.builder(wind_step * 360 / WIND_STEPS), snapped,
+                                             frame % FLUTTER_FRAMES)
+        return image
+
+    def stand_in(self, key):
+        """When this frame's drawing is spent, the nearest image already drawn: the same heading and wind
+        in another pennant frame, else the nearest wind, else the nearest heading. None when there is
+        budget left, or nothing near enough."""
+        if renders_left > 0:
+            return None
+        heading_step, wind_step, frame = key
+        # Turning moves both steps at once, since the wind is reckoned from the bow.
+        for dh, dw in STAND_IN_STEPS:
+            near = (heading_step + dh) % HEADING_STEPS, (wind_step + dw) % WIND_STEPS
+            for other in range(FLUTTER_FRAMES):
+                if (*near, other) in self.cache:
+                    return self.cache[(*near, other)]
+        return None
 
     def draw_wake(self, surface, point, heading, way, elapsed):
         """Foam trailing from the stern in a widening V, with churned water between, flowing aft."""

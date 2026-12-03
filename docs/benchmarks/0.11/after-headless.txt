@@ -1,0 +1,38 @@
+Against the Current 0.11 frame benchmark, 2026-12-03 19:13
+
+system     Linux 6.8.0-151-generic
+cpu        12th Gen Intel(R) Core(TM) i9-12900KF, 24 threads
+python     3.14.4
+pygame     pygame-ce 2.5.8, SDL 2.32.10
+video      dummy (headless)
+display    desktop 1024x768, window 974x548, refresh 60 Hz
+
+1669 frames; target 60 Hz, 16.7 ms a frame
+             median      p90      p99      max   (ms)
+work            7.6     11.5     45.9     68.5
+draw            6.2     10.2     39.8     67.0
+present         1.3      1.5     10.0     17.8
+interval       16.2     16.8     46.0     68.5
+visible hitches (interval over 25.0 ms): 38 frames (2.3%)
+draw over budget: 42 frames (2.5%)
+work over budget: 51 frames (3.1%)
+
+mean ms a frame, by part:
+  Desk.draw                  2.79
+  main.draw_chart            2.15
+  CloseView.draw             2.14
+  main.present               1.50
+  CloseView.paint_some       0.52
+  ships.render               0.30
+  Voyage.update              0.12
+  PortTraffic.update         0.01
+
+slowest frames (work, then the parts over half a millisecond):
+    68.5 ms: CloseView.draw 58.5, CloseView.paint_some 20.4, ships.render 11.0, Desk.draw 8.3, main.present 1.4
+    65.9 ms: main.draw_chart 47.6, ships.render 25.2, Desk.draw 1.8, main.present 1.3
+    65.0 ms: CloseView.draw 56.9, CloseView.paint_some 16.5, main.present 6.0, Desk.draw 1.9
+    61.9 ms: CloseView.draw 53.4, main.present 6.1, Desk.draw 2.2
+    61.2 ms: Desk.draw 25.8, main.draw_chart 20.2, main.present 15.1
+    60.5 ms: main.draw_chart 25.1, Desk.draw 20.3, main.present 6.0
+    59.8 ms: CloseView.draw 46.8, main.present 10.6, Desk.draw 2.2
+    52.9 ms: CloseView.draw 26.6, Desk.draw 19.9, Voyage.update 5.0, main.present 1.3

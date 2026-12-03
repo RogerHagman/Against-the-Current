@@ -54,9 +54,12 @@ class Face(pygame.font.Font):
     accented letters (Lübeck, Málaga, al-Mubāraka), so they come from the regular cut, drawn twice a
     pixel apart to stand as heavy as the bold beside them."""
 
+    CACHED = 4000  # rendered lines kept for reuse: most of the desk's text is the same from frame to frame
+
     def __init__(self, path, size):
         super().__init__(path, size)
         self.fallback = None
+        self.rendered = {}  # (text, antialias, colour, background) -> image; images are never drawn on
         self.box = pygame.image.tobytes(super().render("\ue000", False, (0, 0, 0)), "RGB")
         self.missing = {}
 
@@ -85,6 +88,16 @@ class Face(pygame.font.Font):
         return width, self.get_height()
 
     def render(self, text, antialias, color, bgcolor=None):
+        key = text, antialias, tuple(color), bgcolor and tuple(bgcolor)
+        image = self.rendered.pop(key, None)
+        if image is None:
+            image = self.render_runs(text, antialias, color, bgcolor)
+            if len(self.rendered) >= self.CACHED:
+                del self.rendered[next(iter(self.rendered))]  # the line least recently drawn
+        self.rendered[key] = image  # last in, as the most recently drawn
+        return image
+
+    def render_runs(self, text, antialias, color, bgcolor=None):
         runs = self.runs(text)
         if len(runs) <= 1 and (not runs or runs[0][1]):
             return super().render(text, antialias, color, bgcolor)
