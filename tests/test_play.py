@@ -58,6 +58,12 @@ class Script:
 
 
 class Play(unittest.TestCase):
+    def setUp(self):
+        # Each play-through starts with no saved voyage (the tests' own save folder: tests/__init__.py).
+        import save
+        for name in (save.FILE_NAME, save.PREVIOUS):
+            (save.folder() / name).unlink(missing_ok=True)
+
     def test_sailing_reading_repairing_and_the_chart(self):
         steps = {5: [key(pygame.K_SPACE)], 30: [key(pygame.K_c)], 40: [key(pygame.K_c)], 60: [key(pygame.K_r)],
                  70: [key(pygame.K_m)], 80: [key(pygame.K_m)], 120: [key(pygame.K_F11)], 130: [key(pygame.K_F11)],

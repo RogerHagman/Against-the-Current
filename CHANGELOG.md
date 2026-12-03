@@ -2,6 +2,31 @@
 
 Every version of Against the Current, newest first. Each versioned commit adds its entry here.
 
+## 0.13 — 2026-12-03: Saving and continuing a voyage
+
+### Playing
+
+- **Your voyage is saved.** It's saved each time you dock, when you press F5, and when you quit.
+- **Continue** heads the opening menu when there's a saved voyage. Click it, or press Down and Enter.
+- **F9 goes back to the last save.** A wreck is never saved, so after one, F9 returns you to your last port of call. Enter still sets out afresh.
+- Everything comes back as it was: the ship, crew, hold, coins and counting-house books, the weather, every port's market, inn and prosperity, the merchant ships of every sea you've reached, and the ship's log.
+
+### Under the hood
+
+- **New `save.py`.** Each Voyage field has a codec. A test fails if a new field is added without one, so new game state can't be silently left out of saves.
+- **Save files.** Saves are versioned JSON (`format` 1), kept in the platform's application-data folder, or in `AGAINST_THE_CURRENT_SAVES` when that is set. Each save is written to a temporary file and then swapped in, so a crash never leaves half a save. The save before the last is kept as `voyage.previous.json`.
+- **Bad saves are refused.** A save from a newer game, or one that is spoiled, is refused with a notice rather than misread.
+- **Traffic moved out of `SeaView` in `main.py`.** Merchant traffic now lives in a dictionary of its own, keyed by sea, so it can be saved, restored and kept sailing before a sea's chart has been painted.
+- **Saving is off for the benchmark.** It passes `saving=False`, and the tests write to a temporary folder, so neither ever touches the player's save.
+- New tests in `tests/test_save.py`:
+  - a full voyage round-trips exactly through JSON;
+  - a loaded voyage sails on exactly as the original would have;
+  - shares stay tied to the merchants' own ventures;
+  - the save before the last is kept, and bad saves are refused;
+  - docking, quitting and Continue work in the real loop;
+  - F9 works after a wreck;
+  - the benchmark leaves the save alone.
+
 ## 0.12 — 2026-12-03: Sound library for sea, weather, and harbor
 
 - Added 31 sound effects and ambience recordings. The library covers open water, shoreline, gulls, markets, taverns, oars, and trades.

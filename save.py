@@ -1,0 +1,337 @@
+"""Saving and resuming a voyage.
+
+One voyage is kept at a time, as a JSON file in the player's own data folder (see folder() below; the
+AGAINST_THE_CURRENT_SAVES environment variable points it elsewhere). The game saves it when you dock, when
+you press F5, and when you quit; F9 or Continue in the opening menu takes it up again. The save before
+the last is kept beside it, in case the last one is somehow spoiled.
+
+What is saved is the voyage itself (sailing.Voyage: the ship, crew, hold, books, weather, and every port's
+market, inn and prosperity), the merchant traffic of every sea the voyage has reached (where each ship is
+bound, with what, and how her venture stands), and the ship's log. Charts, art and the close view are
+rebuilt from the game's own files, so a save is small and stays good when the art changes.
+
+Each Voyage field has a codec below; tests/test_save.py fails when a field is added without one, so a
+new piece of the game is never quietly left out of the save. FORMAT goes up when a save's layout
+changes in a way older games can't read; loading a newer format than this game knows is refused with a
+notice rather than misread.
+"""
+import json
+import os
+import sys
+from collections import deque
+from dataclasses import fields
+from datetime import datetime
+from pathlib import Path
+from random import Random
+
+from pygame import Vector2
+
+from __version__ import __version__
+from bank import Account, Venture
+from market import PRODUCTS, Hold, Listing
+from sailing import HOURS_PER_DAY, PortTraffic, Voyage, chart_for
+from seas import SEAS
+from vessels import VESSELS
+
+FORMAT = 1
+FILE_NAME = "voyage.json"
+PREVIOUS = "voyage.previous.json"
+
+PRODUCT = {product.key: product for product in PRODUCTS}
+SEA = {sea.key: sea for sea in SEAS}
+
+
+class SaveError(Exception):
+    """A save that can't be read: missing, spoiled, or from a newer game."""
+
+
+def folder():
+    """Where saves live: the platform's place for an application's own data."""
+    if os.environ.get("AGAINST_THE_CURRENT_SAVES"):
+        return Path(os.environ["AGAINST_THE_CURRENT_SAVES"])
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    return base / "Against the Current"
+
+
+def path():
+    return folder() / FILE_NAME
+
+
+# ---------------------------------------------------------------- small codecs
+
+def vector(value):
+    return [value.x, value.y]
+
+
+def to_vector(value):
+    return Vector2(value)
+
+
+def port_ref(port, sea):
+    return None if port is None else [sea.key, port.name]
+
+
+def find_port(ref):
+    """A port from its [sea key, name], on that sea's chart."""
+    if ref is None:
+        return None
+    sea_key, name = ref
+    chart = chart_for(SEA[sea_key])
+    for port in chart.ports:
+        if port.name == name:
+            return port
+    raise SaveError(f"The save names a port, {name}, that {SEA[sea_key].name} no longer has.")
+
+
+def by_product(values, convert=lambda value: value):
+    return {product.key: convert(value) for product, value in values.items()}
+
+
+def to_products(values, convert=lambda value: value):
+    return {PRODUCT[key]: convert(value) for key, value in values.items() if key in PRODUCT}
+
+
+def listing(value):
+    return {"stock": value.stock, "demand": value.demand, "usual": value.usual, "worth": value.worth}
+
+
+def to_listing(value):
+    return Listing(**value)
+
+
+def listings(markets):
+    return {port: by_product(goods, listing) for port, goods in markets.items()}
+
+
+def to_listings(markets):
+    return {port: to_products(goods, to_listing) for port, goods in markets.items()}
+
+
+def random_state(random):
+    version, state, gauss = random.getstate()
+    return [version, list(state), gauss]
+
+
+def to_random(value):
+    random = Random()
+    version, state, gauss = value
+    random.setstate((version, tuple(state), gauss))
+    return random
+
+
+def hold(value):
+    return {"coins": value.coins, "supplies": by_product(value.supplies), "wares": by_product(value.wares),
+            "cargo_limit": value.cargo_limit, "supply_limit": value.supply_limit, "paid": by_product(value.paid)}
+
+
+def to_hold(value):
+    restored = Hold()  # anything a newer hold has that this save lacks keeps its starting value
+    restored.coins, restored.cargo_limit, restored.supply_limit = (value["coins"], value["cargo_limit"],
+                                                                   value["supply_limit"])
+    restored.supplies.update(to_products(value["supplies"]))
+    restored.wares.update(to_products(value["wares"]))
+    restored.paid.update(to_products(value["paid"]))
+    return restored
+
+
+def account(value):
+    return {"deposit": value.deposit, "debt": value.debt, "shares": dict(value.shares)}
+
+
+def to_account(value):
+    return Account(value["deposit"], value["debt"], dict(value["shares"]))
+
+
+def same(value):
+    return value
+
+
+# Each Voyage field: how to write it, and how to read it back. chart, visited and docked need the sea and
+# are handled in voyage() and to_voyage(); ventures are the traffic's own, rejoined after loading.
+CODECS = {
+    "random": (random_state, to_random),
+    "position": (vector, to_vector),
+    "velocity": (vector, to_vector),
+    "wind": (vector, to_vector),
+    "wind_goal": (vector, to_vector),
+    "wind_mean": (vector, to_vector),
+    "hold": (hold, to_hold),
+    "markets": (listings, to_listings),
+    "rare": (listings, to_listings),
+    "supply_time": (by_product, to_products),
+    "vessel": (lambda vessel: vessel.key, lambda key: VESSELS[key]),
+    "account": (account, to_account),
+    "opened": (sorted, set),
+    "inns": (dict, dict), "sold": (dict, dict), "skills": (dict, dict), "prosperity": (dict, dict),
+    **{name: (same, same) for name in (
+        "heading", "wind_time", "gust", "steady", "strain", "dismasted", "press_warned", "anchored", "hull",
+        "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time",
+        "skill_recovery", "hours", "crew", "sail", "spread")},
+}
+SPECIAL = {"chart", "visited", "docked", "ventures"}
+
+
+def voyage(state):
+    data = {name: write(getattr(state, name)) for name, (write, _) in CODECS.items()}
+    data["sea"] = state.sea.key
+    data["day"] = state.day
+    data["docked"] = port_ref(state.docked, state.sea)
+    data["visited"] = sorted([port_ref(port, sea) for port, sea in visited_ports(state)])
+    return data
+
+
+def visited_ports(state):
+    """Each visited port with its sea: the one that lists a port of that name (no two seas share one)."""
+    for port in state.visited:
+        sea = next((sea for sea in SEAS if port.name in sea.port_names.values()), None)
+        if sea is not None:
+            yield port, sea
+
+
+def to_voyage(data):
+    chart = chart_for(SEA[data["sea"]])
+    restored = Voyage(chart, random=to_random(data["random"]))
+    for name, (_, read) in CODECS.items():
+        if name in data and data[name] is not None:
+            setattr(restored, name, read(data[name]))
+    restored.day = data.get("day", int(restored.hours // HOURS_PER_DAY))
+    restored.docked = find_port(data["docked"])
+    restored.visited = {find_port(ref) for ref in data["visited"]}
+    return restored
+
+
+# ---------------------------------------------------------------- the merchant traffic
+
+def traffic(state):
+    return {"random": random_state(state.random), "ships": [{
+        "name": ship.name, "port": ship.port.name, "wait": ship.wait, "position": vector(ship.position),
+        "heading": ship.heading, "destination": ship.destination.name if ship.destination else None,
+        "waypoints": [vector(point) for point in ship.waypoints],
+        "cargo": [ship.cargo[0].key, ship.cargo[1], ship.cargo[2]] if ship.cargo else None,
+        "venture": {"shares": ship.venture.shares, "value": ship.venture.value, "last": ship.venture.last},
+    } for ship in state.ships]}
+
+
+def to_traffic(chart, data):
+    """The sea's traffic as it was: built afresh from the chart (routes, ships, ventures), then each ship
+    put back where the save left her."""
+    restored = PortTraffic(chart)
+    restored.random = to_random(data["random"])  # after building: building draws from it
+    ports = {port.name: port for port in chart.ports}
+    for ship, saved in zip(restored.ships, data["ships"]):
+        if saved["name"] != ship.name:
+            continue  # the sea's merchants have changed since: let this one start afresh
+        ship.port = ports.get(saved["port"], ship.port)
+        ship.wait, ship.heading = saved["wait"], saved["heading"]
+        ship.position = to_vector(saved["position"])
+        ship.destination = ports.get(saved["destination"]) if saved["destination"] else None
+        ship.waypoints = deque(to_vector(point) for point in saved["waypoints"])
+        if ship.destination is None or not ship.waypoints:
+            ship.destination, ship.waypoints = None, deque()
+        cargo = saved["cargo"]
+        ship.cargo = (PRODUCT[cargo[0]], cargo[1], cargo[2]) if cargo and cargo[0] in PRODUCT else None
+        venture = saved["venture"]
+        ship.venture.shares, ship.venture.value, ship.venture.last = (venture["shares"], venture["value"],
+                                                                      venture["last"])
+    return restored
+
+
+# ---------------------------------------------------------------- the whole save
+
+class Saved:
+    """A voyage taken up again: the voyage, the home sea a fresh start goes back to, the merchant traffic
+    of every sea reached, and the ship's log entries."""
+
+    def __init__(self, voyage, home, traffics, log):
+        self.voyage, self.home, self.traffics, self.log = voyage, home, traffics, log
+
+
+def snapshot(state, home, traffics, log=()):
+    """Everything to save, as plain data. traffics maps each reached sea's key to its PortTraffic."""
+    return {
+        "format": FORMAT,
+        "game": __version__,
+        "saved": datetime.now().isoformat(timespec="seconds"),
+        "summary": summary_of(state),
+        "home": home.key,
+        "voyage": voyage(state),
+        "traffic": {key: traffic(value) for key, value in traffics.items()},
+        "log": [[hours, notice] for hours, notice in log],
+    }
+
+
+def summary_of(state):
+    """A line for the opening menu: where and how the voyage stands."""
+    where = f"docked at {state.docked.name}" if state.docked else f"at sea in {state.sea.called}"
+    ship = "a raft" if not state.vessel.sails else f"a {state.vessel.name.lower()}"
+    return (f"Day {int(state.hours // HOURS_PER_DAY) + 1}, {ship}, {where}, "
+            f"{state.hold.coins:,} coins")
+
+
+def restore(data):
+    if not isinstance(data, dict) or "voyage" not in data:
+        raise SaveError("The save is not a voyage.")
+    if data.get("format", 0) > FORMAT:
+        raise SaveError(f"The save is from a newer game ({data.get('game', '?')}). Update the game to continue it.")
+    try:
+        state = to_voyage(data["voyage"])
+        traffics = {key: to_traffic(chart_for(SEA[key]), value) for key, value in data["traffic"].items()
+                    if key in SEA}
+        # Shares are held in the traffic's own ventures: rejoin them.
+        state.ventures = [ship.venture for value in traffics.values() for ship in value.ships]
+        for key in traffics:
+            state.meet(SEA[key])
+        log = [(hours, notice) for hours, notice in data.get("log", [])]
+        return Saved(state, SEA.get(data.get("home"), state.sea), traffics, log)
+    except SaveError:
+        raise
+    except (KeyError, TypeError, ValueError, IndexError) as error:
+        raise SaveError(f"The save could not be read ({type(error).__name__}: {error}).") from error
+
+
+def save(state, home, traffics, log=(), where=None):
+    """Write the voyage, keeping the save before it. Writes to a temporary file first and swaps it in, so
+    a crash mid-save never leaves a half-written voyage. Returns the path."""
+    target = Path(where) if where else path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(snapshot(state, home, traffics, log), separators=(",", ":"))
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(text, encoding="utf-8")
+    if target.exists():
+        os.replace(target, target.with_name(PREVIOUS))
+    os.replace(temporary, target)
+    return target
+
+
+def read(where=None):
+    """The saved voyage as plain data, or raise SaveError."""
+    source = Path(where) if where else path()
+    try:
+        return json.loads(source.read_text(encoding="utf-8"))
+    except FileNotFoundError as error:
+        raise SaveError("There is no saved voyage.") from error
+    except (OSError, ValueError) as error:
+        raise SaveError(f"The save could not be read ({error}).") from error
+
+
+def load(where=None):
+    """Take up the saved voyage. Raises SaveError when there is none or it can't be read."""
+    return restore(read(where))
+
+
+def summary(where=None):
+    """The opening menu's line for the saved voyage, or None when there's nothing to continue."""
+    try:
+        data = read(where)
+    except SaveError:
+        return None
+    return data.get("summary") if isinstance(data, dict) and data.get("format", 0) <= FORMAT else None
+
+
+def exists(where=None):
+    return (Path(where) if where else path()).exists()

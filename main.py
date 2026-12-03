@@ -5,6 +5,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame
 from pygame import Vector2
 
+import save
 import ships
 import shipyard
 import ui
@@ -63,9 +64,10 @@ def draw_note(canvas, rect, fonts, text):
 class SeaView:
     """One sea as the desk shows it: the painted chart, its camera and overview, the moving water, the
     merchant traffic between its ports, and its close view once asked for. Built the first time the
-    voyage reaches the sea, and kept for the next visit."""
+    voyage reaches the sea, and kept for the next visit. The traffic is the voyage's own (main() keeps
+    every sea's, to move and to save), handed to the view to draw."""
 
-    def __init__(self, chart, fonts, desk):
+    def __init__(self, chart, fonts, desk, traffic):
         self.chart = chart
         self.painted = paint_chart(chart, ui.chart_fonts(fonts))
         self.terrain = self.painted.surface.convert()
@@ -74,7 +76,7 @@ class SeaView:
                      (desk.chart_rect.height - 90) / self.terrain.get_height())
         self.overview = pygame.transform.smoothscale_by(self.terrain, factor)
         self.water = WaterMotion(chart, self.painted)
-        self.traffic = PortTraffic(chart)
+        self.traffic = traffic
         self.close = None
 
     def close_view(self, prosperity):
@@ -189,9 +191,10 @@ def present():
     pygame.display.flip()
 
 
-def choose_sea(canvas, fonts):
-    """The opening menu. Returns the chosen sea, or None when the player quits."""
-    menu = Menu(fonts)
+def choose_sea(canvas, fonts, saving=True):
+    """The opening menu. Returns the chosen sea, the saved voyage (save.Saved) to continue, or None when
+    the player quits."""
+    menu = Menu(fonts, save.summary() if saving else None)
     clock = pygame.time.Clock()
     while True:
         clock.tick(30)
@@ -202,14 +205,21 @@ def choose_sea(canvas, fonts):
             if choice:
                 menu.draw(canvas, painting=True)
                 present()
-                return choice
+                if choice != "continue":
+                    return choice
+                try:
+                    return save.load()
+                except save.SaveError as error:
+                    menu.refuse(str(error))
         menu.draw(canvas)
         present()
 
 
-def main(sea=None, autopilot=None):
-    """Run the game. With no sea given, the opening menu asks which sea to start in. An autopilot
-    (benchmark.py) sails a scripted voyage instead of the player."""
+def main(sea=None, autopilot=None, saving=None):
+    """Run the game. With no sea given, the opening menu asks which sea to start in, or offers to continue
+    the saved voyage. An autopilot (benchmark.py) sails a scripted voyage instead of the player, and never
+    touches the player's save. saving=False plays without reading or writing the save (save.py)."""
+    saving = not autopilot if saving is None else saving
     pygame.display.init()
     pygame.font.init()
     canvas_size = ui.CANVAS_SIZE
@@ -218,16 +228,15 @@ def main(sea=None, autopilot=None):
     fps = frame_rate()
 
     fonts = ui.load_fonts()
+    resumed = None
     if sea is None:
-        sea = choose_sea(canvas, fonts)
+        sea = choose_sea(canvas, fonts, saving)
         if sea is None:
             pygame.quit()
             return
-    pygame.display.set_caption(f"{TITLE} · {sea.name}")
+        if isinstance(sea, save.Saved):
+            resumed, sea = sea, sea.home
     desk = ui.Desk()
-    start = chart_for(sea)
-    views = {sea.key: SeaView(start, fonts, desk)}
-    here = views[sea.key]
     show_overview = False
     show_close = False
     fleet = Fleet()
@@ -235,10 +244,59 @@ def main(sea=None, autopilot=None):
     hold = HoldPanel(desk)
     clock = pygame.time.Clock()
     log = ui.ShipLog()
-    # Shares can be held in any sea's ships; the list grows as the voyage reaches new seas.
-    voyage = Voyage(start, ventures=list(here.traffic.ventures))
-    if autopilot:
-        autopilot.begin(voyage)
+    views = {}  # each sea's painted chart, by key, once the voyage reaches it
+    traffics = {}  # and its merchant traffic, which keeps sailing whichever sea you're in
+    home = sea  # where a fresh voyage sets out, after a wreck
+
+    def reach(chart):
+        """The view of a sea the voyage has come to: its traffic set sailing the first time (shares can be
+        held in any sea's ships, so the voyage's list of ventures grows), its chart painted once."""
+        key = chart.sea.key
+        if key not in traffics:
+            traffics[key] = PortTraffic(chart)
+            voyage.ventures.extend(traffics[key].ventures)
+        if key not in views:
+            views[key] = SeaView(chart, fonts, desk, traffics[key])
+        views[key].traffic = traffics[key]
+        pygame.display.set_caption(f"{TITLE} · {chart.sea.name}")
+        return views[key]
+
+    def take_up(saved):
+        """Continue a saved voyage: its ship, its seas' traffic, its log."""
+        nonlocal voyage, home, here
+        voyage, home = saved.voyage, saved.home
+        traffics.clear()
+        traffics.update(saved.traffics)
+        log.clear()
+        log.entries[:] = saved.log[:log.size]
+        log.last = voyage.notice
+        here = reach(voyage.chart)
+        here.camera.follow(voyage.position)
+        port.open = voyage.docked is not None
+        hold.open = False
+
+    def keep(notice=None):
+        """Save the voyage; a wreck is never saved, so the last save stays to go back to."""
+        if not saving or voyage.failed:
+            return
+        try:
+            save.save(voyage, home, traffics, log.entries)
+        except OSError as error:
+            voyage.notice = f"The voyage could not be saved: {error.strerror or error}."
+            return
+        if notice:
+            voyage.notice = notice
+
+    voyage = here = None
+    if resumed:
+        take_up(resumed)
+    else:
+        start = chart_for(sea)
+        traffics[sea.key] = PortTraffic(start)
+        voyage = Voyage(start, ventures=list(traffics[sea.key].ventures))
+        if autopilot:
+            autopilot.begin(voyage)
+        here = reach(start)
     here.camera.follow(voyage.position)
     repeating = False
     fullscreen = False
@@ -252,6 +310,7 @@ def main(sea=None, autopilot=None):
                 events = autopilot.frame(voyage, events)
             for event in events:
                 if event.type == pygame.QUIT:
+                    keep()
                     return
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     point = event.pos
@@ -274,10 +333,22 @@ def main(sea=None, autopilot=None):
                     elif port.open:
                         port.open = False
                     else:
+                        keep()
                         return
+                elif event.key == pygame.K_F5:
+                    keep("Voyage saved.")
+                elif event.key == pygame.K_F9 and saving:
+                    try:
+                        take_up(save.load())
+                    except save.SaveError as error:
+                        voyage.notice = str(error)
+                    else:
+                        voyage.notice = f"Back to your saved voyage: {save.summary_of(voyage)}."
                 elif event.key == pygame.K_e:
                     voyage.toggle_dock()
                     port.open = voyage.docked is not None
+                    if voyage.docked:
+                        keep()  # quietly, each time you make port
                 elif event.key == pygame.K_t and voyage.docked:
                     port.open = not port.open
                 elif event.key == pygame.K_m and not port.open:
@@ -300,13 +371,14 @@ def main(sea=None, autopilot=None):
                 elif event.key == pygame.K_r:
                     voyage.repair()
                 elif event.key == pygame.K_RETURN and voyage.failed:
-                    here = views[sea.key]
-                    voyage = Voyage(start, ventures=[venture for view in views.values()
-                                                     for venture in view.traffic.ventures])
+                    start = chart_for(home)
+                    voyage = Voyage(start, ventures=[venture for traffic in traffics.values()
+                                                     for venture in traffic.ventures])
                     # The merchants of every sea already sailed keep trading there, so the new voyage
                     # keeps books on those ports too.
-                    for view in views.values():
-                        voyage.meet(view.chart.sea)
+                    for key in traffics:
+                        voyage.meet(save.SEA[key])
+                    here = reach(start)
                     port.open = hold.open = False
                     here.camera.follow(voyage.position)
                     log.clear()
@@ -322,8 +394,8 @@ def main(sea=None, autopilot=None):
                 steering = not port_open and not hold.open
                 voyage.update(seconds, (int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT])) * steering,
                               keys[pygame.K_UP] and steering, keys[pygame.K_DOWN] and steering)
-                for view in views.values():
-                    for notice in view.traffic.update(seconds, voyage.markets, voyage.account):
+                for traffic in traffics.values():
+                    for notice in traffic.update(seconds, voyage.markets, voyage.account):
                         voyage.notice = notice
                         log.watch(voyage)
             log.watch(voyage)
@@ -333,14 +405,11 @@ def main(sea=None, autopilot=None):
                 if arrived.key not in views:
                     draw_note(canvas, desk.chart_rect, fonts, f"Painting {arrived.name}...")
                     present()
-                    views[arrived.key] = SeaView(voyage.chart, fonts, desk)
-                    voyage.ventures.extend(views[arrived.key].traffic.ventures)
-                    clock.tick()
-                here = views[arrived.key]
+                here = reach(voyage.chart)
+                clock.tick()
                 here.camera.follow(voyage.position)
                 if show_close:
                     here.close_view(voyage.prosperity).origin = None
-                pygame.display.set_caption(f"{TITLE} · {arrived.name}")
             here.camera.follow(voyage.position, seconds)
             cursor = pygame.mouse.get_pos()
             scene = canvas.subsurface(desk.chart_rect)

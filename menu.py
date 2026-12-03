@@ -1,5 +1,5 @@
-"""The opening menu: pick which sea to start in. The Red Sea is a voyage of its own; Europe's seas join at
-their edges, so choosing one of them only chooses where the voyage begins."""
+"""The opening menu: pick which sea to start in, or continue the saved voyage. The Red Sea is a voyage of
+its own; Europe's seas join at their edges, so choosing one of them only chooses where the voyage begins."""
 from pathlib import Path
 
 import pygame
@@ -10,6 +10,8 @@ from terrain import TERRAIN
 
 GAP, MARGIN, TOP = 36, 70, 320
 CARD_HEIGHT = 820
+CONTINUE_SIZE = (1500, 132)
+CONTINUE = "continue"
 
 
 def card_size(count):
@@ -36,12 +38,27 @@ def preview(sea, size):
 
 
 class Menu:
-    def __init__(self, fonts):
+    def __init__(self, fonts, saved=None):
+        """saved: the saved voyage's summary line (save.summary()), offered first; None for none."""
         self.fonts = fonts
+        self.saved = saved
+        self.refusal = ""
         self.backdrop = ui.night_backdrop()
         self.card = card_size(len(SEAS))
         self.card_art, _ = ui.framed_panel(self.card, 23, border=6)
+        self.continue_art, _ = ui.framed_panel(CONTINUE_SIZE, 31, border=5) if saved else (None, None)
         self.previews = [preview(sea, (self.card[0] - 80, 380)) for sea in SEAS]
+        self.options = [CONTINUE, *SEAS] if saved else list(SEAS)
+        self.chosen = 0
+
+    def continue_rect(self):
+        return pygame.Rect(0, 0, *CONTINUE_SIZE).move((ui.CANVAS_SIZE[0] - CONTINUE_SIZE[0]) // 2,
+                                                       TOP + CARD_HEIGHT + 44)
+
+    def refuse(self, reason):
+        """The save couldn't be continued: say why, and offer only new voyages."""
+        self.saved, self.refusal = None, reason
+        self.options = list(SEAS)
         self.chosen = 0
 
     def cards(self):
@@ -53,20 +70,28 @@ class Menu:
         """Returns the chosen sea, False to quit, or None to keep waiting."""
         if event.type == pygame.QUIT:
             return False
+        """Returns the chosen sea, "continue" for the saved voyage, False to quit, or None to keep waiting."""
+        targets = [(card, sea) for card, sea in zip(self.cards(), SEAS)]
+        if self.saved:
+            targets.append((self.continue_rect(), CONTINUE))
         if event.type == pygame.MOUSEMOTION and position:
-            for index, card in enumerate(self.cards()):
-                if card.collidepoint(position):
-                    self.chosen = index
+            for rect, option in targets:
+                if rect.collidepoint(position):
+                    self.chosen = self.options.index(option)
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and position:
-            for index, card in enumerate(self.cards()):
-                if card.collidepoint(position):
-                    return SEAS[index]
+            for rect, option in targets:
+                if rect.collidepoint(position):
+                    return option
         if event.type != pygame.KEYDOWN:
             return None
         if event.key in (pygame.K_LEFT, pygame.K_RIGHT):
-            self.chosen = (self.chosen + (1 if event.key == pygame.K_RIGHT else -1)) % len(SEAS)
+            self.chosen = (self.chosen + (1 if event.key == pygame.K_RIGHT else -1)) % len(self.options)
+        elif event.key == pygame.K_DOWN and self.saved:
+            self.chosen = 0
+        elif event.key == pygame.K_UP and self.saved and self.chosen == 0:
+            self.chosen = 1
         elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
-            return SEAS[self.chosen]
+            return self.options[self.chosen]
         elif event.key == pygame.K_ESCAPE:
             return False
         return None
@@ -80,7 +105,7 @@ class Menu:
                 "their edges, so sail on from one into the next.", (width // 2, 200), ui.BRASS_LIGHT, "midtop")
         for index, (card, sea, image) in enumerate(zip(self.cards(), SEAS, self.previews)):
             canvas.blit(self.card_art, card)
-            if index == self.chosen:
+            if self.options[self.chosen] is sea:
                 pygame.draw.rect(canvas, ui.RUBRIC, card.inflate(18, 18), 9, border_radius=6)
             area = image.get_rect(midtop=(card.centerx, card.y + 48))
             canvas.blit(image, area)
@@ -108,5 +133,21 @@ class Menu:
                     ui.text(canvas, fonts["small"], line, (card.x + 50, y), ui.INK_SOFT)
                     y += fonts["small"].get_linesize() - 2
                 y += 6
-        hint = "Painting the chart..." if painting else "Left / Right to choose  ·  Enter to set out  ·  Esc to quit"
+        if self.saved:
+            rect = self.continue_rect()
+            canvas.blit(self.continue_art, rect)
+            if self.options[self.chosen] == CONTINUE:
+                pygame.draw.rect(canvas, ui.RUBRIC, rect.inflate(18, 18), 9, border_radius=6)
+            ui.text(canvas, fonts["market_title"], "Continue your voyage", (rect.x + 60, rect.centery), ui.INK,
+                    "midleft")
+            ui.text(canvas, fonts["heading"], self.saved, (rect.right - 60, rect.centery), ui.RUBRIC, "midright")
+        elif self.refusal:
+            ui.text(canvas, fonts["heading"], self.refusal, (width // 2, TOP + CARD_HEIGHT + 90), ui.BRASS_LIGHT,
+                    "midtop")
+        if painting:
+            hint = "Painting the chart..."
+        elif self.saved:
+            hint = "Left / Right to choose  ·  Down to continue  ·  Enter to set out  ·  Esc to quit"
+        else:
+            hint = "Left / Right to choose  ·  Enter to set out  ·  Esc to quit"
         ui.text(canvas, fonts["heading"], hint, (width // 2, ui.CANVAS_SIZE[1] - 90), ui.PARCHMENT, "midtop")

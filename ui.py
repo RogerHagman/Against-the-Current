@@ -661,7 +661,7 @@ class Desk:
     def draw_footer(self, canvas, voyage, port_open, fullscreen, close=False, hold_open=False):
         y = self.chart_rect.bottom + FRAME + 22
         if voyage.failed:
-            keys = (("Enter", "Set out again"), ("Esc", "Quit"))
+            keys = (("Enter", "Set out again"), ("F9", "Last save"), ("Esc", "Quit"))
         elif hold_open:
             keys = (("Up / Down", "Choose"), ("S", "Sell one"), ("Shift S", "Sell all"), ("H / Esc", "Close"))
             if not voyage.docked:
@@ -681,6 +681,7 @@ class Desk:
             keys += (("Z", "Chart" if close else "Close view"), ("M", "Whole chart"), ("H", "Hold"))
             if voyage.docked:
                 keys += (("T", "Port"),)
+            keys += (("F5", "Save"),)
         keys += (("F11", "Windowed" if fullscreen else "Full screen"),)
         x = self.chart_rect.x - FRAME
         font, small = self.fonts["bold"], self.fonts["small"]
@@ -701,5 +702,5 @@ class Desk:
         canvas.blit(self.banner, rect)
         text(canvas, self.fonts["heading"], "The voyage has ended", (rect.centerx, rect.y + 56), RUBRIC, "center")
         text(canvas, self.fonts["title"], voyage.notice, (rect.centerx, rect.y + 112), INK, "center")
-        text(canvas, self.fonts["italic"], "Press Enter to set out again.", (rect.centerx, rect.y + 172), INK_SOFT,
+        text(canvas, self.fonts["italic"], "Press Enter to set out again, or F9 to go back to your last save.", (rect.centerx, rect.y + 172), INK_SOFT,
              "center")
