@@ -1,9 +1,11 @@
 import os
+import warnings
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame
 from pygame import Vector2
 
+import ships
 import shipyard
 import ui
 from close import CloseView
@@ -14,7 +16,6 @@ from sailing import PortTraffic, Voyage, chart_for
 from terrain import Camera, WaterMotion, chart_point, paint_chart
 
 TITLE = "Against the Current"
-WINDOW_BACK = (6, 10, 14)
 
 
 def draw_port_labels(scene, voyage, fonts, camera):
@@ -134,70 +135,91 @@ def draw_overview(canvas, rect, overview, voyage, traffic, fonts, camera):
     canvas.blit(banner, banner.get_rect(midtop=(rect.centerx, rect.y + 18)))
 
 
-def viewport_for(window_size, canvas_size):
-    factor = min(window_size[0] / canvas_size[0], window_size[1] / canvas_size[1])
-    viewport = pygame.Rect(0, 0, max(1, round(canvas_size[0] * factor)), max(1, round(canvas_size[1] * factor)))
-    viewport.center = window_size[0] // 2, window_size[1] // 2
-    return viewport
+def display_window():
+    """The display's window, to size, place and make full screen. (pygame-ce warns that drawing through
+    this object is going away; the game only moves and sizes it.)"""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        return pygame.Window.from_display_module()
 
 
-def game_point(position, viewport, canvas_size):
-    x, y = position
-    return ((x - viewport.x) * canvas_size[0] / viewport.width, (y - viewport.y) * canvas_size[1] / viewport.height)
+def open_window(canvas_size, size=None):
+    """The window. Its surface is the canvas itself, at the full design size: pygame's SCALED mode has SDL
+    scale it to the window on the graphics card each time it is shown, letterboxed, and translate the
+    mouse back to canvas pixels. Shown in step with the display's refresh (vsync) where the driver allows."""
+    # Smooth scaling when the window is smaller than the canvas, as the old software scaling was.
+    os.environ.setdefault("SDL_RENDER_SCALE_QUALITY", "linear")
+    flags = pygame.SCALED | pygame.RESIZABLE
+    try:
+        canvas = pygame.display.set_mode(canvas_size, flags, vsync=1)
+    except pygame.error:
+        canvas = pygame.display.set_mode(canvas_size, flags)
+    # Start the window as large as the desktop comfortably allows, never larger than the canvas.
+    desktop = pygame.display.get_desktop_sizes()[0]
+    scale = min(1, max(1, desktop[0] - 50) / canvas_size[0], max(1, desktop[1] - 100) / canvas_size[1])
+    window = display_window()
+    window.minimum_size = (canvas_size[0] // 4, canvas_size[1] // 4)  # SCALED would hold it at the canvas size
+    window.size = size or tuple(max(1, round(side * scale)) for side in canvas_size)
+    window.position = pygame.WINDOWPOS_CENTERED
+    return canvas
 
 
-def present(window, canvas, scaled=None):
-    """Scale the canvas into the window, letterboxed. Returns the scaled surface for reuse."""
-    canvas_size = canvas.get_size()
-    viewport = viewport_for(window.get_size(), canvas_size)
-    image = canvas
-    if viewport.size != canvas_size:
-        if scaled is None or scaled.get_size() != viewport.size:
-            scaled = pygame.Surface(viewport.size).convert()
-        image = pygame.transform.smoothscale(canvas, viewport.size, scaled)
-    if viewport.size != window.get_size():
-        window.fill(WINDOW_BACK)
-    window.blit(image, viewport)
+def toggle_fullscreen(fullscreen):
+    """Full screen at the desktop's own resolution, or back to the window. Returns the new state; a display
+    that can't go full screen (the tests' dummy one) stays as it is."""
+    window = display_window()
+    try:
+        if fullscreen:
+            window.set_windowed()
+        else:
+            window.set_fullscreen(desktop=True)
+    except pygame.error:
+        return fullscreen
+    return not fullscreen
+
+
+def frame_rate():
+    """Frames a second to aim for: the display's own refresh, so vsync and the clock agree."""
+    rate = pygame.display.get_current_refresh_rate() if pygame.display.get_init() else 0
+    return rate if 30 <= rate <= 240 else 60
+
+
+def present():
+    """Show the canvas: SDL uploads it and scales it to the window on the graphics card."""
     pygame.display.flip()
-    return scaled
 
 
-def choose_sea(window, canvas, fonts):
+def choose_sea(canvas, fonts):
     """The opening menu. Returns the chosen sea, or None when the player quits."""
     menu = Menu(fonts)
     clock = pygame.time.Clock()
-    scaled = None
     while True:
         clock.tick(30)
-        viewport = viewport_for(window.get_size(), canvas.get_size())
         for event in pygame.event.get():
-            position = getattr(event, "pos", None)
-            choice = menu.handle(event, position and game_point(position, viewport, canvas.get_size()))
+            choice = menu.handle(event, getattr(event, "pos", None))
             if choice is False:
                 return None
             if choice:
                 menu.draw(canvas, painting=True)
-                present(window, canvas)
+                present()
                 return choice
         menu.draw(canvas)
-        scaled = present(window, canvas, scaled)
+        present()
 
 
-def main(sea=None):
-    """Run the game. With no sea given, the opening menu asks which sea to start in."""
+def main(sea=None, autopilot=None):
+    """Run the game. With no sea given, the opening menu asks which sea to start in. An autopilot
+    (benchmark.py) sails a scripted voyage instead of the player."""
     pygame.display.init()
     pygame.font.init()
     canvas_size = ui.CANVAS_SIZE
-    desktop = pygame.display.get_desktop_sizes()[0]
-    scale = min(1, max(1, desktop[0] - 50) / canvas_size[0], max(1, desktop[1] - 100) / canvas_size[1])
-    windowed_size = tuple(max(1, round(side * scale)) for side in canvas_size)
-    window = pygame.display.set_mode(windowed_size, pygame.RESIZABLE)
+    canvas = open_window(canvas_size, autopilot and autopilot.window)
     pygame.display.set_caption(TITLE)
+    fps = frame_rate()
 
     fonts = ui.load_fonts()
-    canvas = pygame.Surface(canvas_size).convert()
     if sea is None:
-        sea = choose_sea(window, canvas, fonts)
+        sea = choose_sea(canvas, fonts)
         if sea is None:
             pygame.quit()
             return
@@ -215,21 +237,24 @@ def main(sea=None):
     log = ui.ShipLog()
     # Shares can be held in any sea's ships; the list grows as the voyage reaches new seas.
     voyage = Voyage(start, ventures=list(here.traffic.ventures))
+    if autopilot:
+        autopilot.begin(voyage)
     here.camera.follow(voyage.position)
     repeating = False
     fullscreen = False
-    scaled = None
 
     try:
         while True:
-            seconds = min(clock.tick(60) / 1000, 0.05)
+            seconds = min(clock.tick(fps) / 1000, 0.05)
+            ships.next_frame()
             events = pygame.event.get()
-            viewport = viewport_for(window.get_size(), canvas_size)
+            if autopilot:
+                events = autopilot.frame(voyage, events)
             for event in events:
                 if event.type == pygame.QUIT:
                     return
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    point = game_point(event.pos, viewport, canvas_size)
+                    point = event.pos
                     if hold.open:
                         hold.handle_click(point, voyage)
                     elif desk.hold_rect.collidepoint(point) and not voyage.failed:
@@ -240,13 +265,7 @@ def main(sea=None):
                 if event.type != pygame.KEYDOWN:
                     continue
                 if event.key == pygame.K_F11:
-                    if not fullscreen:
-                        windowed_size = window.get_size()
-                        window = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
-                    else:
-                        window = pygame.display.set_mode(windowed_size, pygame.RESIZABLE)
-                    fullscreen = not fullscreen
-                    viewport = viewport_for(window.get_size(), canvas_size)
+                    fullscreen = toggle_fullscreen(fullscreen)
                 elif event.key == pygame.K_h and not voyage.failed:
                     hold.open = not hold.open
                 elif event.key == pygame.K_ESCAPE:
@@ -313,7 +332,7 @@ def main(sea=None):
                 arrived = voyage.chart.sea
                 if arrived.key not in views:
                     draw_note(canvas, desk.chart_rect, fonts, f"Painting {arrived.name}...")
-                    present(window, canvas)
+                    present()
                     views[arrived.key] = SeaView(voyage.chart, fonts, desk)
                     voyage.ventures.extend(views[arrived.key].traffic.ventures)
                     clock.tick()
@@ -323,7 +342,7 @@ def main(sea=None):
                     here.close_view(voyage.prosperity).origin = None
                 pygame.display.set_caption(f"{TITLE} · {arrived.name}")
             here.camera.follow(voyage.position, seconds)
-            cursor = game_point(pygame.mouse.get_pos(), viewport, canvas_size)
+            cursor = pygame.mouse.get_pos()
             scene = canvas.subsurface(desk.chart_rect)
             elapsed = pygame.time.get_ticks() / 1000
             if show_close:
@@ -344,10 +363,25 @@ def main(sea=None):
                 desk.draw_failed(canvas, voyage)
             if hold.open and not voyage.failed:
                 hold.draw(canvas, voyage, cursor)
-            scaled = present(window, canvas, scaled)
+            present()
     finally:
+        if autopilot:
+            autopilot.finish(fps)
         pygame.quit()
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser(description=TITLE)
+    parser.add_argument("--benchmark", action="store_true",
+                        help="play a scripted voyage for about half a minute and report how smoothly it ran")
+    parser.add_argument("--frames", type=int, default=1700, help="benchmark length in frames")
+    parser.add_argument("--headless", action="store_true", help="benchmark without opening a window")
+    parser.add_argument("--window", help="benchmark in a window of this size, such as 1920x1080")
+    options = parser.parse_args()
+    if options.benchmark:
+        import benchmark
+        window = tuple(int(side) for side in options.window.split("x")) if options.window else None
+        benchmark.run(options.frames, options.headless, window)
+    else:
+        main()

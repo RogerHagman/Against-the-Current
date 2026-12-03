@@ -1,0 +1,107 @@
+# Changelog
+
+Every version of Against the Current, newest first. Each versioned commit adds its entry here.
+
+## 0.11 — 2026-12-03: Smoother frames, and a benchmark anyone can run
+
+### Playing
+
+- **Fewer stutters.** Frames that took too long to draw happen half as often, and the worst stalls are about half as long (see the benchmarks below).
+- **Scaling to the window moved to the graphics card.** The game still draws on a 2560 × 1440 canvas. That canvas used to be shrunk on the processor every frame. SDL now scales it on the GPU when the frame is shown, so this costs nothing at any window size.
+- **Vsync.** Frames are paced to the screen's refresh rate, read from the display (60 Hz if it can't be read), so there's no tearing and no busy-waiting.
+- **The window starts sized to fit the desktop.** It can be shrunk to a quarter of the canvas. F11 still toggles full screen.
+
+### Under the hood
+
+- **Text is rendered once.** Each typeface keeps its recently rendered lines, up to 4,000 per face. The sidebar, port panels and chart labels no longer re-render the same words every frame.
+- **Ship images have a budget.** Each frame renders at most one new ship image, which takes about 6.5 ms. Any other ship that needs a new heading or wind borrows the nearest image already drawn (within three steps of each) until its turn comes. A fleet turning together no longer costs a stall.
+- **The close view paints in stages.** One chunk of close-view terrain takes 20–35 ms to paint. That used to land on a single frame. Now it is painted a stage at a time (land, depths, shoals, texture, beaches, shading, props, buildings), with about 4 ms of painting per frame. The finished chunk is identical, byte for byte.
+- **Water culling.** Wave crests and surf are kept in a 240 px grid. Only the cells on screen are drawn, in one batched blit.
+
+### For testers: `python main.py --benchmark`
+
+The game can benchmark itself. It sails a scripted voyage for about 30 seconds: a cog under way in the Narrow Seas, turning steadily, with the close view on for a stretch and the whole chart for a moment. Then it prints a report.
+
+```sh
+python main.py --benchmark                     # in a window, as a player sees it
+python main.py --benchmark --headless          # no window: for comparing code changes on one machine
+python main.py --benchmark --window 1920x1080  # a window of this size, whatever the desktop
+python main.py --benchmark --frames 3000       # a longer run
+```
+
+The report covers:
+
+- the machine: OS, CPU, Python, pygame and SDL versions, video driver, desktop and window size, refresh rate;
+- the median, p90, p99 and worst times;
+- the visible hitches and the frames over budget;
+- where the time goes, by part of the game;
+- the eight slowest frames.
+
+It is saved beside the game as `benchmark-<version>-<time>.txt`, with every frame's times in a `.csv` of the same name. Nothing personal is recorded. Run it on another machine and send both files back to compare.
+
+`tools/benchmark_charts.py <folder>` draws the graphs below from a folder of `before-*.csv` and `after-*.csv` files.
+
+### Benchmarks: 0.10 → 0.11
+
+Both versions ran the same scripted voyage on one machine:
+
+- i9-12900KF, Linux 6.8, X11;
+- a 60 Hz screen, so the budget is 16.7 ms a frame;
+- pygame-ce 2.5.8, SDL 2.32.10, Python 3.14.
+
+There were 1,670 frames per run, and the first 30 were left out while the game settled. The raw per-frame data and the 0.11 reports are in [docs/benchmarks/0.11](docs/benchmarks/0.11).
+
+![The slowest tenth of frames, 0.10 against 0.11, for each setup](docs/benchmarks/0.11/draw-tail.svg)
+
+![Share of frames over budget and the slowest frame, 0.10 against 0.11](docs/benchmarks/0.11/over-budget.svg)
+
+**Draw time**: how long the game took to draw a frame, before showing it. This is the fairest comparison across the two versions.
+
+| Setup | Version | Median | p99 | Worst | Frames over 16.7 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Headless | 0.10 | 5.8 ms | 36.7 ms | 84.0 ms | 67 (4.0%) |
+| Headless | 0.11 | 6.2 ms | 39.8 ms | 67.0 ms | 42 (2.5%) |
+| Window 2560 × 1440 | 0.10 | 5.9 ms | 41.0 ms | 93.1 ms | 77 (4.6%) |
+| Window 2560 × 1440 | 0.11 | 5.0 ms | 35.1 ms | 53.5 ms | 30 (1.8%) |
+| Window 1920 × 1080 | 0.10 | 5.4 ms | 40.3 ms | 109.1 ms | 65 (3.9%) |
+| Window 1920 × 1080 | 0.11 | 5.2 ms | 41.6 ms | 51.9 ms | 33 (2.0%) |
+
+**Showing the frame** (the median of `present`, in ms):
+
+| Setup | 0.10 | 0.11 |
+| --- | ---: | ---: |
+| Window 2560 × 1440 | 1.9 | 10.7 |
+| Window 1920 × 1080 | 3.3 | 10.4 |
+
+0.10 shrank the canvas on the CPU for 2–3.5 ms a frame. 0.11 hands the canvas to the GPU, and with vsync the present call then waits for the screen. The 10 ms is idle waiting, not work, and it is also why the windowed "work" median is now 16.6 ms: exactly one refresh.
+
+**Visible hitches** (frame-to-frame interval over 25 ms):
+
+| Setup | 0.10 | 0.11 |
+| --- | ---: | ---: |
+| Headless | 67 (4.0%) | 38 (2.3%) |
+| Window 2560 × 1440 | 71 (4.3%) | 50 (3.0%) |
+| Window 1920 × 1080 | 68 (4.1%) | 56 (3.4%) |
+
+Caveats when reading these numbers:
+
+- **Vsync is stricter.** With vsync, a frame that misses one refresh waits for the next, so its interval is 33 ms. That means 0.11's hitch count in a window catches frames with about 17 ms of work, where 0.10 needed about 25 ms. Compare draw time and the worst frames, not hitches alone.
+- **Runs vary.** Repeat runs of 0.11 in a window measured between 1.9% and 3.4% hitches.
+- **Most of the remaining slow frames are the CPU, not the game.** The test machine runs the `powersave` governor, and the same fixed work sometimes takes 3–6 times longer. A performance power profile should tighten the tail. Comparing other machines will tell.
+- **The median draw time hardly moved, by design.** The work was aimed at the slow tail: the frames you see as stutters.
+
+### Files
+
+- New: `benchmark.py`, `tools/benchmark_charts.py`, `tests/test_performance.py`, `docs/benchmarks/0.11/`.
+- Changed: `main.py` (window, vsync, `--benchmark`), `ui.py` (text cache), `ships.py` (render budget), `close.py` (staged painting), `terrain.py` (water culling).
+
+## Earlier versions
+
+- **0.10 — 2026-12-03:** European seas, data files, regional goods, the hold, and weather: spells, gusts, storms, reefing, overpressed sail and dismasting.
+- **0.09 — 2026-12-02:** Northern port scenes for the Narrow Seas.
+- **0.08 — 2026-12-02:** Narrow Seas, the sea menu, the close view with towns and industry, and reefing sails.
+- **0.07 — 2026-12-02:** Ships to buy, sailing by the wind, the inn, the counting house, and a wider world.
+- **0.06 — 2026-12-02:** A period shipyard, living ships, the market stall and bulk trading.
+- **0.05 — 2026-12-01:** Pixel-art ships, the terrain chart and the navigator's desk.
+- **0.04 — 2026-12-01:** A Red Sea voyage with trade, currents and survival.
+- **0.01–0.03 — 2024-12-31:** First prototype: lumber, repair and hitpoints.
