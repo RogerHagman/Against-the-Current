@@ -2,6 +2,32 @@
 
 Every version of Against the Current, newest first. Each versioned commit adds its entry here.
 
+## 0.14 — 2026-12-03: Comparing benchmark runs between machines
+
+### For testers
+
+- **Compare two runs.** `tools/benchmark_charts.py --compare A.csv B.csv --names A B --out <folder>` draws two runs side by side. It reads each run's refresh rate, and so its frame budget, from the `.txt` report beside the `.csv`.
+  - `compare-tail.svg` shows draw time from the median frame to the worst. The axis spreads the tail out, so each step right is ten times rarer (p90, p99, p99.9).
+  - `compare-timeline.svg` shows each run frame by frame on a shared scale, with the close-view and whole-chart stretches shaded.
+- **The first comparison** is in [docs/benchmarks/machines](docs/benchmarks/machines). It sets Roger's machine (0.12, 60 Hz) against Antler's (0.13, 144 Hz), with both runs' reports and CSVs.
+
+![Draw time from the median frame to the worst, on each machine](docs/benchmarks/machines/compare-tail.svg)
+
+![Draw time frame by frame on each machine](docs/benchmarks/machines/compare-timeline.svg)
+
+| Draw time | Roger (i9-12900KF, Python 3.14, 60 Hz) | Antler (i9-12900K, Python 3.12, 144 Hz) |
+| --- | ---: | ---: |
+| Median | 5.0 ms | 4.6 ms |
+| p99 | 37.2 ms | 12.4 ms |
+| Worst | 65.8 ms | 35.0 ms |
+| Frames over 16.7 ms | 30 (1.8%) | 1 (0.1%) |
+
+**Roger's slow frames come almost exactly once a second.** The comparison runs on nearly the same CPU, with the same median, but differ in the slow frames:
+
+- Roger's slow frames come 1.00 s apart, in windowed and headless runs of 0.11 and 0.12 alike. Antler's have no such rhythm.
+- On those frames, every part of the game is slow at once. That points to something on Roger's machine interrupting the game each second, not to the game's own work.
+- The candidates still to rule out are a desktop applet or monitor that updates every second, Python 3.14 against 3.12, and the wider two-screen desktop.
+
 ## 0.13 — 2026-12-03: Saving and continuing a voyage
 
 ### Playing
