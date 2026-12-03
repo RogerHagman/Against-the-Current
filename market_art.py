@@ -8,7 +8,7 @@ from random import Random
 
 import pygame
 
-from market import CLOTH, FOOD, SALT, SPICES, WATER
+from market import GLUTTED, WANTED
 
 PIXEL = 3
 INK = (40, 26, 20)
@@ -52,6 +52,51 @@ STALLS = {
                "sash": (150, 40, 36), "turban": ((40, 40, 44), (28, 28, 32))},
     "Bristol": {"awning": ((222, 212, 186), (110, 60, 90)), "robe": ((110, 62, 92), (80, 44, 66)),
                 "sash": (60, 50, 42), "turban": ((92, 104, 64), (66, 76, 46))},
+    # The Baltic's Hanse towns.
+    "Lübeck": {"awning": ((226, 214, 184), (150, 40, 36)), "robe": ((150, 40, 36), (112, 30, 26)),
+               "sash": (190, 150, 70), "turban": ((226, 214, 184), (190, 176, 146))},
+    "Copenhagen": {"awning": ((230, 222, 200), (170, 40, 40)), "robe": ((60, 74, 120), (42, 54, 90)),
+                   "sash": (170, 40, 40), "turban": ((170, 40, 40), (128, 30, 30))},
+    "Visby": {"awning": ((226, 216, 190), (70, 90, 120)), "robe": ((96, 84, 70), (72, 62, 52)),
+              "sash": (70, 90, 120), "turban": ((70, 90, 120), (50, 66, 90))},
+    "Danzig": {"awning": ((228, 218, 196), (140, 36, 40)), "robe": ((140, 36, 40), (104, 26, 30)),
+               "sash": (210, 180, 90), "turban": ((40, 40, 44), (28, 28, 32))},
+    "Riga": {"awning": ((226, 214, 186), (120, 40, 50)), "robe": ((110, 96, 70), (84, 72, 52)),
+             "sash": (120, 40, 50), "turban": ((150, 120, 80), (116, 92, 60))},
+    "Stockholm": {"awning": ((222, 214, 190), (40, 80, 140)), "robe": ((40, 80, 140), (28, 58, 104)),
+                  "sash": (214, 180, 70), "turban": ((96, 110, 70), (70, 82, 50))},
+    "Kalmar": {"awning": ((226, 216, 190), (80, 100, 60)), "robe": ((80, 100, 60), (58, 74, 44)),
+               "sash": (110, 76, 46), "turban": ((150, 40, 36), (112, 30, 26))},
+    # The Bay of Biscay.
+    "Nantes": {"awning": ((232, 226, 206), (30, 30, 34)), "robe": ((40, 40, 44), (28, 28, 32)),
+               "sash": (232, 226, 206), "turban": ((232, 226, 206), (196, 188, 166))},
+    "La Rochelle": {"awning": ((226, 216, 190), (40, 70, 120)), "robe": ((140, 110, 70), (108, 84, 52)),
+                    "sash": (40, 70, 120), "turban": ((40, 70, 120), (28, 50, 90))},
+    "Bordeaux": {"awning": ((230, 220, 196), (120, 30, 50)), "robe": ((120, 30, 50), (88, 22, 36)),
+                 "sash": (210, 180, 90), "turban": ((60, 74, 120), (42, 54, 90))},
+    "Bayonne": {"awning": ((226, 216, 190), (150, 40, 36)), "robe": ((60, 90, 60), (42, 66, 42)),
+                "sash": (150, 40, 36), "turban": ((150, 40, 36), (112, 30, 26))},
+    "Bilbao": {"awning": ((230, 222, 200), (60, 100, 70)), "robe": ((110, 80, 56), (82, 58, 40)),
+               "sash": (60, 100, 70), "turban": ((40, 40, 44), (28, 28, 32))},
+    "A Coruña": {"awning": ((232, 226, 206), (40, 70, 130)), "robe": ((96, 84, 70), (72, 62, 52)),
+                 "sash": (214, 180, 90), "turban": ((140, 110, 70), (108, 84, 52))},
+    "Porto": {"awning": ((230, 222, 200), (50, 90, 60)), "robe": ((50, 70, 110), (36, 50, 80)),
+              "sash": (170, 40, 40), "turban": ((96, 84, 70), (72, 62, 52))},
+    # Iberia and the Strait: Castilian and Portuguese hoods, Marinid and Nasrid turbans.
+    "Lisbon": {"awning": ((234, 228, 210), (40, 80, 140)), "robe": ((40, 80, 140), (28, 58, 104)),
+               "sash": (214, 180, 70), "turban": ((180, 60, 40), (136, 44, 30))},
+    "Lagos": {"awning": ((236, 230, 214), (200, 140, 40)), "robe": ((200, 190, 160), (164, 154, 126)),
+              "sash": (200, 140, 40), "turban": ((60, 90, 120), (42, 66, 90))},
+    "Seville": {"awning": ((236, 226, 200), (170, 40, 40)), "robe": ((170, 40, 40), (128, 30, 30)),
+                "sash": (220, 180, 70), "turban": ((40, 40, 44), (28, 28, 32))},
+    "Ceuta": {"awning": ((232, 222, 196), (40, 110, 80)), "robe": ((226, 220, 204), (188, 180, 160)),
+              "sash": (40, 110, 80), "turban": ((238, 232, 214), (198, 188, 166))},
+    "Málaga": {"awning": ((232, 214, 170), (120, 40, 90)), "robe": ((120, 40, 90), (88, 30, 66)),
+               "sash": (214, 170, 70), "turban": ((238, 232, 214), (198, 188, 166))},
+    "Cartagena": {"awning": ((232, 224, 200), (150, 80, 40)), "robe": ((150, 130, 100), (116, 98, 74)),
+                  "sash": (150, 80, 40), "turban": ((60, 74, 120), (42, 54, 90))},
+    "Salé": {"awning": ((230, 222, 200), (30, 90, 120)), "robe": ((214, 206, 186), (176, 166, 146)),
+             "sash": (30, 90, 120), "turban": ((200, 60, 50), (150, 44, 36))},
 }
 DEFAULT_STALL = STALLS["Jeddah"]
 
@@ -68,6 +113,27 @@ OPENINGS = {
     "Harfleur": "Bienvenue. Bay salt and Seine wine, as much as you can lift.",
     "Bremen": "Gott gruesse Euch. The cogs are in from Bergen with stockfish.",
     "Bristol": "Welcome to Bristol. Gascon wine in, Cotswold cloth out, as ever.",
+    "Lübeck": "Welcome to Lübeck. Lüneburg salt by the barrel, and the Hanse diet sits next week.",
+    "Copenhagen": "Good day. Pay the king's toll on the Sound and the Scania herring is yours.",
+    "Visby": "Welcome to Visby. The Novgorod furs are in, and the new walls are finished.",
+    "Danzig": "Welcome to Danzig. The Order's grain fills the lofts. Take as much as you can lift.",
+    "Riga": "Welcome to Riga. Wax and furs down the Daugava, and precious little to eat.",
+    "Stockholm": "Good day. Bergslagen iron and Falun copper here, and we are short of grain.",
+    "Kalmar": "Welcome to Kalmar. Keep your coin close; the castle's men count everything.",
+    "Nantes": "Bienvenue à Nantes. Bay salt from Bourgneuf, white as snow and cheap.",
+    "La Rochelle": "Welcome to La Rochelle. Salt and Aunis wine, loaded under the two towers.",
+    "Bordeaux": "Welcome to Bordeaux. The wine fleet sails for London on the first fair wind.",
+    "Bayonne": "Agur. Bayonne's whalers came home rich last week; buy before they spend it.",
+    "Bilbao": "Welcome to Bilbao. Biscay iron and Castilian wool, by the shipload.",
+    "A Coruña": "Welcome, pilgrim or merchant. The road to Santiago starts here, and the walkers are hungry.",
+    "Porto": "Bem-vindo. Douro wine and Minho linen, and a caravel on every slip.",
+    "Lisbon": "Bem-vindo a Lisboa. Setúbal salt and Algarve figs; the Genoese buy everything.",
+    "Lagos": "Welcome to Lagos. Tunny and salt from under the Cape.",
+    "Seville": "Welcome to Seville. Oil and grain go down the river; the Genoese bring the rest.",
+    "Ceuta": "Peace be upon you. The gold of the Sahara passes through Ceuta, and coral too.",
+    "Málaga": "Peace be upon you. Málaga silk and figs, the finest in al-Andalus.",
+    "Cartagena": "Welcome to Cartagena. Salt from the pans, and grain is dear.",
+    "Salé": "Peace be upon you. Salé's grain is cheap this year, and the Genoese know it.",
 }
 
 
@@ -300,9 +366,8 @@ def greeting(port, listings):
     wanted = min(listings.items(), key=lambda item: item[1].stock / item[1].demand)
     glutted = max(listings.items(), key=lambda item: item[1].stock / item[1].demand)
     lines = [OPENINGS.get(port, "Welcome, traveller.")]
-    names = {SALT: "salt", CLOTH: "cloth", SPICES: "spice", FOOD: "food", WATER: "fresh water"}
-    if wanted[1].stock < wanted[1].demand * 0.8:
-        lines.append(f"Bring me {names[wanted[0]]} and I pay well; there is little to be had.")
-    if glutted[1].stock > glutted[1].demand * 1.2:
-        lines.append(f"{names[glutted[0]].capitalize()} is cheap this week. The storerooms are full of it.")
+    if wanted[1].stock < wanted[1].demand * WANTED:
+        lines.append(f"Bring me {wanted[0].called} and I pay well; there is little to be had.")
+    if glutted[1].stock > glutted[1].demand * GLUTTED:
+        lines.append(f"{glutted[0].called.capitalize()} is cheap this week. The storerooms are full of it.")
     return lines

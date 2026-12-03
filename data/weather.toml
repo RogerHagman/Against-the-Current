@@ -1,0 +1,156 @@
+# Weather: how the wind blows in each sea, how it changes, and what it asks of a ship under sail.
+#
+# This file is read when the game starts. Edit it freely, then restart; tests/test_data.py checks it.
+# How each rig takes the wind, and how much wind each ship carries, is in ships.toml.
+#
+# Time: one real second is one game hour. Wind strength is in wind units: 1.0 is a moderate breeze,
+# the wind a ship's drive in ships.toml is measured in. A sail's drive grows with the wind; the press
+# on her rig grows with its square.
+#
+# The wind comes in spells. Each spell picks a wind for the sea: a direction scattered round the
+# sea's prevailing wind, and a strength scattered round its usual strength, or now and then a gale
+# or a storm. The wind then veers or backs and freshens or eases toward it over some hours, and
+# gusts around it all the while. When a spell brings a markedly different wind, the log says so,
+# early enough to reef or find an anchorage.
+
+
+# ---------------------------------------------------------------- names
+#
+# What the helm calls the wind, by strength: [below this strength, name]. The last must be large.
+scale = [
+    [0.15, "Calm"],
+    [0.45, "Light airs"],
+    [0.75, "Light breeze"],
+    [1.0, "Gentle breeze"],
+    [1.3, "Moderate breeze"],
+    [1.6, "Fresh breeze"],
+    [1.95, "Strong breeze"],
+    [2.5, "Gale"],
+    [99.0, "Storm"],
+]
+
+
+# ---------------------------------------------------------------- spells
+
+[spells]
+hours = [10, 30]        # a spell of ordinary weather lasts between these many game hours
+gale_hours = [8, 18]    # a gale's spell
+storm_hours = [6, 14]   # a storm's spell; it takes some hours to build and to blow itself out
+ease = 0.15             # share of the gap to the spell's wind the wind closes each hour
+turn = 12.0             # and it veers or backs at most this many degrees an hour
+gale = [1.95, 2.45]     # a gale blows between these strengths
+storm = [2.6, 3.3]      # and a storm between these
+lightest = 0.1          # no ordinary spell is quieter than this,
+strongest = 1.9         # nor stronger than this: anything more is a gale
+gust_hours = 0.8        # how quickly gusts come and go
+
+
+# ---------------------------------------------------------------- each sea's climate
+#
+#   from         compass bearing the prevailing wind blows from: 0 north, 90 east, 270 west
+#   spread       degrees a spell's wind usually strays from that (one standard deviation); a big
+#                spread is a fickle sea
+#   strength     the usual strength of a spell
+#   variability  how far spells stray from that strength, as a share (on a log scale)
+#   gusts        how hard the wind gusts round its spell's strength, as a share
+#   gales        chance that a new spell is a gale
+#   storms       chance that it is a storm
+
+[seas.red_sea]          # the northerly that blows down the Red Sea most of the year
+from = 340
+spread = 25
+strength = 1.0
+variability = 0.25
+gusts = 0.10
+gales = 0.03
+storms = 0.01
+
+[seas.narrow_seas]      # Atlantic westerlies, fickle, with the Channel's gales
+from = 240
+spread = 60
+strength = 1.05
+variability = 0.35
+gusts = 0.18
+gales = 0.10
+storms = 0.03
+
+[seas.baltic]           # westerlies, lighter, shifting round the compass
+from = 250
+spread = 70
+strength = 0.95
+variability = 0.35
+gusts = 0.16
+gales = 0.07
+storms = 0.02
+
+[seas.biscay]           # the open Atlantic: north-westerlies, swell and the bay's storms
+from = 290
+spread = 50
+strength = 1.15
+variability = 0.35
+gusts = 0.20
+gales = 0.12
+storms = 0.04
+
+[seas.iberia]           # the Portuguese northerly down the coast
+from = 340
+spread = 50
+strength = 1.0
+variability = 0.30
+gusts = 0.14
+gales = 0.05
+storms = 0.02
+
+
+# ---------------------------------------------------------------- under sail
+#
+# Press: how hard the wind leans on her rig, against what she can carry.
+#
+#   press = (wind / carries)^2 * sail set * heel * luff / handling
+#
+# carries is the ship's (ships.toml): the wind she bears at full sail on a beam reach with a full,
+# fresh crew. heel is 1 on a beam reach and close-hauled, and falls to 0.5 running before the wind.
+# luff falls toward 0.3 as the sails stop drawing, near dead into the wind. handling is the crew's:
+# short-handed or weary, they carry less sail (see weary below).
+#
+# Below a press of 1 all is well. Above it she is overpressed: she heels, sags off to leeward and
+# goes slower than she would reefed, and fighting her tires the crew. Past strain_from the rig is
+# straining, and when the strain fills, something gives: in a gale or worse, or far overpressed, the
+# mast; otherwise a sail splits.
+#
+# With the defaults and a full crew, a cog (carries 1.25) is happy at full sail close-hauled up to a
+# moderate breeze; wants a reef in a fresh breeze, two in a strong one, close-reefed in a gale; and
+# in a storm can only run before it close-reefed, or anchor and ride it out.
+
+[sail]
+overpressed_drive = 2.0   # overpressed, drive falls by press to this power: 1.25 overpressed gives 64%
+strain_from = 1.25        # the rig strains above this press...
+strain_rate = 40.0        # ...gaining this much strain an hour per point of press above it. At 100,
+                          # something gives.
+strain_ease = 15.0        # strain eases this much an hour once she is no longer overpressed
+breaking_press = 2.5      # this far overpressed, the mast goes whatever the weather
+warn_hours = 12          # the log warns of too much sail at most once in this many hours
+split_fatigue = 10        # fatigue from bending on a fresh sail after one splits
+mast_hull = 15            # hull damage when the mast goes by the board
+mast_lumber = 2           # lumber, times the ship's repair_lumber, to step a new mast at sea
+mast_price = 0.08         # a shipwright's price for a new mast, as a share of the ship's price
+
+# The wind's bodily shove on hull and rigging. In a storm it overpowers any sail: no ship can make
+# ground against one.
+windage = 0.2             # push per unit of wind, with all sail set...
+windage_bare = 0.5        # ...of which bare poles still feel this share
+storm_windage = 2.0       # and above a strong breeze, this much more per unit of wind beyond it
+storm_leeway = 2.0        # and the keel's grip falls by this much per unit of wind beyond it, as
+                          # the seas knock her bodily to leeward
+
+# Fatigue, per game hour.
+windward_from = 95        # working to windward, closer than this many degrees off the wind,
+windward_fatigue = 1.2    # tires the crew this much an hour per unit of wind once close-hauled: a
+                          # day beating into a moderate breeze tires a full crew by about a quarter
+overpressed_fatigue = 6.0 # fighting an overpressed ship, per point of press above 1
+reef_fatigue = 8.0        # going aloft to reef or shake out: per full sail handled, per unit of wind
+storm_fatigue = 3.0       # riding out a gale or storm under way
+recovery = 3.0            # easy sailing lets the crew rest this much an hour
+anchor_recovery = 6.0     # at anchor, in anything less than a gale
+weary = 0.4               # an exhausted crew handles the ship this share worse: slower to reef,
+                          # less drive, less sail carried

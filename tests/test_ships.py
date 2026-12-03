@@ -26,7 +26,8 @@ def sail(voyage, heading, wind, seconds=6.0):
     voyage.anchored = False
     voyage.position = Vector2(60, 50)  # mid-sea between Jeddah and Suakin
     voyage.velocity.update(0, 0)
-    voyage.heading, voyage.wind, voyage.wind_time = heading, Vector2(wind), 999
+    voyage.heading = heading
+    voyage.set_wind(wind)
     start = voyage.position.copy()
     for _ in range(int(seconds * 30)):
         voyage.update(1 / 30, 0, False, False)
@@ -74,7 +75,7 @@ class Rigs(unittest.TestCase):
         sunbuq.buy_vessel(SUNBUQ)
         jalba.buy_vessel(JALBA)
         sunbuq.crew, jalba.crew = SUNBUQ.crew_min, JALBA.crew_min
-        self.assertGreater(sail(sunbuq, 118, Vector2(1.2, 0)), sail(jalba, 118, Vector2(1.2, 0)) * 1.5)
+        self.assertGreater(sail(sunbuq, 118, Vector2(1.0, 0), 2), sail(jalba, 118, Vector2(1.0, 0), 2) * 1.5)
 
     def test_up_and_down_reef_and_shake_out(self):
         ship = docked()
@@ -220,6 +221,58 @@ class Amenities(unittest.TestCase):
         self.assertIn("no counting house", voyage.notice)
         voyage.buy_vessel(COG)
         self.assertIs(voyage.vessel, COG)
+
+
+
+class Seas(unittest.TestCase):
+    def test_no_chart_has_a_gap_that_looks_open_but_the_raft_cannot_pass(self):
+        # A one-tile gap between islets looks open on the painted chart but is too narrow for the raft:
+        # the Baltic once had a ring of them round the water by its launch point.
+        import sys
+        from pathlib import Path
+
+        from sailing import LAND_TILES
+        from seas import SEAS
+        sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
+        from europe import narrows
+        for sea in SEAS:
+            land = [[tile in LAND_TILES for tile in row] for row in load_chart(sea).rows]
+            self.assertEqual(narrows(land), [], sea.name)
+
+    def test_sailing_off_a_chart_edge_into_the_next_sea(self):
+        from sailing import chart_for
+        from seas import BALTIC, BISCAY, NARROW_SEAS, RED_SEA
+        from vessels import COG
+
+        def run(sea, lon, lat, heading, seconds=8.0):
+            chart = chart_for(sea)
+            voyage = Voyage(chart, Random(3))
+            voyage.position = sea.tile(lon, lat, chart.size)
+            voyage.vessel, voyage.crew, voyage.anchored = COG, 10, False
+            voyage.heading = heading
+            voyage.set_wind(Vector2(1.3, 0).rotate(heading))
+            for _ in range(round(seconds / 0.05)):
+                voyage.update(0.05, 0, False, False)
+                if voyage.sea is not sea:
+                    break
+            return voyage
+
+        # South out of the Narrow Seas off Brittany, into Biscay: same longitude, just inside the new chart.
+        voyage = run(NARROW_SEAS, -5.5, 47.8, 90)
+        self.assertIs(voyage.sea, BISCAY)
+        lon, lat = voyage.sea.lonlat(voyage.position, voyage.chart.size)
+        self.assertAlmostEqual(lon, -5.5, delta=0.15)
+        self.assertGreater(lat, 47.3)
+        self.assertIn("Bordeaux", voyage.markets)
+        self.assertIn("London", voyage.markets)
+        self.assertIn("Bay of Biscay", voyage.notice)
+        # North out of the Narrow Seas by Jutland comes out in the Baltic's overlapping corner, and back.
+        self.assertIs(run(NARROW_SEAS, 7.6, 55.2, 270).sea, BALTIC)
+        self.assertIs(run(BALTIC, 6.8, 54.6, 180).sea, NARROW_SEAS)
+        # Where no chart lies beyond, the edge holds, as it always has.
+        self.assertIs(run(BALTIC, 6.6, 57.0, 180).sea, BALTIC)
+        red = run(RED_SEA, 34.5, 27.6, 270)
+        self.assertIs(red.sea, RED_SEA)
 
 
 if __name__ == "__main__":

@@ -20,6 +20,8 @@ from zlib import crc32
 import pygame
 from pygame import Vector2
 
+from gamedata import ECONOMY
+
 CELL = 28  # art pixels per chart tile in the close view
 INK = (40, 30, 26)
 SHADOW = (0, 0, 0, 70)
@@ -34,6 +36,10 @@ STYLES = {
     "north": {"ground": (138, 124, 96), "paving": (166, 154, 128), "stone": (186, 178, 160),
               "stone_dark": (138, 130, 118), "timber": (66, 46, 34), "roof": (150, 66, 46),
               "awning": ((226, 214, 186), (150, 40, 36)), "sign": (200, 160, 70)},
+    # Christian Iberia: whitewash under terracotta, built like the south but roofed and belled.
+    "south": {"ground": (196, 178, 136), "paving": (220, 206, 172), "stone": (234, 228, 212),
+              "stone_dark": (198, 186, 162), "timber": (110, 74, 46), "roof": (184, 98, 64),
+              "awning": ((236, 228, 206), (160, 52, 36)), "sign": (214, 168, 70)},
 }
 
 
@@ -335,6 +341,9 @@ def church(surface, b, ox, oy):
     x, y = round(b.x - ox), round(b.y - oy)
     style = STYLES[b.style]
     stone, lead = style["stone"], (96, 102, 112)
+    south = b.style == "south"
+    if south:
+        lead = style["roof"]  # a tiled roof and a squat belfry, not a lead spire
     ground_shadow(surface, x, y, 26)
     nave = pygame.Rect(x - 6, y - 10, 18, 11)
     outline_rect(surface, stone, nave)
@@ -347,10 +356,14 @@ def church(surface, b, ox, oy):
     outline_rect(surface, stone, tower)
     surface.fill((50, 46, 56), (tower.x + 3, tower.y + 4, 2, 4))
     pygame.draw.ellipse(surface, (54, 38, 30), (tower.x + 2, tower.bottom - 6, 4, 6))
-    poly(surface, lead, ((tower.x - 1, tower.y), (tower.right, tower.y), (tower.centerx, tower.y - 17)))
-    pygame.draw.line(surface, shade(lead, 0.35), (tower.x, tower.y - 1), (tower.centerx, tower.y - 16))
-    pygame.draw.line(surface, (216, 182, 96), (tower.centerx, tower.y - 21), (tower.centerx, tower.y - 17))
-    pygame.draw.line(surface, (216, 182, 96), (tower.centerx - 1, tower.y - 20), (tower.centerx + 1, tower.y - 20))
+    spire = 6 if south else 17
+    if south:
+        surface.fill((50, 46, 56), (tower.x + 2, tower.y + 1, 4, 3))  # the open belfry
+    poly(surface, lead, ((tower.x - 1, tower.y), (tower.right, tower.y), (tower.centerx, tower.y - spire)))
+    pygame.draw.line(surface, shade(lead, 0.35), (tower.x, tower.y - 1), (tower.centerx, tower.y - spire + 1))
+    pygame.draw.line(surface, (216, 182, 96), (tower.centerx, tower.y - spire - 4), (tower.centerx, tower.y - spire))
+    pygame.draw.line(surface, (216, 182, 96), (tower.centerx - 1, tower.y - spire - 3),
+                     (tower.centerx + 1, tower.y - spire - 3))
 
 
 def mosque(surface, b, ox, oy):
@@ -616,8 +629,9 @@ class Industry:
     name: str
     produces: str
     terrains: str  # the chart tiles it can stand on
-    styles: tuple = ("north", "levant")
+    styles: tuple = ("north", "levant", "south")
     coastal: bool = False  # needs the shore
+    seas: tuple = ()  # the only seas it grows in, if it has any (frankincense is Arabian)
 
 
 # What each kind of ground can be put to. Investing in industry, and towns growing on their own, place these.
@@ -628,19 +642,20 @@ INDUSTRIES = (
     Industry("lumber_camp", "Timber and charcoal", "lumber", "TP"),
     Industry("mine", "Mine", "tin and lead", "HA^"),
     Industry("quarry", "Quarry", "stone", "D^A"),
-    Industry("vineyard", "Vineyard", "wine", "FB", ("north",)),
-    Industry("tenter_yard", "Cloth yard", "cloth", "BF", ("north",)),
-    Industry("palm_grove", "Date grove", "dates", '"', ("levant",)),
-    Industry("incense_grove", "Incense grove", "frankincense", ",S^", ("levant",)),
-    Industry("kiln", "Potter's kiln", "pottery", ",.F", ("levant",)),
+    Industry("vineyard", "Vineyard", "wine", "FB,", ("north", "south")),
+    Industry("tenter_yard", "Cloth yard", "cloth", "BF", ("north", "south")),
+    Industry("palm_grove", "Date grove", "dates", '"', ("levant", "south")),
+    Industry("incense_grove", "Incense grove", "frankincense", ",S^", ("levant",), seas=("red_sea",)),
+    Industry("kiln", "Potter's kiln", "pottery", ",.F", ("levant", "south")),
     Industry("fishery", "Fishery", "fish", ".fFBD\",", coastal=True),
 )
 INDUSTRY = {industry.key: industry for industry in INDUSTRIES}
 
 
 def industry_count(prosperity):
-    """How many industries a town supports: one, and another for every ten points of prosperity."""
-    return 1 + prosperity // 10
+    """How many industries a town supports: one, and another for every so many points of prosperity
+    (data/economy.toml)."""
+    return 1 + prosperity // ECONOMY["towns"]["prosperity_per_industry"]
 
 
 # ---------------------------------------------------------------- laying out a town
@@ -649,7 +664,7 @@ def lay_out(chart, sea, port, prosperity=None, invested=()):
     """Place the port's pier, amenities, landmarks, houses and industries. invested is extra industry
     keys a player has paid for; they take sites after the town's own."""
     info = sea.port(port.name)
-    style = sea.style
+    style = sea.look(port.name)
     palette = STYLES[style]
     random = Random(seed_of(sea.key, port.name))
     dock = port.position
@@ -753,7 +768,8 @@ def lay_out(chart, sea, port, prosperity=None, invested=()):
 
     # The country round about: industries on the ground that suits them.
     level = info.sailors if prosperity is None else prosperity
-    wanted = [industry for industry in INDUSTRIES if style in industry.styles]
+    wanted = [industry for industry in INDUSTRIES
+              if style in industry.styles and (not industry.seas or sea.key in industry.seas)]
     random.shuffle(wanted)
     keys = [industry.key for industry in wanted][:industry_count(level)] + list(invested)
     reserved = set(used)

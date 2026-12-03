@@ -1,0 +1,197 @@
+"""The ship's hold: what is aboard, what each ware cost you, and what it fetches where you are docked.
+
+Open it with H, or by clicking the Hold in the sidebar. H, Esc, the Close button or a click outside it
+shuts it. Docked at a market, you can sell from it: every ware aboard, including ones the market doesn't
+list, which it buys as rarities (see rare_stock in data/economy.toml). Up and Down choose a ware; S sells
+one, Shift+S all of it; or click the Sell buttons.
+"""
+from dataclasses import dataclass
+
+import pygame
+
+from market import SUPPLIES, WARES
+from ui import (BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE, PARCHMENT_SHADE, PIXEL,
+                RUBRIC, framed_panel, gauge, text)
+
+SIZE = (1320, 1080)
+PITCH = 56  # from one ware's row to the next
+COLUMNS = (("Ware", 70), ("Aboard", 330), ("Cost each", 450), ("Sells here", 600), ("Gain each", 760))
+SELL_BUTTONS = ((900, 120, "Sell 1"), (1032, 140, "Sell all"))  # offset, width, label
+
+
+@dataclass
+class Line:
+    """One kind of ware aboard, and what the market where you are docked makes of it."""
+    product: object
+    units: int
+    cost: int  # what each cost you, on average
+    sell: int | None = None  # what the market here pays for one; None at sea or where it won't buy
+    rare: bool = False  # the market doesn't list it, and buys it only as a rarity
+    refused: bool = False  # no one here will buy it at all (wine in a Muslim port)
+
+    @property
+    def gain(self):
+        return None if self.sell is None else self.sell - self.cost
+
+
+class HoldPanel:
+    def __init__(self, desk):
+        self.desk = desk
+        self.fonts = desk.fonts
+        self.open = False
+        self.selected = 0
+        self.art, _ = framed_panel(self.rect().size, 31, border=6)
+
+    # --- layout, shared by drawing and the mouse
+    def rect(self):
+        rect = pygame.Rect((0, 0), SIZE)
+        rect.center = self.desk.chart_rect.center
+        rect.x -= rect.x % PIXEL
+        rect.y -= rect.y % PIXEL
+        return rect
+
+    def close_rect(self):
+        panel = self.rect()
+        return pygame.Rect(panel.right - 230, panel.top + 52, 160, 57)
+
+    def row_rects(self, count):
+        """Each ware's row. Rows close up when the hold carries many kinds, so every one fits."""
+        panel = self.rect()
+        top = panel.y + 302
+        pitch = min(PITCH, (panel.bottom - 110 - top) // max(1, count))
+        return [pygame.Rect(panel.x + 60, top + index * pitch, panel.width - 120, pitch) for index in range(count)]
+
+    @staticmethod
+    def sell_rects(row):
+        height = min(44, row.height - 8)
+        return [pygame.Rect(row.x + offset, row.centery - height // 2, width, height)
+                for offset, width, _ in SELL_BUTTONS]
+
+    # --- what is aboard
+    @staticmethod
+    def selling(voyage):
+        """The port whose market you can sell to from the hold, or None at sea."""
+        port = voyage.docked.name if voyage.docked and not voyage.failed else None
+        return port if port and "market" in voyage.sea.port(port).amenities else None
+
+    @staticmethod
+    def lines(voyage):
+        """A Line for each kind of ware aboard."""
+        port = HoldPanel.selling(voyage)
+        rows = []
+        for product in WARES:
+            units = voyage.hold.owned(product)
+            if not units:
+                continue
+            line = Line(product, units, voyage.hold.average_cost(product))
+            if port:
+                listing = voyage.buyer(port, product)
+                line.rare = voyage.is_rare(port, product)
+                line.refused = not listing.worth
+                line.sell = None if line.refused else listing.prices(product)[1]
+            rows.append(line)
+        return rows
+
+    # --- input
+    def sell(self, voyage, index, every):
+        rows = self.lines(voyage)
+        if self.selling(voyage) and 0 <= index < len(rows):
+            voyage.trade(rows[index].product, False, None if every else 1)
+
+    def handle_key(self, event, voyage):
+        """Returns True when the key was the hold's to handle."""
+        count = len(self.lines(voyage))
+        if event.key in (pygame.K_UP, pygame.K_DOWN) and count:
+            step = 1 if event.key == pygame.K_DOWN else -1
+            self.selected = (min(self.selected, count - 1) + step) % count
+        elif event.key == pygame.K_s and count:
+            self.sell(voyage, min(self.selected, count - 1), bool(event.mod & pygame.KMOD_SHIFT))
+        else:
+            return False
+        return True
+
+    def handle_click(self, position, voyage):
+        if self.close_rect().collidepoint(position) or not self.rect().collidepoint(position):
+            self.open = False
+            return
+        rows = self.lines(voyage)
+        for index, row in enumerate(self.row_rects(len(rows))):
+            if row.collidepoint(position):
+                self.selected = index
+                for which, button in enumerate(self.sell_rects(row)):
+                    if button.collidepoint(position):
+                        self.sell(voyage, index, every=which == 1)
+
+    # --- drawing
+    def draw(self, canvas, voyage, cursor):
+        fonts, desk = self.fonts, self.desk
+        canvas.blit(desk.shade, desk.chart_rect)
+        panel = self.rect()
+        canvas.blit(self.art, panel)
+        hold = voyage.hold
+        left, right = panel.x + 60, panel.right - 60
+        port = self.selling(voyage)
+
+        text(canvas, fonts["heading"], "The hold of your", (left + 4, panel.y + 52), RUBRIC)
+        text(canvas, fonts["market_title"], voyage.vessel.name, (left, panel.y + 80))
+        close = self.close_rect()
+        pygame.draw.rect(canvas, PARCHMENT_SHADE if close.collidepoint(cursor) else PARCHMENT, close, border_radius=3)
+        pygame.draw.rect(canvas, INK, close, 3, border_radius=3)
+        text(canvas, fonts["body"], "Close", close.center, INK, "center")
+
+        y = panel.y + 176
+        text(canvas, fonts["bold"], f"{hold.cargo} of {hold.cargo_limit} bales", (left, y), INK)
+        bar = pygame.Rect(left + 300, y + 14, (right - left - 300) // PIXEL * PIXEL, 12)
+        full = hold.cargo / hold.cargo_limit if hold.cargo_limit else 0
+        gauge(canvas, bar, full, RUBRIC if full >= 1 else GREEN_INK)
+        y += 70
+
+        for title, offset in COLUMNS:
+            text(canvas, fonts["small"], title, (left + offset, y), INK_SOFT)
+        if port:
+            text(canvas, fonts["small"], f"Sell in {port}", (left + SELL_BUTTONS[0][0], y), INK_SOFT)
+        y += 40
+        pygame.draw.line(canvas, PARCHMENT_EDGE, (left, y), (right, y), 2)
+        rows = self.lines(voyage)
+        if not rows:
+            text(canvas, fonts["italic"], "The hold is empty. Wares bought at a market are stowed here.",
+                 (left + 4, y + 20), INK_SOFT)
+        self.selected = min(self.selected, max(0, len(rows) - 1))
+        for index, (line, rect) in enumerate(zip(rows, self.row_rects(len(rows)))):
+            product, sell, gain = line.product, line.sell, line.gain
+            middle = rect.centery
+            if index == self.selected and port:
+                pygame.draw.rect(canvas, PARCHMENT_SHADE, rect.inflate(16, -4), border_radius=3)
+                pygame.draw.rect(canvas, RUBRIC, (rect.x - 22, rect.y + 10, 9, rect.height - 20))
+            icon = desk.icons[product.icon]
+            canvas.blit(icon, icon.get_rect(midleft=(left + 12, middle)))
+            text(canvas, fonts["bold"], product.name, (left + COLUMNS[0][1], middle), INK, "midleft")
+            text(canvas, fonts["body"], str(line.units), (left + COLUMNS[1][1], middle), INK, "midleft")
+            text(canvas, fonts["body"], f"{line.cost:,}", (left + COLUMNS[2][1], middle), INK, "midleft")
+            if line.refused:
+                text(canvas, fonts["italic"], "no one here will buy it", (left + COLUMNS[3][1], middle), RUBRIC,
+                     "midleft")
+            elif sell is None:
+                text(canvas, fonts["italic"], "at sea", (left + COLUMNS[3][1], middle), INK_FAINT, "midleft")
+            else:
+                price = text(canvas, fonts["body"], f"{sell:,}", (left + COLUMNS[3][1], middle), INK, "midleft")
+                if line.rare:
+                    text(canvas, fonts["tiny"], "rare here", (price.right + 8, middle), RUBRIC, "midleft")
+                colour = GREEN_INK if gain > 0 else RUBRIC if gain < 0 else INK_SOFT
+                text(canvas, fonts["bold"], f"{gain:+,}", (left + COLUMNS[4][1], middle), colour, "midleft")
+                for button, (_, _, label) in zip(self.sell_rects(rect), SELL_BUTTONS):
+                    hover = button.collidepoint(cursor)
+                    pygame.draw.rect(canvas, BRASS_LIGHT if hover else PARCHMENT, button, border_radius=3)
+                    pygame.draw.rect(canvas, INK, button, 3, border_radius=3)
+                    text(canvas, fonts["small"], label, button.center, INK, "center")
+            pygame.draw.line(canvas, PARCHMENT_EDGE, (left, rect.bottom), (right, rect.bottom), 2)
+
+        if port:
+            footer = "Up and Down choose a ware; S sells one, Shift+S all of it. Rare wares fetch a premium, " \
+                     "but few here want them."
+        else:
+            footer = "Dock at a market to sell from the hold."
+        text(canvas, fonts["italic"], footer, (left + 4, panel.bottom - 116), INK_SOFT)
+        stores = "  ·  ".join(f"{product.name} {hold.owned(product)} of {hold.supply_limit}" for product in SUPPLIES)
+        text(canvas, fonts["italic"], f"Provisions: {stores}  ·  Lumber {voyage.lumber}  ·  Purse {hold.coins:,} coins",
+             (left + 4, panel.bottom - 76), INK_SOFT)

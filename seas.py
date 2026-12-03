@@ -1,6 +1,8 @@
 """The seas you can set out on: each one's chart, ports, currents, traders and look.
 
-A sea is plain data. Ports list what they offer (their amenities: each is a tab in the port
+A sea is plain data. Its ports are in data/ports.toml, and what their markets sell in data/goods.toml. Seas of one world (Europe) are windows on a single grid of tiles, 0.11 degrees of
+longitude by 0.10 of latitude, so a ship that sails off one chart's edge comes out on the next: see
+neighbour() and tools/europe.py. Ports list what they offer (their amenities: each is a tab in the port
 screen and a building on the quay in the close view) and their landmarks (scenery only, such
 as a minaret, a church spire or a harbour crane). Add a new amenity or landmark key here and
 give it a painter in close.py; a key without one is still drawn, as a plain building with a sign.
@@ -10,7 +12,8 @@ from pathlib import Path
 
 from pygame import Vector2
 
-from vessels import BALINGER, COG, HULK, JALBA, MARKAB, SUNBUQ
+from gamedata import load
+from vessels import BALINGER, CARAVEL, COG, HULK, JALBA, MARKAB, NEF, SUNBUQ, VESSELS
 
 ROOT = Path(__file__).parent
 # The port screen's tabs, in order, and what each place is called on the quay.
@@ -33,12 +36,13 @@ class PortInfo:
     name: str
     marker: str  # the character that marks the anchorage on the chart
     sailors: int  # sailors idling at the inn on an ordinary day
-    stocks: tuple  # (starting stock, comfortable stock) for food, water, salt, cloth and spices
     shipwright: tuple  # the vessels its yards build
     town: Town
     amenities: tuple = EVERYTHING
     landmarks: tuple = ()
     label_offset: tuple = (0, 48)  # where its name sits relative to the pier, in chart pixels
+    look: str | None = None  # how its scenes and buildings are drawn, when not in its sea's style
+    faith: str = "christian"  # what its people will and won't buy (data/goods.toml, by_faith)
 
 
 @dataclass(frozen=True)
@@ -59,7 +63,29 @@ class Sea:
     house: str  # the counting house, as its tab's heading names it
     inn: str
     yard_talk: str  # what the shipwright says first
-    style: str  # how buildings are drawn up close: "levant" or "north"
+    style: str  # how buildings are drawn up close: "levant", "north" or "south"
+    world: str = ""  # seas of the same world join at their edges
+
+    @property
+    def called(self):
+        """The sea's name as it reads mid-sentence: "the Baltic", "Iberia and the Strait"."""
+        return "the " + self.name[4:] if self.name.startswith("The ") else self.name
+
+    def look(self, port_name):
+        return self.port(port_name).look or self.style
+
+    def lonlat(self, position, size):
+        """The longitude and latitude of a point on this sea's chart, in tiles; size is the chart's in tiles."""
+        west, south, east, north = self.bounds
+        return west + position[0] * (east - west) / size[0], north - position[1] * (north - south) / size[1]
+
+    def tile(self, lon, lat, size):
+        west, south, east, north = self.bounds
+        return Vector2((lon - west) * size[0] / (east - west), (north - lat) * size[1] / (north - south))
+
+    def contains(self, lon, lat):
+        west, south, east, north = self.bounds
+        return west <= lon <= east and south <= lat <= north
 
     @property
     def port_names(self):
@@ -78,9 +104,33 @@ class Sea:
         return sorted(seen, key=lambda vessel: vessel.price)
 
 
+def read_ports():
+    """Every sea's ports from data/ports.toml, by sea key."""
+    data = load("ports")
+    palettes = data.pop("palettes")
+    seas = {}
+    for sea, ports in data.items():
+        seas[sea] = tuple(
+            PortInfo(port["name"], port["marker"], port["sailors"],
+                     tuple(VESSELS[key] for key in port.get("shipwright", ())),
+                     Town(port["town"]["radius"], colours(port["town"]["colours"], palettes),
+                          port["town"].get("tower"), port["town"]["houses"]),
+                     tuple(port.get("amenities", EVERYTHING)), tuple(port.get("landmarks", ())),
+                     tuple(port.get("label_offset", (0, 48))), port.get("look"), port.get("faith", "christian"))
+            for port in ports)
+    return seas
+
+
+def colours(given, palettes):
+    """A town's roof, wall and timber colours: a palette's name, or the three colours themselves."""
+    return tuple(tuple(colour) for colour in (palettes[given] if isinstance(given, str) else given))
+
+
+PORTS = read_ports()
+
+
 # ---------------------------------------------------------------- the Red Sea, c. 1300
 
-CORAL_TOWN = ((236, 226, 202), (206, 190, 158), (120, 84, 56))
 RED_SEA = Sea(
     key="red_sea",
     name="The Red Sea",
@@ -89,24 +139,7 @@ RED_SEA = Sea(
           "from Aden up to Quseir.",
     chart_file=ROOT / "map.txt",
     bounds=(31.998, 11.080, 46.013, 29.947),
-    ports=(
-        PortInfo("Jeddah", "1", 30, ((30, 24), (32, 24), (7, 15), (21, 14), (14, 12)), (SUNBUQ, JALBA, MARKAB),
-                 Town(15, CORAL_TOWN, "minaret", "flat"), landmarks=("mosque",), label_offset=(150, 42)),
-        PortInfo("Suakin", "2", 16, ((24, 25), (20, 24), (23, 15), (7, 15), (5, 15)), (SUNBUQ, JALBA),
-                 Town(11, ((242, 236, 220), (214, 204, 182), (104, 80, 60)), "minaret", "flat"),
-                 landmarks=("mosque",), label_offset=(-96, 66)),
-        PortInfo("Massawa", "3", 22, ((28, 21), (25, 21), (16, 15), (8, 16), (20, 13)), (SUNBUQ, MARKAB),
-                 Town(11, ((232, 220, 196), (200, 184, 152), (128, 92, 62)), "minaret", "flat"),
-                 landmarks=("mosque",), label_offset=(-60, 84)),
-        # Quseir sends Egypt's grain and linen down the sea and wants the Indies' pepper in return.
-        PortInfo("Quseir", "4", 14, ((34, 20), (22, 22), (12, 15), (24, 14), (4, 16)), (SUNBUQ, JALBA),
-                 Town(9, ((236, 228, 210), (210, 196, 168), (116, 84, 58)), None, "flat"),
-                 label_offset=(-120, 40)),
-        # Aden is where the India ships unload: spice and cotton cheap, food and water dear.
-        PortInfo("Aden", "5", 36, ((8, 20), (8, 22), (6, 15), (22, 14), (30, 12)), (SUNBUQ, JALBA, MARKAB),
-                 Town(14, ((226, 214, 190), (196, 178, 146), (110, 80, 56)), "minaret", "flat"),
-                 landmarks=("mosque",), label_offset=(0, -60)),
-    ),
+    ports=PORTS["red_sea"],
     currents=(
         (Vector2(53, 40.5), Vector2(-1.04, -1).normalize(), 12.5, 6.8, 0.52),
         (Vector2(65, 55), Vector2(1, -0.24).normalize(), 11, 5, 0.43),
@@ -157,7 +190,6 @@ def ns_tile(lon, lat):
     return Vector2((lon - NS_WEST) / NS_LON, (NS_NORTH - lat) / NS_LAT)
 
 
-BRICK_TOWN = ((150, 66, 48), (196, 170, 132), (92, 64, 44))
 NARROW_SEAS = Sea(
     key="narrow_seas",
     name="The Narrow Seas",
@@ -166,34 +198,7 @@ NARROW_SEAS = Sea(
           "North Foreland and work up from a raft to a Hanse hulk.",
     chart_file=ROOT / "maps" / "narrow_seas.txt",
     bounds=(-6.5, 47.6, 9.56, 55.6),
-    ports=(
-        # London ships wool and buys what Flanders and the south send: salt and spice dear.
-        PortInfo("London", "1", 34, ((26, 24), (28, 24), (8, 15), (14, 14), (6, 14)), (BALINGER, COG),
-                 Town(15, BRICK_TOWN, "spire", "gabled"), landmarks=("church", "crane"), label_offset=(-40, -56)),
-        # Bruges, through its outport at Sluis on the Zwin, is the great market of the north.
-        PortInfo("Brugge", "2", 26, ((22, 24), (24, 24), (16, 15), (28, 14), (24, 12)), (COG, HULK),
-                 Town(14, ((132, 58, 42), (204, 176, 136), (84, 58, 40)), "spire", "gabled"),
-                 landmarks=("church", "crane"), label_offset=(70, 46)),
-        # Southampton, where the Venetian and Genoese galleys call with spice.
-        PortInfo("Southampton", "3", 20, ((26, 22), (26, 22), (10, 15), (12, 14), (18, 13)), (BALINGER, COG),
-                 Town(11, BRICK_TOWN, "spire", "gabled"), landmarks=("church",), label_offset=(-130, 30)),
-        # Calais, the English wool staple: a garrison town that eats more than it grows, and builds no ships.
-        PortInfo("Calais", "4", 18, ((14, 22), (18, 22), (14, 15), (12, 14), (8, 14)), (),
-                 Town(10, ((126, 70, 52), (190, 168, 132), (86, 60, 42)), "spire", "gabled"),
-                 amenities=("market", "inn", "bank"), landmarks=("castle",), label_offset=(70, 50)),
-        # Harfleur at the Seine mouth: Norman grain and Biscay bay salt.
-        PortInfo("Harfleur", "5", 16, ((34, 20), (24, 22), (26, 15), (10, 14), (6, 15)), (BALINGER, COG),
-                 Town(10, ((96, 84, 72), (206, 184, 146), (90, 62, 44)), "spire", "gabled"),
-                 landmarks=("church",), label_offset=(0, 52)),
-        # Bremen up the Weser: Hanse grain, herring and Lüneburg salt; dear cloth and spice.
-        PortInfo("Bremen", "6", 24, ((32, 20), (26, 22), (28, 15), (6, 15), (4, 16)), (COG, HULK),
-                 Town(13, ((140, 56, 40), (186, 150, 112), (80, 54, 38)), "spire", "gabled"),
-                 landmarks=("church", "crane"), label_offset=(-110, 20)),
-        # Bristol on the Avon: West Country cloth and Gascon wine. No counting house; it trusts its own.
-        PortInfo("Bristol", "7", 18, ((24, 22), (28, 22), (12, 15), (26, 14), (4, 16)), (BALINGER, COG),
-                 Town(11, BRICK_TOWN, "spire", "gabled"), amenities=("market", "shipwright", "inn"),
-                 landmarks=("church",), label_offset=(-20, -56)),
-    ),
+    ports=PORTS["narrow_seas"],
     currents=(
         # The flood runs harder than the ebb through the Dover Strait: a net set to the north-east.
         (ns_tile(1.5, 51.0), Vector2(1, -0.75).normalize(), 10, 4.5, 0.46),
@@ -236,6 +241,188 @@ NARROW_SEAS = Sea(
     inn="The inn of",
     yard_talk="Clinker oak, every strake riveted to the one below. She'll take a North Sea gale.",
     style="north",
+    world="europe",
 )
 
-SEAS = (RED_SEA, NARROW_SEAS)
+
+def grid_tile(west, north):
+    """A point on a European chart, in tiles, from its longitude and latitude, for the chart whose
+    north-west corner is at (west, north)."""
+    return lambda lon, lat: Vector2((lon - west) / NS_LON, (north - lat) / NS_LAT)
+
+
+# ---------------------------------------------------------------- the Baltic, c. 1350
+
+bt = grid_tile(6.26, 61.6)
+BALTIC = Sea(
+    key="baltic",
+    name="The Baltic",
+    era="c. 1350 · the Hanse at its height",
+    blurb="Grain, herring, furs and wax round the East Sea's Hanse towns. Start castaway in the Bay of "
+          "Lübeck; sail north round the Skaw into the Narrow Seas.",
+    chart_file=ROOT / "maps" / "baltic.txt",
+    bounds=(6.26, 53.6, 24.96, 61.6),
+    ports=PORTS["baltic"],
+    currents=(
+        # The Baltic's surplus water runs out north through the Sound and the Kattegat...
+        (bt(12.7, 55.9), Vector2(0.1, -1).normalize(), 4, 1.5, 0.45),
+        (bt(11.6, 57.0), Vector2(0.15, -1).normalize(), 14, 4, 0.30),
+        # ...while the Jutland current sets north up the west coast, and the Skagerrak's turns west by Norway.
+        (bt(7.6, 56.4), Vector2(0.1, -1).normalize(), 12, 3, 0.30),
+        (bt(8.6, 58.0), Vector2(-1, 0.15).normalize(), 12, 3, 0.34),
+    ),
+    merchants=(
+        ("Marienknecht", "a Danzig grain shipper", COG, 2.6, 14),
+        ("Sankt Peter", "the Gotland company at Visby", HULK, 2.3, 24),
+        ("Snäckan", "a Stockholm iron dealer", BALINGER, 3.0, 8),
+    ),
+    opening="Raise anchor with Space. Lübeck lies up the Trave to the south-west.",
+    labels=(
+        (19.4, 56.1, "Mare Balticum", "sea"),
+        (7.1, 57.2, "Mare Germanicum", "small"),
+        (9.0, 57.85, "Skagerrak", "small"),
+        (11.45, 56.85, "Kattegat", "small"),
+        (23.1, 59.72, "Sinus Finnicus", "small"),
+        (23.4, 57.55, "Sinus Livonicus", "small"),
+        (9.3, 56.35, "Dania", "land"),
+        (8.6, 60.3, "Norvegia", "land"),
+        (15.6, 60.2, "Svecia", "land"),
+        (13.6, 55.85, "Scania", "land"),
+        (23.0, 61.0, "Finlandia", "land"),
+        (24.5, 58.75, "Livonia", "land"),
+        (22.3, 56.8, "Curonia", "land"),
+        (20.6, 54.15, "Prussia", "land"),
+        (16.0, 53.95, "Pomerania", "land"),
+        (10.0, 54.1, "Holsatia", "land"),
+        (18.7, 57.45, "Gotlandia", "small"),
+    ),
+    water={"deep": ((22, 46, 60), (30, 62, 76), (40, 80, 92), (54, 100, 108)),
+           "flat": ((146, 150, 120), (162, 164, 132)), "detail": (120, 124, 98), "surf": (198, 214, 210),
+           "beach": ((210, 200, 166), (224, 216, 188))},
+    warm=False,
+    house="The Kontor at",
+    inn="The alehouse of",
+    yard_talk="Prussian oak, clinker-laid and riveted. A cog by Michaelmas, if your silver is good.",
+    style="north",
+    world="europe",
+)
+
+
+# ---------------------------------------------------------------- the Bay of Biscay, c. 1350
+
+bb = grid_tile(-11.67, 47.6)
+BISCAY = Sea(
+    key="biscay",
+    name="The Bay of Biscay",
+    era="c. 1350 · Gascon wine and bay salt",
+    blurb="The English king's wine at Bordeaux, the salt pans of the Bay, Basque yards and the pilgrim "
+          "road to Santiago. Start castaway off Belle-Île; the Narrow Seas lie north.",
+    chart_file=ROOT / "maps" / "biscay.txt",
+    bounds=(-11.67, 39.6, -0.23, 47.6),
+    ports=PORTS["biscay"],
+    currents=(
+        # The Portugal current sets south down the Atlantic coast; the Gironde and Loire run out on the ebb.
+        (bb(-9.6, 41.2), Vector2(0, 1), 20, 4, 0.28),
+        (bb(-1.25, 45.62), Vector2(-1, 0.1).normalize(), 3, 1.5, 0.30),
+        (bb(-2.3, 47.24), Vector2(-1, 0), 2.5, 1.5, 0.26),
+        # A slow counter-clockwise drift round the Bay itself.
+        (bb(-5.0, 44.2), Vector2(1, -0.2).normalize(), 22, 5, 0.12),
+    ),
+    merchants=(
+        ("La Margarete", "the Bordeaux wine fleet", COG, 2.6, 14),
+        ("Sainte-Anne", "a Nantes salt dealer", BALINGER, 3.0, 8),
+        ("San Juan", "a Bilbao iron shipper", COG, 2.5, 16),
+    ),
+    opening="Raise anchor with Space. Nantes is up the Loire to the east.",
+    labels=(
+        (-5.6, 45.2, "Sinus Aquitanicus", "sea"),
+        (-10.6, 43.0, "Oceanus", "sea"),
+        (-0.8, 46.55, "Pictavia", "land"),
+        (-0.75, 44.3, "Aquitania", "land"),
+        (-2.5, 43.0, "Vasconia", "small"),
+        (-7.9, 42.55, "Gallaecia", "land"),
+        (-5.8, 43.28, "Asturias", "small"),
+        (-4.0, 41.8, "Castella", "land"),
+        (-8.1, 40.55, "Portugallia", "land"),
+        (-1.5, 42.75, "Navarra", "small"),
+        (-0.7, 42.6, "Pyrenaei", "small"),
+    ),
+    water={"deep": ((20, 48, 74), (28, 66, 94), (40, 88, 112), (58, 112, 128)),
+           "flat": ((168, 164, 126), (182, 178, 140)), "detail": (130, 128, 100), "surf": (214, 228, 226),
+           "beach": ((222, 206, 160), (236, 222, 184))},
+    warm=False,
+    house="The money-changers at",
+    inn="The inn of",
+    yard_talk="Basque oak and Basque hands. Our balingers go after the whale and come home.",
+    style="north",
+    world="europe",
+)
+
+
+# ---------------------------------------------------------------- Iberia and the Strait, c. 1350
+
+ib = grid_tile(-11.67, 39.6)
+IBERIA = Sea(
+    key="iberia",
+    name="Iberia and the Strait",
+    era="c. 1350 · Castile, Granada and the Marinids",
+    blurb="Genoese bankers at Seville, Nasrid silk at Málaga, Marinid Ceuta across the Strait, whose "
+          "current runs ever into the Middle Sea. Start castaway off the Algarve; Biscay lies north.",
+    chart_file=ROOT / "maps" / "iberia.txt",
+    bounds=(-11.67, 31.6, 4.39, 39.6),
+    ports=PORTS["iberia"],
+    currents=(
+        # The Atlantic pours into the Middle Sea through the Strait, and runs on along the Spanish shore.
+        (ib(-5.6, 35.97), Vector2(1, 0), 8, 2.5, 0.65),
+        (ib(-4.0, 36.25), Vector2(1, 0.1).normalize(), 16, 4, 0.34),
+        # The Portugal current sets south, and the Canary current south-west down the Moroccan coast.
+        (ib(-9.7, 38.3), Vector2(0, 1), 18, 4, 0.28),
+        (ib(-8.5, 33.4), Vector2(-0.55, 1).normalize(), 18, 5, 0.30),
+    ),
+    merchants=(
+        ("Santa Clara", "a Genoese house at Seville", NEF, 2.3, 22),
+        ("São Vicente", "a Lisbon shipper", CARAVEL, 3.1, 9),
+        ("al-Mubāraka", "a Málaga silk merchant", CARAVEL, 3.0, 9),
+    ),
+    opening="Raise anchor with Space. Lagos is just to the north-west.",
+    labels=(
+        (-11.0, 35.9, "Oceanus", "sea"),
+        (-1.4, 36.55, "Mare Mediterraneum", "sea"),
+        (-6.75, 35.98, "Fretum Herculeum", "small"),
+        (-8.25, 38.85, "Portugallia", "land"),
+        (-5.3, 37.75, "Andalusia", "land"),
+        (-3.4, 37.4, "Granata", "small"),
+        (-3.0, 39.0, "Castella", "land"),
+        (-1.5, 38.1, "Murcia", "small"),
+        (-5.4, 33.2, "Mauretania", "land"),
+        (1.5, 34.8, "Barbaria", "land"),
+        (2.0, 39.15, "Baleares", "small"),
+    ),
+    water={"deep": ((18, 50, 86), (26, 70, 108), (38, 94, 128), (56, 122, 146)),
+           "flat": ((190, 176, 128), (204, 192, 146)), "detail": (150, 138, 104), "surf": (224, 236, 236),
+           "beach": ((230, 210, 160), (242, 226, 186))},
+    warm=False,
+    house="The Genoese bank at",
+    inn="The inn of",
+    yard_talk="Two lateens on a light hull: she'll beat up the coast against wind and current both.",
+    style="south",
+    world="europe",
+)
+
+SEAS = (RED_SEA, NARROW_SEAS, BALTIC, BISCAY, IBERIA)
+
+
+def joined(sea):
+    """The other seas of the same world whose charts touch or overlap this one's."""
+    west, south, east, north = sea.bounds
+    return [other for other in SEAS if other is not sea and sea.world and other.world == sea.world
+            and other.bounds[0] <= east + 1e-6 and west <= other.bounds[2] + 1e-6
+            and other.bounds[1] <= north + 1e-6 and south <= other.bounds[3] + 1e-6]
+
+
+def neighbour(sea, lon, lat):
+    """The other sea of the same world whose chart covers this point, if any."""
+    if not sea.world:
+        return None
+    return next((other for other in SEAS if other is not sea and other.world == sea.world
+                 and other.contains(lon, lat)), None)

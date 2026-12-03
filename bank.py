@@ -8,13 +8,18 @@ The account is kept by the house's agents in every port.
 from dataclasses import dataclass, field
 from math import ceil, floor
 
-DEPOSIT_RATE = 0.006  # the house's daily share to depositors
-LOAN_RATE = 0.015  # added to a debt each day
-BASE_CREDIT = 1200  # what the house will lend anyone with a ship and a name
-SEIZE_AT = 1.25  # past this share of the credit limit, the house takes back what it can
-SHARE_SPREAD = 0.04  # the house's cut on each share it buys or sells for you
-PAYOUT = 0.7  # share of a venture's profit paid out; the rest stays in the venture
-SHARE_FLOOR = 20
+from gamedata import ECONOMY
+
+# All tuned in data/economy.toml.
+BANK, VENTURES = ECONOMY["bank"], ECONOMY["ventures"]
+DEPOSIT_RATE = BANK["deposit_rate"]  # the house's daily share to depositors
+LOAN_RATE = BANK["loan_rate"]  # added to a debt each day
+BASE_CREDIT = BANK["base_credit"]  # what the house will lend anyone with a ship and a name
+LEND_AGAINST = BANK["lend_against"]  # share of your ship and shares' worth it lends against besides
+SEIZE_AT = BANK["seize_at"]  # past this share of the credit limit, the house takes back what it can
+SHARE_SPREAD = BANK["share_spread"]  # the house's cut on each share it buys or sells for you
+PAYOUT = VENTURES["payout"]  # share of a venture's profit paid out; the rest stays in the venture
+SHARE_FLOOR = VENTURES["share_floor"]
 
 
 @dataclass
@@ -22,8 +27,8 @@ class Venture:
     """One merchant ship's trading venture, divided into shares."""
     name: str
     owner: str
-    shares: int = 40
-    value: float = 100.0  # the house's valuation of one share
+    shares: int = VENTURES["shares"]
+    value: float = VENTURES["share_value"]  # the house's valuation of one share
     last: str = "Fitting out"
 
     def prices(self):
@@ -63,8 +68,8 @@ class Account:
         self.debt *= (1 + LOAN_RATE) ** days
 
     def credit_limit(self, collateral, ventures):
-        """The most the house will have outstanding: a base line, plus half of what you own."""
-        return BASE_CREDIT + round(collateral * 0.5 + self.share_value(ventures) * 0.5)
+        """The most the house will have outstanding: a base line, plus a share of what you own."""
+        return BASE_CREDIT + round(collateral * LEND_AGAINST + self.share_value(ventures) * LEND_AGAINST)
 
     def seize(self, limit, ventures):
         """If a debt has run far past the limit, take deposits and then shares against it."""

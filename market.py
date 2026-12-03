@@ -1,30 +1,88 @@
+"""Goods, markets and the hold. The goods and where they are sold are data, in data/goods.toml; how
+prices move is in data/economy.toml.
+"""
 from dataclasses import dataclass, field
 from math import ceil, copysign, floor
 
+from gamedata import ECONOMY, load
+from vessels import RAFT
 
-# The raft's limits; bigger ships carry more (see vessels.py).
-CARGO_LIMIT = 16
-SUPPLY_LIMIT = 18
-# Market depth: how many bales a port's buyers and sellers turn over. Deeper markets move less per bale.
-DEPTH = 12
+MARKET = ECONOMY["market"]
+# The raft's limits; bigger ships carry more (see data/ships.toml).
+CARGO_LIMIT = RAFT.cargo
+SUPPLY_LIMIT = RAFT.stores
+# Market depth: how many units a port's buyers and sellers turn over per lot. Deeper markets move less per unit.
+DEPTH = MARKET["depth"]
 # Share of the gap to its usual level a market closes each day, as caravans and other ships come and go.
-DRIFT = 0.2
+DRIFT = MARKET["drift"]
+WANTED, GLUTTED = MARKET["wanted_below"], MARKET["glutted_above"]
+
+
+def rare_listing(product, faith):
+    """How a market that doesn't deal in a ware takes one off your hands: a thin demand, soon met, valued by
+    the ware's rarity and what the port's faith allows."""
+    return Listing(MARKET["rare_stock"] * DEPTH, MARKET["rare_demand"] * DEPTH,
+                   worth=product.rarity * product.worth_in(faith))
 
 
 @dataclass(frozen=True)
 class Product:
+    key: str
     name: str
     base_price: int
+    kind: str = "ware"  # "provision" or "ware"
+    category: str = ""  # its trade: "foodstuffs", "textiles", "raw materials", "luxuries"
+    called: str = ""  # its name mid-sentence
+    icon: str = ""
+    requires: tuple = ()  # the town industries that make it
+    lasts: float = 0.0  # provisions: game hours a unit lasts one person
+    without: float = 0.0  # provisions: health lost per game hour with none
+    rarity: float = 1.0  # what a port that doesn't list it pays, as a share of the rare price
+    by_faith: tuple = ()  # (faith, share of the price its ports pay) pairs
+
+    def worth_in(self, faith):
+        """What ports of this faith pay for it, as a share of the price: 0 when they won't buy it at all."""
+        return dict(self.by_faith).get(faith, 1.0)
+
+    @property
+    def provision(self):
+        return self.kind == "provision"
 
 
-FOOD = Product("Food", 16)
-WATER = Product("Water", 12)
-SALT = Product("Salt", 46)
-CLOTH = Product("Cloth", 62)
-SPICES = Product("Spices", 90)
-WARES = (SALT, CLOTH, SPICES)
-SUPPLIES = (FOOD, WATER)
+SPECIAL_CONDITIONS = ("sold", "prosperity", "industry")
+MOST_WARES = 6  # wares a market can list, its special good among them; food and water come besides
+
+
+def read_goods():
+    """The goods, where each is sold, and each port's special good: (good key, the conditions that open it)."""
+    goods, markets, specials = {}, {}, {}
+    for key, good in load("goods").items():
+        goods[key] = Product(key, good["name"], good["price"], good["kind"], good.get("category", ""),
+                             good.get("called", good["name"].lower()),
+                             good.get("icon", key), tuple(good.get("requires", ())), float(good.get("lasts", 0)),
+                             float(good.get("without", 0)), float(good.get("rarity", 1.0)),
+                             tuple(good.get("by_faith", {}).items()))
+        markets[key] = {}
+        for port, place in good.get("markets", {}).items():
+            markets[key][port] = (place["stock"], place["demand"])
+            if "special" in place:
+                if port in specials:
+                    raise ValueError(f"data/goods.toml: {port} has two special goods, {specials[port][0]} and {key}")
+                unknown = set(place["special"]) - set(SPECIAL_CONDITIONS)
+                if unknown:
+                    raise ValueError(f"data/goods.toml: {key} at {port}: unknown condition {', '.join(unknown)}")
+                specials[port] = (key, dict(place["special"]))
+    return goods, markets, specials
+
+
+GOODS, WHERE_SOLD, SPECIAL_KEYS = read_goods()
+# The goods the code names; data/goods.toml may add more.
+FOOD, WATER, SALT, CLOTH, SPICES = (GOODS[key] for key in ("food", "water", "salt", "cloth", "spices"))
+SUPPLIES = tuple(good for good in GOODS.values() if good.provision)
+WARES = tuple(good for good in GOODS.values() if not good.provision)
 PRODUCTS = (*SUPPLIES, *WARES)
+# Each port's special good and the conditions that bring it to market: see data/goods.toml.
+SPECIALS = {port: (GOODS[key], conditions) for port, (key, conditions) in SPECIAL_KEYS.items()}
 
 
 @dataclass
@@ -32,6 +90,7 @@ class Listing:
     stock: int
     demand: int
     usual: int | None = None  # the stock the market drifts back toward
+    worth: float = 1.0  # what this market makes of the good, as a share of its price: 0 won't touch it
 
     def __post_init__(self):
         if self.usual is None:
@@ -42,52 +101,72 @@ class Listing:
         if gap:
             self.stock += int(copysign(ceil(abs(gap) * fraction), gap))
 
-    def prices(self, product):
-        buy_price = self.price_for_stock(product, self.stock)
-        sell_price = self.price_for_stock(product, self.stock + 1)
-        return ceil(buy_price * 1.08), floor(sell_price * 0.88)
+    def prices(self, product, stock=None):
+        """What you pay for the next unit and are paid for one, at this stock (by default, today's)."""
+        stock = self.stock if stock is None else stock
+        buy_price = self.price_for_stock(product, stock)
+        sell_price = self.price_for_stock(product, stock + 1)
+        return ceil(buy_price * MARKET["buy_markup"]), floor(sell_price * MARKET["sell_markdown"])
+
+    def rate(self, product):
+        """The market rate: what a unit is worth at today's stock, before the merchant's markup or cut."""
+        return round(self.price_for_stock(product, self.stock))
 
     def price_for_stock(self, product, stock):
         scarcity = (self.demand - stock) / self.demand
-        return product.base_price * max(0.65, min(1.65, 1 + scarcity * 0.65))
+        swing = max(MARKET["cheapest"], min(MARKET["dearest"], 1 + scarcity * MARKET["swing"]))
+        return product.base_price * self.worth * swing
 
 
 def new_markets(sea=None):
-    """Every port's market. Each port's stocks pair a starting stock with what local buyers comfortably absorb."""
+    """Every port's market: a listing for each good it sells, pairing a starting stock with what local buyers
+    comfortably absorb."""
     if sea is None:
         from seas import RED_SEA as sea
     return {
-        port.name: {product: Listing(stock * DEPTH, demand * DEPTH)
-                    for product, (stock, demand) in zip(PRODUCTS, port.stocks)}
+        port.name: {product: Listing(WHERE_SOLD[product.key][port.name][0] * DEPTH,
+                                     WHERE_SOLD[product.key][port.name][1] * DEPTH,
+                                     worth=product.worth_in(port.faith))
+                    for product in PRODUCTS if port.name in WHERE_SOLD[product.key]}
         for port in sea.ports
     }
 
 
 def best_ware(origin, destination):
-    """The ware with the widest gap between buying here and selling there, and that gap per bale."""
+    """The ware traded in both markets with the widest gap between buying here and selling there, and that
+    gap per bale; (None, 0) when they share no ware."""
     gaps = [(destination[product].prices(product)[1] - origin[product].prices(product)[0], product)
-            for product in WARES]
+            for product in WARES if product in origin and product in destination]
+    if not gaps:
+        return None, 0
     gap, product = max(gaps, key=lambda pair: pair[0])
     return product, gap
 
 
 @dataclass
 class Hold:
-    coins: int = 1000
-    supplies: dict[Product, int] = field(default_factory=lambda: {FOOD: 5, WATER: 6})
+    coins: int = ECONOMY["start"]["coins"]
+    supplies: dict[Product, int] = field(
+        default_factory=lambda: {good: ECONOMY["start"]["supplies"].get(good.key, 0) for good in SUPPLIES})
     wares: dict[Product, int] = field(default_factory=lambda: dict.fromkeys(WARES, 0))
     cargo_limit: int = CARGO_LIMIT
     supply_limit: int = SUPPLY_LIMIT
+    paid: dict[Product, float] = field(default_factory=lambda: dict.fromkeys(WARES, 0.0))  # cost of what's aboard
 
     @property
     def cargo(self):
         return sum(self.wares.values())
 
+    def average_cost(self, product):
+        """What the wares of this kind aboard cost you, on average, per unit."""
+        units = self.wares.get(product, 0)
+        return round(self.paid.get(product, 0.0) / units) if units else 0
+
     def owned(self, product):
         return self.supplies[product] if product in SUPPLIES else self.wares[product]
 
-    def buy_blocker(self, product, listing):
-        price, _ = listing.prices(product)
+    def buy_blocker(self, product, listing, price=None):
+        price = listing.prices(product)[0] if price is None else price
         if listing.stock == 0:
             return f"The port is out of {product.name.lower()}."
         if self.coins < price:
@@ -113,22 +192,30 @@ class Hold:
         """Sell up to quantity units as the price falls; None sells everything aboard."""
         return self.trade(product, listing, quantity, buying=False)
 
-    def trade(self, product, listing, quantity, buying):
+    def trade(self, product, listing, quantity, buying, walk=1.0):
+        """walk: how far each unit of a big order moves the price, as a share of how far it moves the
+        stock. 1 is the plain market; a skilled merchant negotiating in bulk walks it less (see skills
+        in data/economy.toml)."""
         units = total = 0
         blocker = ""
+        start = listing.stock
         while quantity is None or units < quantity:
-            blocker = self.buy_blocker(product, listing) if buying else self.sell_blocker(product)
+            stock = listing.stock if walk == 1 else start + (listing.stock - start) * walk
+            buy_price, sell_price = listing.prices(product, stock)
+            blocker = self.buy_blocker(product, listing, buy_price) if buying else self.sell_blocker(product)
             if blocker:
                 break
-            buy_price, sell_price = listing.prices(product)
             if buying:
                 listing.stock -= 1
                 self.coins -= buy_price
                 inventory = self.supplies if product in SUPPLIES else self.wares
                 inventory[product] += 1
+                if product in WARES:
+                    self.paid[product] = self.paid.get(product, 0.0) + buy_price
                 total += buy_price
             else:
                 listing.stock += 1
+                self.paid[product] = self.paid.get(product, 0.0) * (1 - 1 / self.wares[product])
                 self.wares[product] -= 1
                 self.coins += sell_price
                 total += sell_price
@@ -143,12 +230,13 @@ class Hold:
             message += f" {blocker}"
         return message
 
-    def quote(self, product, listing, quantity, buying):
+    def quote(self, product, listing, quantity, buying, walk=1.0):
         """How many units an order would fill, and for how many coins in all, without trading."""
-        trial_hold = Hold(self.coins, dict(self.supplies), dict(self.wares), self.cargo_limit, self.supply_limit)
-        trial_listing = Listing(listing.stock, listing.demand)
+        trial_hold = Hold(self.coins, dict(self.supplies), dict(self.wares), self.cargo_limit, self.supply_limit,
+                          dict(self.paid))
+        trial_listing = Listing(listing.stock, listing.demand, worth=listing.worth)
         before = trial_hold.coins
-        trial_hold.trade(product, trial_listing, quantity, buying)
+        trial_hold.trade(product, trial_listing, quantity, buying, walk)
         if buying:
             units = trial_hold.owned(product) - self.owned(product)
         else:

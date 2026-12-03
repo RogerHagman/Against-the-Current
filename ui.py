@@ -4,16 +4,16 @@ Frames, icons and dials are drawn as pixel art at one third of screen
 resolution and enlarged 3x, so they share the chart's pixel grid. Text is
 set in EB Garamond at full resolution, like ink on parchment.
 """
-from math import atan2, degrees
 from random import Random
 
 import pygame
 from pygame import Vector2
 
-from market import CLOTH, FOOD, SALT, SPICES, SUPPLIES, WARES, WATER
+from market import SUPPLIES, WARES
 from sailing import CALM_CURRENT_SPEED, MAX_FATIGUE, MAX_HEALTH, MAX_HULL, current_at
 from terrain import FONT_DIR, TILE
 from vessels import SAIL_SETTINGS, SAIL_SPREAD
+from weather import compass, name_for
 
 PIXEL = 3
 CANVAS_SIZE = (2560, 1440)
@@ -43,21 +43,73 @@ GREEN_INK = (56, 104, 62)
 LIGHT_TEXT = (232, 216, 180)
 WIND_BLUE = (52, 112, 150)
 CURRENT_TEAL = (40, 132, 120)
-CARDINALS = ("E", "SE", "S", "SW", "W", "NW", "N", "NE")
-BREEZES = ((0.85, "Light breeze"), (1.1, "Gentle breeze"), (1.35, "Moderate breeze"), (99, "Fresh breeze"))
-
-
-def compass(vector):
-    return CARDINALS[round(degrees(atan2(vector.y, vector.x)) / 45) % len(CARDINALS)]
 
 
 def clock(hours):
     return f"Day {int(hours // 24) + 1}", f"{int(hours % 24):02}:00"
 
 
+class Face(pygame.font.Font):
+    """A font that borrows any letter it lacks from a fallback cut. The bundled EB Garamond bold has no
+    accented letters (Lübeck, Málaga, al-Mubāraka), so they come from the regular cut, drawn twice a
+    pixel apart to stand as heavy as the bold beside them."""
+
+    def __init__(self, path, size):
+        super().__init__(path, size)
+        self.fallback = None
+        self.box = pygame.image.tobytes(super().render("\ue000", False, (0, 0, 0)), "RGB")
+        self.missing = {}
+
+    def lacks(self, char):
+        if char not in self.missing:
+            drawn = pygame.image.tobytes(super().render(char, False, (0, 0, 0)), "RGB")
+            self.missing[char] = ord(char) > 127 and drawn == self.box
+        return self.missing[char]
+
+    def runs(self, text):
+        """The text in runs of letters this font has (True) and letters it borrows (False)."""
+        runs = []
+        for char in text:
+            own = self.fallback is None or not self.lacks(char)
+            if runs and runs[-1][1] == own:
+                runs[-1][0] += char
+            else:
+                runs.append([char, own])
+        return runs
+
+    def size(self, text):
+        runs = self.runs(text)
+        if len(runs) <= 1 and (not runs or runs[0][1]):
+            return super().size(text)
+        width = sum(super(Face, self).size(run)[0] if own else self.fallback.size(run)[0] + 1 for run, own in runs)
+        return width, self.get_height()
+
+    def render(self, text, antialias, color, bgcolor=None):
+        runs = self.runs(text)
+        if len(runs) <= 1 and (not runs or runs[0][1]):
+            return super().render(text, antialias, color, bgcolor)
+        surface = pygame.Surface(self.size(text), pygame.SRCALPHA)
+        if bgcolor is not None:
+            surface.fill(bgcolor)
+        x, drop = 0, self.get_ascent() - self.fallback.get_ascent()
+        for run, own in runs:
+            if own:
+                image = super().render(run, antialias, color)
+                surface.blit(image, (x, 0))
+            else:
+                image = self.fallback.render(run, antialias, color)
+                surface.blit(image, (x, drop))
+                surface.blit(image, (x + 1, drop))
+            x += image.get_width() + (0 if own else 1)
+        return surface
+
+
 def load_fonts():
     def face(name, size):
-        return pygame.font.Font(FONT_DIR / name, size)
+        font = Face(FONT_DIR / name, size)
+        if "Bold" in name:
+            font.fallback = pygame.font.Font(FONT_DIR / name.replace("Bold", "Regular"), size)
+        return font
 
     return {
         "title": face("EBGaramond12-Bold.ttf", 50),
@@ -104,6 +156,23 @@ ICON_ROWS = {
     "salt": ("........", "...WW...", "..WwWW..", "..WWWW..", ".WwWWWW.", ".WWWWWW.", "WWWWWWWW", "kkkkkkkk"),
     "cloth": ("..IIII..", ".IiIIII.", "IIiIIIIO", "IIIIIIIO", "IIIIIIIO", "IIIIIIIO", ".IIIIII.", "..IIII.."),
     "spices": ("...kk...", "..k..k..", "..CCCC..", ".CCcCCC.", "CCCcCCCC", "CCCCCCCC", "CCCCCCCC", ".CCCCCC."),
+    # The regional goods (data/goods.toml).
+    "grain": ("..y.y.y.", "..YyYyY.", "...YYY..", "....k...", "...kkk..", "..k.k.k.", ".k..k..k", "....k..."),
+    "dates": ("....k...", "...k.k..", "..k...k.", ".Dd.Dd.D", "DdDDdDDd", ".DdDDdD.", "..DDdD..", "...DD..."),
+    "frankincense": ("........", "..aA....", ".aAAa.aA", "..AAaAAa", ".aAaAAA.", "HHHHHHHH", ".HhhhhH.",
+                     "..HHHH.."),
+    "ivory": ("......O.", ".....OO.", "....OOs.", "...OOs..", "..OOs...", ".sOs....", "sOs.....", "Os......"),
+    "wool": (".WsWsW..", "WsWWsWs.", "kkkkkkkk", "sWsWWsWs", "WWsWsWWs", "kkkkkkkk", "WsWWsWsW", ".sWsWWs."),
+    "wine": (".MHHHHM.", "MhHhHHhM", "MMMMMMMM", "HhHHhHHH", "HhHHhHHH", "MMMMMMMM", "MhHhHHhM", ".MHHHHM."),
+    "herring": (".FFF..F.", "FkffFFF.", ".FFF..F.", "........", "..FFF..F", ".FkffFFF", "..FFF..F", "........"),
+    "iron": ("........", "..nnnn..", ".nNNNNn.", "NNNNNNNN", ".nnnnnn.", "nNNNNNNn", "NNNNNNNN", "........"),
+    "furs": ("d......d", "DdDDDDdD", ".DDdDDD.", ".DdDDdD.", ".DDDdDD.", "DdD..DdD", "D......D", "........"),
+    "wax": ("........", ".eeeeee.", "eEEEEEEe", "EEeEEEEE", "EEEEeEEE", "EEEEEEEE", ".EEEEEE.", "........"),
+    "timber": ("...PP...", "..PbbP..", "..PbbP..", ".PPPPPP.", "PbbPPbbP", "PbbPPbbP", ".PP..PP.", "........"),
+    "oil": ("..LLLL..", "...ll...", "..LlLL..", ".LlLLLL.", ".LlLLLL.", "..LLLL..", "...LL...", "....L..."),
+    "fruit": ("....QQ..", "...QkQ..", "..vVvV..", ".VvVvVv.", "..VvVvV.", "...VvV..", "....V...", "........"),
+    "silk": ("..RRRR..", ".RrRRRR.", "RRrRRRRw", "RRRrRRRw", "RRRRrRRw", "RRRRRrRw", ".RRRRRR.", "..RRRR.."),
+    "leather": ("B......B", "BbBBBBbB", ".BbbbbB.", ".BbBBbB.", ".BbbbbB.", ".BBBBBB.", "B.B..B.B", "........"),
 }
 ICON_COLORS = {
     "M": (96, 64, 38), "S": (236, 226, 200), "H": (120, 76, 44), "h": (164, 112, 66), "R": (176, 46, 38),
@@ -111,8 +180,11 @@ ICON_COLORS = {
     "J": (170, 98, 58), "j": (222, 150, 104), "P": (176, 124, 72), "p": (122, 82, 46), "G": (214, 170, 70),
     "g": (250, 226, 150), "W": (240, 238, 230), "w": (255, 255, 255), "I": (60, 74, 132), "i": (112, 132, 190),
     "O": (230, 220, 200), "C": (182, 74, 40), "c": (232, 138, 70),
+    "Y": (200, 160, 70), "y": (236, 206, 122), "D": (104, 56, 30), "d": (150, 92, 50), "A": (206, 168, 96),
+    "a": (240, 214, 156), "F": (128, 150, 164), "f": (196, 212, 220), "N": (66, 68, 78), "n": (124, 128, 140),
+    "E": (224, 190, 84), "e": (246, 226, 150), "L": (132, 140, 52), "l": (186, 192, 96), "V": (96, 46, 86),
+    "v": (150, 92, 136), "Q": (70, 112, 52),
 }
-ICON_FOR = {FOOD: "food", WATER: "water", SALT: "salt", CLOTH: "cloth", SPICES: "spices"}
 
 
 def make_icon(name):
@@ -409,15 +481,16 @@ class Desk:
         self.static.blit(self.backdrop, (0, 0))
         self.static.blit(self.frame, (self.chart_rect.x - FRAME, self.chart_rect.y - FRAME))
         self.static.blit(self.sidebar, self.sidebar_rect)
+        self.hold_rect = pygame.Rect(0, 0, 0, 0)  # the sidebar's Hold section, which opens the hold panel
 
     # --- drawing
-    def draw(self, canvas, voyage, log, port_open, fullscreen, bounds, close=False):
+    def draw(self, canvas, voyage, log, port_open, fullscreen, bounds, close=False, hold_open=False):
         """bounds: the west, south, east and north edges of the chart in view, for the degree scale.
         close: whether the close view is showing."""
         canvas.blit(self.static, (0, 0))
         self.scale.draw(canvas, bounds)
         self.draw_sidebar(canvas, voyage, log)
-        self.draw_footer(canvas, voyage, port_open, fullscreen, close)
+        self.draw_footer(canvas, voyage, port_open, fullscreen, close, hold_open)
 
     def section(self, canvas, y, title, aside=None):
         x, right = self.paper.x + 30, self.paper.right - 30
@@ -443,8 +516,12 @@ class Desk:
         column = x + 250
         bearing = round(voyage.heading + 90) % 360
         heading = Vector2(1, 0).rotate(voyage.heading)
-        strength = voyage.wind.length()
-        breeze = next(name for limit, name in BREEZES if strength < limit)
+        breeze = name_for(voyage.wind_mean.length())
+        change = voyage.wind_goal.length() - voyage.wind_mean.length()
+        if change > 0.2:
+            breeze += ", rising"
+        elif change < -0.2:
+            breeze += ", easing"
         if current is None:
             current_text, current_color = "Unread  (C)", INK_FAINT
         elif current.length() < CALM_CURRENT_SPEED:
@@ -488,7 +565,7 @@ class Desk:
             cx = x + index * (half + 12)
             units = voyage.hold.owned(product)
             interval = voyage.ration_hours(product)
-            canvas.blit(self.icons[ICON_FOR[product]], (cx, y + 2))
+            canvas.blit(self.icons[product.icon], (cx, y + 2))
             text(canvas, fonts["body"], product.name, (cx + 40, y - 2), INK)
             text(canvas, fonts["bold"], f"{units}", (cx + half - 12, y - 2), RUBRIC if not units else INK, "topright")
             ratio = 1 - voyage.supply_time[product] / interval if units else 0
@@ -507,15 +584,22 @@ class Desk:
             text(canvas, fonts["tiny"], label, (figure.right + 6, y + 8), INK_SOFT)
         y += 46
 
-        # Hold
-        y = self.section(canvas, y, "Hold", f"{voyage.hold.cargo} of {voyage.hold.cargo_limit} bales")
-        third = (right - x) // 3
-        for index, product in enumerate(WARES):
-            cx = x + index * third
-            canvas.blit(self.icons[ICON_FOR[product]], (cx, y + 2))
-            name = text(canvas, fonts["small"], product.name, (cx + 38, y + 2), INK)
-            text(canvas, fonts["bold"], str(voyage.hold.owned(product)), (name.right + 10, y - 2), INK)
+        # Hold: how full, and what kinds are aboard. The hold panel (H, or a click here) shows the rest.
+        hold = voyage.hold
+        top = y
+        y = self.section(canvas, y, "Hold", f"{hold.cargo} of {hold.cargo_limit} bales")
+        aboard = [product for product in WARES if hold.owned(product)]
+        cx = x
+        for product in aboard[:5]:
+            canvas.blit(self.icons[product.icon], (cx, y))
+            cx += 40
+        if len(aboard) > 5:
+            text(canvas, fonts["small"], f"+{len(aboard) - 5}", (cx, y + 2), INK_SOFT)
+        elif not aboard:
+            text(canvas, fonts["italic"], "Empty", (x, y - 2), INK_SOFT)
+        text(canvas, fonts["small"], "H  open the hold", (right, y + 2), INK_SOFT, "topright")
         y += 46
+        self.hold_rect = pygame.Rect(self.paper.x, top, self.paper.width, y - top)
 
         # The ship and her crew
         vessel = voyage.vessel
@@ -527,11 +611,18 @@ class Desk:
             goal = SAIL_SPREAD[voyage.sail]
             setting = (SAIL_SETTINGS[voyage.sail] if abs(voyage.spread - goal) < 0.01
                        else "Reefing..." if voyage.spread > goal else "Shaking out...")
-            text(canvas, fonts["bold"], setting, (right, y - 2), INK, "topright")
-            drive = voyage.sail_drive() if not (voyage.docked or voyage.anchored) else 0.0
+            if voyage.dismasted:
+                setting = "Dismasted"
+            text(canvas, fonts["bold"], setting, (right, y - 2), RUBRIC if voyage.dismasted else INK, "topright")
+            under_way = not (voyage.docked or voyage.anchored)
+            drive = voyage.sail_drive() if under_way else 0.0
+            pressure = voyage.pressure() if under_way else 0.0
             gauge(canvas, pygame.Rect(x, y + 38, (right - x) // PIXEL * PIXEL, 9), drive, WIND_BLUE)
             note = "short-handed" if short else f"wages {voyage.wages} a day" if voyage.crew else ""
             text(canvas, fonts["tiny"], f"sails drawing {round(drive * 100)}%", (x, y + 52), INK_SOFT)
+            if under_way:  # the press on her rig: over 100%, reef
+                warn = ", straining!" if voyage.strain >= 30 else ", overpressed" if pressure > 1 else ""
+                note, short = f"press {round(pressure * 100)}%{warn}", pressure > 1
             text(canvas, fonts["tiny"], note, (right, y + 52), RUBRIC if short else INK_SOFT, "topright")
             y += 84
         else:
@@ -554,13 +645,17 @@ class Desk:
                 y += font.get_linesize() - 4
             y += 6
 
-    def draw_footer(self, canvas, voyage, port_open, fullscreen, close=False):
+    def draw_footer(self, canvas, voyage, port_open, fullscreen, close=False, hold_open=False):
         y = self.chart_rect.bottom + FRAME + 22
         if voyage.failed:
             keys = (("Enter", "Set out again"), ("Esc", "Quit"))
+        elif hold_open:
+            keys = (("Up / Down", "Choose"), ("S", "Sell one"), ("Shift S", "Sell all"), ("H / Esc", "Close"))
+            if not voyage.docked:
+                keys = (("H / Esc", "Close"),)
         elif port_open:
             keys = (("Left / Right", "Place"), ("Up / Down", "Choose"), ("1-4", "Lot"), ("B / S", "Buy, sell"),
-                    ("Shift", "All"), ("T / Esc", "Leave"), ("E", "Cast off"))
+                    ("Shift", "All"), ("T / Esc", "Leave"), ("E", "Cast off"), ("H", "Hold"))
         else:
             port = voyage.nearby_port()
             dock = "Cast off" if voyage.docked else f"Dock at {port.name}" if port else "Dock at a pier"
@@ -570,7 +665,7 @@ class Desk:
                 helm = (("Up", "Paddle"), ("Down", "Brake"), ("Left / Right", "Steer"))
             keys = helm + (("Space", "Raise anchor" if voyage.anchored else "Drop anchor"), ("C", "Read the water"),
                            ("E", dock), ("R", "Repair"))
-            keys += (("Z", "Chart" if close else "Close view"), ("M", "Whole chart"))
+            keys += (("Z", "Chart" if close else "Close view"), ("M", "Whole chart"), ("H", "Hold"))
             if voyage.docked:
                 keys += (("T", "Port"),)
         keys += (("F11", "Windowed" if fullscreen else "Full screen"),)

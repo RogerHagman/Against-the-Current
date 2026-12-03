@@ -1,0 +1,418 @@
+# Ports: every harbour in every sea, what it offers and how its town looks.
+#
+# This file is read when the game starts. Edit it freely, then restart; tests/test_data.py checks it.
+# What each port's market stocks is in goods.toml, under each good's markets.
+#
+# Each sea is an array of tables, [[sea_key]], one per port, in order: the first is where a new
+# voyage is first told to head. The sea keys are those of seas.py (red_sea, narrow_seas, baltic,
+# biscay, iberia), where the rest of a sea lives: currents, merchant ships, chart labels, colours.
+#
+#   name          the port's name; it must be unique across every sea
+#   marker        the character marking its anchorage on the sea's chart (maps/*.txt)
+#   faith         "islam" or "christian": what its people will and won't buy (goods.toml, by_faith)
+#   sailors       sailors idling at the inn on an ordinary day. It also sets the town's starting
+#                 prosperity, and with it how many industries stand round it.
+#   shipwright    the ships its yards build, by their keys in ships.toml. Empty: it builds none.
+#   amenities     what it offers, each a tab in the port screen and a building on the quay:
+#                 "market", "shipwright", "inn" and "bank" (the counting house). Left out: all four.
+#   landmarks     scenery on the skyline: "church", "mosque", "castle", "crane"
+#   look          draw its scenes in another style than its sea's: "levant", "north" or "south"
+#   town          how it is drawn on the chart:
+#                   radius   its size in art pixels
+#                   colours  roof, wall and timber: a palette name from [palettes] below, or three
+#                            [red, green, blue] colours
+#                   tower    its tallest building, "minaret" or "spire"; left out, none
+#                   houses   "flat" coral-stone and whitewashed roofs, or "gabled" northern ones
+#   label_offset  where its name is written, from the pier, in chart pixels: [right, down]
+
+[palettes]
+coral   = [[236, 226, 202], [206, 190, 158], [120, 84, 56]]
+brick   = [[150, 66, 48], [196, 170, 132], [92, 64, 44]]
+hanse   = [[136, 58, 44], [190, 160, 124], [84, 58, 40]]
+spanish = [[172, 88, 58], [222, 212, 188], [104, 72, 48]]
+white   = [[184, 98, 64], [234, 228, 212], [110, 76, 50]]
+moorish = [[236, 230, 214], [214, 202, 176], [118, 84, 56]]
+
+
+# ------------------------------------------------------------ The Red Sea, c. 1300
+
+[[red_sea]]
+name = "Jeddah"
+marker = "1"
+sailors = 30
+faith = "islam"
+shipwright = ["sunbuq", "jalba", "markab"]
+landmarks = ["mosque"]
+town = { radius = 15, colours = "coral", tower = "minaret", houses = "flat" }
+label_offset = [150, 42]
+
+[[red_sea]]
+name = "Suakin"
+marker = "2"
+sailors = 16
+faith = "islam"
+shipwright = ["sunbuq", "jalba"]
+landmarks = ["mosque"]
+town = { radius = 11, colours = [[242, 236, 220], [214, 204, 182], [104, 80, 60]], tower = "minaret", houses = "flat" }
+label_offset = [-96, 66]
+
+[[red_sea]]
+name = "Massawa"
+marker = "3"
+sailors = 22
+faith = "islam"
+shipwright = ["sunbuq", "markab"]
+landmarks = ["mosque"]
+town = { radius = 11, colours = [[232, 220, 196], [200, 184, 152], [128, 92, 62]], tower = "minaret", houses = "flat" }
+label_offset = [-60, 84]
+
+# Quseir sends Egypt's grain and linen down the sea and wants the Indies' pepper in return.
+[[red_sea]]
+name = "Quseir"
+marker = "4"
+sailors = 14
+faith = "islam"
+shipwright = ["sunbuq", "jalba"]
+landmarks = []
+town = { radius = 9, colours = [[236, 228, 210], [210, 196, 168], [116, 84, 58]], houses = "flat" }
+label_offset = [-120, 40]
+
+# Aden is where the India ships unload: spice and cotton cheap, food and water dear.
+[[red_sea]]
+name = "Aden"
+marker = "5"
+sailors = 36
+faith = "islam"
+shipwright = ["sunbuq", "jalba", "markab"]
+landmarks = ["mosque"]
+town = { radius = 14, colours = [[226, 214, 190], [196, 178, 146], [110, 80, 56]], tower = "minaret", houses = "flat" }
+label_offset = [0, -60]
+
+
+# ------------------------------------------------------------ The Narrow Seas, c. 1350
+
+# London ships wool and buys what Flanders and the south send: salt and spice dear.
+[[narrow_seas]]
+name = "London"
+marker = "1"
+sailors = 34
+faith = "christian"
+shipwright = ["balinger", "cog"]
+landmarks = ["church", "crane"]
+town = { radius = 15, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [-40, -56]
+
+# Bruges, through its outport at Sluis on the Zwin, is the great market of the north.
+[[narrow_seas]]
+name = "Brugge"
+marker = "2"
+sailors = 26
+faith = "christian"
+shipwright = ["cog", "hulk"]
+landmarks = ["church", "crane"]
+town = { radius = 14, colours = [[132, 58, 42], [204, 176, 136], [84, 58, 40]], tower = "spire", houses = "gabled" }
+label_offset = [70, 46]
+
+# Southampton, where the Venetian and Genoese galleys call with spice.
+[[narrow_seas]]
+name = "Southampton"
+marker = "3"
+sailors = 20
+faith = "christian"
+shipwright = ["balinger", "cog"]
+landmarks = ["church"]
+town = { radius = 11, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [-130, 30]
+
+# Calais, the English wool staple: a garrison town that eats more than it grows, and builds no ships.
+[[narrow_seas]]
+name = "Calais"
+marker = "4"
+sailors = 18
+faith = "christian"
+shipwright = []
+amenities = ["market", "inn", "bank"]
+landmarks = ["castle"]
+town = { radius = 10, colours = [[126, 70, 52], [190, 168, 132], [86, 60, 42]], tower = "spire", houses = "gabled" }
+label_offset = [70, 50]
+
+# Harfleur at the Seine mouth: Norman grain and Biscay bay salt.
+[[narrow_seas]]
+name = "Harfleur"
+marker = "5"
+sailors = 16
+faith = "christian"
+shipwright = ["balinger", "cog"]
+landmarks = ["church"]
+town = { radius = 10, colours = [[96, 84, 72], [206, 184, 146], [90, 62, 44]], tower = "spire", houses = "gabled" }
+label_offset = [0, 52]
+
+# Bremen up the Weser: Hanse grain, herring and Lüneburg salt; dear cloth and spice.
+[[narrow_seas]]
+name = "Bremen"
+marker = "6"
+sailors = 24
+faith = "christian"
+shipwright = ["cog", "hulk"]
+landmarks = ["church", "crane"]
+town = { radius = 13, colours = [[140, 56, 40], [186, 150, 112], [80, 54, 38]], tower = "spire", houses = "gabled" }
+label_offset = [-110, 20]
+
+# Bristol on the Avon: West Country cloth and Gascon wine. No counting house; it trusts its own.
+[[narrow_seas]]
+name = "Bristol"
+marker = "7"
+sailors = 18
+faith = "christian"
+shipwright = ["balinger", "cog"]
+amenities = ["market", "shipwright", "inn"]
+landmarks = ["church"]
+town = { radius = 11, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [-20, -56]
+
+
+# ------------------------------------------------------------ The Baltic, c. 1350
+
+# Lübeck, queen of the Hanse: Lüneburg salt goes out, everything else comes in.
+[[baltic]]
+name = "Lübeck"
+marker = "1"
+sailors = 32
+faith = "christian"
+shipwright = ["cog", "hulk"]
+landmarks = ["church", "crane"]
+town = { radius = 15, colours = "hanse", tower = "spire", houses = "gabled" }
+label_offset = [-90, 40]
+
+# Copenhagen and the Sound, where the Scania herring is landed and the Danish king takes his toll.
+[[baltic]]
+name = "Copenhagen"
+marker = "2"
+sailors = 20
+faith = "christian"
+shipwright = ["balinger", "cog"]
+landmarks = ["church", "castle"]
+town = { radius = 11, colours = [[132, 62, 46], [200, 176, 136], [88, 60, 42]], tower = "spire", houses = "gabled" }
+label_offset = [110, 0]
+
+# Visby on Gotland, the old crossroads: Novgorod's goods meet the West's.
+[[baltic]]
+name = "Visby"
+marker = "3"
+sailors = 22
+faith = "christian"
+shipwright = ["cog"]
+landmarks = ["church"]
+town = { radius = 12, colours = [[140, 70, 50], [214, 200, 170], [90, 64, 44]], tower = "spire", houses = "gabled" }
+label_offset = [-90, 30]
+
+# Danzig ships Prussia's grain and timber; it wants salt, cloth and spice.
+[[baltic]]
+name = "Danzig"
+marker = "4"
+sailors = 24
+faith = "christian"
+shipwright = ["cog", "hulk"]
+landmarks = ["church", "crane"]
+town = { radius = 13, colours = "hanse", tower = "spire", houses = "gabled" }
+label_offset = [0, 52]
+
+# Riga, up the Daugava: Livonian furs and wax, and little else to eat or wear.
+[[baltic]]
+name = "Riga"
+marker = "5"
+sailors = 16
+faith = "christian"
+shipwright = ["cog"]
+landmarks = ["church"]
+town = { radius = 11, colours = "hanse", tower = "spire", houses = "gabled" }
+label_offset = [-70, 40]
+
+# Stockholm behind its skerries: iron and copper, and hungry for grain.
+[[baltic]]
+name = "Stockholm"
+marker = "6"
+sailors = 18
+faith = "christian"
+shipwright = ["balinger", "cog"]
+landmarks = ["church", "castle"]
+town = { radius = 11, colours = [[150, 76, 54], [204, 184, 150], [92, 66, 46]], tower = "spire", houses = "gabled" }
+label_offset = [0, -52]
+
+# Kalmar, the castle on the Sound. Its burghers keep their money in their chests.
+[[baltic]]
+name = "Kalmar"
+marker = "7"
+sailors = 12
+faith = "christian"
+shipwright = ["balinger"]
+amenities = ["market", "shipwright", "inn"]
+landmarks = ["castle"]
+town = { radius = 9, colours = [[140, 66, 48], [204, 184, 150], [88, 62, 44]], tower = "spire", houses = "gabled" }
+label_offset = [-90, 0]
+
+
+# ------------------------------------------------------------ The Bay of Biscay, c. 1350
+
+# Nantes on the Loire: Breton bay salt by the shipload, and a duke who wants cloth.
+[[biscay]]
+name = "Nantes"
+marker = "1"
+sailors = 22
+faith = "christian"
+shipwright = ["balinger", "cog"]
+landmarks = ["church", "castle"]
+town = { radius = 12, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [30, -50]
+
+# La Rochelle: salt and the wine of Aunis, behind its two towers.
+[[biscay]]
+name = "La Rochelle"
+marker = "2"
+sailors = 22
+faith = "christian"
+shipwright = ["balinger", "cog"]
+landmarks = ["church", "castle"]
+town = { radius = 11, colours = [[150, 80, 56], [214, 200, 168], [92, 66, 46]], tower = "spire", houses = "gabled" }
+label_offset = [120, 10]
+
+# Bordeaux, up the Gironde: the wine fleet's harbour. English cloth sells well.
+[[biscay]]
+name = "Bordeaux"
+marker = "3"
+sailors = 26
+faith = "christian"
+shipwright = ["cog"]
+landmarks = ["church", "crane"]
+town = { radius = 14, colours = [[150, 80, 56], [214, 196, 160], [92, 66, 46]], tower = "spire", houses = "gabled" }
+label_offset = [-100, 20]
+
+# Bayonne, whose yards build for the English king and whose men go whaling.
+[[biscay]]
+name = "Bayonne"
+marker = "4"
+sailors = 18
+faith = "christian"
+shipwright = ["balinger", "cog"]
+landmarks = ["church"]
+town = { radius = 10, colours = [[150, 80, 56], [222, 210, 182], [92, 66, 46]], tower = "spire", houses = "gabled" }
+label_offset = [-100, 0]
+
+# Bilbao, a new town with old iron: Biscayan ore and the wool of Castile go out.
+[[biscay]]
+name = "Bilbao"
+marker = "5"
+sailors = 18
+faith = "christian"
+shipwright = ["balinger", "cog", "nef"]
+amenities = ["market", "shipwright", "inn"]
+landmarks = ["church"]
+town = { radius = 10, colours = "spanish", tower = "spire", houses = "gabled" }
+label_offset = [0, -56]
+
+# A Coruña, where the pilgrims land for Santiago and want feeding.
+[[biscay]]
+name = "A Coruña"
+marker = "6"
+sailors = 14
+faith = "christian"
+shipwright = ["balinger", "caravel"]
+landmarks = ["church", "castle"]
+town = { radius = 10, colours = "spanish", tower = "spire", houses = "gabled" }
+label_offset = [0, -56]
+
+# Porto on the Douro: a merchants' town that builds its own caravels.
+[[biscay]]
+name = "Porto"
+marker = "7"
+sailors = 16
+faith = "christian"
+shipwright = ["caravel", "balinger"]
+landmarks = ["church"]
+town = { radius = 11, colours = "spanish", tower = "spire", houses = "gabled" }
+label_offset = [110, 20]
+
+
+# ------------------------------------------------------------ Iberia and the Strait, c. 1350
+
+# Lisbon on the Tagus: Setúbal salt, the Algarve's figs, and Genoese captains for the king's galleys.
+[[iberia]]
+name = "Lisbon"
+marker = "1"
+sailors = 28
+faith = "christian"
+shipwright = ["caravel", "nef"]
+landmarks = ["church", "castle"]
+town = { radius = 14, colours = "white", tower = "spire", houses = "flat" }
+label_offset = [-110, 10]
+
+# Lagos, a fishing town under the Cape that builds small, fast caravels.
+[[iberia]]
+name = "Lagos"
+marker = "2"
+sailors = 12
+faith = "christian"
+shipwright = ["caravel"]
+amenities = ["market", "shipwright", "inn"]
+landmarks = ["church"]
+town = { radius = 9, colours = "white", tower = "spire", houses = "flat" }
+label_offset = [0, 52]
+
+# Seville, up the Guadalquivir: oil, grain and the Genoese counting houses.
+[[iberia]]
+name = "Seville"
+marker = "3"
+sailors = 28
+faith = "christian"
+shipwright = ["nef", "caravel"]
+landmarks = ["church", "castle"]
+town = { radius = 15, colours = "white", tower = "spire", houses = "flat" }
+label_offset = [110, 0]
+
+# Ceuta, the Marinid gate of Africa: Saharan gold and spice, and coral for sale.
+[[iberia]]
+name = "Ceuta"
+marker = "4"
+sailors = 18
+faith = "islam"
+shipwright = ["caravel"]
+landmarks = ["mosque", "castle"]
+look = "levant"
+town = { radius = 11, colours = "moorish", tower = "minaret", houses = "flat" }
+label_offset = [90, 40]
+
+# Málaga, Granada's port: silk, figs and sugar under the Alcazaba.
+[[iberia]]
+name = "Málaga"
+marker = "5"
+sailors = 20
+faith = "islam"
+shipwright = ["caravel"]
+landmarks = ["mosque", "castle"]
+look = "levant"
+town = { radius = 12, colours = "moorish", tower = "minaret", houses = "flat" }
+label_offset = [0, -56]
+
+# Cartagena, Castile's harbour on the Middle Sea, and its salt.
+[[iberia]]
+name = "Cartagena"
+marker = "6"
+sailors = 12
+faith = "christian"
+shipwright = ["caravel"]
+amenities = ["market", "shipwright", "inn"]
+landmarks = ["church", "castle"]
+town = { radius = 10, colours = "white", tower = "spire", houses = "flat" }
+label_offset = [0, -56]
+
+# Salé on the Bou Regreg, the Marinids' Atlantic port: grain and Genoese buyers.
+[[iberia]]
+name = "Salé"
+marker = "7"
+sailors = 16
+faith = "islam"
+shipwright = ["caravel"]
+landmarks = ["mosque"]
+look = "levant"
+town = { radius = 11, colours = "moorish", tower = "minaret", houses = "flat" }
+label_offset = [-80, -30]

@@ -1,8 +1,16 @@
 # Against the Current
 
-The game opens on a choice of waters: the Red Sea around 1300, or the Narrow Seas (the English Channel and the southern North Sea) around 1350. The seas are not joined yet, so each is a voyage of its own; pick one with Left and Right and Enter, or click it.
+The game opens on a choice of waters: the Red Sea around 1300, or one of four European seas around 1350: the Narrow Seas (the English Channel and the southern North Sea), the Baltic, the Bay of Biscay, and Iberia and the Strait. Pick one with Left and Right and Enter, or click it. The Red Sea is a voyage of its own. The four European seas are one chart cut into sections: sail off the edge of one and you come out on the next, at the same longitude and latitude, with the notice "You sail on into the Baltic." The Narrow Seas join the Baltic round the Skaw and Biscay off Brittany, and Biscay joins Iberia off Portugal. An edge with no sea beyond it holds like a shore.
 
 In the Narrow Seas you start on a raft off the North Foreland and trade between London, Brugge, Southampton, Calais, Harfleur, Bremen and Bristol in wool, wine, salt and Baltic goods, among tides, sandbanks and grey water. Not every port has everything: Calais, the wool Staple, has no shipyard, and Bristol has no counting house. The ships are the north's: the balinger, the cog and the hulk.
+
+The other three European seas:
+
+- **The Baltic.** Start in the Bay of Lübeck and trade grain, herring, furs and wax between Lübeck, Copenhagen, Visby, Danzig, Riga, Stockholm and Kalmar. Kalmar has no counting house. Its yards build the north's ships.
+- **The Bay of Biscay.** Start off Belle-Île and trade Gascon wine and bay salt between Nantes, La Rochelle, Bordeaux, Bayonne, Bilbao, A Coruña and Porto. Bilbao has no counting house. The northern yards build cogs and balingers; Porto and the Spanish ports also build caravels and naves.
+- **Iberia and the Strait.** Start off the Algarve and trade between Lisbon, Lagos, Seville, Ceuta, Málaga, Cartagena and Salé. Lagos and Cartagena have no counting house. Ceuta, Málaga and Salé are Muslim towns, with minarets and the Red Sea's port scenes; the Christian ports are whitewashed under terracotta. The Strait's current runs east into the Mediterranean, so sailing west through it is slow work. Its yards build caravels and naves.
+
+Each sea you reach keeps its own markets, inns and towns, and the merchant ships of every sea you have visited keep sailing while you are elsewhere.
 
 The first Red Sea voyage starts at anchor on a raft. Press Space to get underway, read the wind and current, and trade between five ports: Quseir in the north, Jeddah, Suakin, Massawa, and Aden beyond the strait of Bab al-Mandab. Trade your way up from the raft to a sewn ship of your own, sign on a crew, and put your savings with the Karimi merchants' counting house or into shares in the merchant ships that ply the same sea.
 
@@ -14,7 +22,9 @@ You start with 1,000 coins, five food, and six water. One real second is one hou
 
 Docking opens the port: up to four places along the quay, as tabs (click them, or use Left and Right). Each has a painted scene and a word from whoever keeps it.
 
-- **Market.** Every port sells food, water, salt, cloth, and spices. Prices follow each port's stock against its demand, move with every unit you trade, and drift back toward the port's usual level a little each day as caravans and other ships come and go. Aden, where the India ships unload, has cheap spice and dear water; Quseir sends Egypt's grain and linen down the sea and pays well for pepper.
+- **Market.** Every port sells food and water, and up to six wares of its own: salt, cloth and spices nearly everywhere, and the goods of its region. Grain is cheap at Quseir, Danzig and Salé and dear in the Hijaz, the wine country and the garrison towns; wool goes from England and Castile to the looms of Brugge; herring from the Scania market; furs and wax from Riga and Visby; Swedish and Biscayan iron; Gascon wine; Andalusian oil and fruit; Moroccan leather; Nasrid silk; and in the Red Sea, dates, frankincense and Ethiopian ivory. Prices follow each port's stock against its demand, move with every unit you trade, and drift back toward the port's usual level a little each day as caravans and other ships come and go. The board tells you each good's mood, Wanted, Steady or Glutted, and the merchant names what he is short of and what is piling up.
+- **Rare wares.** Every ware in your hold has a value in every port, even where the market doesn't list it: the port buys it as a rarity. Luxuries such as silk and furs fetch a premium for the first bales; bulk goods such as timber and grain fetch little far from home; and few buyers want either, so the price falls fast as you sell. A port's faith matters too: no Muslim port will buy wine. Sell rare wares from the hold; the merchant mentions the ones he would take.
+- **Special goods.** Some ports keep their best ware back for merchants they know: Aden's frankincense, Massawa's ivory, London's wool, Bordeaux's wine, Bilbao's and Stockholm's iron, Visby's furs, Riga's wax and Málaga's silk. Sell enough there and the merchant brings it out; until then he hints at what it would take.
 - **Shipwright.** Buy a bigger ship, with your old one taken in part exchange at a price that falls with the state of her hull. Buy lumber, or pay the yard to make the hull good. Each port builds what its yards know.
 - **Inn** (the funduq, the merchants' inn of the period's ports). Sign on sailors from the day's pool for a fee, or pay them off. Buy a round to hear what another port is paying.
 - **Counting house.** The Karimi house keeps your account in every port. Deposits earn 0.6% a day. It lends up to a limit set by your ship and your shares, at 1.5% a day; let a debt run far past the limit and the house takes your deposits and then your shares. You can also buy shares in the three merchant ships' ventures. When a ship comes in, she sells her cargo in the real market, and 70% of the profit is paid to the shareholders' accounts; a reef, pirates or spoiled bales cut the value of her shares.
@@ -34,14 +44,42 @@ Trade in lots of 1, 5, 10, or All (in the counting house, 100, 500, or 1,000 coi
 | Balinger | 3,000 | 32 | 30 | 3–8 | one square sail, and sweeps |
 | Cog | 9,000 | 64 | 48 | 8–20 | one square sail |
 | Hulk | 20,000 | 130 | 80 | 18–40 | one great square sail |
+| Caravel | 4,500 | 40 | 34 | 4–10 | two lateens |
+| Nave | 15,000 | 100 | 70 | 14–34 | two great lateens |
 
-The first four sail the Red Sea; the balinger, cog and hulk are built in the Narrow Seas.
+The first four sail the Red Sea. The balinger, cog and hulk are built in the Narrow Seas, the Baltic and northern Biscay. The caravel and nave are built in Iberia, Porto and the Spanish Biscay ports; their lateens point high, which helps against the Strait's current.
 
-Only the raft has a throttle: you paddle with Up and brake with Down. A ship is worked by her sails. Up shakes out a reef and Down takes one in, through full sail, one reef, two reefs and close-reefed. The crew needs time to do it, more when the ship is short-handed, and the sidebar shows the reefing under way. No sail setting stops a ship: to stop, drop the anchor. A ship steers by the water flowing past her rudder, so with little way on she barely answers the helm; the raft turns on the spot. How hard the sails draw depends on the angle between your heading and the wind: square sails drive hardest with the wind behind and cannot sail much closer than a beam reach; the lateen points highest; the raft simply paddles. The sidebar shows how much of her sail is drawing. A keel stops a ship sliding sideways, so a ship crabs far less than the raft. Below her minimum crew a ship is slow and working her tires you; a full crew adds a little speed. Every four sailors eat and drink as much as you, and each is paid 6 coins a day at dawn. If you cannot pay, the unpaid desert. Bigger ships turn slower, shrug off harder shore strikes, and take more lumber to repair at sea.
+Only the raft has a throttle: you paddle with Up and brake with Down. A ship is worked by her sails. Up shakes out a reef and Down takes one in, through full sail, one reef, two reefs and close-reefed. The crew needs time to do it, more when the ship is short-handed, and the sidebar shows the reefing under way. No sail setting stops a ship: to stop, drop the anchor. A ship steers by the water flowing past her rudder, so with little way on she barely answers the helm; the raft turns on the spot. How hard the sails draw depends on the angle between your heading and the wind: square sails drive hardest with the wind behind and can only claw slowly to windward close-hauled, about 68 degrees off the wind, with heavy leeway; the lateen points highest; the raft simply paddles. The sidebar shows how much of her sail is drawing. A keel stops a ship sliding sideways, so a ship crabs far less than the raft. Below her minimum crew a ship is slow and working her tires you; a full crew adds a little speed. Every four sailors eat and drink as much as you, and each is paid 6 coins a day at dawn. If you cannot pay, the unpaid desert. Bigger ships turn slower, shrug off harder shore strikes, and take more lumber to repair at sea.
 
-Supplies have their own storage, and the cargo hold carries trade wares; both grow with a bigger ship (18 stores and 16 bales on the raft).
+### Weather and sail handling
 
-Paddling into strong headwinds and repeatedly using Read the Water build fatigue, which weakens paddling. At 40% hull or below, bailing a leak adds fatigue at sea, even at anchor. Use lumber to repair the hull. Coasting, anchoring with a sound hull, and resting in port reduce fatigue. Health recovers in port when you have both food and water.
+The wind comes in spells, each a few hours to a day or more of game time. Each sea has its own climate: the Red Sea's steady northerly, the Narrow Seas' and the Baltic's fickle westerlies, Biscay's Atlantic north-westerlies and gales, and the Portuguese northerly down Iberia's coast. Within a spell the wind veers or backs and freshens or eases gradually toward the spell's wind, and gusts around it. The helm names the wind from calm to storm and says when it is rising or easing. When a spell brings a markedly different wind, the log says so early enough to act: a fresh or strong breeze making up, a gale, or a storm.
+
+What sail to carry depends on the wind. Each ship carries so much wind at full sail before she is overpressed; the sidebar shows the press on her rig beside how hard her sails draw. Over 100% she heels and sags to leeward and goes slower than she would reefed, and fighting her tires the crew. The press is greatest close-hauled or on a beam reach, and about half that running before the wind. A short-handed or weary crew carries less sail. With a full crew, a cog carries full sail close-hauled up to a moderate breeze. She wants one reef in a fresh breeze, two in a strong breeze, and close-reefed in a gale.
+
+Well overpressed, the rig strains: the log warns that the yard is bending, and if you don't shorten sail something gives. Below a gale, a sail splits and the crew bends on a spare, close-reefed. In a gale or worse, or far overpressed, the mast goes by the board. That damages the hull and leaves a scrap of sail on the stump. Press R with lumber to step a new mast (twice the ship's repair lumber, after the hull is repaired), or any shipwright fits one as part of the yard repair.
+
+Storms are rare. No ship can sail against one: the wind and seas knock her bodily to leeward whatever sail she sets. Run before it close-reefed, or anchor and ride it out. The anchor holds in any weather, though the crew gets no rest while it blows a gale. Carry full sail in a storm and the mast will go within seconds. The raft is blown back however hard you paddle.
+
+Beating to windward is hard work and tires the crew. A day of it in a moderate breeze tires a full crew by about a quarter. So does going aloft to reef or shake out, more the harder it blows. A weary crew reefs slower, drives the ship less hard and carries less sail. Running free, at anchor and in port the crew rests.
+
+Supplies have their own storage, and the cargo hold carries trade wares; both grow with a bigger ship (18 stores and 16 bales on the raft). The sidebar shows how full the hold is and what kinds are aboard; press H, or click it, to open the hold: every ware aboard, what it cost you on average, and, when you are docked at a market, what it sells for here and the gain on each. Sell from it with the Sell buttons, or choose a ware with Up and Down and press S for one or Shift+S for all.
+
+Paddling into strong headwinds, working a ship to windward or under too much sail, handling sail in a blow, and repeatedly using Read the Water build fatigue, which weakens paddling and slows a ship's crew. At 40% hull or below, bailing a leak adds fatigue at sea, even at anchor. Use lumber to repair the hull. Coasting, anchoring with a sound hull, and resting in port reduce fatigue. Health recovers in port when you have both food and water.
+
+## Tuning the game: `data/`
+
+The numbers a designer tunes live in five commented TOML files, read when the game starts. Edit one, restart, and run the tests: `tests/test_data.py` checks that every name the files share points at something real, such as a port that exists, a ship with art, or an industry `town.py` knows.
+
+- `data/goods.toml` lists every good: its base price, whether it is a provision or a ware, its category (foodstuffs, textiles, raw materials or luxuries), how a merchant names it, its icon, the town industries that make it, how long a provision lasts, its rarity (what a port that doesn't list it pays) and what ports of each faith make of it. Under each good, `markets` lists where it can be found: each port's ordinary stock and the demand its buyers absorb. A port that is not listed does not trade the good. A market lists at most six wares. One of them may be its special good, with the conditions that bring it out: units you have sold there, the town's prosperity, or an industry standing in the town.
+- `data/ports.toml` lists every port, sea by sea: its chart marker, faith, idle sailors (which also set its starting prosperity), the ships its yards build, what it offers, its landmarks, and how its town is drawn.
+- `data/ships.toml` gives each rig's drive by the angle off the wind, and every ship's price, hold, stores, crew, rig, drive, the wind she carries at full sail, turning, strength and repair needs.
+- `data/weather.toml` holds the weather: the names of the wind's strengths, how long spells last and how fast the wind follows them, each sea's climate (prevailing wind, how fickle, how strong, how gusty, how often gales and storms come), and what the wind asks of a ship under sail: press and overpressing, strain, split sails and broken masts, the storm's shove, and the fatigue of beating, reefing and fighting too much sail.
+- `data/economy.toml` holds the world economy: the starting purse, the price formula and its limits, the merchants' markup and cut, how fast markets recover, how ports value rare wares, the shipyard's lumber, trade-in and repair costs, wages and the inn, the counting house's rates and credit, the merchant ventures' shares, freight and hazards, how prosperity grows industry, and what merchant skills will do. Each number is explained where it is set.
+
+Merchant skills are plumbed in but not yet earned or hired. Each voyage keeps a level in every category of goods, starting at 0. From the level `economy.toml` sets, the market shows a good's rate (its value at today's stock, before the merchant's markup) beside its mood, and each level lets a big order walk the price less, so a skilled merchant negotiates a large lot nearer the first unit's price.
+
+`gamedata.py` reads the files. A typo in one stops the game with the file and line.
 
 ## Run the prototype
 
@@ -65,6 +103,7 @@ The chart and interface are designed at 2560 × 1440. Resize the window to fit y
 | --- | --- |
 | Up | Raft: paddle forward. Ship: shake out a reef |
 | Down | Raft: brake. Ship: take in a reef. Only the anchor stops a ship |
+| R | Repair the hull with lumber; on a sound hull, step a new mast if she is dismasted |
 | Left / Right | Steer |
 | Space or A | Drop or raise anchor |
 | C | Read the water around you |
@@ -77,7 +116,6 @@ The chart and interface are designed at 2560 × 1440. Resize the window to fit y
 | 1–4 in port | Lot size |
 | B / S in port | A row's first or second action (buy / sell, hire / pay off, deposit / draw, borrow / repay), or click it. Hold to repeat |
 | Shift + B / S or click | As much as you can |
-| R | Repair the hull with lumber |
 | F11 | Toggle full screen |
 | Enter | Restart after the ship breaks or you collapse |
 | Esc | Close the port or quit |
@@ -109,7 +147,7 @@ Around each town stand its industries, on the ground that suits them:
 
 A town supports one industry, and another for every ten points of prosperity. Investment will add more.
 
-Wind shifts during the voyage, and local currents move the raft through stretches of the Red Sea. Press C to watch the water for six seconds, either underway or at anchor. Local foam shows how the water is moving, and the helm reports the flow at your position. On the helm dial, the gilt needle shows your heading, the blue arrow shows which way the wind blows, and a teal arrow shows the current while you read the water. Every vessel flies a red pennant that streams downwind and flutters, rides the swell, and leaves a wake when under way. The speed readout is speed over ground in knots on the compressed game scale. Glancing off the shore at low speed is safe, but a fast strike damages the hull. The chart's frame carries a degree scale for whatever part of the sea is in view.
+The wind shifts with the weather (see above), and local currents move the raft through stretches of the Red Sea. Press C to watch the water for six seconds, either underway or at anchor. Local foam shows how the water is moving, and the helm reports the flow at your position. On the helm dial, the gilt needle shows your heading, the blue arrow shows which way the wind blows, and a teal arrow shows the current while you read the water. Every vessel flies a red pennant that streams downwind and flutters, rides the swell, and leaves a wake when under way. The speed readout is speed over ground in knots on the compressed game scale. Glancing off the shore at low speed is safe, but a fast strike damages the hull. The chart's frame carries a degree scale for whatever part of the sea is in view.
 
 ## Art and the chart
 
@@ -125,14 +163,14 @@ The look takes its cue from 16-bit seafaring games: a dense pixel-art chart, shi
   - a Venetian galea sottile with oar banks, a spur, and a stern awning (14th–16th century).
 
   Add a type with `@ship_type`.
-- `market_art.py` paints the merchant's stall beside each market: an awning in the port's colours, the harbour behind, the merchant at his counter, and goods piled in front. It also writes his greeting from the day's prices. `port_art.py` paints the other three scenes in the same style: a sewn hull on the stocks with the shipwright's adze raised, the funduq's arcaded courtyard at dusk, and the money-changer on his carpet with his balance, coin, ledgers and strongbox. `north_art.py` paints the Narrow Seas' own four under a grey sky: a market stall under a shingled pentice with woolpacks, wine casks, a herring barrel and a steelyard; a clinker cog on the stocks beside a pit-saw and a pitch pot; an alehouse with a hearth, ale casks and a trestle table; and the Italian bankers' room with its chequered counting cloth, jettons and leaded window. The port screen picks the set by the sea's style.
-- `seas.py` holds each sea as data: its chart, bounds, ports (what they stock, build and offer, their town's look and landmarks), currents, merchant ships, chart names, water colours, and the style its towns are built in. A new sea is a new `Sea` and a chart.
+- `market_art.py` paints the merchant's stall beside each market: an awning in the port's colours, the harbour behind, the merchant at his counter, and goods piled in front. It also writes his greeting from the day's prices. `port_art.py` paints the other three scenes in the same style: a sewn hull on the stocks with the shipwright's adze raised, the funduq's arcaded courtyard at dusk, and the money-changer on his carpet with his balance, coin, ledgers and strongbox. `north_art.py` paints the Narrow Seas' own four under a grey sky: a market stall under a shingled pentice with woolpacks, wine casks, a herring barrel and a steelyard; a clinker cog on the stocks beside a pit-saw and a pitch pot; an alehouse with a hearth, ale casks and a trestle table; and the Italian bankers' room with its chequered counting cloth, jettons and leaded window. Iberia's Christian ports use the same four under a hot sky: whitewashed houses, a blue sea, dry hills, and a lateener in the harbour. The port screen picks the set by the port's look: each sea has a style ("levant", "north" or "south"), and a port can override it, as Ceuta, Málaga and Salé do.
+- `seas.py` holds each sea as data: its chart, bounds, ports (read from `data/ports.toml`), currents, merchant ships, chart names, water colours, and the style its towns are built in. A new sea is a new `Sea` and a chart.
 - `terrain.py` paints the chart from its tiles: coasts, banded depths, fringing reefs in warm seas and sand flats in cold ones, field strips and hedgerows, relief shading lit from the north-west, peaks, trees, and port towns with minarets or spires. Its `Camera` picks the part of the chart in view, easing after the ship and snapping to the 3× pixel grid.
 - `close.py` is the close view. It repaints the chart's tiles at 28 art pixels a tile, in chunks of 8 × 8 tiles, a few per frame; until a chunk is ready, the chart's own painting stands in for it. Each chunk is built with whole-surface pygame operations: smoothscaled tile fields, noise, threshold masks and shifted blends. No pixel loop runs in Python. Every chunk is painted with a margin and sampled so that neighbours meet without a seam.
 - `town.py` lays out each port for the close view and paints its buildings. `BUILDINGS` maps each building type to a painter. `INDUSTRIES` lists what each kind of ground can be put to, and `lay_out` places them by the town's prosperity and any investments. A new special building is a painter and a placement rule.
 - `menu.py` draws the opening choice of sea.
-- `ui.py` draws the chart frame with its degree scale, the helm dial, and the ledger sidebar with the ship's log. `port_ui.py` draws the port's four tabs.
-- `vessels.py` sets what each ship carries, needs and costs, and the polar tables for each rig; `bank.py` holds the counting house's account and the merchant ventures.
+- `ui.py` draws the chart frame with its degree scale, the helm dial, and the ledger sidebar with the ship's log. `port_ui.py` draws the port's four tabs, and `hold_ui.py` the hold.
+- `vessels.py` reads the ships and rigs from `data/ships.toml` and works out drive and crew; `weather.py` reads `data/weather.toml`, picks each sea's spells of wind, gusts it, and works out the press on a ship's rig and the storm's shove; `market.py` reads the goods and runs the markets and the hold; `bank.py` holds the counting house's account and the merchant ventures. Their numbers are in `data/`.
 
 ### Chart tiles
 
@@ -168,6 +206,12 @@ The chart labels use medieval Arabic names: Baḥr al-Qulzum for the Red Sea, al
 
 `tools/narrow_seas.py` draws `maps/narrow_seas.txt` from scratch in the same way: landmass polygons in longitude and latitude, tidal flats such as the Wadden Sea and the Goodwin Sands, carved river mouths (Thames, Solent, Severn, Zwin, Seine, Weser), and regional rules for the ground, whose edges wander with smooth noise. Its labels are the period's Latin: Mare Germanicum, Mare Britannicum, Anglia, Flandria, Normannia.
 
+`tools/europe.py` draws the other European sections on the Narrow Seas' grid. Each tile is 0.11° of longitude by 0.10° of latitude, counted from 6.5 W, 55.6 N. A section is a window on that grid: `tools/baltic.py`, `tools/biscay.py` and `tools/iberia.py` each give its corner and size, coastlines, flats, channels kept at least 1.8 tiles wide so the river ports can be reached, port markers and ground rules. Where two sections overlap, as the Baltic and the Narrow Seas do over Jutland and the German Bight, both trace the same coast. A ship needs water two tiles wide to pass, so a one-tile gap between islets looks open on the painted chart but is shut; the tool finds every such narrow and wears away the islet or headland tip beside it until it is open. A sea's `world` and `bounds` in `seas.py` say which sections join. Run it from the repository root:
+
+```bash
+python tools/europe.py baltic maps/baltic.txt
+```
+
 ## Credits
 
-The interface is set in [EB Garamond](https://github.com/georgd/EB-Garamond) by Georg Duffner, bundled in `assets/fonts` under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
+The interface is set in [EB Garamond](https://github.com/georgd/EB-Garamond) by Georg Duffner, bundled in `assets/fonts` under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`). The bundled bold cut has no accented letters, so `ui.Face` borrows them from the regular cut and draws them a pixel heavier.

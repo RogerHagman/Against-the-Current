@@ -3,6 +3,7 @@ import time
 import unittest
 
 import pygame
+from pygame import Vector2
 
 import main as game
 import sailing
@@ -17,9 +18,9 @@ def key(code, mod=0):
 class Script:
     """Feeds the loop one frame's events at a time, records notices, and quits at the end."""
 
-    def __init__(self, steps, start_port=0, coins=None, record=None):
+    def __init__(self, steps, start_port=0, coins=None, record=None, prepare=None):
         self.steps, self.frame, self.notices, self.voyage, self.times = steps, 0, [], None, []
-        self.start_port, self.coins, self.record = start_port, coins, record
+        self.start_port, self.coins, self.record, self.prepare = start_port, coins, record, prepare
         self.real_get, self.real_voyage = pygame.event.get, game.Voyage
 
     def __enter__(self):
@@ -32,6 +33,8 @@ class Script:
                     self.position = self.chart.ports[script.start_port].position
                 if script.coins is not None:
                     self.hold.coins = script.coins
+                if script.prepare:
+                    script.prepare(self)
                 script.voyage = self
 
         def get(*args, **kwargs):
@@ -158,6 +161,65 @@ class Play(unittest.TestCase):
         finally:
             port_ui.SCENES["north"].update(real)
         self.assertEqual(painted, [(tab, "London") for tab in ("market", "shipwright", "inn", "bank")])
+
+    def test_the_desk_follows_the_ship_into_the_next_sea(self):
+        from seas import BISCAY
+        from vessels import COG
+
+        def under_way_off_brittany(voyage):
+            voyage.position = NARROW_SEAS.tile(-5.5, 47.75, voyage.chart.size)
+            voyage.vessel, voyage.crew, voyage.anchored = COG, 10, False
+            voyage.heading = 90
+            voyage.set_wind(Vector2(0, 1.3))
+
+        steps = {3: [key(pygame.K_z)], 40: [key(pygame.K_z)], 60: [key(pygame.K_m)], 66: []}
+        with Script(steps, start_port=None, prepare=under_way_off_brittany) as run:
+            game.main(NARROW_SEAS)
+        self.assertIs(run.voyage.sea, BISCAY)
+        self.assertIn("You sail on into the Bay of Biscay.", run.notices)
+
+    def test_starting_over_after_a_wreck_keeps_trading_in_every_sea_sailed(self):
+        # Biscay's merchants keep sailing after the restart, and dock in markets the new voyage must know.
+        from seas import BISCAY
+        from vessels import COG
+        voyages = []
+
+        def under_way_off_brittany(voyage):
+            voyages.append(voyage)
+            if len(voyages) == 1:
+                voyage.position = NARROW_SEAS.tile(-5.5, 47.75, voyage.chart.size)
+                voyage.vessel, voyage.crew, voyage.anchored = COG, 10, False
+                voyage.heading = 90
+            voyage.set_wind(Vector2(0, 1.3))
+
+        def wreck_in_biscay(run):
+            if run.voyage is voyages[0] and run.voyage.sea is BISCAY:
+                run.voyage.hull = 0
+
+        steps = {60: [key(pygame.K_RETURN)], 90: []}
+        with Script(steps, start_port=None, prepare=under_way_off_brittany, record=wreck_in_biscay) as run:
+            game.main(NARROW_SEAS)
+        self.assertEqual(len(voyages), 2)
+        again = voyages[1]
+        self.assertIs(again.sea, NARROW_SEAS)
+        for port in NARROW_SEAS.ports + BISCAY.ports:
+            self.assertIn(port.name, again.markets)
+            self.assertIn(port.name, again.inns)
+
+    def test_selling_a_rare_ware_from_the_hold(self):
+        from market import GOODS
+        silk, salt = GOODS["silk"], GOODS["salt"]
+
+        def silk_and_salt(voyage):
+            voyage.hold.wares[silk], voyage.hold.wares[salt] = 3, 2
+
+        steps = {5: [key(pygame.K_e)], 8: [key(pygame.K_h)], 10: [key(pygame.K_DOWN)],
+                 12: [key(pygame.K_s)], 14: [key(pygame.K_UP), key(pygame.K_s, pygame.KMOD_SHIFT)], 18: []}
+        with Script(steps) as run:
+            run.prepare = silk_and_salt
+            game.main(RED_SEA)
+        self.assertIn("Sold one unit of silk", "\n".join(run.notices))
+        self.assertEqual((run.voyage.hold.owned(silk), run.voyage.hold.owned(salt)), (2, 0))
 
     def test_quitting_from_the_menu(self):
         with Script({2: [key(pygame.K_ESCAPE)]}, start_port=None) as run:

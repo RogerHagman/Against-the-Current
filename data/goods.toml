@@ -1,0 +1,639 @@
+# Goods: everything bought and sold in the markets.
+#
+# This file is read when the game starts. Edit it freely, then restart; tests/test_data.py checks it.
+# How prices move with stock, the merchants' margins and how fast markets recover are in economy.toml.
+#
+# Each good is a table, [key], and its key is how the rest of the data names it:
+#
+#   name      what the market board calls it ("Spices")
+#   called    how a merchant says it mid-sentence ("Bring me spice and I pay well")
+#   kind      "provision": carried for the voyage, eaten on the way, never sold back. Every port
+#             must sell each provision, or a ship could starve in harbour.
+#             "ware": cargo, bought in one port to sell in another.
+#   category  its trade: "provisions", "foodstuffs", "textiles", "raw materials" or "luxuries".
+#             Recorded for merchant skills to come.
+#   price     the base price in coins: what one unit fetches in a market whose stock exactly meets
+#             its demand. Scarcity and glut move it up and down from here (see economy.toml).
+#   icon      the hold icon drawn for it (ui.py's ICON_ROWS)
+#   about     a line for designers: what the good is and where it comes from
+#   requires  its prerequisite: the town industries (town.py) that produce it. Empty means no
+#             town makes it; it is only ever imported. Informational; a port's special good can be
+#             gated on an industry (see special, below).
+#   rarity    wares only: what a port that doesn't list the good pays for it, as a share of the
+#             rare price (economy.toml, market.rare_stock): 1 for luxuries any town will pay well
+#             for, less for bulk goods few want far from home. Left out: 1.
+#   by_faith  what ports of a faith (ports.toml) pay for it, as a share of the price, listed or
+#             not: { islam = 0.0 } means no Muslim port will buy it at all. Left out: 1.
+#   lasts     provisions only: game hours one unit lasts you alone. Each four sailors eat as
+#             much again (economy.toml, crew.mess).
+#   without   provisions only: health lost per game hour with none left
+#
+# [key.markets] is where the good can be found. Each port lists:
+#
+#   stock     units on the shelves on an ordinary day; the market drifts back to it
+#   demand    the stock the town's buyers comfortably absorb. Below it the good is scarce and
+#             dear ("Wanted"), above it cheap ("Glutted").
+#
+#   special   only on a port's special good: the conditions that bring it to market. Until all
+#             are met the market keeps it back, and its merchant hints at what would change his
+#             mind; once met, it stays on offer. Any of:
+#               sold = 40             you have sold this many units of wares in this port
+#               prosperity = 30       the town's prosperity has reached this
+#               industry = "mine"     the town has this industry standing (town.py)
+#
+# Both are in lots; each lot is economy.toml's market.depth units in the game. A port that is not
+# listed does not trade the good at all. Port names must match ports.toml.
+#
+# A market lists at most six wares, its special good among them; food and water come besides.
+# A port keeps back at most one special good.
+
+
+[food]
+name = "Food"
+called = "food"
+kind = "provision"
+category = "provisions"
+price = 16
+icon = "food"
+about = "Biscuit, grain and salt fish for the voyage. Every port sells it."
+requires = ["windmill", "fishery"]
+lasts = 15
+without = 0.85
+
+[food.markets]
+# The Red Sea
+Jeddah  = { stock = 30, demand = 24 }
+Suakin  = { stock = 24, demand = 25 }
+Massawa = { stock = 28, demand = 21 }
+Quseir  = { stock = 34, demand = 20 }
+Aden    = { stock =  8, demand = 20 }
+# The Narrow Seas
+London      = { stock = 26, demand = 24 }
+Brugge      = { stock = 22, demand = 24 }
+Southampton = { stock = 26, demand = 22 }
+Calais      = { stock = 14, demand = 22 }
+Harfleur    = { stock = 34, demand = 20 }
+Bremen      = { stock = 32, demand = 20 }
+Bristol     = { stock = 24, demand = 22 }
+# The Baltic
+"Lübeck"   = { stock = 24, demand = 22 }
+Copenhagen = { stock = 32, demand = 22 }
+Visby      = { stock = 18, demand = 22 }
+Danzig     = { stock = 36, demand = 22 }
+Riga       = { stock = 22, demand = 20 }
+Stockholm  = { stock = 14, demand = 20 }
+Kalmar     = { stock = 18, demand = 18 }
+# The Bay of Biscay
+Nantes        = { stock = 24, demand = 22 }
+"La Rochelle" = { stock = 22, demand = 22 }
+Bordeaux      = { stock = 32, demand = 24 }
+Bayonne       = { stock = 18, demand = 20 }
+Bilbao        = { stock = 16, demand = 20 }
+"A Coruña"    = { stock = 14, demand = 22 }
+Porto         = { stock = 22, demand = 20 }
+# Iberia and the Strait
+Lisbon    = { stock = 24, demand = 22 }
+Lagos     = { stock = 20, demand = 18 }
+Seville   = { stock = 32, demand = 24 }
+Ceuta     = { stock = 16, demand = 20 }
+"Málaga"  = { stock = 22, demand = 20 }
+Cartagena = { stock = 16, demand = 18 }
+"Salé"    = { stock = 30, demand = 20 }
+
+[water]
+name = "Water"
+called = "fresh water"
+kind = "provision"
+category = "provisions"
+price = 12
+icon = "water"
+about = "Fresh water in casks. Every port sells it."
+requires = []
+lasts = 10
+without = 1.65
+
+[water.markets]
+# The Red Sea
+Jeddah  = { stock = 32, demand = 24 }
+Suakin  = { stock = 20, demand = 24 }
+Massawa = { stock = 25, demand = 21 }
+Quseir  = { stock = 22, demand = 22 }
+Aden    = { stock =  8, demand = 22 }
+# The Narrow Seas
+London      = { stock = 28, demand = 24 }
+Brugge      = { stock = 24, demand = 24 }
+Southampton = { stock = 26, demand = 22 }
+Calais      = { stock = 18, demand = 22 }
+Harfleur    = { stock = 24, demand = 22 }
+Bremen      = { stock = 26, demand = 22 }
+Bristol     = { stock = 28, demand = 22 }
+# The Baltic
+"Lübeck"   = { stock = 26, demand = 22 }
+Copenhagen = { stock = 24, demand = 22 }
+Visby      = { stock = 20, demand = 22 }
+Danzig     = { stock = 26, demand = 22 }
+Riga       = { stock = 24, demand = 20 }
+Stockholm  = { stock = 26, demand = 20 }
+Kalmar     = { stock = 22, demand = 18 }
+# The Bay of Biscay
+Nantes        = { stock = 26, demand = 22 }
+"La Rochelle" = { stock = 24, demand = 22 }
+Bordeaux      = { stock = 30, demand = 22 }
+Bayonne       = { stock = 24, demand = 20 }
+Bilbao        = { stock = 26, demand = 20 }
+"A Coruña"    = { stock = 22, demand = 20 }
+Porto         = { stock = 26, demand = 20 }
+# Iberia and the Strait
+Lisbon    = { stock = 26, demand = 22 }
+Lagos     = { stock = 22, demand = 18 }
+Seville   = { stock = 26, demand = 22 }
+Ceuta     = { stock = 22, demand = 20 }
+"Málaga"  = { stock = 24, demand = 20 }
+Cartagena = { stock = 20, demand = 18 }
+"Salé"    = { stock = 20, demand = 20 }
+
+[salt]
+name = "Salt"
+called = "salt"
+kind = "ware"
+category = "foodstuffs"
+price = 46
+icon = "salt"
+about = "Bay salt and rock salt: cheap where it is panned, dear where fish and meat are cured."
+requires = ["salt_pans"]
+rarity = 0.6
+
+[salt.markets]
+# The Red Sea
+Jeddah  = { stock =  7, demand = 15 }
+Suakin  = { stock = 23, demand = 15 }
+Massawa = { stock = 16, demand = 15 }
+Quseir  = { stock = 12, demand = 15 }
+Aden    = { stock =  6, demand = 15 }
+# The Narrow Seas
+London      = { stock =  8, demand = 15 }
+Brugge      = { stock = 16, demand = 15 }
+Southampton = { stock = 10, demand = 15 }
+Calais      = { stock = 14, demand = 15 }
+Harfleur    = { stock = 26, demand = 15 }
+Bremen      = { stock = 28, demand = 15 }
+Bristol     = { stock = 12, demand = 15 }
+# The Baltic
+"Lübeck"   = { stock = 32, demand = 16 }
+Copenhagen = { stock = 10, demand = 15 }
+Visby      = { stock = 14, demand = 15 }
+Danzig     = { stock =  8, demand = 15 }
+Riga       = { stock =  4, demand = 15 }
+Stockholm  = { stock =  8, demand = 15 }
+Kalmar     = { stock =  8, demand = 14 }
+# The Bay of Biscay
+Nantes        = { stock = 34, demand = 16 }
+"La Rochelle" = { stock = 30, demand = 16 }
+Bordeaux      = { stock = 10, demand = 15 }
+Bayonne       = { stock = 12, demand = 15 }
+Bilbao        = { stock = 10, demand = 15 }
+"A Coruña"    = { stock = 12, demand = 14 }
+Porto         = { stock = 14, demand = 15 }
+# Iberia and the Strait
+Lisbon    = { stock = 24, demand = 16 }
+Lagos     = { stock = 18, demand = 14 }
+Seville   = { stock = 16, demand = 15 }
+Ceuta     = { stock = 12, demand = 15 }
+"Málaga"  = { stock = 14, demand = 15 }
+Cartagena = { stock = 22, demand = 15 }
+"Salé"    = { stock = 10, demand = 14 }
+
+[cloth]
+name = "Cloth"
+called = "cloth"
+kind = "ware"
+category = "textiles"
+price = 62
+icon = "cloth"
+about = "Woollens and linens. The north's great export."
+requires = ["tenter_yard"]
+rarity = 0.8
+
+[cloth.markets]
+# The Red Sea
+Jeddah  = { stock = 21, demand = 14 }
+Suakin  = { stock =  7, demand = 15 }
+Massawa = { stock =  8, demand = 16 }
+Quseir  = { stock = 24, demand = 14 }
+Aden    = { stock = 22, demand = 14 }
+# The Narrow Seas
+London      = { stock = 14, demand = 14 }
+Brugge      = { stock = 28, demand = 14 }
+Southampton = { stock = 12, demand = 14 }
+Calais      = { stock = 12, demand = 14 }
+Harfleur    = { stock = 10, demand = 14 }
+Bremen      = { stock =  6, demand = 15 }
+Bristol     = { stock = 26, demand = 14 }
+# The Baltic
+"Lübeck"   = { stock = 12, demand = 15 }
+Copenhagen = { stock = 10, demand = 14 }
+Visby      = { stock = 18, demand = 14 }
+Danzig     = { stock =  8, demand = 15 }
+Riga       = { stock =  8, demand = 14 }
+Stockholm  = { stock =  8, demand = 14 }
+Kalmar     = { stock = 10, demand = 13 }
+# The Bay of Biscay
+Nantes        = { stock = 12, demand = 14 }
+"La Rochelle" = { stock = 12, demand = 14 }
+Bordeaux      = { stock =  8, demand = 15 }
+Bayonne       = { stock = 10, demand = 14 }
+Bilbao        = { stock = 16, demand = 14 }
+"A Coruña"    = { stock = 10, demand = 14 }
+Porto         = { stock = 10, demand = 14 }
+# Iberia and the Strait
+Lisbon    = { stock = 12, demand = 15 }
+Lagos     = { stock =  8, demand = 13 }
+Seville   = { stock = 12, demand = 15 }
+Ceuta     = { stock = 14, demand = 14 }
+"Málaga"  = { stock = 20, demand = 14 }
+Cartagena = { stock =  8, demand = 13 }
+"Salé"    = { stock = 10, demand = 14 }
+
+[spices]
+name = "Spices"
+called = "spice"
+kind = "ware"
+category = "luxuries"
+price = 90
+icon = "spices"
+about = "Pepper, ginger and cinnamon from the Indies. No port grows it: it comes in at Aden."
+requires = []
+rarity = 1.0
+
+[spices.markets]
+# The Red Sea
+Jeddah  = { stock = 14, demand = 12 }
+Suakin  = { stock =  5, demand = 15 }
+Massawa = { stock = 20, demand = 13 }
+Quseir  = { stock =  4, demand = 16 }
+Aden    = { stock = 30, demand = 12 }
+# The Narrow Seas
+London      = { stock =  6, demand = 14 }
+Brugge      = { stock = 24, demand = 12 }
+Southampton = { stock = 18, demand = 13 }
+Calais      = { stock =  8, demand = 14 }
+Harfleur    = { stock =  6, demand = 15 }
+Bremen      = { stock =  4, demand = 16 }
+Bristol     = { stock =  4, demand = 16 }
+# The Baltic
+"Lübeck"   = { stock =  8, demand = 14 }
+Copenhagen = { stock =  6, demand = 12 }
+Visby      = { stock = 14, demand = 12 }
+Danzig     = { stock =  4, demand = 12 }
+Riga       = { stock =  3, demand = 12 }
+Stockholm  = { stock =  4, demand = 12 }
+Kalmar     = { stock =  4, demand = 12 }
+# The Bay of Biscay
+Nantes        = { stock =  6, demand = 13 }
+"La Rochelle" = { stock =  6, demand = 13 }
+Bordeaux      = { stock =  6, demand = 13 }
+Bayonne       = { stock =  6, demand = 12 }
+Bilbao        = { stock =  6, demand = 12 }
+"A Coruña"    = { stock =  6, demand = 12 }
+Porto         = { stock =  8, demand = 12 }
+# Iberia and the Strait
+Lisbon    = { stock = 10, demand = 13 }
+Lagos     = { stock =  6, demand = 12 }
+Seville   = { stock = 12, demand = 14 }
+Ceuta     = { stock = 22, demand = 13 }
+"Málaga"  = { stock = 14, demand = 13 }
+Cartagena = { stock =  6, demand = 12 }
+"Salé"    = { stock = 16, demand = 12 }
+
+[grain]
+name = "Grain"
+called = "grain"
+kind = "ware"
+category = "foodstuffs"
+price = 30
+icon = "grain"
+about = "Wheat, barley and rye by the shipload. Cheap where it grows, and dear in the wine country, the garrison towns and the Hijaz."
+requires = ["windmill"]
+rarity = 0.5
+
+[grain.markets]
+# The Red Sea
+Jeddah  = { stock =  6, demand = 18 }
+Suakin  = { stock = 14, demand = 14 }
+Massawa = { stock = 16, demand = 12 }
+Quseir  = { stock = 34, demand = 14 }
+Aden    = { stock =  8, demand = 16 }
+# The Narrow Seas
+London   = { stock = 12, demand = 18 }
+Calais   = { stock =  6, demand = 18 }
+Harfleur = { stock = 34, demand = 14 }
+Bremen   = { stock = 24, demand = 14 }
+# The Baltic
+"Lübeck"   = { stock = 12, demand = 16 }
+Copenhagen = { stock = 12, demand = 14 }
+Visby      = { stock =  8, demand = 14 }
+Danzig     = { stock = 36, demand = 12 }
+Stockholm  = { stock =  4, demand = 16 }
+# The Bay of Biscay
+Nantes        = { stock = 24, demand = 14 }
+"La Rochelle" = { stock =  8, demand = 16 }
+Bordeaux      = { stock =  6, demand = 18 }
+Bilbao        = { stock =  6, demand = 16 }
+"A Coruña"    = { stock =  6, demand = 16 }
+# Iberia and the Strait
+Lisbon  = { stock =  6, demand = 18 }
+Seville = { stock = 24, demand = 14 }
+Ceuta   = { stock = 10, demand = 14 }
+"Salé"  = { stock = 36, demand = 12 }
+
+[dates]
+name = "Dates"
+called = "dates"
+kind = "ware"
+category = "foodstuffs"
+price = 28
+icon = "dates"
+about = "The Hijaz's palm groves. Cheap at Jeddah, wanted across the sea."
+requires = ["palm_grove"]
+rarity = 0.6
+
+[dates.markets]
+# The Red Sea
+Jeddah  = { stock = 30, demand = 12 }
+Suakin  = { stock =  6, demand = 14 }
+Massawa = { stock =  6, demand = 12 }
+
+[frankincense]
+name = "Frankincense"
+called = "frankincense"
+kind = "ware"
+category = "luxuries"
+price = 100
+icon = "frankincense"
+about = "Resin from the Arabian groves, landed at Aden and burned in every church and mosque."
+requires = ["incense_grove"]
+rarity = 1.0
+
+[frankincense.markets]
+# The Red Sea
+Jeddah = { stock =  8, demand = 12 }
+Quseir = { stock =  3, demand = 14 }
+Aden   = { stock = 28, demand = 10, special = { sold = 40 } }
+
+[ivory]
+name = "Ivory"
+called = "ivory"
+kind = "ware"
+category = "luxuries"
+price = 130
+icon = "ivory"
+about = "Tusks from the Ethiopian interior, shipped from Massawa and Suakin to Egypt and India."
+requires = []
+rarity = 1.0
+
+[ivory.markets]
+# The Red Sea
+Suakin  = { stock = 10, demand =  8 }
+Massawa = { stock = 26, demand =  8, special = { sold = 30 } }
+Quseir  = { stock =  2, demand = 10 }
+Aden    = { stock =  3, demand = 12 }
+
+[wool]
+name = "Wool"
+called = "wool"
+kind = "ware"
+category = "textiles"
+price = 52
+icon = "wool"
+about = "English and Castilian fleeces for the looms of Flanders. Exported through the staple at Calais."
+requires = ["sheepfold"]
+rarity = 0.6
+
+[wool.markets]
+# The Narrow Seas
+London = { stock = 32, demand = 12, special = { sold = 60 } }
+Brugge = { stock =  4, demand = 18 }
+Calais = { stock = 34, demand = 14 }
+# The Bay of Biscay
+Bilbao = { stock = 28, demand = 12 }
+# Iberia and the Strait
+Cartagena = { stock = 20, demand = 10 }
+
+[wine]
+name = "Wine"
+called = "wine"
+kind = "ware"
+category = "foodstuffs"
+price = 56
+icon = "wine"
+about = "Gascon claret from Bordeaux and La Rochelle, and the wines of Portugal and Andalusia. The north drinks what it cannot grow."
+requires = ["vineyard"]
+rarity = 0.8
+by_faith = { islam = 0.0 }  # the Prophet's law: no Muslim port will buy it
+
+[wine.markets]
+# The Narrow Seas
+London      = { stock =  6, demand = 18 }
+Southampton = { stock =  8, demand = 16 }
+Harfleur    = { stock = 12, demand = 14 }
+Bremen      = { stock =  5, demand = 12 }
+Bristol     = { stock =  6, demand = 16 }
+# The Baltic
+"Lübeck" = { stock =  4, demand = 12 }
+# The Bay of Biscay
+Nantes        = { stock = 16, demand = 12 }
+"La Rochelle" = { stock = 15, demand = 12 }
+Bordeaux      = { stock = 40, demand = 12, special = { sold = 30 } }
+Bayonne       = { stock = 14, demand = 12 }
+"A Coruña"    = { stock = 10, demand = 12 }
+Porto         = { stock = 18, demand = 12 }
+# Iberia and the Strait
+Lisbon = { stock = 20, demand = 12 }
+Lagos  = { stock = 10, demand = 10 }
+
+[herring]
+name = "Herring"
+called = "herring"
+kind = "ware"
+category = "foodstuffs"
+price = 40
+icon = "herring"
+about = "Salted in barrels at the Scania market and in the Narrow Seas. It needs salt, and Lent needs it."
+requires = ["fishery"]
+rarity = 0.6
+
+[herring.markets]
+# The Narrow Seas
+Calais = { stock =  8, demand = 12 }
+Bremen = { stock = 20, demand = 14 }
+# The Baltic
+"Lübeck"   = { stock = 16, demand = 14 }
+Copenhagen = { stock = 36, demand = 12 }
+Stockholm  = { stock =  8, demand = 12 }
+Kalmar     = { stock = 12, demand = 10 }
+# The Bay of Biscay
+Nantes = { stock =  8, demand = 12 }
+
+[iron]
+name = "Iron"
+called = "iron"
+kind = "ware"
+category = "raw materials"
+price = 60
+icon = "iron"
+about = "Swedish osmund iron and Biscayan ore, for anchors, nails and arms."
+requires = ["mine"]
+rarity = 0.6
+
+[iron.markets]
+# The Baltic
+Copenhagen = { stock =  6, demand = 10 }
+Stockholm  = { stock = 32, demand = 10, special = { sold = 40 } }
+Kalmar     = { stock = 12, demand = 10 }
+# The Bay of Biscay
+"La Rochelle" = { stock =  6, demand = 10 }
+Bordeaux      = { stock =  6, demand = 10 }
+Bayonne       = { stock = 14, demand = 10 }
+Bilbao        = { stock = 34, demand = 10, special = { sold = 40 } }
+# Iberia and the Strait
+Cartagena = { stock =  6, demand = 10 }
+
+[furs]
+name = "Furs"
+called = "furs"
+kind = "ware"
+category = "luxuries"
+price = 110
+icon = "furs"
+about = "Squirrel, marten and sable from Novgorod, through Riga and Visby."
+requires = []
+rarity = 1.0
+
+[furs.markets]
+# The Narrow Seas
+Brugge = { stock =  4, demand = 10 }
+# The Baltic
+Visby = { stock = 26, demand =  8, special = { sold = 40 } }
+Riga  = { stock = 11, demand =  8 }
+
+[wax]
+name = "Wax"
+called = "wax"
+kind = "ware"
+category = "raw materials"
+price = 80
+icon = "wax"
+about = "Beeswax from the Livonian and Prussian forests, for church candles and seals."
+requires = []
+rarity = 0.8
+
+[wax.markets]
+# The Narrow Seas
+Brugge = { stock =  4, demand = 12 }
+# The Baltic
+Visby  = { stock = 10, demand =  8 }
+Danzig = { stock = 10, demand =  8 }
+Riga   = { stock = 26, demand =  8, special = { sold = 40 } }
+
+[timber]
+name = "Timber"
+called = "timber"
+kind = "ware"
+category = "raw materials"
+price = 34
+icon = "timber"
+about = "Prussian oak, pine and pitch for shipyards that have felled their own woods."
+requires = ["lumber_camp"]
+rarity = 0.4
+
+[timber.markets]
+# The Narrow Seas
+Harfleur = { stock =  6, demand = 12 }
+# The Baltic
+Danzig = { stock = 30, demand = 10 }
+Riga   = { stock = 24, demand = 10 }
+Kalmar = { stock = 16, demand =  8 }
+# The Bay of Biscay
+Bayonne = { stock = 20, demand = 10 }
+# Iberia and the Strait
+"Salé" = { stock =  6, demand = 10 }
+
+[oil]
+name = "Olive oil"
+called = "oil"
+kind = "ware"
+category = "foodstuffs"
+price = 50
+icon = "oil"
+about = "Andalusian oil, for the kitchen, the lamp and the fuller's vat."
+requires = []
+rarity = 0.7
+
+[oil.markets]
+# The Narrow Seas
+Southampton = { stock = 10, demand = 12 }
+Bristol     = { stock =  4, demand = 10 }
+# The Bay of Biscay
+"A Coruña" = { stock =  6, demand = 10 }
+Porto      = { stock = 10, demand = 10 }
+# Iberia and the Strait
+Lagos    = { stock = 12, demand = 10 }
+Seville  = { stock = 40, demand = 12 }
+Ceuta    = { stock =  8, demand = 10 }
+"Málaga" = { stock = 20, demand = 12 }
+
+[fruit]
+name = "Fruit"
+called = "figs and raisins"
+kind = "ware"
+category = "foodstuffs"
+price = 44
+icon = "fruit"
+about = "Figs, raisins and almonds from the Algarve and Granada."
+requires = []
+rarity = 0.8
+
+[fruit.markets]
+# The Narrow Seas
+Bristol = { stock =  4, demand = 10 }
+# The Bay of Biscay
+Porto = { stock = 12, demand = 10 }
+# Iberia and the Strait
+Lagos     = { stock = 26, demand = 10 }
+"Málaga"  = { stock = 36, demand = 12 }
+Cartagena = { stock = 14, demand = 10 }
+
+[silk]
+name = "Silk"
+called = "silk"
+kind = "ware"
+category = "luxuries"
+price = 140
+icon = "silk"
+about = "Nasrid silk from Málaga's looms: the dearest thing in the West's markets."
+requires = []
+rarity = 1.0
+
+[silk.markets]
+# The Narrow Seas
+Southampton = { stock =  4, demand = 10 }
+# Iberia and the Strait
+Lisbon   = { stock =  4, demand = 10 }
+"Málaga" = { stock = 26, demand =  8, special = { sold = 40 } }
+
+[leather]
+name = "Leather"
+called = "leather"
+kind = "ware"
+category = "textiles"
+price = 64
+icon = "leather"
+about = "Moroccan hides and tanned leather from Ceuta and Salé."
+requires = []
+rarity = 0.7
+
+[leather.markets]
+# Iberia and the Strait
+Seville = { stock =  6, demand = 10 }
+Ceuta   = { stock = 22, demand =  8 }
+"Salé"  = { stock = 24, demand =  8 }
