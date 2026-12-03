@@ -124,6 +124,14 @@ The benchmark has three options:
 
 `tools/benchmark_charts.py docs/benchmarks/<version>` draws before-and-after graphs from a folder of `before-*.csv` and `after-*.csv` files. Each version's results are in [CHANGELOG.md](CHANGELOG.md).
 
+To compare two runs, such as your machine and a friend's, keep each `.txt` report beside its `.csv` (the report gives the screen's refresh rate) and run:
+
+```sh
+.venv/bin/python tools/benchmark_charts.py --compare mine.csv friends.csv --names Me Friend --out docs/benchmarks/machines
+```
+
+This writes `compare-tail.svg` (the slow frames, median to worst) and `compare-timeline.svg` (every frame through the run). [docs/benchmarks/machines](docs/benchmarks/machines) holds the first comparison.
+
 | Key | Action |
 | --- | --- |
 | Up | Raft: paddle forward. Ship: shake out a reef |
