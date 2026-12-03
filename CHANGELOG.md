@@ -2,6 +2,12 @@
 
 Every version of Against the Current, newest first. Each versioned commit adds its entry here.
 
+## 0.12 — 2026-12-03: Sound library for sea, weather, and harbor
+
+- Added 31 sound effects and ambience recordings. The library covers open water, shoreline, gulls, markets, taverns, oars, and trades.
+- Added gentle breeze, storm wind, gusts, light and heavy rain, and distant thunder, plus cues for rigging strain, sail damage, mooring, pier footsteps, and cargo handling.
+- The [audio cue sheets](assets/audio/README.txt) list durations, intended uses, and credits. In-game playback and music are future work.
+
 ## 0.11 — 2026-12-03: Smoother frames, and a benchmark anyone can run
 
 ### Playing
