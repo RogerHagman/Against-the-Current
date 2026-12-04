@@ -17,10 +17,12 @@ supplies = { food = 5, water = 6 }   # provisions aboard the raft, by good (good
 
 # ---------------------------------------------------------------- markets
 #
-# A unit's price follows how far the market's stock is from its demand (goods.toml):
+# A unit's price compounds what the port makes of the good with how much of it is on the shelf:
 #
+#   standard = base price here * rarity           (goods.toml; [rarity] below)
+#   value    = standard * level * faith * swing    (level: [trades] below; faith: goods.toml by_faith)
 #   scarcity = (demand - stock) / demand
-#   value    = price * (1 + scarcity * swing), held between price * cheapest and price * dearest
+#   swing    = 1 + scarcity * swing, held between cheapest and dearest
 #
 # With the defaults, a market with no stock at all values a good at 1.65 times its price; one with
 # half again its demand, at about 0.68 times; past that the floor holds it at 0.65 times. You pay the value of the stock left on the shelf, plus the merchant's markup;
@@ -44,8 +46,47 @@ glutted_above = 1.2   # and "Glutted" when it is over this share
 # rarity. It pays as if it held rare_stock lots against a demand of rare_demand: with the defaults,
 # the first bales fetch a premium, and the price falls fast as you sell more, since few buyers want
 # it. What you sell drifts away day by day like any market's stock. Rare wares are sold from the hold.
-rare_stock = 1
-rare_demand = 2
+rare_stock = 2
+rare_demand = 3
+
+
+# ---------------------------------------------------------------- rarity
+#
+# How rare a good is in a port multiplies its base price there. goods.toml can name a port's rarity
+# for a good; otherwise it is worked out from where the good is listed (see goods.toml, rarity).
+
+[rarity]
+levels = [["plentiful", 0.85], ["common", 1.0], ["scarce", 1.15], ["rare", 1.2], ["exotic", 1.4]]
+plentiful_at = 1.3    # a market stocking this share of its demand or more makes the good: plentiful
+scarce_below = 0.34   # a good listed in fewer than this share of its sea's ports is scarce where listed
+
+
+# ---------------------------------------------------------------- trades
+#
+# Every good belongs to a trade (goods.toml, category), and every port keeps a price level, a
+# share of the ordinary, for each trade and for each good it deals in. They start at 1 (100%).
+#
+#   A trade's level moves with booms and slumps, its town's fortunes and its nation's customs.
+#   Each move carries spread of itself to every good of the trade in that port at once.
+#   A good's level moves with the trade you do in it, and carries pull of that to its trade.
+#   Every day each level closes settle of its gap to where it rests: a trade rests at 1, nudged
+#   by its town and its customs; a good rests at 1 + spread * (its trade's level - 1).
+#
+# Without a merchant's skill in a trade you see only a market's mood; see [skills].
+
+[trades]
+names = { provisions = "Provisions", foodstuffs = "Foodstuffs", textiles = "Textiles", "raw materials" = "Raw materials", luxuries = "Luxuries" }
+spread = 0.5          # share of a trade's move its goods take
+pull = 0.25           # share of a good's move its trade takes
+settle = 0.05         # share of the gap back to rest each level closes a day
+lowest = 0.5          # no level falls below this...
+highest = 2.0         # ...or rises above this
+boom_chance = 0.006   # chance each port's trades meet a boom or slump on a given day
+boom = [0.1, 0.3]     # how far a boom raises a trade's level, or a slump lowers it
+per_unit = 0.001      # how far each unit you sell lowers a good's level in that port, or each you buy raises it
+burden_sag = 0.15     # a nation whose customs strangle trade rests its trades this much lower
+# A town's prosperity level moves where its luxury trade rests: rich towns pay more for fine things.
+luxuries = { ruined = -0.15, poor = -0.08, steady = 0.0, thriving = 0.08, rich = 0.15 }
 
 
 # ---------------------------------------------------------------- the shipwright
@@ -252,6 +293,7 @@ news = "The plague came to {port}: {dead} dead."
 chance = 0.0003
 people = [0.15, 0.4]
 prosperity = 3
+trades = { provisions = -0.1, foodstuffs = -0.1, textiles = -0.1, "raw materials" = -0.1, luxuries = -0.1 }  # fewer buyers
 
 [[towns.disasters]]
 what = "famine"
@@ -259,6 +301,7 @@ news = "Famine in {port}: {dead} dead of hunger."
 chance = 0.0005
 people = [0.03, 0.08]
 prosperity = 2
+trades = { provisions = 0.3, foodstuffs = 0.25 }
 
 [[towns.disasters]]
 what = "fire"
@@ -266,16 +309,18 @@ news = "Fire swept through {port}, and {dead} died."
 chance = 0.0005
 people = [0.0, 0.01]
 prosperity = 3
+trades = { "raw materials" = 0.2, textiles = 0.1 }  # timber and cloth to rebuild
 
 
 # ---------------------------------------------------------------- merchant skills
 #
-# Each voyage keeps a skill level for every category of goods (goods.toml's category). Skills are
-# not yet earned or hired, so every voyage stays at the starting level; these set what the levels
-# will do once they are.
+# Each voyage keeps a skill level for every trade (goods.toml's category). You can't yet earn a
+# level yourself; a bookkeeper hired at the inn lends you his in every trade for as long as you
+# pay him.
 #
-# Without the skill, a market tells you only its mood: "Wanted", "Steady" or "Glutted". With it,
-# the market rate shows too: what a unit is worth at today's stock, before the merchant's markup.
+# Without the skill, a market tells you only its mood: "Wanted", "Steady" or "Glutted", and how
+# much is on the shelf. With it you read its books: the market rate, the good's base price here,
+# its rarity, what you'd pay and be paid as a share of that, and how its trade stands.
 
 [skills]
 start = 0             # every category's level on a new voyage
@@ -284,3 +329,5 @@ bulk_per_level = 0.2  # each level takes this share off how far a big order walk
                       # by unit, so a skilled buyer negotiates a large lot nearer the first unit's
                       # price. Level 0 pays the full walk; five levels at 0.2 would buy it all at
                       # one price.
+bookkeeper = { level = 1, fee = 80, wage = 12 }  # his skill in every trade, his fee to sign
+                                                  # on at the inn, and his wage, paid at dawn

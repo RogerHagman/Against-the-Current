@@ -50,7 +50,8 @@ def voyage_made(towns, port, profit, lost=False):
 
 def new_day(prosperity, population, day, random):
     """A day in every town of the world: people grow or dwindle, prosperity settles toward the ordinary,
-    and disasters strike. Returns (port, news, dead) for each disaster."""
+    and disasters strike. Returns (port, news, dead, disaster) for each disaster, the last its [[towns.disasters]]
+    table: what it does to the town's trades is the voyage's to apply (trades.py)."""
     struck = []
     for name, place in PLACES.items():
         prosperity.setdefault(name, place.sailors)
@@ -66,6 +67,6 @@ def new_day(prosperity, population, day, random):
                 dead = round(population[name] * random.uniform(*disaster["people"]))
                 population[name] = max(1.0, population[name] - dead)
                 prosper(prosperity, name, -disaster["prosperity"])
-                struck.append((name, disaster["news"].format(port=name, dead=f"{dead:,}"), dead))
+                struck.append((name, disaster["news"].format(port=name, dead=f"{dead:,}"), dead, disaster))
                 break
     return struck

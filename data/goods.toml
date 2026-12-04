@@ -10,18 +10,22 @@
 #   kind      "provision": carried for the voyage, eaten on the way, never sold back. Every port
 #             must sell each provision, or a ship could starve in harbour.
 #             "ware": cargo, bought in one port to sell in another.
-#   category  its trade: "provisions", "foodstuffs", "textiles", "raw materials" or "luxuries".
-#             Recorded for merchant skills to come.
-#   price     the base price in coins: what one unit fetches in a market whose stock exactly meets
-#             its demand. Scarcity and glut move it up and down from here (see economy.toml).
+#   category  its trade: "provisions", "foodstuffs", "textiles", "raw materials" or "luxuries"
+#             (economy.toml, [trades]). Each port keeps a level for each trade: a boom, a slump,
+#             a famine or a heavy duty moves the trade, and the trade carries part of that to each
+#             of its goods there; a run on one good carries part of it back to its trade. Merchant
+#             skills are kept by trade too.
+#   price     the base price in coins: what one unit fetches in a common market whose stock exactly
+#             meets its demand, at an ordinary price level. A port can set its own (price, below).
+#             Its rarity there, its price level and scarcity or glut move it from here (economy.toml).
 #   icon      the hold icon drawn for it (ui.py's ICON_ROWS)
 #   about     a line for designers: what the good is and where it comes from
 #   requires  its prerequisite: the town industries (town.py) that produce it. Empty means no
 #             town makes it; it is only ever imported. Informational; a port's special good can be
 #             gated on an industry (see special, below).
-#   rarity    wares only: what a port that doesn't list the good pays for it, as a share of the
-#             rare price (economy.toml, market.rare_stock): 1 for luxuries any town will pay well
-#             for, less for bulk goods few want far from home. Left out: 1.
+#   abroad    wares only: what a port that doesn't list the good makes of it, as a share of its
+#             price there: 1 for luxuries any town will pay well for, less for bulk goods few want
+#             far from home. Left out: 1. (The port's rarity multiplier comes on top.)
 #   by_faith  what ports of a faith (ports.toml) pay for it, as a share of the price, listed or
 #             not: { islam = 0.0 } means no Muslim port will buy it at all. Left out: 1.
 #   lasts     provisions only: game hours one unit lasts you alone. Each four sailors eat as
@@ -33,6 +37,11 @@
 #   stock     units on the shelves on an ordinary day; the market drifts back to it
 #   demand    the stock the town's buyers comfortably absorb. Below it the good is scarce and
 #             dear ("Wanted"), above it cheap ("Glutted").
+#   price     optional: the good's base price in this port, when it differs from the good's own.
+#   rarity    optional: the good's rarity here, one of economy.toml's [rarity] levels. Left out,
+#             it is worked out: "plentiful" where the port makes it (its special good, or a stock
+#             well over demand), "scarce" where few ports of the sea list it, else "common". A port
+#             that doesn't list a ware buys it as "rare", or "exotic" if no port of its sea lists it.
 #
 #   special   only on a port's special good: the conditions that bring it to market. Until all
 #             are met the market keeps it back, and its merchant hints at what would change his
@@ -161,7 +170,7 @@ price = 46
 icon = "salt"
 about = "Bay salt and rock salt: cheap where it is panned, dear where fish and meat are cured."
 requires = ["salt_pans"]
-rarity = 0.6
+abroad = 0.6
 
 [salt.markets]
 # The Red Sea
@@ -212,7 +221,7 @@ price = 62
 icon = "cloth"
 about = "Woollens and linens. The north's great export."
 requires = ["tenter_yard"]
-rarity = 0.8
+abroad = 0.8
 
 [cloth.markets]
 # The Red Sea
@@ -263,7 +272,7 @@ price = 90
 icon = "spices"
 about = "Pepper, ginger and cinnamon from the Indies. No port grows it: it comes in at Aden."
 requires = []
-rarity = 1.0
+abroad = 1.0
 
 [spices.markets]
 # The Red Sea
@@ -314,7 +323,7 @@ price = 30
 icon = "grain"
 about = "Wheat, barley and rye by the shipload. Cheap where it grows, and dear in the wine country, the garrison towns and the Hijaz."
 requires = ["windmill"]
-rarity = 0.5
+abroad = 0.5
 
 [grain.markets]
 # The Red Sea
@@ -355,7 +364,7 @@ price = 28
 icon = "dates"
 about = "The Hijaz's palm groves. Cheap at Jeddah, wanted across the sea."
 requires = ["palm_grove"]
-rarity = 0.6
+abroad = 0.6
 
 [dates.markets]
 # The Red Sea
@@ -372,7 +381,7 @@ price = 100
 icon = "frankincense"
 about = "Resin from the Arabian groves, landed at Aden and burned in every church and mosque."
 requires = ["incense_grove"]
-rarity = 1.0
+abroad = 1.0
 
 [frankincense.markets]
 # The Red Sea
@@ -389,7 +398,7 @@ price = 130
 icon = "ivory"
 about = "Tusks from the Ethiopian interior, shipped from Massawa and Suakin to Egypt and India."
 requires = []
-rarity = 1.0
+abroad = 1.0
 
 [ivory.markets]
 # The Red Sea
@@ -407,7 +416,7 @@ price = 52
 icon = "wool"
 about = "English and Castilian fleeces for the looms of Flanders. Exported through the staple at Calais."
 requires = ["sheepfold"]
-rarity = 0.6
+abroad = 0.6
 
 [wool.markets]
 # The Narrow Seas
@@ -428,7 +437,7 @@ price = 56
 icon = "wine"
 about = "Gascon claret from Bordeaux and La Rochelle, and the wines of Portugal and Andalusia. The north drinks what it cannot grow."
 requires = ["vineyard"]
-rarity = 0.8
+abroad = 0.8
 by_faith = { islam = 0.0 }  # the Prophet's law: no Muslim port will buy it
 
 [wine.markets]
@@ -460,7 +469,7 @@ price = 40
 icon = "herring"
 about = "Salted in barrels at the Scania market and in the Narrow Seas. It needs salt, and Lent needs it."
 requires = ["fishery"]
-rarity = 0.6
+abroad = 0.6
 
 [herring.markets]
 # The Narrow Seas
@@ -483,7 +492,7 @@ price = 60
 icon = "iron"
 about = "Swedish osmund iron and Biscayan ore, for anchors, nails and arms."
 requires = ["mine"]
-rarity = 0.6
+abroad = 0.6
 
 [iron.markets]
 # The Baltic
@@ -507,7 +516,7 @@ price = 110
 icon = "furs"
 about = "Squirrel, marten and sable from Novgorod, through Riga and Visby."
 requires = []
-rarity = 1.0
+abroad = 1.0
 
 [furs.markets]
 # The Narrow Seas
@@ -525,7 +534,7 @@ price = 80
 icon = "wax"
 about = "Beeswax from the Livonian and Prussian forests, for church candles and seals."
 requires = []
-rarity = 0.8
+abroad = 0.8
 
 [wax.markets]
 # The Narrow Seas
@@ -544,7 +553,7 @@ price = 34
 icon = "timber"
 about = "Prussian oak, pine and pitch for shipyards that have felled their own woods."
 requires = ["lumber_camp"]
-rarity = 0.4
+abroad = 0.4
 
 [timber.markets]
 # The Narrow Seas
@@ -567,7 +576,7 @@ price = 50
 icon = "oil"
 about = "Andalusian oil, for the kitchen, the lamp and the fuller's vat."
 requires = []
-rarity = 0.7
+abroad = 0.7
 
 [oil.markets]
 # The Narrow Seas
@@ -591,7 +600,7 @@ price = 44
 icon = "fruit"
 about = "Figs, raisins and almonds from the Algarve and Granada."
 requires = []
-rarity = 0.8
+abroad = 0.8
 
 [fruit.markets]
 # The Narrow Seas
@@ -612,7 +621,7 @@ price = 140
 icon = "silk"
 about = "Nasrid silk from Málaga's looms: the dearest thing in the West's markets."
 requires = []
-rarity = 1.0
+abroad = 1.0
 
 [silk.markets]
 # The Narrow Seas
@@ -630,7 +639,7 @@ price = 64
 icon = "leather"
 about = "Moroccan hides and tanned leather from Ceuta and Salé."
 requires = []
-rarity = 0.7
+abroad = 0.7
 
 [leather.markets]
 # Iberia and the Strait

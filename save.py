@@ -26,9 +26,11 @@ from random import Random
 
 from pygame import Vector2
 
+import fortunes
+import trades
 from __version__ import __version__
 from bank import Account, Venture
-from market import PRODUCTS, Hold, Listing
+from market import PRODUCTS, Hold, Listing, base_price, rarity
 from nations import NATIONS, Crown
 from sailing import HOURS_PER_DAY, PortTraffic, Voyage, chart_for
 from seas import SEAS
@@ -98,19 +100,23 @@ def to_products(values, convert=lambda value: value):
 
 
 def listing(value):
-    return {"stock": value.stock, "demand": value.demand, "usual": value.usual, "worth": value.worth}
-
-
-def to_listing(value):
-    return Listing(**value)
+    return {"stock": value.stock, "demand": value.demand, "usual": value.usual, "worth": value.worth,
+            "level": value.level}
 
 
 def listings(markets):
     return {port: by_product(goods, listing) for port, goods in markets.items()}
 
 
-def to_listings(markets):
-    return {port: to_products(goods, to_listing) for port, goods in markets.items()}
+def terms_read(listed):
+    """Read a port's listings back. A good's base price and rarity in a port are data, not state: they are
+    worked out afresh, so a save follows goods.toml when it changes."""
+    def read(markets):
+        return {port: {PRODUCT[key]: Listing(**value, base=base_price(PRODUCT[key], port),
+                                             rarity=rarity(PRODUCT[key], port, listed))
+                       for key, value in goods.items() if key in PRODUCT}
+                for port, goods in markets.items()}
+    return read
 
 
 def random_state(random):
@@ -171,15 +177,17 @@ CODECS = {
     "wind_goal": (vector, to_vector),
     "wind_mean": (vector, to_vector),
     "hold": (hold, to_hold),
-    "markets": (listings, to_listings),
-    "rare": (listings, to_listings),
+    "markets": (listings, terms_read(True)),
+    "rare": (listings, terms_read(False)),
     "supply_time": (by_product, to_products),
     "vessel": (lambda vessel: vessel.key, lambda key: VESSELS[key]),
     "account": (account, to_account),
     "opened": (sorted, set),
     "crowns": (crowns, to_crowns),
     "inns": (dict, dict), "sold": (dict, dict), "skills": (dict, dict), "prosperity": (dict, dict),
-    "population": (dict, dict), "ledgers": (dict, dict),
+    "population": (dict, dict), "ledgers": (dict, dict), "officers": (list, list),
+    "trades": (lambda value: {port: dict(levels) for port, levels in value.items()},
+               lambda value: {port: dict(levels) for port, levels in value.items()}),
     **{name: (same, same) for name in (
         "heading", "wind_time", "gust", "steady", "strain", "dismasted", "press_warned", "anchored", "hull",
         "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time",
@@ -216,6 +224,12 @@ def to_voyage(data):
         restored.crowns.setdefault(key, Crown.of(nation))
     if restored.flag not in NATIONS:
         restored.flag = None
+    # A save from before the trades: every port's trades start ordinary.
+    for name in fortunes.PLACES:
+        for trade in trades.TRADES:
+            restored.trades.setdefault(name, trades.fresh())
+            restored.trades[name].setdefault(trade, 1.0)
+    restored.officers = [officer for officer in restored.officers if officer == "bookkeeper"][:restored.vessel.officers]
     restored.day = data.get("day", int(restored.hours // HOURS_PER_DAY))
     restored.docked = find_port(data["docked"])
     restored.visited = {find_port(ref) for ref in data["visited"]}

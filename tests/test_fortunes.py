@@ -65,7 +65,7 @@ class People(unittest.TestCase):
         prosperity, population = {}, {}
         struck = fortunes.new_day(prosperity, population, 1, Quiet(roll=0.0))  # every town, at once
         self.assertEqual(len(struck), len(PLACES))
-        port, news, dead = next(entry for entry in struck if entry[0] == "London")
+        port, news, dead, _ = next(entry for entry in struck if entry[0] == "London")
         self.assertIn("plague", news)
         self.assertEqual(round(population["London"]),
                          round(PLACES["London"].population * TOWNS["growth"]["steady"] + PLACES["London"].population)

@@ -26,7 +26,7 @@ Docking opens the port: up to four places along the quay, as tabs (click them, o
 - **Rare wares.** Every ware in your hold has a value in every port, even where the market doesn't list it: the port buys it as a rarity. Luxuries such as silk and furs fetch a premium for the first bales; bulk goods such as timber and grain fetch little far from home; and few buyers want either, so the price falls fast as you sell. A port's faith matters too: no Muslim port will buy wine. Sell rare wares from the hold; the merchant mentions the ones he would take.
 - **Special goods.** Some ports keep their best ware back for merchants they know: Aden's frankincense, Massawa's ivory, London's wool, Bordeaux's wine, Bilbao's and Stockholm's iron, Visby's furs, Riga's wax and Málaga's silk. Sell enough there and the merchant brings it out; until then he hints at what it would take.
 - **Shipwright.** Buy a bigger ship, with your old one taken in part exchange at a price that falls with the state of her hull. Buy lumber, or pay the yard to make the hull good. Each port builds what its yards know. Register your ship here to fly the flag of the nation that holds the port (see Nations below).
-- **Inn** (the funduq, the merchants' inn of the period's ports). Sign on sailors from the day's pool for a fee, or pay them off. Buy a round to hear what another port is paying.
+- **Inn** (the funduq, the merchants' inn of the period's ports). Sign on sailors from the day's pool for a fee, or pay them off. Buy a round to hear what another port is paying. Hire a bookkeeper to read the markets' books (see Prices and trades below).
 - **Counting house.** The Karimi house keeps your account in every port. Deposits earn 0.6% a day. It lends up to a limit set by your ship and your shares, at 1.5% a day; let a debt run far past the limit and the house takes your deposits and then your shares. You can also buy shares in the three merchant ships' ventures. When a ship comes in, she sells her cargo in the real market, and 70% of the profit is paid to the shareholders' accounts; a reef, pirates or spoiled bales cut the value of her shares.
 
 Medieval Islamic law frowned on interest, so the period's houses usually framed their returns as a share of the profit of a partnership (a *qirad*). The game simply pays it daily.
@@ -75,6 +75,41 @@ Every port has a prosperity and a population, and both move.
   - Each town drifts a point back toward the ordinary every 20 days.
   - Prosperity also sets how many industries stand round a town, and how much trade, and so customs, it brings its nation.
 - **Disasters.** Plague, famine and fire can strike any town, and poor towns are three times as likely to be hit as steady ones (ruined towns six times). The plague kills from a sixth to two fifths of a town. Fewer people pay less head tax, and every disaster costs the town prosperity. You hear of disasters in the sea you're in, and the chancery hears of all of them.
+
+### Prices and trades
+
+A good's price in a port compounds five things:
+
+| Part | What it is |
+|---|---|
+| **Base price** | The good's price in that port: its own, unless `data/goods.toml` gives the port another. |
+| **Rarity** | A multiplier, by how rare the good is there. It is *plentiful* (×0.85) where the port makes it, *common* (×1) in most places, *scarce* (×1.15) where few ports of the sea list it, and *rare* (×1.2) or *exotic* (×1.4) where the market doesn't list it at all and you sell it as a rarity. Exotic means no port of that sea lists it. |
+| **Price level** | A share of the ordinary, moved by the good's trade (below). |
+| **Faith** | What the port's faith makes of the good. No Muslim port buys wine. |
+| **Stock** | Scarcity or glut on the shelf, moved by every unit traded. |
+
+Then come the merchant's markup or cut, and customs.
+
+Every good belongs to a **trade**: provisions, foodstuffs, textiles, raw materials or luxuries. Every port keeps a price level for each trade, and each good keeps its own. They pull on each other by a share:
+- When a trade moves, each of its goods in that port moves half as far.
+- When a good moves, its trade moves a quarter as far.
+
+These move the trades and goods:
+- **Booms and slumps:** now and then a port's trade booms or slumps, and you hear of it in your own sea.
+- **Towns' fortunes:**
+  - Famine raises foodstuffs and provisions, fire raises raw materials and textiles, and plague lowers every trade.
+  - A rich town's luxury trade rests higher, and a ruined town's lower.
+- **Your trade:** selling a good in bulk lowers its price level in that port beyond the shelf, and buying in bulk raises it. Each pulls its trade a little.
+- **Customs:** a realm whose customs strangle trade sees its trades rest lower.
+
+Every level settles back day by day: a trade toward its rest, and a good toward half of its trade's rise or fall.
+
+**Reading the books.** An untrained captain sees only the market's mood (Wanted, Steady or Glutted) and how much is on the shelf. To read more, hire a **bookkeeper** at the inn. He takes an officer's berth, so you need a ship: a raft has none, and ships have one or two (`officers` in `data/ships.toml`). He wants 80 coins to sign on and 12 a day, paid at dawn, and goes ashore unpaid. With him aboard, the market shows each good's rate, and the line under the quote reads the chosen good's books:
+- its base price and rarity there;
+- what you'd pay and be paid as a share of base times rarity, customs and all;
+- its own price level and its trade's.
+
+Learning the skill yourself, at an institution, comes later.
 
 Trade in lots of 1, 5, 10, or All (in the counting house, 100, 500, or 1,000 coins, or 1, 5, or 10 shares). Pick a lot with the chips or keys 1 to 4, then press B or S for a row's two actions, or click them. Hold Shift for All. Holding B or S keeps going. Below the table is a quote for your lot, or what the chosen row means.
 
