@@ -43,6 +43,7 @@ class Menu:
         self.fonts = fonts
         self.saved = saved
         self.refusal = ""
+        self.confirming = None  # a sea picked while a voyage is saved, waiting for a second Enter
         self.backdrop = ui.night_backdrop()
         self.card = card_size(len(SEAS))
         self.card_art, _ = ui.framed_panel(self.card, 23, border=6)
@@ -66,24 +67,37 @@ class Menu:
         left = (width - self.card[0] * len(SEAS) - GAP * (len(SEAS) - 1)) // 2
         return [pygame.Rect(left + index * (self.card[0] + GAP), TOP, *self.card) for index in range(len(SEAS))]
 
+    def pick(self, option):
+        """With a voyage saved, a new one is set out on only when picked twice; the first pick asks."""
+        if option == CONTINUE or not self.saved or self.confirming is option:
+            return option
+        self.confirming = option
+        self.chosen = self.options.index(option)
+        return None
+
     def handle(self, event, position=None):
-        """Returns the chosen sea, False to quit, or None to keep waiting."""
+        """Returns the chosen sea, "continue" for the saved voyage, False to quit, or None to keep waiting."""
         if event.type == pygame.QUIT:
             return False
-        """Returns the chosen sea, "continue" for the saved voyage, False to quit, or None to keep waiting."""
         targets = [(card, sea) for card, sea in zip(self.cards(), SEAS)]
         if self.saved:
             targets.append((self.continue_rect(), CONTINUE))
         if event.type == pygame.MOUSEMOTION and position:
             for rect, option in targets:
-                if rect.collidepoint(position):
+                if rect.collidepoint(position) and self.options.index(option) != self.chosen:
                     self.chosen = self.options.index(option)
+                    self.confirming = None
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and position:
             for rect, option in targets:
                 if rect.collidepoint(position):
-                    return option
+                    return self.pick(option)
         if event.type != pygame.KEYDOWN:
             return None
+        if event.key == pygame.K_ESCAPE and self.confirming:
+            self.confirming = None
+            return None
+        if event.key in (pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN):
+            self.confirming = None
         if event.key in (pygame.K_LEFT, pygame.K_RIGHT):
             self.chosen = (self.chosen + (1 if event.key == pygame.K_RIGHT else -1)) % len(self.options)
         elif event.key == pygame.K_DOWN and self.saved:
@@ -91,7 +105,7 @@ class Menu:
         elif event.key == pygame.K_UP and self.saved and self.chosen == 0:
             self.chosen = 1
         elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
-            return self.options[self.chosen]
+            return self.pick(self.options[self.chosen])
         elif event.key == pygame.K_ESCAPE:
             return False
         return None
@@ -146,6 +160,9 @@ class Menu:
                     "midtop")
         if painting:
             hint = "Painting the chart..."
+        elif self.confirming:
+            hint = (f"Set out anew in {self.confirming.called}? Your saved voyage is kept in Earlier voyages.  "
+                    "Enter again to set out  ·  Esc to go back")
         elif self.saved:
             hint = "Left / Right to choose  ·  Down to continue  ·  Enter to set out  ·  Esc to quit"
         else:

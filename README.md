@@ -243,7 +243,9 @@ In the opening menu, Left and Right choose a sea, Enter sets out, and Esc quits.
 
 ### Saving
 
-One voyage is kept at a time. It's saved each time you dock, when you press F5, and when you quit. A wreck is never saved, so after one, F9 takes you back to your last save; Enter sets out afresh instead. Continue in the opening menu takes the voyage up again, exactly where you left it: the ship, crew, hold, books, weather, every port's market and inn, and the merchant ships of every sea you've reached.
+One voyage is played at a time. It's saved each time you dock, when you press F5, and when you quit. A wreck is never saved, so after one, F9 takes you back to your last save; Enter sets out afresh instead. Continue in the opening menu takes the voyage up again, exactly where you left it: the ship, crew, hold, books, weather, every port's market and inn, and the merchant ships of every sea you've reached.
+
+Setting out on a new voyage never erases the saved one. In the opening menu, choosing a sea while a voyage is saved asks first: Enter again sets out, Esc goes back. The saved voyage is then moved into an `Earlier voyages` folder, named for when it was set aside, and setting out afresh after a wreck does the same. To take an earlier voyage up again, move its file back as `voyage.json`.
 
 Saves are JSON files in your own data folder, with the save before the last kept beside it:
 

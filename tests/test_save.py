@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from dataclasses import fields
+from datetime import datetime
 from pathlib import Path
 from random import Random
 
@@ -117,6 +118,64 @@ class Files(unittest.TestCase):
         self.assertIn("newer game", str(refused.exception))
         self.assertIsNone(save.summary(self.file))
 
+    def test_a_new_voyage_sets_the_saved_one_aside_whole(self):
+        self.assertIsNone(save.set_aside(self.file))  # nothing saved, nothing to set aside
+        voyage, traffics = well_under_way()
+        save.save(voyage, NARROW_SEAS, traffics, where=self.file)
+        voyage.hold.coins = 7
+        save.save(voyage, NARROW_SEAS, traffics, where=self.file)
+        when = datetime(1350, 6, 1, 9, 30)
+        shelved = save.set_aside(self.file, now=when)
+        self.assertFalse(self.file.exists())
+        self.assertFalse((self.folder / save.PREVIOUS).exists())
+        self.assertEqual(shelved.parent.name, save.EARLIER)
+        self.assertEqual(save.load(shelved).voyage.hold.coins, 7)
+        self.assertNotEqual(save.load(shelved.with_name(shelved.stem + ".previous.json")).voyage.hold.coins, 7)
+        self.assertEqual(save.earlier(self.file), [shelved])
+        save.save(voyage, NARROW_SEAS, traffics, where=self.file)  # the same second again: a name of its own
+        again = save.set_aside(self.file, now=when)
+        self.assertNotEqual(again, shelved)
+        self.assertEqual(set(save.earlier(self.file)), {shelved, again})
+
+
+class TheMenuAsksFirst(unittest.TestCase):
+    """With a voyage saved, choosing a sea asks before setting out, so a stray Enter can't start anew."""
+
+    def setUp(self):
+        import ui
+        from menu import Menu
+        pygame.font.init()
+        self.menu = Menu(ui.load_fonts(), "Day 12, docked at Jeddah")
+
+    def press(self, name):
+        return self.menu.handle(pygame.event.Event(pygame.KEYDOWN, key=name))
+
+    def test_a_new_voyage_takes_two_enters_and_esc_goes_back(self):
+        from seas import SEAS
+        self.assertEqual(self.menu.options[self.menu.chosen], "continue")
+        self.press(pygame.K_RIGHT)
+        self.assertIsNone(self.press(pygame.K_RETURN))  # asked, not set out
+        self.assertIs(self.menu.confirming, SEAS[0])
+        self.assertIsNone(self.press(pygame.K_ESCAPE))  # back: not quitting either
+        self.assertIsNone(self.menu.confirming)
+        self.assertIsNone(self.press(pygame.K_RETURN))
+        self.assertIs(self.press(pygame.K_RETURN), SEAS[0])
+
+    def test_moving_on_forgets_the_question_and_continue_never_asks(self):
+        self.press(pygame.K_RIGHT)
+        self.press(pygame.K_RETURN)
+        self.press(pygame.K_RIGHT)
+        self.assertIsNone(self.press(pygame.K_RETURN))  # a different sea: asked afresh
+        self.press(pygame.K_DOWN)
+        self.assertEqual(self.press(pygame.K_RETURN), "continue")
+
+    def test_with_nothing_saved_one_enter_sets_out(self):
+        import ui
+        from menu import Menu
+        from seas import SEAS
+        menu = Menu(ui.load_fonts(), None)
+        self.assertIs(menu.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN)), SEAS[0])
+
 
 class Playing(unittest.TestCase):
     """The real loop: docking saves, quitting saves, Continue and F9 take the voyage up again."""
@@ -139,6 +198,24 @@ class Playing(unittest.TestCase):
         saved = save.load()
         self.assertEqual(saved.voyage.hold.coins, first.hold.coins)
         self.assertEqual(saved.voyage.docked.name, "Jeddah")
+
+    def test_setting_out_anew_from_the_menu_keeps_the_saved_voyage(self):
+        import main as game
+        from seas import RED_SEA
+        with Script({5: [key(pygame.K_e)], 10: []}, coins=4321) as run:
+            game.main(RED_SEA)  # dock at Jeddah and quit: saved
+        first = save.load().voyage
+        shelf = len(save.earlier())
+        steps = {2: [key(pygame.K_RIGHT)], 3: [key(pygame.K_RETURN)], 4: [key(pygame.K_RETURN)], 20: []}
+        with Script(steps, start_port=None, coins=5) as run:
+            game.main()  # pick a sea, confirm, sail a moment, quit: the new voyage saves
+        self.assertIsNotNone(run.voyage)
+        self.assertIn("Earlier voyages", run.notices[0])
+        self.assertEqual(save.load().voyage.hold.coins, 5)
+        earlier = save.earlier()
+        self.assertEqual(len(earlier), shelf + 1)
+        kept = save.load(earlier[0]).voyage
+        self.assertEqual((kept.hold.coins, kept.docked.name, kept.hours), (first.hold.coins, "Jeddah", first.hours))
 
     def test_f9_after_a_wreck_goes_back_to_the_last_save(self):
         import main as game

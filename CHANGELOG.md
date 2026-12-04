@@ -32,9 +32,14 @@ Every version of Against the Current, newest first. Each versioned commit adds i
   - He takes an officer's berth. The raft has none, and ships have one or two.
   - He leaves if he isn't paid at dawn.
   - Learning the skill yourself is on the roadmap.
+- **A new voyage no longer erases your saved one:**
+  - With a voyage saved, choosing a sea in the opening menu asks first: Enter again sets out, Esc goes back.
+  - The saved voyage, and the save before it, move into an `Earlier voyages` folder, named for when they were set aside. Setting out afresh after a wreck does the same.
+  - If the save can't be moved, the new voyage isn't saved at all, so it can never write over the old one.
 
 ### Under the hood
 
+- **`save.py`:** `set_aside()` moves the saved voyage into Earlier voyages, and `earlier()` lists them; `main.py` calls it whenever a fresh voyage begins, and the menu asks before a new voyage when one is saved.
 - **New `trades.py`:** trade levels per port, moves between trades and goods, where each level rests, settling, and booms.
 - **The price model in `market.py`:**
   - `Listing` gains `base`, `rarity` and `level`.

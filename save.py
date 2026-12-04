@@ -3,7 +3,8 @@
 One voyage is kept at a time, as a JSON file in the player's own data folder (see folder() below; the
 AGAINST_THE_CURRENT_SAVES environment variable points it elsewhere). The game saves it when you dock, when
 you press F5, and when you quit; F9 or Continue in the opening menu takes it up again. The save before
-the last is kept beside it, in case the last one is somehow spoiled.
+the last is kept beside it, in case the last one is somehow spoiled. Setting out on a new voyage never
+writes over the saved one: it is set aside first, into the Earlier voyages folder (set_aside below).
 
 What is saved is the voyage itself (sailing.Voyage: the ship, crew, hold, books, weather, and every port's
 market, inn and prosperity), the merchant traffic of every sea the voyage has reached (where each ship is
@@ -39,6 +40,7 @@ from vessels import VESSELS
 FORMAT = 1
 FILE_NAME = "voyage.json"
 PREVIOUS = "voyage.previous.json"
+EARLIER = "Earlier voyages"  # where a voyage is set aside when a new one begins
 
 PRODUCT = {product.key: product for product in PRODUCTS}
 SEA = {sea.key: sea for sea in SEAS}
@@ -366,3 +368,34 @@ def summary(where=None):
 
 def exists(where=None):
     return (Path(where) if where else path()).exists()
+
+
+def set_aside(where=None, now=None):
+    """A new voyage is beginning: move the saved one (and the save before it) into the Earlier voyages
+    folder, named for when it was set aside, so the new voyage's saves never write over it. Returns where
+    it went, or None when there was nothing saved."""
+    source = Path(where) if where else path()
+    if not source.exists():
+        return None
+    shelf = source.parent / EARLIER
+    shelf.mkdir(parents=True, exist_ok=True)
+    stamp = (now or datetime.now()).strftime("%Y-%m-%d %H.%M.%S")
+    name, count = f"voyage {stamp}", 1
+    while (shelf / f"{name}.json").exists():
+        count += 1
+        name = f"voyage {stamp} ({count})"
+    target = shelf / f"{name}.json"
+    os.replace(source, target)
+    before = source.with_name(PREVIOUS)
+    if before.exists():
+        os.replace(before, shelf / f"{name}.previous.json")
+    return target
+
+
+def earlier(where=None):
+    """The voyages set aside, newest first."""
+    shelf = (Path(where).parent if where else folder()) / EARLIER
+    if not shelf.is_dir():
+        return []
+    return sorted((file for file in shelf.glob("voyage *.json") if not file.name.endswith(".previous.json")),
+                  key=lambda file: file.stat().st_mtime_ns, reverse=True)

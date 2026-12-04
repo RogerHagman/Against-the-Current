@@ -285,6 +285,22 @@ def main(sea=None, autopilot=None, saving=None):
         port.open = voyage.docked is not None
         hold.open = False
 
+    def set_out_anew():
+        """A fresh voyage never writes over the saved one: set it aside first, into Earlier voyages. If it
+        can't be moved, this voyage isn't saved at all rather than risk the old one."""
+        nonlocal saving
+        if not saving:
+            return
+        try:
+            shelved = save.set_aside()
+        except OSError as error:
+            saving = False
+            voyage.notice = (f"Your saved voyage couldn't be set aside ({error.strerror or error}), so this "
+                             "voyage won't be saved.")
+            return
+        if shelved:
+            voyage.notice = "Your last voyage is kept safe in Earlier voyages."
+
     def keep(notice=None):
         """Save the voyage; a wreck is never saved, so the last save stays to go back to."""
         if not saving or voyage.failed:
@@ -304,6 +320,7 @@ def main(sea=None, autopilot=None, saving=None):
         start = chart_for(sea)
         traffics[sea.key] = PortTraffic(start)
         voyage = Voyage(start, ventures=list(traffics[sea.key].ventures))
+        set_out_anew()
         if autopilot:
             autopilot.begin(voyage)
         here = reach(start)
@@ -390,6 +407,7 @@ def main(sea=None, autopilot=None, saving=None):
                     # keeps books on those ports too.
                     for key in traffics:
                         voyage.meet(save.SEA[key])
+                    set_out_anew()
                     here = reach(start)
                     port.open = hold.open = False
                     here.camera.follow(voyage.position)
