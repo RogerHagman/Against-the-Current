@@ -27,7 +27,8 @@ INK = (40, 30, 26)
 SHADOW = (0, 0, 0, 70)
 
 # What a player sees named over each building in the close view.
-AMENITY_LABELS = {"market": "Market", "shipwright": "Shipyard", "bank": "Counting house", "inn": "Inn"}
+AMENITY_LABELS = {"market": "Market", "shipwright": "Shipyard", "bank": "Counting house", "inn": "Inn",
+                  "chancery": "Chancery"}
 STYLES = {
     # Ground, paving, stone, plaster, timber, roof tiles, awnings, and the colour of the town's signs.
     "levant": {"ground": (214, 194, 152), "paving": (226, 212, 178), "stone": (232, 224, 204),
@@ -301,6 +302,32 @@ def counting_house(surface, b, ox, oy):
             surface.fill(style["stone"], (cx, y - h - 5, 2, 2))
         outline_rect(surface, style["timber"], (left + 2, y - h + 6, 5, 5))
     sign(surface, left + w, y - h + 5, "coin", style["sign"])
+
+
+def chancery(surface, b, ox, oy):
+    """The chancery: a stone hall with a squat tower, its door under an arch, and the realm's flag on a
+    pole from the tower, so you can tell from the street whose clerks sit inside."""
+    x, y = round(b.x - ox), round(b.y - oy)
+    style = STYLES[b.style]
+    ground_shadow(surface, x, y, 22)
+    left, w, h = x - 11, 16, 11
+    outline_rect(surface, style["stone"], (left, y - h, w, h + 1))
+    window_row(surface, left + 3, left + w - 2, y - h + 3, step=4)
+    pygame.draw.ellipse(surface, (54, 38, 30), (left + 6, y - 6, 5, 6))
+    surface.fill((54, 38, 30), (left + 6, y - 3, 5, 3))
+    outline_rect(surface, style["roof"], (left, y - h - 3, w, 4))
+    tower = left + w - 1
+    outline_rect(surface, shade(style["stone"], -0.06), (tower, y - h - 9, 7, h + 10))
+    window_row(surface, tower + 2, tower + 6, y - h - 5, step=4)
+    for cx in range(tower, tower + 7, 2):
+        surface.fill(shade(style["stone"], -0.06), (cx, y - h - 11, 1, 2))
+    pole = tower + 3
+    pygame.draw.line(surface, (70, 54, 40), (pole, y - h - 11), (pole, y - h - 22))
+    flag = b.extra.get("flag")
+    if flag:
+        for fy, row in enumerate(flag):
+            for fx, colour in enumerate(row):
+                surface.fill(colour, (pole + 1 + fx, y - h - 22 + fy, 1, 1))
 
 
 def inn(surface, b, ox, oy):
@@ -615,6 +642,7 @@ def fishery(surface, b, ox, oy):
 BUILDINGS = {
     "lot": (lot, 18), "pier": (pier, 120), "house": (house, 12),
     "market": (market, 18), "shipyard": (shipyard, 34), "bank": (counting_house, 14), "inn": (inn, 16),
+    "chancery": (chancery, 24),
     "church": (church, 22), "mosque": (mosque, 22), "crane": (crane, 22), "castle": (castle, 22),
     "windmill": (windmill, 18), "sheepfold": (sheepfold, 16), "salt_pans": (salt_pans, 16),
     "lumber_camp": (lumber_camp, 16), "mine": (mine, 16), "quarry": (quarry, 16), "vineyard": (vineyard, 16),
@@ -743,6 +771,12 @@ def lay_out(chart, sea, port, prosperity=None, invested=()):
         tile = take() or None
         if tile:
             place("inn", tile, "Funduq" if style == "levant" else AMENITY_LABELS["inn"])
+    if "chancery" in info.amenities:
+        from nations import NATIONS
+        tile = take(coast=False) or take()
+        if tile:
+            place("chancery", tile, "Dīwān" if style == "levant" else AMENITY_LABELS["chancery"],
+                  flag=NATIONS[info.nation].pixels())
     for landmark in info.landmarks:
         if landmark == "crane":
             continue

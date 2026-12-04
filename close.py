@@ -587,16 +587,16 @@ class CloseView:
         layer = self.layer
         layer.fill((0, 0, 0, 0))
         vessels = [(ship.position, ship.heading, fleet[ship.vessel.key],
-                    ship.speed / ship.vessel.full_way if ship.destination else 0.0, index + 1)
+                    ship.speed / ship.vessel.full_way if ship.destination else 0.0, index + 1, ship.flag)
                    for index, ship in enumerate(traffic.ships)]
         vessels.append((voyage.position, voyage.heading, fleet[voyage.vessel.key],
-                        voyage.speed / voyage.vessel.full_way, 0))
+                        voyage.speed / voyage.vessel.full_way, 0, voyage.flag))
         bounds = layer.get_rect().inflate(160, 160)
-        for position, heading, art, way, phase in sorted(vessels, key=lambda vessel: vessel[0].y):
+        for position, heading, art, way, phase, flag in sorted(vessels, key=lambda vessel: vessel[0].y):
             x, y = self.to_screen(Vector2(position) * CELL)
             point = (x / SHIP_SCALE, y / SHIP_SCALE)
             if bounds.collidepoint(point):
-                art.draw(layer, point, heading, voyage.wind, elapsed, way, phase)
+                art.draw(layer, point, heading, voyage.wind, elapsed, way, phase, flag)
         scene.blit(pygame.transform.scale_by(layer, SHIP_SCALE), (0, 0))
 
     def draw_labels(self, scene, voyage, fonts):

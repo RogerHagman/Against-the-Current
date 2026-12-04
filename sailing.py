@@ -11,8 +11,11 @@ from bank import LOAN_RATE, Account, Venture
 from gamedata import ECONOMY
 
 SKILLS = ECONOMY["skills"]
-from market import SPECIALS, SUPPLIES, WARES, Hold, Product, best_ware, new_markets, rare_listing
-from seas import RED_SEA, Sea, neighbour
+from market import (DRIFT, SPECIALS, SUPPLIES, WARES, Hold, Product, best_ware, new_markets, rare_listing,
+                    with_customs)
+from nations import NATIONS, RULES as NATION_RULES, Crown, standing
+import fortunes
+from seas import NATION_OF, RED_SEA, SEAS, Sea, neighbour
 from weather import (CLIMATES, GALE, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
                      overpressed_drive, press, strength_band, windage, windward)
 from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
@@ -40,7 +43,8 @@ READ_WATER_SECONDS = 6.0
 SKILL_RECOVERY_SECONDS = 12.0
 CALM_CURRENT_SPEED = 0.07
 HOURS_PER_DAY = 24
-AMENITY_NAMES = {"market": "market", "shipwright": "shipyard", "inn": "inn", "bank": "counting house"}
+AMENITY_NAMES = {"market": "market", "shipwright": "shipyard", "inn": "inn", "bank": "counting house",
+                 "chancery": "chancery"}
 GOSSIP_PRICE = ECONOMY["crew"]["round_of_drinks"]
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
 RAFT_WINDAGE = 0.45  # how hard the wind shoves the raft bodily
@@ -188,6 +192,15 @@ class Voyage:
     # are to raise it.
     prosperity: dict[str, int] = None
     ventures: list[Venture] = field(default_factory=list)  # the merchant ships' ventures, shared with traffic
+    # The nations (nations.py): each one's crown, by nation key, for every sea the voyage has reached; and
+    # the flag you fly, a nation's key, or None while your ship is registered nowhere.
+    crowns: dict[str, Crown] = None
+    flag: str | None = None
+    home: str | None = None  # the port your ship is registered in: your trade's profits are its, too
+    # Each town's voyages' profit that hasn't yet added up to a point of prosperity (fortunes.py).
+    ledgers: dict[str, float] = field(default_factory=dict)
+    report: dict | None = None  # the chancery's last report on every nation, as you bought it
+    population: dict[str, float] = None  # every port's people, by name (fortunes.py)
 
     def __post_init__(self):
         self.position = Vector2(self.chart.spawn)
@@ -200,6 +213,14 @@ class Voyage:
             self.inns = {port.name: port.sailors for port in sea.ports}
         if self.prosperity is None:
             self.prosperity = {}
+        if self.population is None:
+            self.population = {}
+        for name, place in fortunes.PLACES.items():  # every town in the world, reached or not
+            self.prosperity.setdefault(name, place.sailors)
+            self.population.setdefault(name, float(place.population))
+        if self.crowns is None:
+            # Every realm in the world keeps its books from the first day, reached or not.
+            self.crowns = {key: Crown.of(nation) for key, nation in NATIONS.items()}
         self.meet(sea)
         if self.wind_goal is None:
             self.wind_goal, self.wind_time = new_spell(self.random, CLIMATES[sea.key])
@@ -214,6 +235,7 @@ class Voyage:
         for port in sea.ports:
             self.inns.setdefault(port.name, port.sailors)
             self.prosperity.setdefault(port.name, port.sailors)
+            self.crowns.setdefault(port.nation, Crown.of(NATIONS[port.nation]))
 
     def cross_edge(self, motion):
         """At a chart's edge and heading out of it, pass onto the next chart of the same world, where
@@ -431,6 +453,82 @@ class Voyage:
     def collateral(self):
         return trade_in(self.vessel, self.hull)
 
+    # --- nations
+    def people(self, key):
+        """A nation's people today, in every port it holds."""
+        return sum(self.population.get(name, place.population) for name, place in fortunes.PLACES.items()
+                   if place.nation == key)
+
+    def level(self, port):
+        """A town's prosperity level: "ruined" to "rich"."""
+        return fortunes.level(port, self.prosperity.get(port, fortunes.PLACES[port].sailors))
+
+    def thriving(self, key):
+        """How a nation's towns are doing, as a share of their ordinary trade: their prosperity against
+        the ordinary, weighted by their people. Towns of seas not yet reached count as ordinary."""
+        weight = share = 0.0
+        for sea in SEAS:
+            for port in sea.ports:
+                if port.nation == key and port.population:
+                    weight += port.population
+                    share += port.population * self.prosperity.get(port.name, port.sailors) / max(1, port.sailors)
+        return share / weight if weight else 1.0
+
+    def buy_report(self):
+        """Buy the chancery's report on every nation's standing."""
+        port = self.ashore("chancery")
+        if port is None:
+            return
+        price = NATION_RULES["report_price"]
+        if self.hold.coins < price:
+            self.notice = f"The clerks want {price} coins for their report. You're short."
+            return
+        self.hold.coins -= price
+        self.crown(port).collect(price)
+        self.report = {"day": self.day, "port": port, "nations": [
+            [key, round(crown.treasury), round(crown.trend()), crown.rate, round(crown.squeeze, 2),
+             standing(crown, key), crown.news]
+            for key, crown in sorted(self.crowns.items(), key=lambda item: -item[1].treasury)]}
+        self.notice = f"The chancery of {port} sells you its report on every realm, for {price} coins."
+
+    def crown(self, port):
+        """The crown of the nation that holds a port."""
+        return self.crowns.get(NATION_OF.get(port))
+
+    def customs(self, port):
+        """The share of each sale and purchase a port's customs take from you."""
+        crown = self.crown(port)
+        return crown.rate_for(self.flag == NATION_OF[port]) if crown else 0.0
+
+    def prices(self, port, product, listing):
+        """What you pay for a unit in a port's market and are paid for one, customs and all."""
+        return with_customs(listing.prices(product), self.customs(port))
+
+    def registry_fee(self):
+        return ceil(self.vessel.price * NATION_RULES["register"])
+
+    def register(self):
+        """Register your ship in the port where you lie, to fly the flag of the nation that holds it."""
+        port = self.ashore("shipwright")
+        if port is None:
+            return
+        nation = NATIONS[NATION_OF[port]]
+        fee = self.registry_fee()
+        if self.vessel is RAFT:
+            self.notice = "No registry will enter a raft. Buy a ship first."
+        elif self.flag == nation.key:
+            self.notice = f"Your {self.ship_name} already flies the {nation.adjective} flag."
+        elif self.hold.coins < fee:
+            self.notice = f"Registering your {self.ship_name} costs {fee:,} coins. You're short."
+        else:
+            self.hold.coins -= fee
+            self.crowns[nation.key].collect(fee)
+            self.flag, self.home = nation.key, port
+            rate = self.crowns[nation.key].rate
+            self.notice = (f"Registered in {port} for {fee:,} coins: your {self.ship_name} flies the "
+                           f"{nation.adjective} flag. {nation.adjective} ports take {rate:.0%} of your trade; "
+                           f"elsewhere you pay as a foreigner.")
+
     def credit_limit(self):
         return self.account.credit_limit(self.collateral(), self.ventures)
 
@@ -627,17 +725,26 @@ class Voyage:
         self.notice = f"Sold {count} share{'s' * (count > 1)} in the {venture.name} for {count * price:,} coins."
 
     def new_day(self):
-        """Wages, interest, the markets' drift and fresh faces at the inns."""
-        for listings in (*self.markets.values(), *self.rare.values()):
+        """Wages, interest, the markets' drift and fresh faces at the inns. A nation whose taxes have weighed
+        on trade a long while has slow markets: what is bought out comes back late."""
+        for key, crown in self.crowns.items():
+            crown.new_day(key, self.random, self.thriving(key), self.people(key))
+        # The towns' day after the crowns', so a plague is the news its realm is left with.
+        notices = []
+        for port, news, _ in fortunes.new_day(self.prosperity, self.population, self.day, self.random):
+            self.crown(port).news = news
+            if port in self.sea.port_names.values():
+                notices.append(news)
+        for port, listings in (*self.markets.items(), *self.rare.items()):
+            crown = self.crown(port)
             for listing in listings.values():
-                listing.drift()
+                listing.drift(DRIFT * (crown.drift if crown else 1.0))
         for port in self.sea.ports:
             usual = port.sailors
             back, jitter = ECONOMY["crew"]["inn_return"], ECONOMY["crew"]["inn_jitter"]
             self.inns[port.name] = max(0, round(self.inns.get(port.name, 0) * (1 - back) + usual * back
                                                 + self.random.randint(-jitter, jitter)))
         self.account.accrue()
-        notices = []
         if self.crew:
             paid = min(self.crew, self.hold.coins // SAILOR_WAGE)
             self.hold.coins -= paid * SAILOR_WAGE
@@ -684,9 +791,14 @@ class Voyage:
             self.notice = f"No one in {port} will touch your {product.called}."
             return
         aboard = self.hold.owned(product)
-        self.notice = self.hold.trade(product, listing, quantity, buying, self.price_walk(product))
+        basis, coins = self.hold.average_cost(product) * aboard, self.hold.coins
+        self.notice = self.hold.trade(product, listing, quantity, buying, self.price_walk(product),
+                                      self.customs(port), self.crown(port))
         if not buying and product in WARES:
-            self.sold[port] = self.sold.get(port, 0) + aboard - self.hold.owned(product)
+            units = aboard - self.hold.owned(product)
+            self.sold[port] = self.sold.get(port, 0) + units
+            if units and self.home:
+                fortunes.voyage_made(self, self.home, self.hold.coins - coins - basis * units / aboard)
             self.offer_special(port)
 
     def buyer(self, port, product):
@@ -722,13 +834,13 @@ class Voyage:
         """The listings a port's market shows you: all it trades, less a special good it hasn't shown you yet."""
         listings = self.markets[port]
         special = SPECIALS.get(port)
-        if special is None or port in self.opened:
+        if special is None or port in self.opened or self.flourishing(port):
             return listings
         return {product: listing for product, listing in listings.items() if product is not special[0]}
 
     def unmet(self, port):
         """What still keeps a port's special good off the market, as (condition, wanted, have) triples."""
-        if port not in SPECIALS or port in self.opened:
+        if port not in SPECIALS or port in self.opened or self.flourishing(port):
             return []
         missing = []
         for condition, wanted in SPECIALS[port][1].items():
@@ -748,6 +860,10 @@ class Voyage:
             return set()
         laid = town.lay_out(self.chart, self.sea, where, prosperity=self.prosperity.get(port))
         return {building.kind for building in laid.buildings if building.kind in town.INDUSTRY}
+
+    def flourishing(self, port):
+        """Whether a town is prosperous enough that its merchants bring out their special good for anyone."""
+        return fortunes.flourishing(port, self.prosperity.get(port, fortunes.PLACES[port].sailors))
 
     def offer_special(self, port):
         """Bring a port's special good to market once its conditions are met, and say so."""
@@ -980,9 +1096,13 @@ class MerchantShip:
     destination: Port | None = None
     waypoints: deque = field(default_factory=deque)
     cargo: tuple | None = None  # (product, bales, cost)
+    flag: str = ""  # the nation she sails under: her home port's
+    home: str = ""  # her home port, whose prosperity rises and falls with her voyages
 
     def __post_init__(self):
         self.position = self.port.position
+        self.flag = self.flag or NATION_OF.get(self.port.name, "")
+        self.home = self.home or self.port.name
 
     @property
     def name(self):
@@ -1011,28 +1131,41 @@ class PortTraffic:
     def ventures(self):
         return [ship.venture for ship in self.ships]
 
-    def depart(self, ship, markets):
+    @staticmethod
+    def levy(crowns, port, flag):
+        """The customs a ship pays in a port, and the crown that takes them: (rate, crown or None)."""
+        crown = crowns.get(NATION_OF.get(port.name)) if crowns else None
+        return (crown.rate_for(flag == NATION_OF.get(port.name)), crown) if crown else (0.0, None)
+
+    def depart(self, ship, markets, crowns=None):
         ship.destination = self.random.choice([port for port in self.ports if port != ship.port])
         ship.waypoints.extend(self.routes[ship.port, ship.destination])
         ship.venture.last = f"Bound for {ship.destination.name}"
         if markets is None:
             return
-        # Buy the ware that pays best at the destination, while each bale still shows a margin.
+        # Buy the ware that pays best at the destination, customs paid at both ends, while each bale still
+        # shows a margin. Heavy customs leave her sailing light, and the goods stay where they are.
         origin, destination = markets[ship.port.name], markets[ship.destination.name]
-        product, gap = best_ware(origin, destination)
+        (tax, crown), (tax_there, _) = self.levy(crowns, ship.port, ship.flag), self.levy(crowns, ship.destination,
+                                                                                         ship.flag)
+        product, gap = best_ware(origin, destination, (tax, tax_there))
         bales = cost = 0
         listing = origin.get(product)
         while gap > 0 and bales < ship.capacity and listing.stock > 0:
-            price, _ = listing.prices(product)
+            plain = listing.prices(product)
+            price = with_customs(plain, tax)[0]
+            if crown is not None:
+                crown.collect(price - plain[0])
             listing.stock -= 1
             bales += 1
             cost += price
-            gap = destination[product].prices(product)[1] - listing.prices(product)[0]
+            gap = (with_customs(destination[product].prices(product), tax_there)[1]
+                   - with_customs(listing.prices(product), tax)[0])
         ship.cargo = (product, bales, cost) if bales else None
         if bales:
             ship.venture.last = f"Bound for {ship.destination.name} with {product.name.lower()}"
 
-    def arrive(self, ship, markets, account):
+    def arrive(self, ship, markets, account, crowns=None, towns=None):
         """Sell the cargo, book the venture's profit, and pay any dividend. Returns a notice or ''."""
         venture = ship.venture
         proceeds, cost, mishap = 0, 0, ""
@@ -1043,13 +1176,20 @@ class PortTraffic:
                     mishap, bales = what, bales - round(bales * loss)
                     break
             listing = markets[ship.port.name][product]
+            tax, crown = self.levy(crowns, ship.port, ship.flag)
             for _ in range(bales):
-                proceeds += listing.prices(product)[1]
+                plain = listing.prices(product)[1]
+                paid = with_customs((0, plain), tax)[1]
+                if crown is not None:
+                    crown.collect(plain - paid)
+                proceeds += paid
                 listing.stock += 1
         ship.cargo = None
         freight = venture.capital * (self.random.uniform(*FREIGHT) - RUNNING_COSTS)
         profit = round(proceeds - cost + freight)
         dividend = venture.settle(profit)
+        if towns is not None:
+            fortunes.voyage_made(towns, ship.home, profit, bool(mishap))
         venture.last = (f"{mishap.capitalize()} off {ship.port.name}" if mishap else
                         f"In {ship.port.name}, {'+' if profit >= 0 else '-'}{abs(profit):,} coins")
         held = account.held(venture) if account is not None else 0
@@ -1063,15 +1203,17 @@ class PortTraffic:
             return f"Bad news from {ship.port.name}: the {venture.name} {mishap}. Her shares fell."
         return f"The {venture.name} reached {ship.port.name} with nothing to show. No dividend."
 
-    def update(self, seconds, markets=None, account=None):
-        """Move the ships. Returns notices for the player about ventures they hold shares in."""
+    def update(self, seconds, markets=None, account=None, crowns=None, towns=None):
+        """Move the ships. Returns notices for the player about ventures they hold shares in. crowns: the
+        voyage's, to take customs; without them the ships trade untaxed. towns: the voyage, whose towns'
+        prosperity each ship's voyages raise or sink at home."""
         notices = []
         for ship in self.ships:
             if ship.destination is None:
                 ship.wait -= seconds
                 if ship.wait > 0:
                     continue
-                self.depart(ship, markets)
+                self.depart(ship, markets, crowns)
 
             target = ship.waypoints[0]
             direction = target - ship.position
@@ -1083,7 +1225,7 @@ class PortTraffic:
                     ship.port = ship.destination
                     ship.destination = None
                     ship.wait = self.random.uniform(3.0, 8.0)
-                    notice = self.arrive(ship, markets, account)
+                    notice = self.arrive(ship, markets, account, crowns, towns)
                     if notice:
                         notices.append(notice)
         return notices

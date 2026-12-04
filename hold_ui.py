@@ -88,7 +88,7 @@ class HoldPanel:
                 listing = voyage.buyer(port, product)
                 line.rare = voyage.is_rare(port, product)
                 line.refused = not listing.worth
-                line.sell = None if line.refused else listing.prices(product)[1]
+                line.sell = None if line.refused else voyage.prices(port, product, listing)[1]
             rows.append(line)
         return rows
 

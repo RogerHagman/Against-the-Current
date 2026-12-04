@@ -10,11 +10,16 @@
 #   name          the port's name; it must be unique across every sea
 #   marker        the character marking its anchorage on the sea's chart (maps/*.txt)
 #   faith         "islam" or "christian": what its people will and won't buy (goods.toml, by_faith)
+#   nation        the realm that holds it, by its key in nations.toml: whose flag flies over it and
+#                 whose customs you pay in its market
+#   population    its people: rough estimates for the sea's era (after the Black Death in Europe). The
+#                 nation that holds it takes a small head tax on each every day (economy.toml).
 #   sailors       sailors idling at the inn on an ordinary day. It also sets the town's starting
 #                 prosperity, and with it how many industries stand round it.
 #   shipwright    the ships its yards build, by their keys in ships.toml. Empty: it builds none.
 #   amenities     what it offers, each a tab in the port screen and a building on the quay:
-#                 "market", "shipwright", "inn" and "bank" (the counting house). Left out: all four.
+#                 "market", "shipwright", "inn", "bank" (the counting house) and "chancery" (where
+#                 the clerks sell news of every realm). Left out: all five.
 #   landmarks     scenery on the skyline: "church", "mosque", "castle", "crane"
 #   look          draw its scenes in another style than its sea's: "levant", "north" or "south"
 #   town          how it is drawn on the chart:
@@ -41,6 +46,8 @@ name = "Jeddah"
 marker = "1"
 sailors = 30
 faith = "islam"
+nation = "mamluks"
+population = 10000
 shipwright = ["sunbuq", "jalba", "markab"]
 landmarks = ["mosque"]
 town = { radius = 15, colours = "coral", tower = "minaret", houses = "flat" }
@@ -51,6 +58,8 @@ name = "Suakin"
 marker = "2"
 sailors = 16
 faith = "islam"
+nation = "suakin"
+population = 5000
 shipwright = ["sunbuq", "jalba"]
 landmarks = ["mosque"]
 town = { radius = 11, colours = [[242, 236, 220], [214, 204, 182], [104, 80, 60]], tower = "minaret", houses = "flat" }
@@ -61,6 +70,8 @@ name = "Massawa"
 marker = "3"
 sailors = 22
 faith = "islam"
+nation = "dahlak"
+population = 3000
 shipwright = ["sunbuq", "markab"]
 landmarks = ["mosque"]
 town = { radius = 11, colours = [[232, 220, 196], [200, 184, 152], [128, 92, 62]], tower = "minaret", houses = "flat" }
@@ -72,6 +83,8 @@ name = "Quseir"
 marker = "4"
 sailors = 14
 faith = "islam"
+nation = "mamluks"
+population = 3000
 shipwright = ["sunbuq", "jalba"]
 landmarks = []
 town = { radius = 9, colours = [[236, 228, 210], [210, 196, 168], [116, 84, 58]], houses = "flat" }
@@ -83,6 +96,8 @@ name = "Aden"
 marker = "5"
 sailors = 36
 faith = "islam"
+nation = "rasulids"
+population = 20000
 shipwright = ["sunbuq", "jalba", "markab"]
 landmarks = ["mosque"]
 town = { radius = 14, colours = [[226, 214, 190], [196, 178, 146], [110, 80, 56]], tower = "minaret", houses = "flat" }
@@ -97,6 +112,8 @@ name = "London"
 marker = "1"
 sailors = 34
 faith = "christian"
+nation = "england"
+population = 40000
 shipwright = ["balinger", "cog"]
 landmarks = ["church", "crane"]
 town = { radius = 15, colours = "brick", tower = "spire", houses = "gabled" }
@@ -108,6 +125,8 @@ name = "Brugge"
 marker = "2"
 sailors = 26
 faith = "christian"
+nation = "flanders"
+population = 45000
 shipwright = ["cog", "hulk"]
 landmarks = ["church", "crane"]
 town = { radius = 14, colours = [[132, 58, 42], [204, 176, 136], [84, 58, 40]], tower = "spire", houses = "gabled" }
@@ -119,6 +138,8 @@ name = "Southampton"
 marker = "3"
 sailors = 20
 faith = "christian"
+nation = "england"
+population = 3000
 shipwright = ["balinger", "cog"]
 landmarks = ["church"]
 town = { radius = 11, colours = "brick", tower = "spire", houses = "gabled" }
@@ -130,6 +151,8 @@ name = "Calais"
 marker = "4"
 sailors = 18
 faith = "christian"
+nation = "england"
+population = 6000
 shipwright = []
 amenities = ["market", "inn", "bank"]
 landmarks = ["castle"]
@@ -142,6 +165,8 @@ name = "Harfleur"
 marker = "5"
 sailors = 16
 faith = "christian"
+nation = "france"
+population = 4000
 shipwright = ["balinger", "cog"]
 landmarks = ["church"]
 town = { radius = 10, colours = [[96, 84, 72], [206, 184, 146], [90, 62, 44]], tower = "spire", houses = "gabled" }
@@ -153,6 +178,8 @@ name = "Bremen"
 marker = "6"
 sailors = 24
 faith = "christian"
+nation = "hanse"
+population = 15000
 shipwright = ["cog", "hulk"]
 landmarks = ["church", "crane"]
 town = { radius = 13, colours = [[140, 56, 40], [186, 150, 112], [80, 54, 38]], tower = "spire", houses = "gabled" }
@@ -164,6 +191,8 @@ name = "Bristol"
 marker = "7"
 sailors = 18
 faith = "christian"
+nation = "england"
+population = 10000
 shipwright = ["balinger", "cog"]
 amenities = ["market", "shipwright", "inn"]
 landmarks = ["church"]
@@ -179,6 +208,8 @@ name = "Lübeck"
 marker = "1"
 sailors = 32
 faith = "christian"
+nation = "hanse"
+population = 20000
 shipwright = ["cog", "hulk"]
 landmarks = ["church", "crane"]
 town = { radius = 15, colours = "hanse", tower = "spire", houses = "gabled" }
@@ -190,6 +221,8 @@ name = "Copenhagen"
 marker = "2"
 sailors = 20
 faith = "christian"
+nation = "denmark"
+population = 3000
 shipwright = ["balinger", "cog"]
 landmarks = ["church", "castle"]
 town = { radius = 11, colours = [[132, 62, 46], [200, 176, 136], [88, 60, 42]], tower = "spire", houses = "gabled" }
@@ -201,6 +234,8 @@ name = "Visby"
 marker = "3"
 sailors = 22
 faith = "christian"
+nation = "hanse"
+population = 8000
 shipwright = ["cog"]
 landmarks = ["church"]
 town = { radius = 12, colours = [[140, 70, 50], [214, 200, 170], [90, 64, 44]], tower = "spire", houses = "gabled" }
@@ -212,6 +247,8 @@ name = "Danzig"
 marker = "4"
 sailors = 24
 faith = "christian"
+nation = "teutonic"
+population = 10000
 shipwright = ["cog", "hulk"]
 landmarks = ["church", "crane"]
 town = { radius = 13, colours = "hanse", tower = "spire", houses = "gabled" }
@@ -223,6 +260,8 @@ name = "Riga"
 marker = "5"
 sailors = 16
 faith = "christian"
+nation = "hanse"
+population = 8000
 shipwright = ["cog"]
 landmarks = ["church"]
 town = { radius = 11, colours = "hanse", tower = "spire", houses = "gabled" }
@@ -234,6 +273,8 @@ name = "Stockholm"
 marker = "6"
 sailors = 18
 faith = "christian"
+nation = "sweden"
+population = 5000
 shipwright = ["balinger", "cog"]
 landmarks = ["church", "castle"]
 town = { radius = 11, colours = [[150, 76, 54], [204, 184, 150], [92, 66, 46]], tower = "spire", houses = "gabled" }
@@ -245,6 +286,8 @@ name = "Kalmar"
 marker = "7"
 sailors = 12
 faith = "christian"
+nation = "sweden"
+population = 3000
 shipwright = ["balinger"]
 amenities = ["market", "shipwright", "inn"]
 landmarks = ["castle"]
@@ -260,6 +303,8 @@ name = "Nantes"
 marker = "1"
 sailors = 22
 faith = "christian"
+nation = "brittany"
+population = 12000
 shipwright = ["balinger", "cog"]
 landmarks = ["church", "castle"]
 town = { radius = 12, colours = "brick", tower = "spire", houses = "gabled" }
@@ -271,6 +316,8 @@ name = "La Rochelle"
 marker = "2"
 sailors = 22
 faith = "christian"
+nation = "france"
+population = 10000
 shipwright = ["balinger", "cog"]
 landmarks = ["church", "castle"]
 town = { radius = 11, colours = [[150, 80, 56], [214, 200, 168], [92, 66, 46]], tower = "spire", houses = "gabled" }
@@ -282,6 +329,8 @@ name = "Bordeaux"
 marker = "3"
 sailors = 26
 faith = "christian"
+nation = "england"
+population = 30000
 shipwright = ["cog"]
 landmarks = ["church", "crane"]
 town = { radius = 14, colours = [[150, 80, 56], [214, 196, 160], [92, 66, 46]], tower = "spire", houses = "gabled" }
@@ -293,6 +342,8 @@ name = "Bayonne"
 marker = "4"
 sailors = 18
 faith = "christian"
+nation = "england"
+population = 10000
 shipwright = ["balinger", "cog"]
 landmarks = ["church"]
 town = { radius = 10, colours = [[150, 80, 56], [222, 210, 182], [92, 66, 46]], tower = "spire", houses = "gabled" }
@@ -304,6 +355,8 @@ name = "Bilbao"
 marker = "5"
 sailors = 18
 faith = "christian"
+nation = "castile"
+population = 3000
 shipwright = ["balinger", "cog", "nef"]
 amenities = ["market", "shipwright", "inn"]
 landmarks = ["church"]
@@ -316,6 +369,8 @@ name = "A Coruña"
 marker = "6"
 sailors = 14
 faith = "christian"
+nation = "castile"
+population = 5000
 shipwright = ["balinger", "caravel"]
 landmarks = ["church", "castle"]
 town = { radius = 10, colours = "spanish", tower = "spire", houses = "gabled" }
@@ -327,6 +382,8 @@ name = "Porto"
 marker = "7"
 sailors = 16
 faith = "christian"
+nation = "portugal"
+population = 8000
 shipwright = ["caravel", "balinger"]
 landmarks = ["church"]
 town = { radius = 11, colours = "spanish", tower = "spire", houses = "gabled" }
@@ -341,6 +398,8 @@ name = "Lisbon"
 marker = "1"
 sailors = 28
 faith = "christian"
+nation = "portugal"
+population = 35000
 shipwright = ["caravel", "nef"]
 landmarks = ["church", "castle"]
 town = { radius = 14, colours = "white", tower = "spire", houses = "flat" }
@@ -352,6 +411,8 @@ name = "Lagos"
 marker = "2"
 sailors = 12
 faith = "christian"
+nation = "portugal"
+population = 3000
 shipwright = ["caravel"]
 amenities = ["market", "shipwright", "inn"]
 landmarks = ["church"]
@@ -364,6 +425,8 @@ name = "Seville"
 marker = "3"
 sailors = 28
 faith = "christian"
+nation = "castile"
+population = 25000
 shipwright = ["nef", "caravel"]
 landmarks = ["church", "castle"]
 town = { radius = 15, colours = "white", tower = "spire", houses = "flat" }
@@ -375,6 +438,8 @@ name = "Ceuta"
 marker = "4"
 sailors = 18
 faith = "islam"
+nation = "marinids"
+population = 20000
 shipwright = ["caravel"]
 landmarks = ["mosque", "castle"]
 look = "levant"
@@ -387,6 +452,8 @@ name = "Málaga"
 marker = "5"
 sailors = 20
 faith = "islam"
+nation = "granada"
+population = 20000
 shipwright = ["caravel"]
 landmarks = ["mosque", "castle"]
 look = "levant"
@@ -399,6 +466,8 @@ name = "Cartagena"
 marker = "6"
 sailors = 12
 faith = "christian"
+nation = "castile"
+population = 4000
 shipwright = ["caravel"]
 amenities = ["market", "shipwright", "inn"]
 landmarks = ["church", "castle"]
@@ -411,6 +480,8 @@ name = "Salé"
 marker = "7"
 sailors = 16
 faith = "islam"
+nation = "marinids"
+population = 15000
 shipwright = ["caravel"]
 landmarks = ["mosque"]
 look = "levant"

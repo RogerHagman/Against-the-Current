@@ -2,6 +2,88 @@
 
 Every version of Against the Current, newest first. Each versioned commit adds its entry here.
 
+## 0.16 — 2026-12-04: Nations, treasuries and towns' fortunes
+
+### Playing
+
+- **Every port belongs to a realm of its sea's era**, and flies its flag:
+  - on its label on the chart;
+  - beside its name in the port screen;
+  - from its chancery's tower in the close view.
+
+  In the Red Sea, c. 1300, these are the Mamluks, the Rasulids, Dahlak and Suakin. The European seas, c. 1350, have 12 realms:
+  - England, which holds Calais and Gascony too;
+  - France, Flanders and Brittany;
+  - the Hanse towns, Denmark, Sweden and the Teutonic Order;
+  - Castile, Portugal, Granada and the Marinids.
+- **Customs:**
+  - Each nation takes a share of every sale and purchase in its markets. It runs from the Hanse's 2% through England's 4% and a tenth in Iberia and Morocco to Mamluk Jeddah's 15%.
+  - The prices on the board, the quote under it and the hold's sale values all include customs, and the trade notice says how much went to the crown.
+  - A foreign or stateless ship pays half as much again, as aliens did under England's Carta Mercatoria.
+- **Fly a flag.** Once you own a ship, the shipwright's new Registry row registers her under the flag of the port's nation, for 4% of her price. That nation's ports then charge you its own rate, and your trade's profits lift that port. You start stateless on the raft.
+- **Treasuries rise and fall.** Every realm keeps a treasury from the first day, reached or not.
+  - **Income:** each dawn it takes a head tax on its people and customs on its towns' trade.
+  - **Costs:** it pays its ports' upkeep.
+  - **Outlays and windfalls:** now and then it meets an outlay (war galleys, a ransom, grain in a hungry year) or a windfall (a rich harvest, an indemnity).
+  - **Reviews:** every ten days the crown raises its customs if the treasury runs short, or lowers them if it overflows.
+
+  In a three-year run, realms fall into debt, raise their customs, recover and cut them again.
+- **Heavy taxes wear on trade:**
+  - A nation's burden follows its customs rate over about a month. Above 6%, its markets restock more slowly and its towns trade less, down to a third of the usual pace at 16% and above.
+  - Merchant ships weigh the customs at both ends before loading, so heavy duties leave them sailing light.
+- **The chancery** is a new building in most ports (the dīwān in the Red Sea), and a new port tab. Its clerks sell a dated report on every realm in the world for 40 coins:
+  - treasury, and last month's change;
+  - customs;
+  - trade;
+  - purse;
+  - the latest news.
+- **Towns' fortunes:**
+  - Every port has a population (rough estimates for the era, after the Black Death in Europe) and a prosperity level: ruined, poor, steady, thriving or rich.
+  - A merchant ship's profits and losses build up in her home town's ledger, a point of prosperity for every 1,000 coins either way, and a lost cargo costs two points more.
+  - Thriving towns bring their special good to market for anyone.
+  - Rich towns grow, and ruined ones dwindle.
+  - Plague, famine and fire strike poor towns three times as often as steady ones, and ruined towns six times. The plague can kill two fifths of a town.
+  - You hear of disasters in your own sea, and the chancery reports them all.
+- **Pennants:** merchant ships fly their home port's colours, and your ship flies your flag's.
+
+### Under the hood
+
+- **New data:**
+  - `data/nations.toml`: each realm's name, customs, starting treasury (about two months' upkeep) and flag, drawn as ten-by-six rows of colour letters.
+  - `data/ports.toml`: each port gains `nation` and `population`, and `"chancery"` joins the amenities.
+  - `data/economy.toml`: `[nations]` holds the customs, head tax, commerce, upkeep, reviews, burden, outlays, windfalls and report price. `[towns]` holds the profit per point of prosperity, the levels, growth and the disasters.
+- **New `nations.py`:**
+  - `Nation` holds the fixed data.
+  - `Crown` is a nation's state on a voyage: rate, treasury, burden, recent history, news, and its daily budget and reviews.
+  - Also each nation's people and upkeep, the flags and the pennant colours.
+- **New `fortunes.py`:** prosperity levels and bounds, voyages' profits into town ledgers, and the daily growth, settling and disasters of every town in the world.
+- **The voyage:**
+  - It keeps every realm's crown, every town's people and ledger, your flag and home port, and the last report. All are saved.
+  - Saves from before nations load with whatever they lack.
+- **Trade and traffic:**
+  - `Hold.trade` and `Hold.quote` take a customs rate.
+  - `best_ware` weighs the customs at each end.
+  - The merchant traffic pays customs, and books each voyage to her home town.
+- **Art:** `ShipArt` recolours the pennant's three exact shades to a nation's colours. `town.py` gains a chancery painter with the realm's flag on its tower.
+- **New tests:** 30 in all.
+  - `tests/test_nations.py` covers:
+    - the realms and their flags;
+    - customs;
+    - budgets, reviews, outlays and years of rise and fall;
+    - burden and slow markets;
+    - registering;
+    - saving;
+    - merchant ships paying customs;
+    - pennants.
+  - `tests/test_fortunes.py` covers:
+    - levels and bounds;
+    - specials opening in thriving towns;
+    - growth;
+    - plague;
+    - poor towns' greater risk;
+    - voyages lifting and sinking their towns, yours too;
+    - the chancery's report.
+
 ## 0.15 — 2026-12-04: Sound in the game
 
 ### Playing

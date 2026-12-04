@@ -737,11 +737,19 @@ class ShipArt:
     def __init__(self, builder):
         self.builder = builder
         self.cache = {}
+        self.flown = {}  # images recoloured to a nation's pennant, by (plain image's id, nation key)
         shape = builder(0.0)
         self.stern = -min(point.x for point in shape.waterline) if shape.waterline else 8.0
         self.beam = max(abs(point.y) for point in shape.waterline) if shape.waterline else 4.0
 
-    def sprite(self, heading, wind, frame=0):
+    def sprite(self, heading, wind, frame=0, flag=None):
+        """flag: a nation's key, to fly its colours at the masthead instead of the plain red pennant."""
+        if flag:
+            image, anchor = self.sprite(heading, wind, frame)
+            key = id(image), flag
+            if key not in self.flown:
+                self.flown[key] = self.colours(image, flag)
+            return self.flown[key], anchor
         heading = profile_heading(heading)
         heading_step = round(heading / 360 * HEADING_STEPS) % HEADING_STEPS
         snapped = heading_step * 360 / HEADING_STEPS
@@ -757,6 +765,18 @@ class ShipArt:
             image = self.cache[key] = render(self.builder(wind_step * 360 / WIND_STEPS), snapped,
                                              frame % FLUTTER_FRAMES)
         return image
+
+    @staticmethod
+    def colours(image, flag):
+        """The image with its pennant in a nation's colours. The pennant is painted in its ramp's exact
+        shades, undithered, so swapping those three colours swaps the pennant and nothing else."""
+        from nations import NATIONS, pennant
+        recoloured = image.copy()
+        pixels = pygame.PixelArray(recoloured)
+        for plain, flown in zip(RAMPS["pennant"], pennant(NATIONS[flag])):
+            pixels.replace(plain, flown)
+        del pixels
+        return recoloured
 
     def stand_in(self, key):
         """When this frame's drawing is spent, the nearest image already drawn: the same heading and wind
@@ -800,12 +820,13 @@ class ShipArt:
             if (step + int(elapsed * 8)) % 3:
                 dab(Vector2(point) + (back * distance + across * ((step * 7) % 3 - 1)) * PIXEL, int(alpha * 0.7))
 
-    def draw(self, surface, point, heading, wind, elapsed=0.0, way=0.0, phase=0.0):
-        """way is how hard the vessel is moving, 0 at rest to 1 at a good clip; phase keeps ships out of step."""
+    def draw(self, surface, point, heading, wind, elapsed=0.0, way=0.0, phase=0.0, flag=None):
+        """way is how hard the vessel is moving, 0 at rest to 1 at a good clip; phase keeps ships out of step;
+        flag, a nation's key, colours the pennant."""
         if way > 0.04:
             self.draw_wake(surface, point, heading, min(1.0, way), elapsed)
         frame = int(elapsed * 5 + phase * 7) % FLUTTER_FRAMES
-        image, anchor = self.sprite(heading, wind, frame)
+        image, anchor = self.sprite(heading, wind, frame, flag)
         # A slow rise and fall on the swell, in whole art pixels so the hull stays crisp.
         bob = round(sin(elapsed * 1.7 + phase * 2.3)) * PIXEL
         surface.blit(image, (round(point[0] - anchor.x), round(point[1] - anchor.y) + bob))
