@@ -113,6 +113,19 @@ Learning the skill yourself, at an institution, comes later.
 
 Trade in lots of 1, 5, 10, or All (in the counting house, 100, 500, or 1,000 coins, or 1, 5, or 10 shares). Pick a lot with the chips or keys 1 to 4, then press B or S for a row's two actions, or click them. Hold Shift for All. Holding B or S keeps going. Below the table is a quote for your lot, or what the chosen row means.
 
+## The captain's ledger
+
+Press L to open the ledger, and L or Esc to close it. Time runs on while it is open, and the ship holds her course. Its first page, Assets, reckons what you own and owe:
+- the purse;
+- the cargo, ware by ware, and the stores aboard (with how many days they last at sea);
+- what a shipyard would allow for your ship;
+- the counting house's deposit and your shares in merchant ventures;
+- less what you owe the counting house.
+
+What the cargo is worth depends on what you can read. With a bookkeeper aboard, each ware is valued at what the last market you traded in would pay for it now, beside what it cost you. Without one, the ledger can only count cargo at cost, and says so.
+
+The right-hand page draws your net worth day by day, written each dawn. Marks on the line show what moved it: a ship bought, a bookkeeper signed on or gone ashore, a sale that made or lost 300 coins or more on what the ware cost (one ware's sales in one port on one day count together), and a venture you hold shares in that miscarried. Hover over a mark, or step through the marks with Up and Down, to read it in the strip under the line. Below that is what a day at sea costs (wages, the bookkeeper, the loan's interest, less the deposit's) and how many days your purse keeps the ship without a sale. The rules are under `[ledger]` in `data/economy.toml`.
+
 ## Ships and crew
 
 | Vessel | Price | Hold | Stores | Crew | Rig |
@@ -227,6 +240,7 @@ If a run shows slow frames at a steady beat, for instance once a second whatever
 | T | Open or close the port while docked |
 | Z | The close view: the water round the ship four times nearer, with towns drawn in full |
 | M | The whole chart, with every port and ship |
+| L | The captain's ledger: what you own and owe, and your worth day by day. Up / Down steps through its marks |
 | Left / Right or Tab in port | Market, shipwright, inn, counting house |
 | Up / Down in port | Choose a row |
 | 1–4 in port | Lot size |

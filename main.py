@@ -12,6 +12,7 @@ import shipyard
 import ui
 from close import CloseView
 from hold_ui import HoldPanel
+from ledger_ui import LedgerPanel
 from menu import Menu
 from nations import NATIONS, flag_image
 from port_ui import PortScreen
@@ -252,6 +253,7 @@ def main(sea=None, autopilot=None, saving=None):
     fleet = Fleet()
     port = PortScreen(desk)
     hold = HoldPanel(desk)
+    book = LedgerPanel(desk)  # the captain's ledger
     clock = pygame.time.Clock()
     log = ui.ShipLog()
     views = {}  # each sea's painted chart, by key, once the voyage reaches it
@@ -283,7 +285,7 @@ def main(sea=None, autopilot=None, saving=None):
         here = reach(voyage.chart)
         here.camera.follow(voyage.position)
         port.open = voyage.docked is not None
-        hold.open = False
+        hold.open = book.open = False
 
     def set_out_anew():
         """A fresh voyage never writes over the saved one: set it aside first, into Earlier voyages. If it
@@ -341,7 +343,9 @@ def main(sea=None, autopilot=None, saving=None):
                     return
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     point = event.pos
-                    if hold.open:
+                    if book.open:
+                        book.handle_click(point)
+                    elif hold.open:
                         hold.handle_click(point, voyage)
                     elif desk.hold_rect.collidepoint(point) and not voyage.failed:
                         hold.open = True
@@ -354,8 +358,14 @@ def main(sea=None, autopilot=None, saving=None):
                     fullscreen = toggle_fullscreen(fullscreen)
                 elif event.key == pygame.K_h and not voyage.failed:
                     hold.open = not hold.open
+                    book.open = False
+                elif event.key == pygame.K_l and not voyage.failed:
+                    book.toggle()
+                    hold.open = False
                 elif event.key == pygame.K_ESCAPE:
-                    if hold.open:
+                    if book.open:
+                        book.open = False
+                    elif hold.open:
                         hold.open = False
                     elif port.open:
                         port.open = False
@@ -387,6 +397,8 @@ def main(sea=None, autopilot=None, saving=None):
                     show_close = not show_close
                     if show_close:
                         here.close_view(voyage.prosperity).origin = None
+                elif book.open:
+                    book.handle_key(event, voyage)
                 elif hold.open:
                     hold.handle_key(event, voyage)
                 elif port.open and voyage.docked:
@@ -409,19 +421,19 @@ def main(sea=None, autopilot=None, saving=None):
                         voyage.meet(save.SEA[key])
                     set_out_anew()
                     here = reach(start)
-                    port.open = hold.open = False
+                    port.open = hold.open = book.open = False
                     here.camera.follow(voyage.position)
                     log.clear()
 
             port_open = port.open and voyage.docked is not None
-            # Holding a key in the port screen or the hold keeps trading.
-            trading = port_open or hold.open
+            # Holding a key in the port screen or the hold keeps trading; in the ledger, keeps turning marks.
+            trading = port_open or hold.open or book.open
             if trading != repeating:
                 pygame.key.set_repeat(*((380, 90) if trading else (0, 0)))
                 repeating = trading
             keys = pygame.key.get_pressed()
             if seconds:
-                steering = not port_open and not hold.open
+                steering = not port_open and not hold.open and not book.open
                 voyage.update(seconds, (int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT])) * steering,
                               keys[pygame.K_UP] and steering, keys[pygame.K_DOWN] and steering)
                 paddling = bool(keys[pygame.K_UP] and steering and not voyage.vessel.sails)
@@ -452,10 +464,10 @@ def main(sea=None, autopilot=None, saving=None):
                 close_view.update_towns(voyage.prosperity)
                 close_view.follow(voyage.position, close_view.view_size(scene), seconds)
                 desk.draw(canvas, voyage, log, port_open, fullscreen, close_view.bounds(scene), close=True,
-                          hold_open=hold.open)
+                          hold_open=hold.open, ledger_open=book.open)
                 close_view.draw(scene, voyage, here.traffic, fleet, fonts, elapsed, seconds)
             else:
-                desk.draw(canvas, voyage, log, port_open, fullscreen, here.camera.bounds(), hold_open=hold.open)
+                desk.draw(canvas, voyage, log, port_open, fullscreen, here.camera.bounds(), hold_open=hold.open, ledger_open=book.open)
                 draw_chart(scene, here.terrain, here.water, voyage, here.traffic, fleet, fonts, elapsed, here.camera)
             if show_overview and not port_open:
                 draw_overview(canvas, desk.chart_rect, here.overview, voyage, here.traffic, fonts, here.camera)
@@ -465,6 +477,8 @@ def main(sea=None, autopilot=None, saving=None):
                 desk.draw_failed(canvas, voyage)
             if hold.open and not voyage.failed:
                 hold.draw(canvas, voyage, cursor)
+            if book.open and not voyage.failed:
+                book.draw(canvas, voyage, cursor)
             present()
     finally:
         if autopilot:

@@ -188,12 +188,14 @@ CODECS = {
     "crowns": (crowns, to_crowns),
     "inns": (dict, dict), "sold": (dict, dict), "skills": (dict, dict), "prosperity": (dict, dict),
     "population": (dict, dict), "ledgers": (dict, dict), "officers": (list, list),
+    "worth_days": (lambda days: [list(entry) for entry in days], lambda days: [tuple(entry) for entry in days]),
+    "ledger_marks": (lambda marks: [dict(entry) for entry in marks], lambda marks: [dict(entry) for entry in marks]),
     "trades": (lambda value: {port: dict(levels) for port, levels in value.items()},
                lambda value: {port: dict(levels) for port, levels in value.items()}),
     **{name: (same, same) for name in (
         "heading", "wind_time", "gust", "steady", "strain", "dismasted", "press_warned", "anchored", "hull",
         "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time",
-        "skill_recovery", "hours", "crew", "sail", "spread", "flag", "home", "report")},
+        "skill_recovery", "hours", "crew", "sail", "spread", "flag", "home", "report", "last_market")},
 }
 SPECIAL = {"chart", "visited", "docked", "ventures"}
 

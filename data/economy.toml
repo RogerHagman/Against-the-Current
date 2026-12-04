@@ -331,3 +331,9 @@ bulk_per_level = 0.2  # each level takes this share off how far a big order walk
                       # one price.
 bookkeeper = { level = 1, fee = 80, wage = 12 }  # his skill in every trade, his fee to sign
                                                   # on at the inn, and his wage, paid at dawn
+
+# The captain's ledger (ledger.py, drawn by ledger_ui.py, L at sea or in port): what you own and owe, your
+# net worth day by day, and marks on that line for what moved it.
+[ledger]
+mark_sale_at = 300  # a day's sales of one ware in one port are marked once they gain or lose this much
+most_marks = 200    # the ledger keeps the latest marks; older ones fall off its line
