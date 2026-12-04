@@ -151,6 +151,7 @@ If a run shows slow frames at a steady beat, for instance once a second whatever
 | 1–4 in port | Lot size |
 | B / S in port | A row's first or second action (buy / sell, hire / pay off, deposit / draw, borrow / repay), or click it. Hold to repeat |
 | Shift + B / S or click | As much as you can |
+| V | Sound: full, half, or off (remembered between sessions) |
 | F5 | Save the voyage (it also saves each time you dock, and when you quit) |
 | F9 | Go back to the saved voyage, after a wreck or any time |
 | F11 | Toggle full screen |
@@ -172,6 +173,17 @@ Saves are JSON files in your own data folder, with the save before the last kept
 | Windows | `%APPDATA%\Against the Current\` |
 
 Set `AGAINST_THE_CURRENT_SAVES` to use another folder. The tests use a folder of their own, and the benchmark never touches your save.
+
+### Sound
+
+The sea is always there, and the rest comes and goes with the voyage:
+
+- **Coast and port:** the shore laps louder as you close the coast. A port's market murmurs as you come in, and fills the air once you're docked at its stall. The inn has its own crowd, and you hear footsteps on the pier while you're in port. Gulls call near land and piers. Docked, the sea and shore step back to a faint wash under the town, and fade almost away indoors.
+- **Weather:** a breeze rises as the wind freshens. In the Red Sea it's a dry desert air instead. Storm wind blends in from a fresh breeze up, and gusts sound on sharp rises. A gale in the northern seas brings rain, and a storm brings a downpour and distant thunder. In port, the town breaks the wind.
+- **The ship and crew:** the paddle strokes while you paddle. A wooden ship creaks, more often as it blows. Canvas flaps when you reef or shake out, and the sails flog when she's head to wind. The rig groans while it strains, a sail splitting tears, and the mast going takes all of those at once. A shore strike jars the timbers. The mooring line goes when you make fast or cast off, and the cable when you drop or raise the anchor.
+- **Trade:** coins ring on each purchase or sale, and crates thump down as cargo comes aboard or goes ashore.
+
+`audio.py` holds both halves. A `Soundscape` decides from the voyage what should be heard, with no audio device involved, so `tests/test_audio.py` can check it. A `Soundboard` plays that through pygame's mixer, easing each bed toward its level. It loads the whole library in about a third of a second, costs about 0.04 ms a frame, and stays silent without a sound card. The recordings, their sources and their CC0 licences are listed in `assets/audio`.
 
 ## The close view
 
@@ -264,5 +276,7 @@ python tools/europe.py baltic maps/baltic.txt
 ```
 
 ## Credits
+
+Sounds are edits of CC0 and public-domain recordings from Freesound, Wikimedia Commons and OpenGameArt. `assets/audio` lists each source and its author.
 
 The interface is set in [EB Garamond](https://github.com/georgd/EB-Garamond) by Georg Duffner, bundled in `assets/fonts` under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`). The bundled bold cut has no accented letters, so `ui.Face` borrows them from the regular cut and draws them a pixel heavier.

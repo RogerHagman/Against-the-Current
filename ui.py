@@ -681,7 +681,7 @@ class Desk:
             keys += (("Z", "Chart" if close else "Close view"), ("M", "Whole chart"), ("H", "Hold"))
             if voyage.docked:
                 keys += (("T", "Port"),)
-            keys += (("F5", "Save"),)
+            keys += (("V", "Sound"), ("F5", "Save"))
         keys += (("F11", "Windowed" if fullscreen else "Full screen"),)
         x = self.chart_rect.x - FRAME
         font, small = self.fonts["bold"], self.fonts["small"]
@@ -694,7 +694,7 @@ class Desk:
             pygame.draw.rect(canvas, BRASS_DARK, chip, 3, border_radius=3)
             canvas.blit(image, image.get_rect(center=chip.center))
             label = text(canvas, small, action, (chip.right + 12, chip.centery), LIGHT_TEXT, "midleft")
-            x = label.right + 34
+            x = label.right + 26
 
     def draw_failed(self, canvas, voyage):
         canvas.blit(self.shade, self.chart_rect)

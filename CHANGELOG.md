@@ -2,6 +2,59 @@
 
 Every version of Against the Current, newest first. Each versioned commit adds its entry here.
 
+## 0.15 — 2026-12-04: Sound in the game
+
+### Playing
+
+The 0.12 sound library now plays, following what happens on the voyage.
+
+- **Beds that rise and fall:**
+  - the sea, always;
+  - the shore lapping as you close the coast;
+  - a port's market murmur as you approach, filling the air once you're docked at its stall;
+  - the inn's crowd at the inn;
+  - a breeze as the wind freshens (a dry desert air in the Red Sea), and storm wind from a fresh breeze up;
+  - rain in a northern gale, and a downpour in any storm.
+
+  In port, the sea and shore step back to a faint wash under the market (fainter still indoors at the inn and the counting house), and the town breaks the wind.
+- **Cues for what the crew does:**
+  - paddle strokes while you paddle;
+  - the mooring line when you make fast or cast off, and the cable at the anchor;
+  - canvas flapping when you reef or shake out, and sails flogging head to wind;
+  - the rig groaning while it strains;
+  - a sail tearing when it splits, and tearing, timbers and rig together when the mast goes;
+  - the timbers jarring on a shore strike.
+- **Cues for trade and the world:**
+  - coins on each purchase or sale, and crates as cargo comes or goes;
+  - occasional creaks from a working ship, more as it blows;
+  - gulls near land and piers, and footsteps on the pier in port;
+  - gusts on sharp rises in the wind, and distant thunder in a storm.
+- **V sets the volume:** full, half or off. The choice is remembered between sessions, beside the saved voyage.
+
+### Charts
+
+- **Two Baltic gaps opened.** Off south Langeland, an islet sat a tile's corner from the next island. The gap looked open, but the raft couldn't pass it. The islet is gone now, and so are two tiles at a similar pinch a few leagues east.
+- **The chart tool catches these gaps now.** `tools/europe.py` already opened gaps between water the raft couldn't otherwise reach. Now it also opens a gap where the water on either side joins only the long way round, more than four tiles off. Biscay and Iberia came out unchanged, and the Narrow Seas and Red Sea pass the stricter check as they are.
+- **New tests** in `tests/test_ships.py` cover such a gap and sail the raft through the Langeland one.
+
+### Under the hood
+
+- **New `audio.py`:**
+  - A `Soundscape` decides the beds' levels and the cues from the voyage's state, frame by frame. It plays nothing itself, so it can be tested.
+  - A `Soundboard` plays that through pygame's mixer: each bed on a reserved channel, easing toward its level, and the cues taking turns through their recordings.
+  - A voyage taken up from a save, a fresh start, a new sea or a new ship isn't heard as a change, so loading doesn't ring coins.
+- **Costs:** the whole library loads in about 0.35 s, and sound costs about 0.04 ms a frame. `Soundboard.update` is now one of the benchmark's timed parts.
+- **Silent where it should be:** the Soundboard stays silent without a sound card, and the tests use SDL's dummy audio driver, so they make no noise.
+- **New tests** in `tests/test_audio.py` (13 in all):
+  - every recording named is in the library;
+  - docking, the anchor, trading, reefing, a split, strain, the mast and a shore strike each cue their sounds;
+  - the paddle strokes in time;
+  - a loaded voyage makes no false cues;
+  - storms howl, pour and thunder;
+  - the Red Sea's breeze is dry air;
+  - the market and inn beds, and the shore by distance;
+  - the Soundboard runs without a sound card and remembers its volume.
+
 ## 0.14 — 2026-12-03: Comparing benchmark runs between machines
 
 ### For testers
