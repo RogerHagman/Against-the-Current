@@ -5,6 +5,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame
 from pygame import Vector2
 
+import audio
 import save
 import ships
 import shipyard
@@ -237,6 +238,7 @@ def main(sea=None, autopilot=None, saving=None):
         if isinstance(sea, save.Saved):
             resumed, sea = sea, sea.home
     desk = ui.Desk()
+    sound = audio.Soundboard(save.folder() if saving else None)
     show_overview = False
     show_close = False
     fleet = Fleet()
@@ -335,6 +337,8 @@ def main(sea=None, autopilot=None, saving=None):
                     else:
                         keep()
                         return
+                elif event.key == pygame.K_v:
+                    voyage.notice = sound.cycle_volume()
                 elif event.key == pygame.K_F5:
                     keep("Voyage saved.")
                 elif event.key == pygame.K_F9 and saving:
@@ -394,6 +398,8 @@ def main(sea=None, autopilot=None, saving=None):
                 steering = not port_open and not hold.open
                 voyage.update(seconds, (int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT])) * steering,
                               keys[pygame.K_UP] and steering, keys[pygame.K_DOWN] and steering)
+                paddling = bool(keys[pygame.K_UP] and steering and not voyage.vessel.sails)
+                sound.update(voyage, seconds, audio.Scene(port.key if port_open else None, paddling))
                 for traffic in traffics.values():
                     for notice in traffic.update(seconds, voyage.markets, voyage.account):
                         voyage.notice = notice

@@ -35,7 +35,7 @@ from __version__ import __version__
 # The parts of each frame the report breaks the time into: module, class (or None), function.
 PARTS = (("main", None, "present"), ("main", None, "draw_chart"), ("ui", "Desk", "draw"),
          ("close", "CloseView", "draw"), ("close", "CloseView", "paint_some"), ("ships", None, "render"),
-         ("sailing", "Voyage", "update"), ("sailing", "PortTraffic", "update"))
+         ("sailing", "Voyage", "update"), ("sailing", "PortTraffic", "update"), ("audio", "Soundboard", "update"))
 
 
 class Autopilot:

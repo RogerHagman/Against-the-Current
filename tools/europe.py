@@ -25,6 +25,7 @@ LON_STEP, LAT_STEP = 0.11, 0.10
 RAFT_RADIUS = 0.58  # sailing.RAFT_RADIUS: a ship needs water two tiles wide to pass
 SAMPLE = 4  # raft positions tried per tile, each way
 POCKET = 4 * SAMPLE * SAMPLE  # water regions smaller than four tiles are coves, left alone
+DETOUR = 4  # tiles: water either side of a gap that only meets further off than this is a narrow too
 
 
 @dataclass
@@ -132,27 +133,49 @@ def raft_regions(land):
     return region, sizes
 
 
+def joined_nearby(region, x, y, samples):
+    """Whether the raft can get between all the samples without going more than DETOUR tiles from (x, y)."""
+    height, width = len(region), len(region[0])
+    left, top = max(0, (x - DETOUR) * SAMPLE), max(0, (y - DETOUR) * SAMPLE)
+    right, bottom = min(width, (x + DETOUR + 1) * SAMPLE), min(height, (y + DETOUR + 1) * SAMPLE)
+    start = next(iter(samples))
+    seen, stack = {start}, [start]
+    while stack:
+        a, b = stack.pop()
+        for a2, b2 in ((a + 1, b), (a - 1, b), (a, b + 1), (a, b - 1)):
+            if left <= a2 < right and top <= b2 < bottom and region[b2][a2] >= 0 and (a2, b2) not in seen:
+                seen.add((a2, b2))
+                stack.append((a2, b2))
+    return samples <= seen
+
+
 def narrows(land):
     """Water tiles where two stretches of open water the raft can reach come within a tile of each other
-    but the raft cannot pass between them: the gaps between islets that look open on the painted chart."""
+    but the raft cannot pass between them: the gaps between islets that look open on the painted chart.
+    That holds too where the two stretches do meet, but only the long way round."""
     rows_, cols = len(land), len(land[0])
     region, sizes = raft_regions(land)
     reaches = [[set() for _ in range(cols)] for _ in range(rows_)]
+    room = [[set() for _ in range(cols)] for _ in range(rows_)]
     for j, line in enumerate(region):
         for i, label in enumerate(line):
             if label >= 0 and sizes[label] >= POCKET:
                 reaches[j // SAMPLE][i // SAMPLE].add(label)
+                room[j // SAMPLE][i // SAMPLE].add((i, j))
     found = []
     for y in range(rows_):
         for x in range(cols):
             if land[y][x]:
                 continue
-            near = set()
+            near, samples, coast = set(), set(), False
             for dy in (-1, 0, 1):
                 for dx in (-1, 0, 1):
-                    if 0 <= x + dx < cols and 0 <= y + dy < rows_ and not land[y + dy][x + dx]:
+                    if not (0 <= x + dx < cols and 0 <= y + dy < rows_) or land[y + dy][x + dx]:
+                        coast = True
+                    else:
                         near |= reaches[y + dy][x + dx]
-            if len(near) > 1:
+                        samples |= room[y + dy][x + dx]
+            if len(near) > 1 or (coast and samples and not joined_nearby(region, x, y, samples)):
                 found.append((x, y))
     return found
 

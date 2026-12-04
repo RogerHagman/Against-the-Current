@@ -239,6 +239,35 @@ class Seas(unittest.TestCase):
             land = [[tile in LAND_TILES for tile in row] for row in load_chart(sea).rows]
             self.assertEqual(narrows(land), [], sea.name)
 
+    def test_a_gap_whose_two_sides_meet_only_the_long_way_round_is_a_narrow(self):
+        # Off Langeland a one-tile gap between an islet and an island stopped the raft, though the water
+        # either side joined far off round the island. The islet touches the coast beyond by a corner,
+        # so there is no slipping round it either.
+        import sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
+        from europe import narrows
+        chart = ["~~~~~~~~~~~~~~",
+                 "~~~~~~~~~~~~~~",
+                 "FFFFFF~~~~~~~~",
+                 "~~~~~~F~~~~~~~",
+                 "~~~~~~~~FFFF~~",
+                 "~~~~~~~~FFFF~~",
+                 "~~~~~~~~~~~~~~",
+                 "~~~~~~~~~~~~~~",
+                 "~~~~~~~~~~~~~~"]
+        land = [[tile == "F" for tile in row] for row in chart]
+        self.assertIn((7, 4), narrows(land))
+        land[3][6] = False
+        self.assertEqual(narrows(land), [])
+
+    def test_the_raft_passes_the_langeland_gap(self):
+        from sailing import chart_for
+        from seas import BALTIC
+        chart = chart_for(BALTIC)
+        self.assertTrue(chart.can_sail_between(Vector2(42.42, 67.4), Vector2(42.0, 66.0)))
+        self.assertTrue(chart.can_sail_between(Vector2(42.0, 66.0), Vector2(42.0, 63.0)))
+
     def test_sailing_off_a_chart_edge_into_the_next_sea(self):
         from sailing import chart_for
         from seas import BALTIC, BISCAY, NARROW_SEAS, RED_SEA
