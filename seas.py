@@ -17,7 +17,7 @@ from vessels import BALINGER, CARAVEL, COG, HULK, JALBA, MARKAB, NEF, SUNBUQ, VE
 
 ROOT = Path(__file__).parent
 # The port screen's tabs, in order, and what each place is called on the quay.
-AMENITIES = ("market", "shipwright", "inn", "bank")
+AMENITIES = ("market", "shipwright", "inn", "bank", "chancery")
 EVERYTHING = AMENITIES
 
 
@@ -43,6 +43,8 @@ class PortInfo:
     label_offset: tuple = (0, 48)  # where its name sits relative to the pier, in chart pixels
     look: str | None = None  # how its scenes and buildings are drawn, when not in its sea's style
     faith: str = "christian"  # what its people will and won't buy (data/goods.toml, by_faith)
+    nation: str = ""  # the realm that holds it (data/nations.toml)
+    population: int = 0  # its people, each paying the crown a head tax
 
 
 @dataclass(frozen=True)
@@ -116,7 +118,8 @@ def read_ports():
                      Town(port["town"]["radius"], colours(port["town"]["colours"], palettes),
                           port["town"].get("tower"), port["town"]["houses"]),
                      tuple(port.get("amenities", EVERYTHING)), tuple(port.get("landmarks", ())),
-                     tuple(port.get("label_offset", (0, 48))), port.get("look"), port.get("faith", "christian"))
+                     tuple(port.get("label_offset", (0, 48))), port.get("look"), port.get("faith", "christian"),
+                     port["nation"], port["population"])
             for port in ports)
     return seas
 
@@ -127,6 +130,7 @@ def colours(given, palettes):
 
 
 PORTS = read_ports()
+NATION_OF = {port.name: port.nation for ports in PORTS.values() for port in ports}  # port names are unique
 
 
 # ---------------------------------------------------------------- the Red Sea, c. 1300

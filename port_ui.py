@@ -13,21 +13,27 @@ import north_art
 import port_art
 from bank import DEPOSIT_RATE, LOAN_RATE
 from market import GLUTTED, WANTED, WARES
+from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image
 from sailing import GOSSIP_PRICE
+from seas import NATION_OF
 from ui import (BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
                 PARCHMENT_SHADE, PIXEL, RUBRIC, WOOD, WOOD_DARK, framed_panel, text, wrap)
-from vessels import LUMBER_PRICE, SAILOR_WAGE, SIGNING_FEE, trade_in
+from vessels import LUMBER_PRICE, RAFT, SAILOR_WAGE, SIGNING_FEE, trade_in
 
 SCENE_SIZE = (420, 576)
 ROWS = 8  # a market's food, water and up to six wares
 PITCH = 84  # from one row to the next
-TABS = (("market", "Market"), ("shipwright", "Shipwright"), ("inn", "Inn"), ("bank", "Counting house"))
-TITLES = {"market": "The market of", "shipwright": "The shipwrights of"}  # the inn and bank are named by the sea
+TABS = (("market", "Market"), ("shipwright", "Shipwright"), ("inn", "Inn"), ("bank", "Counting house"),
+        ("chancery", "Chancery"))
+TITLES = {"market": "The market of", "shipwright": "The shipwrights of",
+          "chancery": "The chancery of"}  # the inn and bank are named by the sea
 # Lot sizes: what each chip moves, per tab. None takes as much as possible.
 LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "shipwright": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "inn": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
-        "bank": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All"))}
+        "bank": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
+        "chancery": ()}  # the report is bought whole
+LEDGER_PITCH = 34  # from one realm's line of the report to the next
 BUTTON_X = (640, 836)  # the two action buttons' offsets within a row
 # The scene painted beside each tab, by the sea's style.
 SCENES = {"levant": {"market": market_art.stall, **port_art.SCENES}, "north": north_art.SCENES,
@@ -52,7 +58,9 @@ class Row:
 
 
 def lot_quantity(tab, lot, row_is_shares=False):
-    quantity = LOTS[tab][lot][0]
+    if not LOTS[tab]:
+        return None
+    quantity = LOTS[tab][min(lot, len(LOTS[tab]) - 1)][0]
     if quantity is not None and row_is_shares:
         return max(1, quantity // 100)  # 100, 500, 1,000 coins' lots become 1, 5, 10 shares
     return quantity
@@ -101,6 +109,8 @@ class PortScreen:
         self.tabs = TABS  # the tabs this port offers: only the amenities it has
         self.selected = dict.fromkeys((key for key, _ in TABS), 0)
         self.lot = 0
+        self.flags = {}  # each nation's flag, drawn once
+        self.ledger_focus = None  # the realm under the cursor in the chancery's report
 
     # --- layout, shared by drawing and the mouse
     def rect(self):
@@ -140,7 +150,7 @@ class PortScreen:
             self.tabs = tabs
             keys = [name for name, _ in tabs]
             self.tab = keys.index(key) if key in keys else 0
-            self.lot = min(self.lot, len(LOTS[self.key]) - 1)
+            self.lot = max(0, min(self.lot, len(LOTS[self.key]) - 1))
 
     def title(self, voyage):
         return {"inn": voyage.sea.inn, "bank": voyage.sea.house}.get(self.key) or TITLES[self.key]
@@ -151,7 +161,8 @@ class PortScreen:
 
     def market_rows(self, voyage, ventures):
         fonts, rows = self.fonts, []
-        listings = voyage.on_offer(voyage.docked.name)
+        port = voyage.docked.name
+        listings = voyage.on_offer(port)
         hold = voyage.hold
         for product, listing in listings.items():
             demand = ("Wanted" if listing.stock < listing.demand * WANTED
@@ -160,7 +171,7 @@ class PortScreen:
             if voyage.reads_rates(product):
                 mood = f"{demand} ({listing.rate(product)})"
             colour = RUBRIC if demand == "Wanted" else GREEN_INK if demand == "Glutted" else INK_SOFT
-            buy, sell = listing.prices(product)
+            buy, sell = voyage.prices(port, product, listing)
             if product in WARES:
                 buttons = (Button(str(buy), not hold.buy_blocker(product, listing)),
                            Button(str(sell), not hold.sell_blocker(product)))
@@ -194,6 +205,15 @@ class PortScreen:
         rows.append(Row("hull", "Repair", [(262, "the yard makes her good", fonts["italic"], INK_SOFT)],
                         (Button(f"{cost:,}" if cost else "Sound", bool(cost) and voyage.hold.coins >= cost,
                                 bool(cost)), None), "", f"{voyage.hull}%"))
+        nation = NATIONS[NATION_OF[voyage.docked.name]]
+        fee = voyage.registry_fee()
+        if voyage.flag == nation.key:
+            button = Button("Yours", False, False)
+        else:
+            button = Button(f"{fee:,}", voyage.vessel is not RAFT and voyage.hold.coins >= fee)
+        flying = NATIONS[voyage.flag].adjective if voyage.flag else "none"
+        rows.append(Row("hull", "Registry", [(262, f"fly the {nation.adjective} flag", fonts["italic"], INK_SOFT)],
+                        (button, None), "", flying))
         return rows
 
     def inn_rows(self, voyage, ventures):
@@ -236,6 +256,15 @@ class PortScreen:
                              Button(str(sell), held > 0)), "", f"{held} / {venture.shares}"))
         return rows
 
+    def chancery_rows(self, voyage, ventures):
+        price = NATION_RULES["report_price"]
+        report = voyage.report
+        dated = f"day {report['day'] + 1}" if report else "none"
+        fresh = bool(report) and report["day"] == voyage.day and report["port"] == voyage.docked.name
+        return [Row("coins", "Report", [(262, "on every realm's standing", self.fonts["italic"], INK_SOFT)],
+                    (Button("Bought", False, False) if fresh else Button(str(price), voyage.hold.coins >= price),
+                     None), "", dated)]
+
     def headers(self):
         return {"market": ((70, "Good"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"),
                            (1070, "Aboard")),
@@ -243,7 +272,8 @@ class PortScreen:
                                (1070, "Price")),
                 "inn": ((70, "Hands"), (262, "Tonight"), (665, "Hire"), (861, "Dismiss"), (1070, "Aboard")),
                 "bank": ((70, "Account"), (262, "Terms, or news of the ship"), (665, "In / Buy"),
-                         (861, "Out / Sell"), (1070, "Yours"))}[self.key]
+                         (861, "Out / Sell"), (1070, "Yours")),
+                "chancery": ((70, "Letters"), (262, "Covering"), (665, "Buy"), (1070, "Yours"))}[self.key]
 
     def greeting(self, voyage, ventures):
         port = voyage.docked.name
@@ -259,22 +289,27 @@ class PortScreen:
             return [f"Sit, eat. {waiting} sailors are looking for a berth tonight." if waiting
                     else "The yard's quiet tonight; every sailor in town has found a berth.",
                     f"Each signs for {SIGNING_FEE} coins and wants {SAILOR_WAGE} a day, paid at dawn."]
+        if self.key == "chancery":
+            return ["The clerks copy every letter that comes in from the courts of the world.",
+                    f"For {NATION_RULES['report_price']} coins they'll read you how every realm's treasury "
+                    "stands, what its customs take, and the latest news of it."]
         return ["The house keeps your account in every port of the sea.",
                 f"Shares pay out when a ship comes in. The house will lend you up to {voyage.credit_limit():,}."]
 
     def summary(self, voyage, ventures, focus, rows):
         """The line under the table: a quote, or what the chosen row means."""
         key = self.key
-        quantity, label = LOTS[key][self.lot]
+        quantity, label = LOTS[key][self.lot] if LOTS[key] else (None, "")
         if key == "market":
             product, listing = list(voyage.on_offer(voyage.docked.name).items())[focus]
             walk = voyage.price_walk(product)
-            units, cost = voyage.hold.quote(product, listing, quantity, buying=True, walk=walk)
+            tax = voyage.customs(voyage.docked.name)
+            units, cost = voyage.hold.quote(product, listing, quantity, buying=True, walk=walk, tax=tax)
             name = product.name.lower()
             size = "all you can" if quantity is None else str(quantity)
             parts = [f"Buy {size} {name}: {units} for {cost:,} coins" if units else f"Buy {size} {name}: none to be had"]
             if product in WARES:
-                units, gain = voyage.hold.quote(product, listing, quantity, buying=False, walk=walk)
+                units, gain = voyage.hold.quote(product, listing, quantity, buying=False, walk=walk, tax=tax)
                 parts.append(f"sell: {units} for {gain:,} coins" if units else "sell: nothing aboard")
             return "  ·  ".join(parts)
         if key == "shipwright":
@@ -284,7 +319,14 @@ class PortScreen:
                 return f"{vessel.name}: {vessel.blurb} Stores for {vessel.stores} of each provision."
             if focus == len(offered):
                 return f"Repairs at sea take {voyage.vessel.repair_lumber} lumber in a {voyage.ship_name}."
-            return "The yard's price rises with the damage and the size of the ship."
+            if focus == len(offered) + 1:
+                return "The yard's price rises with the damage and the size of the ship."
+            nation = NATIONS[NATION_OF[voyage.docked.name]]
+            rate = voyage.crowns[nation.key].rate
+            if voyage.vessel is RAFT:
+                return "Only a ship can be registered. Under a flag, that nation's ports charge you its own customs."
+            return (f"Under the {nation.adjective} flag, {nation.adjective} ports take {rate:.0%} of your trade, "
+                    f"not the {rate * ALIEN:.0%} a foreigner pays.")
         if key == "inn":
             if focus == 0:
                 vessel = voyage.vessel
@@ -293,6 +335,15 @@ class PortScreen:
                 return (f"A {vessel.name.lower()} sails best with {vessel.crew_min} to {vessel.crew_max} hands. "
                         f"Each four sailors eat and drink as much as you do.")
             return "A round loosens tongues: sailors tell what their home port is paying."
+        if key == "chancery":
+            report = voyage.report
+            if report is None:
+                return "Buy the report to read every realm's treasury, customs and news."
+            entry = next((entry for entry in report["nations"] if entry[0] == self.ledger_focus), None)
+            if entry is None:
+                return f"The report as it stood on day {report['day'] + 1}, bought in {report['port']}. Point at a realm for its news."
+            nation = NATIONS[entry[0]]
+            return f"{nation.called}: {entry[6] or 'no news of note.'}"
         if focus < 2:
             return ("Deposits grow every dawn, wherever you are." if focus == 0 else
                     "Debts grow every dawn. Let one run far past your limit and the house takes your deposits "
@@ -319,11 +370,16 @@ class PortScreen:
                 voyage.buy_lumber(quantity)
             elif index == len(offered) + 1:
                 voyage.yard_repair()
+            elif index == len(offered) + 2:
+                voyage.register()
         elif key == "inn":
             if index == 0:
                 (voyage.dismiss if which else voyage.hire)(quantity)
             elif index == 1 and not which:
                 voyage.gossip()
+        elif key == "chancery":
+            if index == 0 and not which:
+                voyage.buy_report()
         elif key == "bank":
             if index == 0:
                 (voyage.withdraw if which else voyage.deposit)(quantity)
@@ -335,7 +391,7 @@ class PortScreen:
 
     def switch(self, step):
         self.tab = (self.tab + step) % len(self.tabs)
-        self.lot = min(self.lot, len(LOTS[self.key]) - 1)
+        self.lot = max(0, min(self.lot, len(LOTS[self.key]) - 1))
 
     def handle_key(self, event, voyage, ventures):
         """Returns True when the key was the port screen's to handle."""
@@ -352,7 +408,8 @@ class PortScreen:
             self.act(voyage, ventures, min(self.selected[self.key], count - 1), int(event.key == pygame.K_s),
                      bool(event.mod & pygame.KMOD_SHIFT))
         elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
-            self.lot = (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4).index(event.key)
+            self.lot = min((pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4).index(event.key),
+                           max(0, len(LOTS[self.key]) - 1))
         else:
             return False
         return True
@@ -367,7 +424,7 @@ class PortScreen:
             if tab.collidepoint(position):
                 self.switch(index - self.tab)
                 return
-        for index, chip in enumerate(lots):
+        for index, chip in enumerate(lots[:len(LOTS[self.key])]):
             if chip.collidepoint(position):
                 self.lot = index
                 return
@@ -379,9 +436,22 @@ class PortScreen:
                         self.act(voyage, ventures, index, which, every)
 
     # --- drawing
-    def scene(self, key, port, style="levant"):
+    def scene(self, key, port, style="levant", banners=()):
+        """The painted scene for a tab. The chancery is a counting house's room hung with the banners of the
+        realms its letters come from: banners, nation keys."""
         if (key, port) not in self.scenes:
-            self.scenes[key, port] = SCENES[style][key](SCENE_SIZE, port)
+            if key == "chancery":
+                image = SCENES[style]["bank"](SCENE_SIZE, port).copy()
+                pygame.draw.rect(image, WOOD_DARK, (12, 18, SCENE_SIZE[0] - 24, 6))
+                gap = (SCENE_SIZE[0] - 24) / max(1, len(banners))
+                for index, nation in enumerate(banners):
+                    flag = pygame.transform.rotate(flag_image(NATIONS[nation], 4), -90)
+                    x = round(12 + gap * (index + 0.5) - flag.get_width() / 2)
+                    image.blit(flag, (x, 24))
+                    pygame.draw.rect(image, INK, (x - 2, 22, flag.get_width() + 4, flag.get_height() + 4), 2)
+                self.scenes[key, port] = image
+            else:
+                self.scenes[key, port] = SCENES[style][key](SCENE_SIZE, port)
         return self.scenes[key, port]
 
     def draw(self, canvas, voyage, ventures, cursor):
@@ -406,7 +476,8 @@ class PortScreen:
         pygame.draw.rect(canvas, PARCHMENT, (open_tab.x, panel.y, open_tab.width, 21))
 
         scene = pygame.Rect((panel.x + 48, panel.y + 48), SCENE_SIZE)
-        canvas.blit(self.scene(self.key, port, voyage.sea.look(port)), scene)
+        banners = tuple(dict.fromkeys(place.nation for place in voyage.sea.ports))
+        canvas.blit(self.scene(self.key, port, voyage.sea.look(port), banners), scene)
         speech = pygame.Rect(scene.x, scene.bottom + 12, scene.width, panel.bottom - 48 - scene.bottom - 12)
         pygame.draw.rect(canvas, PARCHMENT_SHADE, speech, border_radius=3)
         pygame.draw.rect(canvas, INK, speech, 3, border_radius=3)
@@ -423,11 +494,13 @@ class PortScreen:
         left = row_rects[0].x
         text(canvas, fonts["heading"], self.title(voyage), (left + 4, panel.y + 52), RUBRIC)
         text(canvas, fonts["market_title"], port, (left, panel.y + 80))
+        self.draw_nation(canvas, voyage, (left + fonts["market_title"].size(port)[0] + 30, panel.y + 92))
         hover = close.collidepoint(cursor)
         pygame.draw.rect(canvas, PARCHMENT_SHADE if hover else PARCHMENT, close, border_radius=3)
         pygame.draw.rect(canvas, INK, close, 3, border_radius=3)
         text(canvas, fonts["body"], "Leave", close.center, INK, "center")
-        text(canvas, fonts["small"], "Lot", (lots[0].x - 16, lots[0].centery), INK_SOFT, "midright")
+        if LOTS[self.key]:
+            text(canvas, fonts["small"], "Lot", (lots[0].x - 16, lots[0].centery), INK_SOFT, "midright")
         for index, (chip, (_, label)) in enumerate(zip(lots, LOTS[self.key])):
             chosen = index == self.lot
             fill = RUBRIC if chosen else BRASS_LIGHT if chip.collidepoint(cursor) else PARCHMENT
@@ -462,13 +535,72 @@ class PortScreen:
             if row.yours:
                 text(canvas, fonts["bold"], row.yours, (rect.x + 1070, rect.centery), INK, "midleft")
 
+        if self.key == "chancery":
+            self.draw_report(canvas, voyage, row_rects, cursor)
         y = row_rects[-1].bottom + 30
         for line in wrap(fonts["bold"], self.summary(voyage, ventures, focus, rows), row_rects[0].width)[:2]:
             text(canvas, fonts["bold"], line, (left + 4, y), INK)
             y += fonts["bold"].get_linesize() - 2
         bank = round(voyage.account.deposit - voyage.account.debt)
+        flag = f"You fly the {NATIONS[voyage.flag].adjective} flag." if voyage.flag else "You fly no flag."
+        nation = NATIONS[NATION_OF[port]]
+        text(canvas, fonts["italic"], f"{round(voyage.population[port]):,} souls live in {port}, a "
+             f"{voyage.level(port)} town. The {nation.adjective} treasury holds "
+             f"{round(voyage.crowns[nation.key].treasury):,} coins.",
+             (left + 4, panel.bottom - 110), INK_SOFT)
         text(canvas, fonts["italic"], f"Your purse holds {voyage.hold.coins:,} coins; your account stands at "
-             f"{bank:,}. Hull {voyage.hull}%.", (left + 4, panel.bottom - 76), INK_SOFT)
+             f"{bank:,}. Hull {voyage.hull}%. {flag}", (left + 4, panel.bottom - 76), INK_SOFT)
+
+    def draw_report(self, canvas, voyage, row_rects, cursor):
+        """The chancery's report: a ledger of every realm, under the row that buys it."""
+        fonts = self.fonts
+        top, left, right = row_rects[1].y, row_rects[0].x, row_rects[0].right
+        report = voyage.report
+        self.ledger_focus = None
+        if report is None:
+            text(canvas, fonts["italic"], "You have bought no report yet.", (left + 70, top + 20), INK_SOFT)
+            return
+        columns = ((60, "Realm"), (420, "Treasury"), (580, "Last month"), (760, "Customs"), (900, "Trade"),
+                   (1060, "Purse"))
+        for offset, title in columns:
+            text(canvas, fonts["small"], title, (left + offset, top), INK_SOFT)
+        y = top + LEDGER_PITCH
+        for key, treasury, trend, rate, squeeze, purse, _ in report["nations"]:
+            line = pygame.Rect(left, y - 4, right - left, LEDGER_PITCH)
+            if line.collidepoint(cursor):
+                self.ledger_focus = key
+                pygame.draw.rect(canvas, PARCHMENT_SHADE, line, border_radius=3)
+            nation = NATIONS[key]
+            flag = self.flag(key, 2)
+            canvas.blit(flag, (left + 18, y + 4))
+            pygame.draw.rect(canvas, INK, (left + 17, y + 3, flag.get_width() + 2, flag.get_height() + 2), 1)
+            trade = "brisk" if squeeze <= 0 else "strangled" if squeeze >= 1 else "slowed"
+            cells = ((60, nation.called, INK), (420, f"{treasury:,}", RUBRIC if treasury < 0 else INK),
+                     (580, f"{'+' if trend >= 0 else '-'}{abs(trend):,}", GREEN_INK if trend >= 0 else RUBRIC),
+                     (760, f"{rate:.0%}", INK), (900, trade, RUBRIC if squeeze >= 1 else INK_SOFT),
+                     (1060, purse, RUBRIC if purse in ("in debt", "straitened") else INK_SOFT))
+            for offset, value, colour in cells:
+                text(canvas, fonts["small"], value, (left + offset, y), colour)
+            y += LEDGER_PITCH
+
+    def flag(self, key, scale=5):
+        if (key, scale) not in self.flags:
+            self.flags[key, scale] = flag_image(NATIONS[key], scale)
+        return self.flags[key, scale]
+
+    def draw_nation(self, canvas, voyage, at):
+        """The flag over the port, who holds it, and what its customs take from you."""
+        port = voyage.docked.name
+        nation = NATIONS[NATION_OF[port]]
+        image = self.flag(nation.key)
+        rect = image.get_rect(topleft=at)
+        canvas.blit(image, rect)
+        pygame.draw.rect(canvas, INK, rect.inflate(6, 6), 3)
+        customs = voyage.customs(port)
+        own = "under its flag" if voyage.flag == nation.key else "as a foreigner"
+        text(canvas, self.fonts["small"], nation.called, (rect.right + 18, rect.y - 6), INK)
+        text(canvas, self.fonts["italic"], f"Customs {customs:.0%} {own}", (rect.right + 18, rect.y + 22),
+             RUBRIC if customs > nation.tax else INK_SOFT)
 
     def button(self, canvas, rect, button, cursor):
         enabled = button.enabled

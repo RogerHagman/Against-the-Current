@@ -119,12 +119,153 @@ what = "shipped water and spoiled bales"
 loss = 0.3
 
 
+# ---------------------------------------------------------------- nations
+#
+# Every port belongs to a nation (nations.toml), and every nation keeps a treasury, whether or not
+# your voyage has reached its sea. Each dawn it takes in:
+#
+#   the head tax    head_tax coins from each of its people (ports.toml, population)
+#   customs         its customs rate on its towns' own trade, commerce coins a head, shrunk by the
+#                   burden (below); and on top, customs on what you and the merchant ships trade
+#
+# and pays its ports' upkeep: garrisons, harbours and officials. Upkeep is set once for each nation,
+# as spending times what an ordinary day brings in at its own customs rate in nations.toml, and each
+# port bears its share by its people. Now and then an outlay (a war fleet, a ransom, a famine) or a
+# windfall (a rich harvest, a confiscation) moves the treasury by some days of upkeep.
+#
+# Every review days the crown looks at its treasury, in days of upkeep. Below low it raises its
+# customs a step; above high it lowers them a step, within lowest and highest.
+#
+# A ship flying the nation's own flag pays its customs rate; any other ship, or one flying none,
+# pays it times alien. You start stateless on the raft; once you own a ship you can register her at
+# any shipyard, to fly the flag of the nation that holds the port.
+#
+# A tax kept high wears on a nation's trade. Each nation's burden follows its customs rate, closing
+# 1 / memory of the gap each dawn. Above bearable the burden slows its markets (stock comes back
+# more slowly after you or the merchant ships buy it out) and shrinks its towns' trade, and with it
+# what the customs take. At ruinous both are slowest, at slowest times the usual.
+#
+# The chancery sells a report on every nation's standing for report_price coins.
+
+[nations]
+alien = 1.5        # what a foreign or stateless ship pays, as a multiple of the nation's tax
+register = 0.04    # registering your ship under a flag costs this share of her price
+head_tax = 0.01    # coins a day from each citizen: London's 40,000 bring in 400 a day
+commerce = 0.3     # coins of trade a day per citizen that pass a nation's customs, before the burden
+spending = 0.9     # a nation's upkeep, as a share of an ordinary day's income at its own customs
+memory = 30        # days for the burden to follow a changed customs rate most of the way
+bearable = 0.06    # a burden up to this rate leaves trade as it was
+ruinous = 0.16     # at this burden and above, markets and trade move slowest
+slowest = 0.35     # the share of their usual pace that markets and trade keep at a ruinous burden
+review = 10        # days between a crown's reviews of its customs
+low = 20           # a treasury under this many days of upkeep raises the customs...
+high = 120         # ...and one over this many lowers them
+step = 0.01        # how far one review moves the customs
+lowest = 0.01      # no crown lowers its customs below this...
+highest = 0.3      # ...or raises them above this
+remember = 30      # dawns of treasury the chancery's report looks back over
+outlay_chance = 0.012   # the chance each day that a crown meets an outlay...
+windfall_chance = 0.006 # ...or a windfall
+report_price = 40  # what the chancery's report on every nation costs
+
+# Outlays and windfalls: what the report says happened, and how much, in days of the nation's
+# upkeep (a range: each one rolls within it).
+[[nations.outlays]]
+what = "fitted out war galleys"
+days = [20, 45]
+
+[[nations.outlays]]
+what = "paid a ransom for captured lords"
+days = [10, 30]
+
+[[nations.outlays]]
+what = "bought grain in a hungry year"
+days = [10, 25]
+
+[[nations.outlays]]
+what = "rebuilt a harbour mole after a storm"
+days = [8, 20]
+
+[[nations.outlays]]
+what = "paid a garrison its arrears"
+days = [5, 15]
+
+[[nations.outlays]]
+what = "sent rich gifts to a neighbouring court"
+days = [5, 12]
+
+[[nations.windfalls]]
+what = "had a rich harvest"
+days = [8, 20]
+
+[[nations.windfalls]]
+what = "confiscated a disgraced lord's estates"
+days = [10, 30]
+
+[[nations.windfalls]]
+what = "was paid an indemnity under a treaty"
+days = [15, 40]
+
+
 # ---------------------------------------------------------------- towns
 
 [towns]
 prosperity_per_industry = 10  # a town has one industry, and another for every this many points of
                               # prosperity. A port starts with prosperity equal to its idle
                               # sailors (ports.toml).
+
+# A town's ships make or break it. When a merchant ship ends a voyage, or any port's market buys
+# your wares while your ship is registered there, the profit or loss goes into her home town's
+# ledger: every profit_per_point coins there, either way, is a point of its prosperity, at most
+# most_per_voyage at once. A wreck, pirates or spoiled bales cost the town lost_cargo points more. Prosperity stays
+# between least and most times the town's ordinary prosperity.
+#
+# A town's prosperity also moves its nation's income: its share of the nation's trade (and so of
+# the customs on it) grows and shrinks with it.
+profit_per_point = 1000
+most_per_voyage = 3
+lost_cargo = 2
+least = 0.5
+most = 3.0
+
+# Each town's prosperity, as a share of its ordinary prosperity, sets its level, named by the
+# highest one it reaches. A town at special_at or above brings its special good (goods.toml) to
+# market whoever asks; lower down, its merchants keep it for those who have earned it.
+levels = [["ruined", 0.0], ["poor", 0.75], ["steady", 0.9], ["thriving", 1.4], ["rich", 2.0]]
+special_at = "thriving"
+settle = 20                   # every this many days a town's prosperity drifts a point back toward
+                              # the ordinary, as luck and memory fade
+
+# A town's people grow or dwindle each day by this share, by its level, up to crowded times its
+# people in ports.toml.
+growth = { ruined = -0.0004, poor = -0.0001, steady = 0.0001, thriving = 0.0003, rich = 0.0005 }
+crowded = 1.5
+
+# Disasters: each day, each town in the world meets each with this chance, times its level's risk.
+# A poor town is three times as likely to meet the plague as a steady one. people is the share of
+# its people lost (a range: each roll falls within it), prosperity the points it loses.
+risk = { ruined = 6, poor = 3, steady = 1, thriving = 0.6, rich = 0.5 }
+
+[[towns.disasters]]
+what = "plague"
+news = "The plague came to {port}: {dead} dead."
+chance = 0.0003
+people = [0.15, 0.4]
+prosperity = 3
+
+[[towns.disasters]]
+what = "famine"
+news = "Famine in {port}: {dead} dead of hunger."
+chance = 0.0005
+people = [0.03, 0.08]
+prosperity = 2
+
+[[towns.disasters]]
+what = "fire"
+news = "Fire swept through {port}, and {dead} died."
+chance = 0.0005
+people = [0.0, 0.01]
+prosperity = 3
 
 
 # ---------------------------------------------------------------- merchant skills

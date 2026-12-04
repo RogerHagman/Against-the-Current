@@ -1,0 +1,234 @@
+# Nations: the realms that hold the ports, their flags, and what their customs take.
+#
+# This file is read when the game starts. Edit it freely, then restart; tests/test_data.py checks it.
+# Which nation holds each port is in ports.toml (nation = "key"). How taxes weigh on trade over
+# time, and what foreigners and registering a ship cost, is in economy.toml under [nations].
+#
+# Each nation is a table, [key]:
+#
+#   name       the realm as a sentence names it: "the Kingdom of England"
+#   adjective  "English": an English port, the English flag
+#   tax        customs: the share of each sale and purchase in its ports that goes to the crown.
+#              Ships of its own flag pay this; foreigners pay more (economy.toml, nations.alien).
+#   treasury   coins in the crown's treasury when a voyage begins: about two months of its
+#              ports' upkeep (economy.toml, nations)
+#   flag       the flag, as rows of pixels, ten wide and six tall, top row first. Each letter is a
+#              colour from colours below.
+#   colours    the flag's colours: { letter = [red, green, blue] }
+#
+# The sea's era sets who holds what: c. 1300 for the Red Sea, c. 1350 for the European seas.
+# Rates are rough shares of what each realm's customs took on a merchant's goods.
+
+
+# ------------------------------------------------------------ The Red Sea, c. 1300
+
+[mamluks]
+name = "the Mamluk Sultanate"
+adjective = "Mamluk"
+tax = 0.15  # Jeddah's customs on the Karimi spice trade were notoriously heavy
+treasury = 20000
+flag = ["YYYYYYYYYY",
+        "YYYWWWYYYY",
+        "YYWWYYYYYY",
+        "YYWWYYYYYY",
+        "YYYWWWYYYY",
+        "YYYYYYYYYY"]
+colours = { Y = [204, 156, 44], W = [244, 238, 222] }  # the sultan's yellow
+
+[rasulids]
+name = "the Rasulid Sultanate"
+adjective = "Rasulid"
+tax = 0.12  # Aden's customs house took its tithe and its fees
+treasury = 35000
+flag = ["RRRRRRRRRR",
+        "RRRRWWRRRR",
+        "RRRWYYWRRR",
+        "RRRWYYWRRR",
+        "RRRRWWRRRR",
+        "RRRRRRRRRR"]
+colours = { R = [170, 34, 40], W = [244, 238, 222], Y = [222, 180, 52] }  # the Rasulid rose
+
+[dahlak]
+name = "the Sultanate of Dahlak"
+adjective = "Dahlak"
+tax = 0.08
+treasury = 5000
+flag = ["GGGGGGGGGG",
+        "GGGGGGGGGG",
+        "WWWWWWWWWW",
+        "WWWWWWWWWW",
+        "GGGGGGGGGG",
+        "GGGGGGGGGG"]
+colours = { G = [46, 110, 64], W = [244, 238, 222] }  # no banner of Dahlak survives: this one is the game's
+
+[suakin]
+name = "the Hadariba of Suakin"
+adjective = "Suakin"
+tax = 0.06
+treasury = 8000
+flag = ["WWWWWWWWWW",
+        "WWWWWWWWWW",
+        "KKKKKKKKKK",
+        "KKKKKKKKKK",
+        "WWWWWWWWWW",
+        "WWWWWWWWWW"]
+colours = { W = [244, 238, 222], K = [40, 34, 32] }  # nor of Suakin's: the game's too
+
+
+# ------------------------------------------------------------ The European seas, c. 1350
+
+[england]
+name = "the Kingdom of England"
+adjective = "English"
+tax = 0.04  # tunnage and poundage; aliens paid more under the Carta Mercatoria
+treasury = 118000
+flag = ["WWWWRRWWWW",
+        "WWWWRRWWWW",
+        "RRRRRRRRRR",
+        "RRRRRRRRRR",
+        "WWWWRRWWWW",
+        "WWWWRRWWWW"]
+colours = { W = [240, 236, 224], R = [184, 36, 36] }  # St George's cross, as English ships flew it
+
+[france]
+name = "the Kingdom of France"
+adjective = "French"
+tax = 0.05  # the war's new levies on trade
+treasury = 19000
+flag = ["BYBBYBBYBB",
+        "BBBBBBBBBB",
+        "BBBYBBYBBY",
+        "BBBBBBBBBB",
+        "BYBBYBBYBB",
+        "BBBBBBBBBB"]
+colours = { B = [38, 60, 140], Y = [226, 184, 56] }  # azure, semé of gold lilies
+
+[flanders]
+name = "the County of Flanders"
+adjective = "Flemish"
+tax = 0.03  # Brugge lived by being the cheapest place to meet
+treasury = 46000
+flag = ["YYYYYYYYYY",
+        "YYYKKYKYYY",
+        "YYYKKKKYYY",
+        "YYYYKKKYYY",
+        "YYYKYYKYYY",
+        "YYYYYYYYYY"]
+colours = { Y = [228, 188, 52], K = [36, 32, 30] }  # or, a lion sable
+
+[hanse]
+name = "the towns of the Hanse"
+adjective = "Hanseatic"
+tax = 0.02  # the Pfundzoll: a few pennies in the pound
+treasury = 44000
+flag = ["WWWWWWWWWW",
+        "WWWWWWWWWW",
+        "WWWWWWWWWW",
+        "RRRRRRRRRR",
+        "RRRRRRRRRR",
+        "RRRRRRRRRR"]
+colours = { W = [240, 236, 224], R = [178, 34, 38] }  # Lübeck's white over red
+
+[denmark]
+name = "the Kingdom of Denmark"
+adjective = "Danish"
+tax = 0.06  # the king's toll on the Sound
+treasury = 5000
+flag = ["RRRWWRRRRR",
+        "RRRWWRRRRR",
+        "WWWWWWWWWW",
+        "WWWWWWWWWW",
+        "RRRWWRRRRR",
+        "RRRWWRRRRR"]
+colours = { R = [190, 30, 44], W = [244, 240, 232] }  # the Dannebrog
+
+[sweden]
+name = "the Kingdom of Sweden"
+adjective = "Swedish"
+tax = 0.04
+treasury = 10000
+flag = ["BBBBBBBBBB",
+        "BYBYBBYBYB",
+        "BYYYBBYYYB",
+        "BBBBBBBBBB",
+        "BBBBYBYBBB",
+        "BBBBYYYBBB"]
+colours = { B = [36, 70, 140], Y = [230, 190, 56] }  # the three crowns
+
+[teutonic]
+name = "the Teutonic Order"
+adjective = "Teutonic"
+tax = 0.03
+treasury = 10000
+flag = ["WWWWKKWWWW",
+        "WWWWKKWWWW",
+        "KKKKKKKKKK",
+        "KKKKKKKKKK",
+        "WWWWKKWWWW",
+        "WWWWKKWWWW"]
+colours = { W = [240, 236, 224], K = [30, 28, 28] }  # the black cross on white
+
+[brittany]
+name = "the Duchy of Brittany"
+adjective = "Breton"
+tax = 0.05  # the duke's brefs, sold to every ship along his coast
+treasury = 16000
+flag = ["WKWWKWWKWW",
+        "WWWWWWWWWW",
+        "WWKWWKWWKW",
+        "WWWWWWWWWW",
+        "WKWWKWWKWW",
+        "WWWWWWWWWW"]
+colours = { W = [242, 238, 228], K = [30, 28, 28] }  # ermine
+
+[castile]
+name = "the Crown of Castile"
+adjective = "Castilian"
+tax = 0.10  # the almojarifazgo, a tenth
+treasury = 64000
+flag = ["RRRRRWWWWW",
+        "RYRYRWWPWW",
+        "RYYYRWPPPW",
+        "WWWWWRRRRR",
+        "WWPWWRYRYR",
+        "WPPPWRYYYR"]
+colours = { R = [182, 32, 38], W = [242, 238, 228], Y = [228, 186, 54], P = [118, 42, 112] }  # castles and lions
+
+[portugal]
+name = "the Kingdom of Portugal"
+adjective = "Portuguese"
+tax = 0.10  # the dízima, a tenth on what came in
+treasury = 80000
+flag = ["RRRRRRRRRR",
+        "RWWWBBWWWR",
+        "RWBBWWBBWR",
+        "RWWWBBWWWR",
+        "RWWWBBWWWR",
+        "RRRRRRRRRR"]
+colours = { R = [180, 34, 38], W = [242, 238, 228], B = [36, 64, 144] }  # the quinas in a red border
+
+[granada]
+name = "the Emirate of Granada"
+adjective = "Nasrid"
+tax = 0.10
+treasury = 35000
+flag = ["RRRRRRRRYY",
+        "RRRRRRYYYR",
+        "RRRRYYYRRR",
+        "RRYYYRRRRR",
+        "YYYRRRRRRR",
+        "YRRRRRRRRR"]
+colours = { R = [176, 30, 36], Y = [226, 184, 56] }  # the Nasrid band, gold on red
+
+[marinids]
+name = "the Marinid Sultanate"
+adjective = "Marinid"
+tax = 0.10  # a tenth from Christian merchants at Ceuta
+treasury = 61000
+flag = ["RRRRRRRRRR",
+        "RRRRYYRRRR",
+        "RRRYYYYRRR",
+        "RRRYYYYRRR",
+        "RRRRYYRRRR",
+        "RRRRRRRRRR"]
+colours = { R = [160, 30, 34], Y = [226, 184, 56] }  # after later pictures of their banner

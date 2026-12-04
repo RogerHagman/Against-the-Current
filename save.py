@@ -29,6 +29,7 @@ from pygame import Vector2
 from __version__ import __version__
 from bank import Account, Venture
 from market import PRODUCTS, Hold, Listing
+from nations import NATIONS, Crown
 from sailing import HOURS_PER_DAY, PortTraffic, Voyage, chart_for
 from seas import SEAS
 from vessels import VESSELS
@@ -151,6 +152,15 @@ def same(value):
     return value
 
 
+def crowns(value):
+    return {key: [crown.rate, crown.treasury, crown.burden, crown.history, crown.news, crown.days]
+            for key, crown in value.items()}
+
+
+def to_crowns(value):
+    return {key: Crown(*state) for key, state in value.items() if key in NATIONS}
+
+
 # Each Voyage field: how to write it, and how to read it back. chart, visited and docked need the sea and
 # are handled in voyage() and to_voyage(); ventures are the traffic's own, rejoined after loading.
 CODECS = {
@@ -167,11 +177,13 @@ CODECS = {
     "vessel": (lambda vessel: vessel.key, lambda key: VESSELS[key]),
     "account": (account, to_account),
     "opened": (sorted, set),
+    "crowns": (crowns, to_crowns),
     "inns": (dict, dict), "sold": (dict, dict), "skills": (dict, dict), "prosperity": (dict, dict),
+    "population": (dict, dict), "ledgers": (dict, dict),
     **{name: (same, same) for name in (
         "heading", "wind_time", "gust", "steady", "strain", "dismasted", "press_warned", "anchored", "hull",
         "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time",
-        "skill_recovery", "hours", "crew", "sail", "spread")},
+        "skill_recovery", "hours", "crew", "sail", "spread", "flag", "home", "report")},
 }
 SPECIAL = {"chart", "visited", "docked", "ventures"}
 
@@ -199,6 +211,11 @@ def to_voyage(data):
     for name, (_, read) in CODECS.items():
         if name in data and data[name] is not None:
             setattr(restored, name, read(data[name]))
+    # A save from before the nations, or from before a nation was added: every realm has its crown.
+    for key, nation in NATIONS.items():
+        restored.crowns.setdefault(key, Crown.of(nation))
+    if restored.flag not in NATIONS:
+        restored.flag = None
     restored.day = data.get("day", int(restored.hours // HOURS_PER_DAY))
     restored.docked = find_port(data["docked"])
     restored.visited = {find_port(ref) for ref in data["visited"]}

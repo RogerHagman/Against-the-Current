@@ -25,11 +25,56 @@ Docking opens the port: up to four places along the quay, as tabs (click them, o
 - **Market.** Every port sells food and water, and up to six wares of its own: salt, cloth and spices nearly everywhere, and the goods of its region. Grain is cheap at Quseir, Danzig and Salé and dear in the Hijaz, the wine country and the garrison towns; wool goes from England and Castile to the looms of Brugge; herring from the Scania market; furs and wax from Riga and Visby; Swedish and Biscayan iron; Gascon wine; Andalusian oil and fruit; Moroccan leather; Nasrid silk; and in the Red Sea, dates, frankincense and Ethiopian ivory. Prices follow each port's stock against its demand, move with every unit you trade, and drift back toward the port's usual level a little each day as caravans and other ships come and go. The board tells you each good's mood, Wanted, Steady or Glutted, and the merchant names what he is short of and what is piling up.
 - **Rare wares.** Every ware in your hold has a value in every port, even where the market doesn't list it: the port buys it as a rarity. Luxuries such as silk and furs fetch a premium for the first bales; bulk goods such as timber and grain fetch little far from home; and few buyers want either, so the price falls fast as you sell. A port's faith matters too: no Muslim port will buy wine. Sell rare wares from the hold; the merchant mentions the ones he would take.
 - **Special goods.** Some ports keep their best ware back for merchants they know: Aden's frankincense, Massawa's ivory, London's wool, Bordeaux's wine, Bilbao's and Stockholm's iron, Visby's furs, Riga's wax and Málaga's silk. Sell enough there and the merchant brings it out; until then he hints at what it would take.
-- **Shipwright.** Buy a bigger ship, with your old one taken in part exchange at a price that falls with the state of her hull. Buy lumber, or pay the yard to make the hull good. Each port builds what its yards know.
+- **Shipwright.** Buy a bigger ship, with your old one taken in part exchange at a price that falls with the state of her hull. Buy lumber, or pay the yard to make the hull good. Each port builds what its yards know. Register your ship here to fly the flag of the nation that holds the port (see Nations below).
 - **Inn** (the funduq, the merchants' inn of the period's ports). Sign on sailors from the day's pool for a fee, or pay them off. Buy a round to hear what another port is paying.
 - **Counting house.** The Karimi house keeps your account in every port. Deposits earn 0.6% a day. It lends up to a limit set by your ship and your shares, at 1.5% a day; let a debt run far past the limit and the house takes your deposits and then your shares. You can also buy shares in the three merchant ships' ventures. When a ship comes in, she sells her cargo in the real market, and 70% of the profit is paid to the shareholders' accounts; a reef, pirates or spoiled bales cut the value of her shares.
 
 Medieval Islamic law frowned on interest, so the period's houses usually framed their returns as a share of the profit of a partnership (a *qirad*). The game simply pays it daily.
+
+### Nations
+
+Every port belongs to a realm of its sea's era, and flies its flag on the chart and over the port screen.
+
+- **The realms.** In the Red Sea, c. 1300, these are the Mamluk Sultanate (Jeddah, Quseir), the Rasulids of Yemen (Aden), Dahlak (Massawa) and Suakin. In the European seas, c. 1350, there are 12 realms:
+  - England, which holds Calais and Gascony as well as its own ports;
+  - France, Flanders and Brittany;
+  - the Hanse towns, Denmark, Sweden and the Teutonic Order;
+  - Castile, Portugal, Granada and the Marinids.
+- **Customs.** Each nation's customs take a share of every sale and purchase in its markets, already counted in the prices on the board:
+  - the Hanse's 2%;
+  - England's 4%;
+  - a tenth in Castile, Portugal, Granada and Morocco;
+  - Mamluk Jeddah's 15%.
+
+  A foreign ship, or one flying no flag, pays half as much again. You start stateless on the raft.
+- **Your flag.** Once you own a ship, register her at any shipyard for 4% of her price. She then flies that nation's flag, and its ports charge you its own rate. You can register elsewhere later, but you fly one flag at a time.
+- **Treasuries rise and fall.** Every realm in the world keeps a treasury from the first day, whether or not you have reached its sea.
+  - **Income:** each dawn it takes a head tax on its people (a hundredth of a coin each) and customs on its towns' own trade. Customs paid by you and by the merchant ships come on top.
+  - **Costs:** it pays its ports' upkeep (garrisons, harbours, officials), sized so an ordinary year about pays its way.
+  - **Outlays and windfalls:** now and then it fits out war galleys, pays a ransom or buys grain in a hungry year. Less often it has a rich harvest or is paid an indemnity.
+  - **Reviews:** every ten days the crown looks at its treasury. When the treasury runs short and isn't recovering, it raises its customs a step; when it overflows and isn't falling, it lowers them.
+- **Heavy taxes wear on trade.** A nation's burden follows its tax rate over about a month. Above 6% it slows that nation's markets, so stock comes back more slowly once bought out. It also shrinks its towns' trade, and with it what the customs bring in. At 16% and above, both run at a third of their usual pace. Merchant ships weigh the customs at both ends before they load, so heavy duties leave them sailing light, and the goods stay where they are.
+- **Merchant ships** fly their home port's flag, and pay its own rate there and a foreigner's rate elsewhere.
+- **The chancery** (the dīwān in the Red Sea) is a new building in most ports, with the port's flag on its tower. For 40 coins its clerks sell a report on every realm:
+  - its treasury, and how it moved over the last month;
+  - its customs;
+  - whether its trade is brisk, slowed or strangled;
+  - how its purse stands: flush, sound, straitened or in debt;
+  - its latest news, shown when you point at the realm.
+
+  The report is dated: it shows the world as it stood when you bought it.
+
+### Towns' fortunes
+
+Every port has a prosperity and a population, and both move.
+
+- **Ships make their towns.** Each merchant ship's profits and losses go into her home town's ledger, and every 1,000 coins, either way, moves its prosperity a point. A wreck, pirates or spoiled bales cost two points more. With your ship registered in a port, your profits count for that port too.
+- **Levels.** A town is ruined, poor, steady, thriving or rich, by its prosperity against the ordinary.
+  - A thriving or rich town brings its special good to market for anyone, without waiting for you to earn it.
+  - Rich towns grow, and ruined ones dwindle.
+  - Each town drifts a point back toward the ordinary every 20 days.
+  - Prosperity also sets how many industries stand round a town, and how much trade, and so customs, it brings its nation.
+- **Disasters.** Plague, famine and fire can strike any town, and poor towns are three times as likely to be hit as steady ones (ruined towns six times). The plague kills from a sixth to two fifths of a town. Fewer people pay less head tax, and every disaster costs the town prosperity. You hear of disasters in the sea you're in, and the chancery hears of all of them.
 
 Trade in lots of 1, 5, 10, or All (in the counting house, 100, 500, or 1,000 coins, or 1, 5, or 10 shares). Pick a lot with the chips or keys 1 to 4, then press B or S for a row's two actions, or click them. Hold Shift for All. Holding B or S keeps going. Below the table is a quote for your lot, or what the chosen row means.
 
@@ -69,13 +114,14 @@ Paddling into strong headwinds, working a ship to windward or under too much sai
 
 ## Tuning the game: `data/`
 
-The numbers a designer tunes live in five commented TOML files, read when the game starts. Edit one, restart, and run the tests: `tests/test_data.py` checks that every name the files share points at something real, such as a port that exists, a ship with art, or an industry `town.py` knows.
+The numbers a designer tunes live in six commented TOML files, read when the game starts. Edit one, restart, and run the tests: `tests/test_data.py` checks that every name the files share points at something real, such as a port that exists, a ship with art, or an industry `town.py` knows.
 
 - `data/goods.toml` lists every good: its base price, whether it is a provision or a ware, its category (foodstuffs, textiles, raw materials or luxuries), how a merchant names it, its icon, the town industries that make it, how long a provision lasts, its rarity (what a port that doesn't list it pays) and what ports of each faith make of it. Under each good, `markets` lists where it can be found: each port's ordinary stock and the demand its buyers absorb. A port that is not listed does not trade the good. A market lists at most six wares. One of them may be its special good, with the conditions that bring it out: units you have sold there, the town's prosperity, or an industry standing in the town.
-- `data/ports.toml` lists every port, sea by sea: its chart marker, faith, idle sailors (which also set its starting prosperity), the ships its yards build, what it offers, its landmarks, and how its town is drawn.
+- `data/ports.toml` lists every port, sea by sea: its chart marker, faith, nation, population, idle sailors (which also set its starting prosperity), the ships its yards build, what it offers, its landmarks, and how its town is drawn.
+- `data/nations.toml` lists the realms that hold the ports: each one's name, its customs rate, the coins in its treasury when a voyage begins, and its flag, drawn as ten-by-six rows of colour letters.
 - `data/ships.toml` gives each rig's drive by the angle off the wind, and every ship's price, hold, stores, crew, rig, drive, the wind she carries at full sail, turning, strength and repair needs.
 - `data/weather.toml` holds the weather: the names of the wind's strengths, how long spells last and how fast the wind follows them, each sea's climate (prevailing wind, how fickle, how strong, how gusty, how often gales and storms come), and what the wind asks of a ship under sail: press and overpressing, strain, split sails and broken masts, the storm's shove, and the fatigue of beating, reefing and fighting too much sail.
-- `data/economy.toml` holds the world economy: the starting purse, the price formula and its limits, the merchants' markup and cut, how fast markets recover, how ports value rare wares, the shipyard's lumber, trade-in and repair costs, wages and the inn, the counting house's rates and credit, the merchant ventures' shares, freight and hazards, how prosperity grows industry, and what merchant skills will do. Each number is explained where it is set.
+- `data/economy.toml` holds the world economy: the starting purse, the price formula and its limits, the merchants' markup and cut, how fast markets recover, how ports value rare wares, the shipyard's lumber, trade-in and repair costs, wages and the inn, the counting house's rates and credit, the merchant ventures' shares, freight and hazards, how prosperity grows industry, what nations charge foreigners and for registering a ship, the head tax, and how a heavy tax burden slows markets, and what merchant skills will do. Each number is explained where it is set.
 
 Merchant skills are plumbed in but not yet earned or hired. Each voyage keeps a level in every category of goods, starting at 0. From the level `economy.toml` sets, the market shows a good's rate (its value at today's stock, before the merchant's markup) beside its mood, and each level lets a big order walk the price less, so a skilled merchant negotiates a large lot nearer the first unit's price.
 

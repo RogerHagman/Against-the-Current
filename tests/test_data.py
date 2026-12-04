@@ -3,7 +3,7 @@ import unittest
 from random import Random
 
 from gamedata import ECONOMY, load
-from market import (GOODS, MOST_WARES, SALT, SPECIALS, SPICES, SUPPLIES, WARES, WHERE_SOLD, Listing,
+from market import (GOODS, with_customs, MOST_WARES, SALT, SPECIALS, SPICES, SUPPLIES, WARES, WHERE_SOLD, Listing,
                     best_ware, new_markets)
 from port_ui import rare_word, special_hint
 from seas import AMENITIES, SEAS
@@ -254,7 +254,8 @@ class RareWares(unittest.TestCase):
         first = voyage.buyer("Jeddah", silk).prices(silk)[1]
         self.assertGreater(first, silk.base_price * silk.rarity * ECONOMY["market"]["sell_markdown"])
         voyage.trade(silk, False)
-        self.assertEqual(voyage.hold.coins - coins, first)
+        paid = with_customs((0, first), voyage.customs("Jeddah"))[1]  # less the customs
+        self.assertEqual(voyage.hold.coins - coins, paid)
         self.assertEqual(voyage.sold["Jeddah"], 1)
         voyage.trade(silk, False, 30)
         self.assertLess(voyage.buyer("Jeddah", silk).prices(silk)[1], first * 0.6)  # few buyers: soon glutted

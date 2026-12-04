@@ -13,11 +13,13 @@ import ui
 from close import CloseView
 from hold_ui import HoldPanel
 from menu import Menu
+from nations import NATIONS, flag_image
 from port_ui import PortScreen
 from sailing import PortTraffic, Voyage, chart_for
 from terrain import Camera, WaterMotion, chart_point, paint_chart
 
 TITLE = "Against the Current"
+LABEL_FLAGS = {}  # each nation's flag at the size port labels show it
 
 
 def draw_port_labels(scene, voyage, fonts, camera):
@@ -28,13 +30,19 @@ def draw_port_labels(scene, voyage, fonts, camera):
         dx, dy = voyage.sea.port(port.name).label_offset
         visited = port in voyage.visited
         image = fonts["bold"].render(port.name, True, ui.INK)
-        tag = image.get_rect(center=(x + dx, y + dy)).inflate(30, 10)
+        nation = voyage.sea.port(port.name).nation
+        if nation not in LABEL_FLAGS:
+            LABEL_FLAGS[nation] = flag_image(NATIONS[nation], 3)
+        flag = LABEL_FLAGS[nation]
+        tag = image.get_rect(center=(x + dx, y + dy)).inflate(30 + flag.get_width() + 12, 10)
         if visited:
             tag.width += 26
         tag.clamp_ip(scene.get_rect().inflate(-12, -12))
         pygame.draw.rect(scene, ui.PARCHMENT, tag, border_radius=3)
         pygame.draw.rect(scene, ui.INK, tag, 3, border_radius=3)
-        scene.blit(image, image.get_rect(midleft=(tag.x + 15, tag.centery)))
+        mark = scene.blit(flag, flag.get_rect(midleft=(tag.x + 14, tag.centery)))
+        pygame.draw.rect(scene, ui.INK, mark.inflate(4, 4), 2)
+        scene.blit(image, image.get_rect(midleft=(mark.right + 12, tag.centery)))
         if visited:
             right = tag.right - 12
             pygame.draw.lines(scene, ui.GREEN_INK, False,
@@ -92,14 +100,14 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
     water.draw(scene, elapsed, voyage.position, voyage.water_read_time, offset)
     # Each vessel: position, heading, art, how hard it is moving (0-1), and a phase to keep them out of step.
     vessels = [(ship.position, ship.heading, fleet[ship.vessel.key],
-                ship.speed / ship.vessel.full_way if ship.destination else 0.0, index + 1)
+                ship.speed / ship.vessel.full_way if ship.destination else 0.0, index + 1, ship.flag)
                for index, ship in enumerate(traffic.ships)]
     vessels.append((voyage.position, voyage.heading, fleet[voyage.vessel.key],
-                    voyage.speed / voyage.vessel.full_way, 0))
-    for position, heading, art, way, phase in sorted(vessels, key=lambda vessel: vessel[0].y):
+                    voyage.speed / voyage.vessel.full_way, 0, voyage.flag))
+    for position, heading, art, way, phase, flag in sorted(vessels, key=lambda vessel: vessel[0].y):
         point = chart_point(position)
         if camera.visible(point, margin=120):
-            art.draw(scene, camera.to_view(point), heading, voyage.wind, elapsed, way, phase)
+            art.draw(scene, camera.to_view(point), heading, voyage.wind, elapsed, way, phase, flag)
     draw_port_labels(scene, voyage, fonts, camera)
 
 
@@ -401,7 +409,8 @@ def main(sea=None, autopilot=None, saving=None):
                 paddling = bool(keys[pygame.K_UP] and steering and not voyage.vessel.sails)
                 sound.update(voyage, seconds, audio.Scene(port.key if port_open else None, paddling))
                 for traffic in traffics.values():
-                    for notice in traffic.update(seconds, voyage.markets, voyage.account):
+                    for notice in traffic.update(seconds, voyage.markets, voyage.account, voyage.crowns,
+                                                  voyage):
                         voyage.notice = notice
                         log.watch(voyage)
             log.watch(voyage)
