@@ -52,6 +52,33 @@ def clock(hours):
 ICON_ADVANCE = 36  # from an icon's left edge to the figure beside it
 
 
+# The footer's shorter words, tried one at a time in this order when its keys crowd the screen (the reef's
+# instructions last); then the keys it can go without.
+FOOTER_SHORT = (("Full screen", "Full"), ("Read the water", "Read water"), ("Whole chart", "Chart"),
+                ("Close view", "Zoom"), ("Raise anchor", "Anchor"), ("Drop anchor", "Anchor"),
+                ("Shake out / take in a reef", "Reef"))
+FOOTER_SPARE = ("F11", "V", "R")
+
+
+def fit_footer(font, keys, room):
+    """The footer's keys, as many and as fully worded as fit room pixels: long words go short one by one,
+    then the keys it can spare drop out, and last a dock line stops naming its port."""
+    def width(keys):
+        return sum(font.size(key)[0] + 24 + 12 + font.size(action)[0] + 26 for key, action in keys)
+
+    for long, short in FOOTER_SHORT:
+        if width(keys) <= room:
+            return keys
+        keys = tuple((key, short if action == long else action) for key, action in keys)
+    for spare in FOOTER_SPARE:
+        if width(keys) <= room:
+            return keys
+        keys = tuple(entry for entry in keys if entry[0] != spare)
+    if width(keys) > room:
+        keys = tuple((key, "Dock" if action.startswith("Dock at") else action) for key, action in keys)
+    return keys
+
+
 def short_coins(value):
     """A sum of coins in a few characters, for where the full figure won't fit: 12.3K, 456K, 1.23M."""
     size = abs(value)
@@ -220,6 +247,10 @@ ICON_ROWS = {
     "fruit": ("....QQ..", "...QkQ..", "..vVvV..", ".VvVvVv.", "..VvVvV.", "...VvV..", "....V...", "........"),
     "silk": ("..RRRR..", ".RrRRRR.", "RRrRRRRw", "RRRrRRRw", "RRRRrRRw", "RRRRRrRw", ".RRRRRR.", "..RRRR.."),
     "leather": ("B......B", "BbBBBBbB", ".BbbbbB.", ".BbBBbB.", ".BbbbbB.", ".BBBBBB.", "B.B..B.B", "........"),
+    # The captain's ledger (ledger_ui.py): its book, and a venture gone wrong.
+    "ledger": (".RRRRRR.", "RSSSSSSR", "RSkkkkSR", "RSSSSSSR", "RSkkkkSR", "RSSSSSSR", "RRRRRRRR", ".RRRRRR."),
+    "wreck": (".M........", "..M.......", "...M......", "..HHHHHHH.", "...HhhhhH.", "IiIiHHHiIi", "iIiIiIiIiI",
+              ".........."),
 }
 ICON_COLORS = {
     "M": (96, 64, 38), "S": (236, 226, 200), "H": (120, 76, 44), "h": (164, 112, 66), "R": (176, 46, 38),
@@ -531,13 +562,14 @@ class Desk:
         self.hold_rect = pygame.Rect(0, 0, 0, 0)  # the sidebar's Hold section, which opens the hold panel
 
     # --- drawing
-    def draw(self, canvas, voyage, log, port_open, fullscreen, bounds, close=False, hold_open=False):
+    def draw(self, canvas, voyage, log, port_open, fullscreen, bounds, close=False, hold_open=False,
+             ledger_open=False):
         """bounds: the west, south, east and north edges of the chart in view, for the degree scale.
         close: whether the close view is showing."""
         canvas.blit(self.static, (0, 0))
         self.scale.draw(canvas, bounds)
         self.draw_sidebar(canvas, voyage, log)
-        self.draw_footer(canvas, voyage, port_open, fullscreen, close, hold_open)
+        self.draw_footer(canvas, voyage, port_open, fullscreen, close, hold_open, ledger_open)
 
     def section(self, canvas, y, title, aside=None):
         x, right = self.paper.x + 30, self.paper.right - 30
@@ -708,10 +740,12 @@ class Desk:
                 y += font.get_linesize() - 4
             y += 6
 
-    def draw_footer(self, canvas, voyage, port_open, fullscreen, close=False, hold_open=False):
+    def draw_footer(self, canvas, voyage, port_open, fullscreen, close=False, hold_open=False, ledger_open=False):
         y = self.chart_rect.bottom + FRAME + 22
         if voyage.failed:
             keys = (("Enter", "Set out again"), ("F9", "Last save"), ("Esc", "Quit"))
+        elif ledger_open:
+            keys = (("Up / Down", "Choose a mark"), ("L / Esc", "Close"))
         elif hold_open:
             keys = (("Up / Down", "Choose"), ("S", "Sell one"), ("Shift S", "Sell all"), ("H / Esc", "Close"))
             if not voyage.docked:
@@ -728,13 +762,14 @@ class Desk:
                 helm = (("Up", "Paddle"), ("Down", "Brake"), ("Left / Right", "Steer"))
             keys = helm + (("Space", "Raise anchor" if voyage.anchored else "Drop anchor"), ("C", "Read the water"),
                            ("E", dock), ("R", "Repair"))
-            keys += (("Z", "Chart" if close else "Close view"), ("M", "Whole chart"), ("H", "Hold"))
+            keys += (("Z", "Chart" if close else "Close view"), ("M", "Whole chart"), ("H", "Hold"), ("L", "Ledger"))
             if voyage.docked:
                 keys += (("T", "Port"),)
             keys += (("V", "Sound"), ("F5", "Save"))
         keys += (("F11", "Windowed" if fullscreen else "Full screen"),)
         x = self.chart_rect.x - FRAME
-        font, small = self.fonts["bold"], self.fonts["small"]
+        small = self.fonts["small"]
+        keys = fit_footer(small, keys, CANVAS_SIZE[0] - 20 - x)
         for key, action in keys:
             image = small.render(key, True, INK)
             chip = image.get_rect(topleft=(x, y)).inflate(24, 12)

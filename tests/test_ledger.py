@@ -1,0 +1,225 @@
+"""The captain's ledger: what you're worth, reckoned only as well as you can read the markets; the worth
+written each dawn; the marks of what moved it; and the book itself, opened with L."""
+import unittest
+from random import Random
+
+import pygame
+
+import ledger
+import save
+import ui
+from bank import Venture
+from ledger_ui import LedgerPanel, nice_step
+from market import GOODS
+from sailing import MAX_HULL, PortTraffic
+from tests.test_data import docked_at
+from tests.test_nations import Quiet
+from tests.test_play import Script, key
+from vessels import JALBA, trade_in
+
+
+def with_cargo(skilled):
+    """Docked at Jeddah on a jalba, with spices aboard bought for next to nothing, and a bookkeeper or not."""
+    voyage = docked_at("Jeddah", coins=200000)
+    voyage.buy_vessel(JALBA)
+    if skilled:
+        voyage.hire_bookkeeper()
+    spices = GOODS["spices"]
+    voyage.hold.wares[spices] = 10
+    voyage.hold.paid[spices] = 100.0
+    voyage.random = Quiet()
+    return voyage
+
+
+class Reckoning(unittest.TestCase):
+    def test_worth_adds_what_you_own_and_takes_what_you_owe(self):
+        voyage = with_cargo(skilled=False)
+        voyage.deposit(5000)
+        voyage.borrow(2000)
+        venture = Venture("Saint Mary", "Jeddah")
+        voyage.ventures.append(venture)
+        voyage.account.shares[venture.name] = 3
+        reckoning = ledger.reckon(voyage)
+        self.assertEqual(reckoning.ship, trade_in(JALBA, MAX_HULL))
+        self.assertEqual(reckoning.deposit, 5000)
+        self.assertEqual(reckoning.debt, 2000)
+        self.assertEqual([(entry[0], entry[1]) for entry in reckoning.shares], [(venture, 3)])
+        self.assertEqual(reckoning.worth, reckoning.purse + 100 + reckoning.ship + 5000
+                         + reckoning.shares[0][2] - 2000)
+
+    def test_an_untrained_captain_counts_cargo_at_cost(self):
+        reckoning = ledger.reckon(with_cargo(skilled=False))
+        self.assertEqual([(ware.units, ware.cost, ware.fetch) for ware in reckoning.wares], [(10, 100, None)])
+        self.assertTrue(reckoning.at_cost)
+
+    def test_a_bookkeeper_prices_cargo_at_the_last_market(self):
+        voyage = with_cargo(skilled=True)
+        reckoning = ledger.reckon(voyage)
+        spices = GOODS["spices"]
+        fetch = voyage.prices("Jeddah", spices, voyage.buyer("Jeddah", spices))[1]
+        self.assertEqual(reckoning.market, "Jeddah")
+        self.assertEqual(reckoning.wares[0].fetch, fetch * 10)
+        self.assertFalse(reckoning.at_cost)
+
+    def test_with_no_market_seen_even_a_bookkeeper_counts_at_cost(self):
+        voyage = with_cargo(skilled=True)
+        voyage.last_market = None
+        self.assertIsNone(ledger.reckon(voyage).wares[0].fetch)
+
+    def test_reckoning_a_ware_the_market_doesn_t_list_sets_up_no_buyer(self):
+        voyage = with_cargo(skilled=True)
+        silk = GOODS["silk"]
+        voyage.hold.wares[silk] = 2
+        voyage.hold.paid[silk] = 50.0
+        rare = {port: dict(listings) for port, listings in voyage.rare.items()}
+        ledger.reckon(voyage)
+        self.assertEqual({port: dict(listings) for port, listings in voyage.rare.items()}, rare)
+
+    def test_a_day_s_costs_and_how_long_the_purse_lasts(self):
+        voyage = with_cargo(skilled=True)
+        voyage.hire(10)
+        voyage.borrow(1000)
+        costs = dict(ledger.daily_costs(voyage))
+        self.assertEqual(costs["Wages for 10 sailors"], -60)
+        self.assertEqual(costs["The bookkeeper"], -ledger.BOOKKEEPER_WAGE)
+        self.assertLess(costs["Interest on the loan"], 0)
+
+
+class WrittenEachDawn(unittest.TestCase):
+    def test_each_dawn_writes_the_day_s_worth(self):
+        voyage = with_cargo(skilled=False)
+        for _ in range(3):
+            voyage.day += 1
+            voyage.new_day()
+        self.assertEqual([day for day, _ in voyage.worth_days], [1, 2, 3])
+        self.assertEqual(voyage.worth_days[-1][1], ledger.reckon(voyage).worth)
+        ledger.record_day(voyage)  # the same day again: written over, not twice
+        self.assertEqual(len(voyage.worth_days), 3)
+
+    def test_the_ledger_is_saved(self):
+        voyage = with_cargo(skilled=True)
+        voyage.day += 1
+        voyage.new_day()
+        voyage.random = Random(2)  # a real one, to be saved
+        again = save.to_voyage(save.voyage(voyage))
+        self.assertEqual(again.worth_days, voyage.worth_days)
+        self.assertEqual(again.ledger_marks, voyage.ledger_marks)
+        self.assertEqual(again.last_market, "Jeddah")
+
+
+class Marks(unittest.TestCase):
+    def test_a_ship_bought_and_a_bookkeeper_hired_and_gone(self):
+        voyage = with_cargo(skilled=True)
+        self.assertEqual([entry["kind"] for entry in ledger.shown(voyage)], ["ship", "ledger"])
+        self.assertEqual(ledger.shown(voyage)[0]["title"], "Bought a jalba")
+        voyage.hold.coins = 0
+        voyage.day += 1
+        voyage.new_day()  # unpaid at dawn
+        self.assertEqual(ledger.shown(voyage)[-1]["title"], "Your bookkeeper went ashore")
+
+    def test_a_sale_is_marked_once_it_makes_or_loses_enough_and_lots_add_up(self):
+        voyage = docked_at("Jeddah", coins=200000)
+        spices = GOODS["spices"]
+        voyage.hold.wares[spices] = 40
+        voyage.hold.paid[spices] = 40.0  # one coin a bale: every sale is nearly all gain
+        voyage.trade(spices, False, 1)
+        self.assertEqual(ledger.shown(voyage), [])  # a small gain: kept as a tally, not shown
+        while not ledger.shown(voyage):
+            voyage.trade(spices, False, 1)
+        sale = ledger.shown(voyage)[0]
+        self.assertEqual(sale["title"], "Sold spices in Jeddah")
+        self.assertGreaterEqual(sale["gain"], ledger.RULES["mark_sale_at"])
+        self.assertEqual(sale["lines"][0], f"{sale['units']} bales")
+        self.assertEqual(len([entry for entry in voyage.ledger_marks if entry.get("sale")]), 1)  # one mark
+
+    def test_a_small_tally_from_an_earlier_day_is_forgotten(self):
+        voyage = docked_at("Jeddah", coins=200000)
+        ledger.mark_sale(voyage, "Jeddah", GOODS["spices"], 1, 10)
+        voyage.day += 1
+        ledger.mark(voyage, "ledger", "Something else")
+        self.assertEqual([entry["title"] for entry in voyage.ledger_marks], ["Something else"])
+
+    def test_a_venture_you_hold_shares_in_miscarries(self):
+        voyage = docked_at("Jeddah")
+        traffic = PortTraffic(voyage.chart, Random(1))
+        ship = traffic.ships[0]
+        port = next(port for port in voyage.chart.ports if GOODS["spices"] in voyage.markets[port.name])
+        ship.cargo = (GOODS["spices"], 20, 1200)
+        ship.port = ship.destination = port
+        voyage.account.shares[ship.venture.name] = 4
+        traffic.random = Quiet(roll=0.0)  # the first hazard, for certain
+        traffic.arrive(ship, voyage.markets, voyage.account, voyage.crowns, voyage)
+        mark = ledger.shown(voyage)[-1]
+        self.assertEqual((mark["kind"], mark["title"]), ("wreck", "A venture miscarried"))
+        self.assertIn(ship.venture.name, mark["lines"][0])
+        self.assertIn("your 4 shares: -", mark["lines"][1])
+
+    def test_the_ledger_keeps_only_the_latest_marks(self):
+        voyage = docked_at("Jeddah")
+        for count in range(ledger.RULES["most_marks"] + 5):
+            ledger.mark(voyage, "ledger", f"Mark {count}")
+        self.assertEqual(len(voyage.ledger_marks), ledger.RULES["most_marks"])
+        self.assertEqual(voyage.ledger_marks[-1]["title"], f"Mark {ledger.RULES['most_marks'] + 4}")
+
+
+class TheBook(unittest.TestCase):
+    def setUp(self):
+        pygame.font.init()
+
+    def test_up_and_down_step_through_the_marks(self):
+        voyage = with_cargo(skilled=True)
+        book = LedgerPanel(ui.Desk())
+        book.toggle()
+        book.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_UP), voyage)
+        self.assertEqual(book.chosen, 0)  # from the latest (the bookkeeper) back to the ship
+        book.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_UP), voyage)
+        self.assertEqual(book.chosen, 0)
+        book.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN), voyage)
+        self.assertEqual(book.chosen, 1)
+
+    def test_a_click_outside_the_book_shuts_it(self):
+        book = LedgerPanel(ui.Desk())
+        book.toggle()
+        book.handle_click(book.rect().center)
+        self.assertTrue(book.open)
+        book.handle_click((5, 5))
+        self.assertFalse(book.open)
+
+    def test_round_steps_for_the_worth_line(self):
+        self.assertEqual([nice_step(span) for span in (4, 30, 9000, 41000)], [1, 10, 5000, 20000])
+
+    def test_l_opens_the_ledger_in_the_game_and_esc_shuts_it(self):
+        import main as game
+        from seas import RED_SEA
+        drawn = []
+        real_draw = LedgerPanel.draw
+
+        def draw(panel, canvas, voyage, cursor):
+            drawn.append(voyage.day)
+            return real_draw(panel, canvas, voyage, cursor)
+
+        LedgerPanel.draw = draw
+        try:
+            steps = {4: [key(pygame.K_l)], 6: [key(pygame.K_UP)], 8: [key(pygame.K_ESCAPE)], 12: []}
+            with Script(steps, start_port=0):
+                game.main(RED_SEA)
+        finally:
+            LedgerPanel.draw = real_draw
+        self.assertEqual(len(drawn), 4)  # frames 4 to 7: open until Esc
+
+
+class TheFooterFits(unittest.TestCase):
+    def test_crowded_keys_go_short_one_word_at_a_time(self):
+        pygame.font.init()
+        font = ui.load_fonts()["small"]
+        keys = (("Up / Down", "Shake out / take in a reef"), ("E", "Dock at Southampton"), ("F11", "Full screen"),
+                ("M", "Whole chart"))
+        roomy = ui.fit_footer(font, keys, 5000)
+        self.assertEqual(roomy, keys)
+        shorter = (keys[0], keys[1], ("F11", "Full"), ("M", "Chart"))
+        room = sum(font.size(key)[0] + 62 + font.size(action)[0] for key, action in shorter)
+        self.assertEqual(ui.fit_footer(font, keys, room), shorter)  # the reef's words go last
+
+
+if __name__ == "__main__":
+    unittest.main()

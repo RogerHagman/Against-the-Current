@@ -1,0 +1,385 @@
+"""The captain's ledger: a book laid over the chart, open at its Assets page.
+
+Open it with L, at sea or in port; L, Esc or a click outside the book shuts it. The ship sails on while you
+read, as she does with the hold open, but the helm waits.
+
+The left page reckons what you own and owe (ledger.reckon): purse, cargo ware by ware, stores, the ship,
+the counting house's books and your shares, down to your net worth. What the cargo would fetch is shown only
+to a captain who can read its market (a bookkeeper aboard); anyone else sees what it cost.
+
+The right page draws your net worth day by day, from the worth the voyage writes each dawn, with a mark on
+the line for each thing that moved it (ledger.mark). Point at a mark, or step through them with Up and Down,
+to read it in the strip under the line. Below that: what a day at sea costs, and how long the purse lasts.
+"""
+import re
+
+import pygame
+
+import ledger
+import ui
+from market import SUPPLIES
+from nations import NATIONS
+from ui import (BRASS, BRASS_DARK, BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
+                PARCHMENT_SHADE, RUBRIC, WOOD, WOOD_DARK, text)
+
+SIZE = (2040, 1220)
+PAD = 70  # a page's margin
+MOST_WARES, MOST_SHARES = 5, 3  # rows of each before the rest are summed in one
+MEDALLION = 26
+ICONS = {"coins": "coins", "ship": "hull", "ledger": "ledger", "wreck": "wreck"}
+AMOUNT = re.compile(r"([+\-−])\d")  # a signed sum in a mark's words: + is green, - red
+
+
+def signed_colour(words):
+    found = AMOUNT.search(words)
+    if not found:
+        return INK
+    return GREEN_INK if found.group(1) == "+" else RUBRIC
+
+
+def nice_step(span):
+    """A round step for about four grid lines over span: 1, 2 or 5 times a power of ten."""
+    rough = max(span / 4, 1)
+    power = 10 ** (len(str(int(rough))) - 1)
+    return next(step * power for step in (1, 2, 5, 10) if step * power >= rough)
+
+
+def coins(value):
+    return ui.short_coins(value) if abs(value) >= 100_000 else f"{value:,}"
+
+
+class LedgerPanel:
+    def __init__(self, desk):
+        self.desk = desk
+        self.fonts = desk.fonts
+        self.open = False
+        self.chosen = None  # the mark read in the strip, by its place among the shown marks; None: the latest
+        self.spots = []  # (centre, index) of each mark drawn, for the mouse
+        self.icons = {kind: desk.icons[name] if name in desk.icons else ui.make_icon(name)
+                      for kind, name in ICONS.items()}
+
+    # --- layout
+    def rect(self):
+        book = pygame.Rect((0, 0), SIZE)
+        book.center = (self.desk.chart_rect.centerx, self.desk.chart_rect.centery + 30)
+        return book
+
+    def pages(self):
+        inner = self.rect().inflate(-56, -56)
+        half = inner.width // 2
+        return (pygame.Rect(inner.x, inner.y, half - 6, inner.height),
+                pygame.Rect(inner.centerx + 6, inner.y, half - 6, inner.height))
+
+    # --- input
+    def toggle(self):
+        self.open = not self.open
+        self.chosen = None
+
+    def handle_key(self, event, voyage):
+        marks = ledger.shown(voyage)
+        if not marks or event.key not in (pygame.K_UP, pygame.K_DOWN):
+            return
+        current = len(marks) - 1 if self.chosen is None else min(self.chosen, len(marks) - 1)
+        step = -1 if event.key == pygame.K_UP else 1
+        self.chosen = max(0, min(len(marks) - 1, current + step))
+
+    def handle_click(self, position):
+        """A click on a mark chooses it; a click outside the book shuts it."""
+        if not self.rect().collidepoint(position):
+            self.open = False
+            return
+        for centre, index in self.spots:
+            if pygame.Vector2(centre).distance_to(position) <= MEDALLION + 4:
+                self.chosen = index
+
+    def hover(self, cursor):
+        for centre, index in self.spots:
+            if pygame.Vector2(centre).distance_to(cursor) <= MEDALLION + 4:
+                self.chosen = index
+
+    # --- drawing
+    def draw(self, canvas, voyage, cursor):
+        desk = self.desk
+        canvas.blit(desk.shade, desk.chart_rect)
+        book = self.rect()
+        pygame.draw.rect(canvas, (20, 12, 8), book.move(10, 14), border_radius=22)
+        pygame.draw.rect(canvas, WOOD_DARK, book, border_radius=22)
+        pygame.draw.rect(canvas, WOOD, book.inflate(-16, -16), 4, border_radius=18)
+        for corner in (book.topleft, book.topright, book.bottomleft, book.bottomright):
+            brass = pygame.Rect(0, 0, 54, 54)
+            brass.center = corner
+            brass.clamp_ip(book)
+            pygame.draw.rect(canvas, BRASS_DARK, brass, border_radius=6)
+            pygame.draw.rect(canvas, BRASS, brass.inflate(-12, -12), border_radius=4)
+        left, right = self.pages()
+        for page, seed in ((left, 41), (right, 42)):
+            canvas.blit(ui.enlarge(ui.parchment(page.size, seed)), page)
+        for step in range(28):  # the pages darken into the spine
+            shade = pygame.Surface((1, left.height), pygame.SRCALPHA)
+            shade.fill((60, 36, 20, max(0, 90 - step * 3)))
+            canvas.blit(shade, (left.right - 1 - step, left.y))
+            canvas.blit(shade, (right.x + step, right.y))
+        pygame.draw.rect(canvas, WOOD_DARK, (left.right, left.y, 12, left.height))
+        self.draw_tab(canvas, book, "Assets")
+
+        reckoning = ledger.reckon(voyage)
+        self.draw_assets(canvas, left, voyage, reckoning)
+        self.draw_worth(canvas, right, voyage, reckoning, cursor)
+        text(canvas, self.fonts["small"], "Up / Down choose a mark   ·   L or Esc closes the ledger",
+             (book.centerx, book.bottom - 2), BRASS_LIGHT, "midtop")
+
+    def draw_tab(self, canvas, book, name):
+        label = self.fonts["heading"].render(name, True, PARCHMENT)
+        tab = pygame.Rect(book.x + 90, book.y - 52, label.get_width() + 48, 68)
+        pygame.draw.rect(canvas, RUBRIC, tab, border_top_left_radius=8, border_top_right_radius=8)
+        pygame.draw.rect(canvas, WOOD_DARK, tab, 3, border_top_left_radius=8, border_top_right_radius=8)
+        canvas.blit(label, label.get_rect(center=(tab.centerx, tab.y + 30)))
+
+    # --- the left page: what you own and owe
+    def draw_assets(self, canvas, page, voyage, reckoning):
+        fonts, icons = self.fonts, self.desk.icons
+        L, R = page.x + PAD, page.right - PAD
+        y = page.y + 56
+        place = voyage.docked.name if voyage.docked else None
+        where = f"in {place}" if place else "at sea"
+        day, _ = ui.clock(voyage.hours)
+        text(canvas, fonts["heading"], f"{day}  ·  {where}", (L, y), RUBRIC)
+        y += 36
+        text(canvas, fonts["market_title"], "Your worth", (L - 4, y))
+        y += 92
+
+        def rule(y, colour=PARCHMENT_EDGE, width=2):
+            pygame.draw.line(canvas, colour, (L, y), (R, y), width)
+
+        def row(y, label, value, note=None, colour=INK, icon=None, value_font="body"):
+            x = L
+            if icon:
+                art = icons[icon]
+                canvas.blit(art, art.get_rect(midleft=(L, y + 20)))
+                x += 60
+            text(canvas, fonts["bold"], label, (x, y), INK)
+            text(canvas, fonts[value_font], value, (R, y), colour, "topright")
+            if note:
+                text(canvas, fonts["small"], note, (x, y + 36), INK_SOFT)
+            return y + (78 if note else 52)
+
+        text(canvas, fonts["heading"], "What you own", (L, y), INK_SOFT)
+        y += 42
+        rule(y)
+        y += 12
+        y = row(y, "Purse", f"{reckoning.purse:,}", icon="coins")
+        hold = voyage.hold
+        if reckoning.wares:
+            if not reckoning.priced:
+                note = ("At what it cost you. What it fetches is for a bookkeeper to say."
+                        if reckoning.market else "At what it cost you: you've seen no market yet.")
+            else:
+                note = f"Cost you {reckoning.cargo_cost:,}  ·  at {reckoning.market}'s prices"
+                if any(ware.fetch is None for ware in reckoning.wares):
+                    note += ", or at cost where you can't read it"
+            y = row(y, f"Cargo, {hold.cargo} of {hold.cargo_limit} bales", f"{reckoning.cargo_value:,}", note)
+            wares = sorted(reckoning.wares, key=lambda ware: -ware.value)
+            for ware in wares[:MOST_WARES]:
+                y = self.ware_row(canvas, L, R, y, ware)
+            rest = wares[MOST_WARES:]
+            if rest:
+                bales = sum(ware.units for ware in rest)
+                text(canvas, fonts["small"], f"and {len(rest)} more kinds, {bales} bales", (L + 90, y + 6), INK_SOFT)
+                text(canvas, fonts["small"], f"{sum(ware.value for ware in rest):,}", (R, y + 6), INK, "topright")
+                y += 44
+            y += 10
+        else:
+            y = row(y, f"Cargo, 0 of {hold.cargo_limit} bales", "—", "The hold is empty.", INK_SOFT)
+        supplies = "  ·  ".join(f"{product.name} {hold.owned(product)}" for product in SUPPLIES)
+        hours = ledger.stores_hours(voyage)
+        lasting = f"enough for {hours:.0f} hours at sea" if hours else "nothing left to eat or drink"
+        y = row(y, "Stores", "not for sale", f"{supplies}  ·  Lumber {voyage.lumber}  ·  {lasting}", INK_SOFT,
+                value_font="italic")
+        flag = (f"registered in {voyage.home}, under the {NATIONS[voyage.flag].adjective} flag" if voyage.flag
+                else "under no flag")
+        y = row(y, f"Your {voyage.vessel.name.lower()}", f"{reckoning.ship:,}",
+                f"What a yard allows for her  ·  {flag}")
+        if reckoning.deposit:
+            y = row(y, "Deposit", f"{reckoning.deposit:,}", "At the counting house, earning by the day")
+        shares = sorted(reckoning.shares, key=lambda entry: -entry[2])
+        for venture, held, value in shares[:MOST_SHARES]:
+            y = row(y, f"{held} share{'s' * (held > 1)} in the {venture.name}", f"{value:,}", venture.last)
+        rest = shares[MOST_SHARES:]
+        if rest:
+            y = row(y, f"Shares in {len(rest)} more ships", f"{sum(value for _, _, value in rest):,}")
+        if reckoning.debt:
+            y += 4
+            text(canvas, fonts["heading"], "What you owe", (L, y), INK_SOFT)
+            y += 42
+            rule(y)
+            y += 12
+            y = row(y, "Loan", f"−{reckoning.debt:,}", "To the counting house, growing by the day", RUBRIC)
+        y += 4
+        rule(y, INK, 3)
+        y += 18
+        label = "Net worth, cargo at cost" if reckoning.at_cost else "Net worth"
+        worth = reckoning.worth
+        text(canvas, fonts["market_title"], label, (L - 4, y))
+        text(canvas, fonts["market_title"], f"{worth:,}", (R, y), GREEN_INK if worth >= 0 else RUBRIC, "topright")
+
+    def ware_row(self, canvas, L, R, y, ware):
+        fonts = self.fonts
+        middle = y + 18
+        art = self.desk.icons[ware.product.icon]
+        canvas.blit(art, art.get_rect(midleft=(L + 30, middle)))
+        text(canvas, fonts["body"], f"{ware.product.name}, {ware.units}", (L + 90, middle), INK, "midleft")
+        if ware.fetch is None:
+            text(canvas, fonts["small"], f"cost {ware.cost:,}", (R, middle), INK, "midright")
+        else:
+            change = ware.fetch - ware.cost
+            text(canvas, fonts["small"], f"cost {ware.cost:,}", (L + 520, middle), INK_SOFT, "midright")
+            text(canvas, fonts["small"], f"{change:+,}", (L + 640, middle),
+                 GREEN_INK if change > 0 else RUBRIC if change < 0 else INK_SOFT, "midright")
+            text(canvas, fonts["small"], f"{ware.fetch:,}", (R, middle), INK, "midright")
+        return y + 44
+
+    # --- the right page: worth day by day, its marks, and a day's costs
+    def draw_worth(self, canvas, page, voyage, reckoning, cursor):
+        fonts = self.fonts
+        L, R = page.x + PAD, page.right - PAD
+        y = page.y + 56
+        text(canvas, fonts["heading"], "Net worth, day by day", (L, y), RUBRIC)
+        y += 54
+        plot = pygame.Rect(L + 92, y + 10, R - L - 100, 400)
+        days = [entry for entry in voyage.worth_days if entry[0] < voyage.day] + [(voyage.day, reckoning.worth)]
+        marks = ledger.shown(voyage)
+        self.spots = []
+        if len(days) < 2:
+            text(canvas, fonts["italic"], "The ledger writes down your worth each dawn.", (L, plot.y + 140), INK_SOFT)
+            text(canvas, fonts["italic"], "Come back in a day or two to see its line.", (L, plot.y + 184), INK_SOFT)
+        else:
+            self.draw_line(canvas, plot, days, marks, cursor)
+        y = plot.bottom + 58
+        y = self.draw_readout(canvas, pygame.Rect(L - 16, y, R - L + 32, 156), marks)
+        y += 40
+        text(canvas, fonts["heading"], "What a day costs", (L, y), INK_SOFT)
+        y += 44
+        pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
+        y += 14
+        costs = ledger.daily_costs(voyage)
+        if not costs:
+            text(canvas, fonts["italic"], "Nothing to pay at sea: no crew, no officers, no debts.", (L, y), INK_SOFT)
+            return
+        for label, amount in costs:
+            text(canvas, fonts["body"], label, (L, y), INK)
+            text(canvas, fonts["body"], f"{amount:+,}".replace("-", "−"), (R, y), GREEN_INK if amount > 0 else RUBRIC,
+                 "topright")
+            y += 48
+        pygame.draw.line(canvas, INK, (L, y + 4), (R, y + 4), 3)
+        y += 18
+        total = sum(amount for _, amount in costs)
+        text(canvas, fonts["bold"], "Each day at sea", (L, y), INK)
+        text(canvas, fonts["bold"], f"{total:+,}".replace("-", "−"), (R, y), GREEN_INK if total >= 0 else RUBRIC,
+             "topright")
+        y += 62
+        if total < 0:
+            lasts = reckoning.purse // -total
+            words = (f"Your purse keeps the ship {lasts} day{'s' * (lasts != 1)} without a sale." if lasts
+                     else "Your purse won't cover tomorrow's wages.")
+            text(canvas, fonts["italic"], words, (L, y), INK_SOFT if lasts > 3 else RUBRIC)
+
+    def draw_line(self, canvas, plot, days, marks, cursor):
+        fonts = self.fonts
+        first, last = days[0][0], days[-1][0]
+        values = [worth for _, worth in days]
+        low, high = min(0, min(values)), max(values)
+        step = nice_step(high - low or 1)
+        low = (low // step) * step
+        high = (high // step + 1) * step
+
+        def at(day, worth):
+            return (plot.x + plot.width * (day - first) / max(1, last - first),
+                    plot.bottom - plot.height * (worth - low) / (high - low))
+
+        tick = low
+        while tick <= high:
+            gy = at(first, tick)[1]
+            pygame.draw.line(canvas, PARCHMENT_SHADE, (plot.x, gy), (plot.right, gy), 2)
+            text(canvas, fonts["tiny"], coins(tick), (plot.x - 14, gy), INK_SOFT, "midright")
+            tick += step
+        if low < 0:
+            pygame.draw.line(canvas, INK_SOFT, at(first, 0), at(last, 0), 2)
+        pygame.draw.line(canvas, INK_SOFT, plot.bottomleft, plot.bottomright, 2)
+        points = [at(day, worth) for day, worth in days]
+        pygame.draw.lines(canvas, INK, False, points, 4)
+        labelled = sorted({first, last, *(first + (last - first) * share // 3 for share in (1, 2))})
+        for day in labelled:
+            text(canvas, fonts["tiny"], f"day {day + 1}", (at(day, 0)[0], plot.bottom + 12), INK_SOFT, "midtop")
+        today = points[-1]
+        pygame.draw.circle(canvas, PARCHMENT, today, 10)
+        pygame.draw.circle(canvas, GREEN_INK if values[-1] >= 0 else RUBRIC, today, 8)
+
+        worth_on = dict(days)
+        placed = {-1: [], 1: []}
+        drawn = []
+        for index, entry in enumerate(marks):
+            day = entry["day"]
+            if not first <= day <= last:
+                continue
+            worth = worth_on[max(known for known in worth_on if known <= day)]
+            px, py = at(day, worth)
+            gain = entry.get("gain")
+            side = -1 if entry["kind"] == "ledger" or (gain is not None and gain >= 0) else 1
+            reach = 62
+            while any(abs(px - other) < MEDALLION * 2 + 6 for other, out in placed[side] if out == reach):
+                reach += 58
+            if reach > 62 + 58 * 2:
+                continue  # too crowded here to draw; Up and Down still reach it
+            placed[side].append((px, reach))
+            centre = (round(px), round(max(plot.y - 20, min(plot.bottom + 20, py + side * reach))))
+            drawn.append((index, (px, py), centre, side))
+            self.spots.append((centre, index))
+        self.hover(cursor)
+        chosen = self.current(marks)
+        for index, point, centre, side in drawn:
+            hot = index == chosen
+            pygame.draw.line(canvas, RUBRIC if hot else INK_SOFT, point,
+                             (centre[0], centre[1] - side * MEDALLION), 2)
+            pygame.draw.circle(canvas, PARCHMENT, point, 7)
+            pygame.draw.circle(canvas, INK, point, 7, 2)
+            radius = MEDALLION + 4 if hot else MEDALLION
+            pygame.draw.circle(canvas, PARCHMENT_SHADE if hot else PARCHMENT, centre, radius)
+            pygame.draw.circle(canvas, RUBRIC if hot else INK, centre, radius, 4 if hot else 3)
+            art = self.icons[marks[index]["kind"]]
+            canvas.blit(art, art.get_rect(center=centre))
+
+    def current(self, marks):
+        if not marks:
+            return None
+        return len(marks) - 1 if self.chosen is None else min(self.chosen, len(marks) - 1)
+
+    def draw_readout(self, canvas, strip, marks):
+        """The strip under the line: the chosen mark, read in full."""
+        fonts = self.fonts
+        pygame.draw.rect(canvas, PARCHMENT_SHADE, strip, border_radius=4)
+        pygame.draw.rect(canvas, RUBRIC, (strip.x, strip.y, 9, strip.height), border_top_left_radius=4,
+                         border_bottom_left_radius=4)
+        index = self.current(marks)
+        if index is None:
+            words = ("Marks go on the line as the voyage goes: a ship bought, a bookkeeper hired, a sale that "
+                     "made or lost a good deal, a venture that miscarried.")
+            y = strip.y + 30
+            for line in ui.wrap(fonts["italic"], words, strip.width - 60):
+                text(canvas, fonts["italic"], line, (strip.x + 34, y), INK_SOFT)
+                y += 38
+            return strip.bottom
+        entry = marks[index]
+        big = pygame.transform.scale_by(self.icons[entry["kind"]], 2)
+        canvas.blit(big, big.get_rect(center=(strip.x + 74, strip.centery)))
+        x = strip.x + 140
+        text(canvas, fonts["heading"], f"Day {entry['day'] + 1}  ·  {entry['title']}", (x, strip.y + 16), RUBRIC)
+        text(canvas, fonts["small"], f"{index + 1} of {len(marks)}", (strip.right - 22, strip.y + 20), INK_SOFT,
+             "topright")
+        lines = entry["lines"]
+        if lines:
+            text(canvas, fonts["bold"], lines[0], (x, strip.y + 56), signed_colour(lines[0]))
+        cx = x
+        for words in lines[1:]:
+            drawn = text(canvas, fonts["body"], words, (cx, strip.y + 100), signed_colour(words))
+            cx = drawn.right + 30
+        return strip.bottom

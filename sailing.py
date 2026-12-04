@@ -16,6 +16,7 @@ from market import (DRIFT, RARITY, SPECIALS, SUPPLIES, WARES, Hold, Product, bes
                     rare_listing, with_customs)
 from nations import NATIONS, RULES as NATION_RULES, Crown, standing
 import fortunes
+import ledger
 import trades
 from seas import NATION_OF, RED_SEA, SEAS, Sea, neighbour
 from weather import (CLIMATES, GALE, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
@@ -205,6 +206,11 @@ class Voyage:
     # Each town's voyages' profit that hasn't yet added up to a point of prosperity (fortunes.py).
     ledgers: dict[str, float] = field(default_factory=dict)
     report: dict | None = None  # the chancery's last report on every nation, as you bought it
+    # The captain's ledger (ledger.py): your net worth each dawn as (day, coins), the marks of what moved it,
+    # and the market your cargo is priced at, the last you docked at.
+    worth_days: list = field(default_factory=list)
+    ledger_marks: list = field(default_factory=list)
+    last_market: str | None = None
     population: dict[str, float] = None  # every port's people, by name (fortunes.py)
 
     def __post_init__(self):
@@ -320,6 +326,8 @@ class Voyage:
         self.anchored = False
         self.docked = port
         self.visited.add(port)
+        if "market" in self.sea.port(port.name).amenities:
+            self.last_market = port.name
         if all(other in self.visited for other in self.chart.ports):
             self.notice = f"Docked at {port.name}. All {len(self.chart.ports)} ports of {self.sea.name} visited."
         else:
@@ -583,6 +591,9 @@ class Voyage:
             deal = f"for {cost:,} coins" if cost >= 0 else f"and took {-cost:,} coins in change"
             left = f" Your {' and '.join(berthless)} stayed ashore: she has no berth for an officer." if berthless else ""
             self.notice = f"Bought a {vessel.name.lower()} {deal}, with your old ship traded in.{short}{left}"
+            paid = f"{cost:,} coins after your trade-in" if cost >= 0 else f"{-cost:,} coins in change"
+            ledger.mark(self, "ship", f"Bought a {vessel.name.lower()}", f"{paid}, at {port}",
+                        f"A yard would allow {trade_in(vessel, MAX_HULL):,} for her")
 
     def buy_lumber(self, quantity=1):
         if self.ashore("shipwright") is None:
@@ -780,6 +791,7 @@ class Voyage:
             else:
                 self.officers.remove("bookkeeper")
                 notices.append("Your bookkeeper went ashore unpaid.")
+                ledger.mark(self, "ledger", "Your bookkeeper went ashore", "Unpaid at dawn")
         if self.crew:
             paid = min(self.crew, self.hold.coins // SAILOR_WAGE)
             self.hold.coins -= paid * SAILOR_WAGE
@@ -792,6 +804,7 @@ class Voyage:
             notices.append(seized)
         if notices:
             self.notice = " ".join(notices)
+        ledger.record_day(self)
 
     def stop(self):
         self.velocity.update(0, 0)
@@ -837,6 +850,8 @@ class Voyage:
             self.sold[port] = self.sold.get(port, 0) + units
             if units and self.home:
                 fortunes.voyage_made(self, self.home, self.hold.coins - coins - basis * units / aboard)
+            if units:
+                ledger.mark_sale(self, port, product, units, self.hold.coins - coins - basis * units / aboard)
             self.offer_special(port)
 
     def buyer(self, port, product):
@@ -898,15 +913,19 @@ class Voyage:
             self.officers.append("bookkeeper")
             self.notice = (f"A bookkeeper signs on for {fee} coins and {BOOKKEEPER['wage']} a day. Every market's "
                            "books are open to you now.")
+            ledger.mark(self, "ledger", "Hired a bookkeeper", f"At the inn in {port}",
+                        f"{fee} coins, then {BOOKKEEPER['wage']} a day")
 
     def dismiss_bookkeeper(self):
-        if self.ashore("inn") is None:
+        port = self.ashore("inn")
+        if port is None:
             return
         if "bookkeeper" not in self.officers:
             self.notice = "You keep no bookkeeper."
             return
         self.officers.remove("bookkeeper")
         self.notice = "You pay off your bookkeeper, and the markets' books close to you."
+        ledger.mark(self, "ledger", "Paid off your bookkeeper", f"At the inn in {port}")
 
     def reads_rates(self, product):
         """Whether you know a good's trade well enough to read its market rate, not just the market's mood."""
@@ -1274,6 +1293,7 @@ class PortTraffic:
         ship.cargo = None
         freight = venture.capital * (self.random.uniform(*FREIGHT) - RUNNING_COSTS)
         profit = round(proceeds - cost + freight)
+        share_before = venture.prices()[1]
         dividend = venture.settle(profit)
         if towns is not None:
             fortunes.voyage_made(towns, ship.home, profit, bool(mishap))
@@ -1287,6 +1307,10 @@ class PortTraffic:
             account.deposit += paid
             return f"The {venture.name} reached {ship.port.name}: {paid:,} coins paid into your account."
         if mishap:
+            if towns is not None:
+                change = round((venture.prices()[1] - share_before) * held)
+                ledger.mark(towns, "wreck", "A venture miscarried", f"The {venture.name} {mishap}",
+                            f"Off {ship.port.name}  ·  your {held} shares: {change:+,}")
             return f"Bad news from {ship.port.name}: the {venture.name} {mishap}. Her shares fell."
         return f"The {venture.name} reached {ship.port.name} with nothing to show. No dividend."
 

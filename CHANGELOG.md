@@ -2,6 +2,33 @@
 
 Every version of Against the Current, newest first. Each versioned commit adds its entry here.
 
+## 0.18 — 2026-12-04: The captain's ledger
+
+### Playing
+
+- **The ledger:** press L to open the captain's ledger, and L or Esc to close it. Time runs on, and steering waits until it is shut.
+- **Assets:** the purse, the cargo ware by ware, the stores, what a yard allows for your ship, the deposit and your shares, less your debt, summed into your net worth.
+- **Reckoned as well as you can:** with a bookkeeper aboard, cargo is valued at what the last market you traded in would pay for it now, beside its cost. Without one, it is counted at cost.
+- **Worth day by day:** each dawn writes your net worth, and the ledger draws it as a line.
+- **Marks on the line:**
+  - a ship bought;
+  - a bookkeeper signed on, or gone ashore unpaid;
+  - a sale that made or lost 300 coins or more on its cost (a day's sales of one ware in one port add up);
+  - a venture you hold shares in that miscarried.
+
+  Hover over a mark, or choose it with Up and Down, to read it in the strip under the line.
+- **What a day costs:** wages, the bookkeeper and the loan's interest, less the deposit's, and how many days your purse keeps the ship without a sale.
+- **The footer fits:** when the keys along the bottom crowd, the longest words shorten first (Full screen to Full, Whole chart to Chart), then the spare keys go.
+
+### Under the hood
+
+- **New `ledger.py`:** `reckon()` values what you own and owe; `fetch()` prices a ware at a market without setting up a buyer; `daily_costs()`, `record_day()`, `mark()` and `mark_sale()`.
+- **New `ledger_ui.py`:** `LedgerPanel` draws the book, the Assets page, the worth line with its marks and readout, and the day's costs.
+- **The voyage** keeps `worth_days`, `ledger_marks` and `last_market`, and they are saved. Older saves start the ledger empty.
+- **`ui.py`:** `fit_footer()`; new `ledger` and `wreck` icons.
+- **New data:** `[ledger]` in `data/economy.toml`: `mark_sale_at` and `most_marks`.
+- **Tests:** new `tests/test_ledger.py`; 193 tests.
+
 ## 0.17 — 2026-12-04: Prices, trades and the bookkeeper
 
 ### Playing
