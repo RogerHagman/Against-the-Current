@@ -9,7 +9,7 @@ import ledger
 import save
 import ui
 from bank import Venture
-from ledger_ui import LedgerPanel, nice_step
+from ledger_ui import LedgerPanel, assets_height, fit_assets, nice_step
 from market import GOODS
 from sailing import MAX_HULL, PortTraffic
 from tests.test_data import docked_at
@@ -83,6 +83,11 @@ class Reckoning(unittest.TestCase):
         self.assertEqual(costs["Wages for 10 sailors"], -60)
         self.assertEqual(costs["The bookkeeper"], -ledger.BOOKKEEPER_WAGE)
         self.assertLess(costs["Interest on the loan"], 0)
+
+    def test_interest_too_small_to_make_a_coin_is_left_out(self):
+        voyage = docked_at("Jeddah", coins=200)
+        voyage.deposit(4)
+        self.assertEqual(ledger.daily_costs(voyage), [])
 
 
 class WrittenEachDawn(unittest.TestCase):
@@ -184,6 +189,52 @@ class TheBook(unittest.TestCase):
         self.assertTrue(book.open)
         book.handle_click((5, 5))
         self.assertFalse(book.open)
+
+    def test_a_crowded_page_sums_wares_first_then_shares(self):
+        voyage = with_cargo(skilled=False)
+        for name in ("wine", "herring", "cloth", "grain", "silk", "iron", "wool"):
+            product = GOODS[name]
+            voyage.hold.wares[product] = 2
+            voyage.hold.paid[product] = 20.0
+        for count in range(5):
+            venture = Venture(f"Ship {count}", "Jeddah")
+            voyage.ventures.append(venture)
+            voyage.account.shares[venture.name] = 1
+        voyage.deposit(500)
+        voyage.borrow(300)
+        reckoning = ledger.reckon(voyage)
+        self.assertEqual(fit_assets(reckoning, 5000), (5, 3))
+        roomy = assets_height(reckoning, 5, 3)
+        self.assertEqual(fit_assets(reckoning, roomy - 1), (4, 3))  # a ware row goes first
+        self.assertEqual(fit_assets(reckoning, assets_height(reckoning, 2, 3) - 1), (2, 2))  # then a share
+        for room in (roomy - 300, 300):
+            wares, shares = fit_assets(reckoning, room)
+            self.assertTrue(assets_height(reckoning, wares, shares) <= room or (wares, shares) == (0, 1))  # or as few as it goes
+
+    def test_the_net_worth_stays_on_a_crowded_page(self):
+        voyage = with_cargo(skilled=False)
+        for name in ("wine", "herring", "cloth", "grain", "silk", "iron", "wool"):
+            voyage.hold.wares[GOODS[name]] = 1
+            voyage.hold.paid[GOODS[name]] = 10.0
+        for count in range(5):
+            venture = Venture(f"Ship {count}", "Jeddah")
+            venture.last = "Fitting out"
+            voyage.ventures.append(venture)
+            voyage.account.shares[venture.name] = 1
+        voyage.deposit(500)
+        voyage.borrow(300)
+        book = LedgerPanel(ui.Desk())
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        page = book.pages()[0]
+        written = book.draw_assets(canvas, page, voyage, ledger.reckon(voyage))
+        self.assertLessEqual(written.bottom, page.bottom)
+
+    def test_one_left_over_is_shown_not_summed(self):
+        voyage = with_cargo(skilled=False)
+        for name in ("wine", "herring", "cloth", "grain", "silk"):  # six kinds in all
+            voyage.hold.wares[GOODS[name]] = 1
+            voyage.hold.paid[GOODS[name]] = 10.0
+        self.assertEqual(fit_assets(ledger.reckon(voyage), 5000)[0], 6)
 
     def test_round_steps_for_the_worth_line(self):
         self.assertEqual([nice_step(span) for span in (4, 30, 9000, 41000)], [1, 10, 5000, 20000])

@@ -115,11 +115,11 @@ def daily_costs(voyage):
         costs.append((f"Wages for {voyage.crew} sailor{'s' * (voyage.crew > 1)}", -voyage.crew * SAILOR_WAGE))
     if "bookkeeper" in voyage.officers:
         costs.append(("The bookkeeper", -BOOKKEEPER_WAGE))
-    if voyage.account.debt >= 1:
-        costs.append(("Interest on the loan", -round(voyage.account.debt * LOAN_RATE)))
-    if voyage.account.deposit >= 1:
-        costs.append(("Interest on the deposit", round(voyage.account.deposit * DEPOSIT_RATE)))
-    return costs
+    if interest := round(voyage.account.debt * LOAN_RATE):
+        costs.append(("Interest on the loan", -interest))
+    if interest := round(voyage.account.deposit * DEPOSIT_RATE):
+        costs.append(("Interest on the deposit", interest))
+    return costs  # a sum too small to come to a coin a day is left out
 
 
 def stores_hours(voyage):

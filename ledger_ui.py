@@ -24,7 +24,9 @@ from ui import (BRASS, BRASS_DARK, BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_S
 
 SIZE = (2040, 1220)
 PAD = 70  # a page's margin
-MOST_WARES, MOST_SHARES = 5, 3  # rows of each before the rest are summed in one
+MOST_WARES, MOST_SHARES = 5, 3  # rows of each before the rest are summed in one, room allowing
+FEWEST_WARES = 2  # a crowded page sums the wares down to this many rows before it sums the shares
+ROW, NOTED, WARE_ROW = 52, 78, 44  # heights: a row, a row with a note under it, a ware's row
 MEDALLION = 26
 ICONS = {"coins": "coins", "ship": "hull", "ledger": "ledger", "wreck": "wreck"}
 AMOUNT = re.compile(r"([+\-−])\d")  # a signed sum in a mark's words: + is green, - red
@@ -42,6 +44,51 @@ def nice_step(span):
     rough = max(span / 4, 1)
     power = 10 ** (len(str(int(rough))) - 1)
     return next(step * power for step in (1, 2, 5, 10) if step * power >= rough)
+
+
+def listed(rows, most):
+    """How many of a list's rows to show when at most `most` fit: all of them, if summing the rest would only
+    sum one row (the line for the rest takes as much room as that row would)."""
+    return len(rows) if len(rows) <= most + 1 else most
+
+
+def assets_height(reckoning, wares, shares):
+    """How tall the Assets page's rows run, from the purse to the line over the net worth, showing `wares`
+    rows of wares and `shares` rows of shares (listed() of each)."""
+    height = ROW + 3 * NOTED + NOTED * bool(reckoning.deposit) + 4  # purse; cargo, stores, ship; deposit
+    if reckoning.wares:
+        height += WARE_ROW * (wares + (wares < len(reckoning.wares))) + 10
+    held = sorted(reckoning.shares, key=lambda entry: -entry[2])
+    height += sum(NOTED if venture.last else ROW for venture, _, _ in held[:shares])
+    height += ROW * (shares < len(held))
+    if reckoning.debt:
+        height += 4 + 42 + 12 + NOTED
+    return height
+
+
+def fewer(shown, total):
+    """One row fewer of a list showing `shown` of its `total` rows. Showing all but one would take as much
+    room as all of them (the line summing the rest takes a row), so it skips to all but two."""
+    shown -= 1
+    return shown - 1 if shown == total - 1 else shown
+
+
+def fit_assets(reckoning, room):
+    """How many rows of wares and of shares the Assets page can show in `room`: as many as MOST_WARES and
+    MOST_SHARES allow, then fewer wares (down to FEWEST_WARES), then fewer shares (down to one), then fewer
+    wares still."""
+    total_wares, total_shares = len(reckoning.wares), len(reckoning.shares)
+    wares, shares = listed(reckoning.wares, MOST_WARES), listed(reckoning.shares, MOST_SHARES)
+    while assets_height(reckoning, wares, shares) > room:
+        if wares > FEWEST_WARES:
+            wares = max(FEWEST_WARES, fewer(wares, total_wares))
+        elif shares > 1:
+            shares = max(1, fewer(shares, total_shares))
+        elif wares > 0:
+            wares = max(0, fewer(wares, total_wares))
+        else:
+            break
+    return wares, shares
 
 
 def coins(value):
@@ -161,7 +208,12 @@ class LedgerPanel:
             text(canvas, fonts[value_font], value, (R, y), colour, "topright")
             if note:
                 text(canvas, fonts["small"], note, (x, y + 36), INK_SOFT)
-            return y + (78 if note else 52)
+            return y + (NOTED if note else ROW)
+
+        # Room for the rows: down to the rule over the net worth, which needs its line and a margin under it.
+        bottom = page.bottom - 40 - fonts["market_title"].get_linesize() - 18
+        room = bottom - (y + 42 + 12)
+        most_wares, most_shares = fit_assets(reckoning, room)
 
         text(canvas, fonts["heading"], "What you own", (L, y), INK_SOFT)
         y += 42
@@ -179,14 +231,17 @@ class LedgerPanel:
                     note += ", or at cost where you can't read it"
             y = row(y, f"Cargo, {hold.cargo} of {hold.cargo_limit} bales", f"{reckoning.cargo_value:,}", note)
             wares = sorted(reckoning.wares, key=lambda ware: -ware.value)
-            for ware in wares[:MOST_WARES]:
+            for ware in wares[:most_wares]:
                 y = self.ware_row(canvas, L, R, y, ware)
-            rest = wares[MOST_WARES:]
+            rest = wares[most_wares:]
             if rest:
                 bales = sum(ware.units for ware in rest)
-                text(canvas, fonts["small"], f"and {len(rest)} more kinds, {bales} bales", (L + 90, y + 6), INK_SOFT)
+                kinds = f"{len(rest)} {'more kinds' if len(rest) > 1 else 'more kind'}" if most_wares else (
+                    f"{len(rest)} kinds")
+                text(canvas, fonts["small"], f"{'and ' * bool(most_wares)}{kinds}, {bales} bale{'s' * (bales > 1)}",
+                     (L + 90, y + 6), INK_SOFT)
                 text(canvas, fonts["small"], f"{sum(ware.value for ware in rest):,}", (R, y + 6), INK, "topright")
-                y += 44
+                y += WARE_ROW
             y += 10
         else:
             y = row(y, f"Cargo, 0 of {hold.cargo_limit} bales", "—", "The hold is empty.", INK_SOFT)
@@ -202,11 +257,12 @@ class LedgerPanel:
         if reckoning.deposit:
             y = row(y, "Deposit", f"{reckoning.deposit:,}", "At the counting house, earning by the day")
         shares = sorted(reckoning.shares, key=lambda entry: -entry[2])
-        for venture, held, value in shares[:MOST_SHARES]:
+        for venture, held, value in shares[:most_shares]:
             y = row(y, f"{held} share{'s' * (held > 1)} in the {venture.name}", f"{value:,}", venture.last)
-        rest = shares[MOST_SHARES:]
+        rest = shares[most_shares:]
         if rest:
-            y = row(y, f"Shares in {len(rest)} more ships", f"{sum(value for _, _, value in rest):,}")
+            ships = f"{len(rest)} more ships" if most_shares else f"{len(rest)} ships"
+            y = row(y, f"Shares in {ships}", f"{sum(value for _, _, value in rest):,}")
         if reckoning.debt:
             y += 4
             text(canvas, fonts["heading"], "What you owe", (L, y), INK_SOFT)
@@ -220,7 +276,8 @@ class LedgerPanel:
         label = "Net worth, cargo at cost" if reckoning.at_cost else "Net worth"
         worth = reckoning.worth
         text(canvas, fonts["market_title"], label, (L - 4, y))
-        text(canvas, fonts["market_title"], f"{worth:,}", (R, y), GREEN_INK if worth >= 0 else RUBRIC, "topright")
+        return text(canvas, fonts["market_title"], f"{worth:,}", (R, y), GREEN_INK if worth >= 0 else RUBRIC,
+                    "topright")  # where the net worth is written
 
     def ware_row(self, canvas, L, R, y, ware):
         fonts = self.fonts
