@@ -49,6 +49,40 @@ def clock(hours):
     return f"Day {int(hours // 24) + 1}", f"{int(hours % 24):02}:00"
 
 
+ICON_ADVANCE = 36  # from an icon's left edge to the figure beside it
+
+
+def short_coins(value):
+    """A sum of coins in a few characters, for where the full figure won't fit: 12.3K, 456K, 1.23M."""
+    size = abs(value)
+    sign = "-" if value < 0 else ""
+    if size < 1000:
+        return f"{sign}{size}"
+    for limit, letter in ((1_000_000_000, "B"), (1_000_000, "M"), (1000, "K")):
+        if size >= limit:
+            figure = size / limit
+            digits = 0 if figure >= 100 else 1 if figure >= 10 else 2
+            figure = f"{figure:.{digits}f}".rstrip("0").rstrip(".") if digits else f"{figure:.0f}"
+            if figure == "1000" and letter != "B":  # 999,999 rounds up into the next letter
+                return short_coins(value // abs(value) * limit * 1000)
+            return f"{sign}{figure}{letter}"
+
+
+def fit_row(font, values, extras, room):
+    """Figures for a row of sums sharing room pixels (extras: the width each one's icon and label take).
+    Each is written in full while the row fits; past that, the widest are shortened one by one, where the
+    short form is narrower (12.3K is, 8.64K isn't), until it does."""
+    figures = [f"{value:,}" for value in values]
+    while sum(font.size(figure)[0] for figure in figures) + sum(extras) > room:
+        narrower = [index for index, value in enumerate(values)
+                    if font.size(short_coins(value))[0] < font.size(figures[index])[0]]
+        if not narrower:
+            break
+        widest = max(narrower, key=lambda index: font.size(figures[index])[0])
+        figures[widest] = short_coins(values[widest])
+    return figures
+
+
 class Face(pygame.font.Font):
     """A font that borrows any letter it lacks from a fallback cut. The bundled EB Garamond bold has no
     accented letters (Lübeck, Málaga, al-Mubāraka), so they come from the regular cut, drawn twice a
@@ -588,13 +622,29 @@ class Desk:
         y += 86
         account = voyage.account
         bank = round(account.deposit - account.debt)
-        for cx, icon, value, label, colour in (
-                (x, "lumber", str(voyage.lumber), "lumber", INK),
-                (x + 116, "coins", f"{voyage.hold.coins:,}", "purse", INK),
-                (x + 272, "coins", f"{bank:,}", "bank", RUBRIC if bank < 0 else INK)):
-            canvas.blit(self.icons[icon], (cx, y + 2))
-            figure = text(canvas, fonts["bold"], value, (cx + 38, y - 2), colour)
-            text(canvas, fonts["tiny"], label, (figure.right + 6, y + 8), INK_SOFT)
+        items = [("lumber", voyage.lumber, "lumber", INK), ("coins", voyage.hold.coins, "purse", INK),
+                 ("coins", bank, "bank", RUBRIC if bank < 0 else INK)]
+        values = [amount for _, amount, _, _ in items]
+        room = right - x - 12 * (len(items) - 1)  # at least this much between each
+        labels = [label for _, _, label, _ in items]
+
+        def widths(figures):
+            return [ICON_ADVANCE + fonts["bold"].size(figure)[0] + (6 + fonts["tiny"].size(label)[0] if label else 0)
+                    for figure, label in zip(figures, labels)]
+
+        figures = [f"{value:,}" for value in values]
+        if sum(widths(figures)) > room:  # crowded: the lumber's icon says what it is, then shorten the sums
+            labels[0] = ""
+            figures = fit_row(fonts["bold"], values, [width - fonts["bold"].size(figure)[0] for figure, width
+                                                      in zip(figures, widths(figures))], room)
+        gap = (right - x - sum(widths(figures))) / (len(items) - 1)
+        cx = x
+        for figure, label, width, (icon, _, _, colour) in zip(figures, labels, widths(figures), items):
+            canvas.blit(self.icons[icon], (round(cx), y + 2))
+            drawn = text(canvas, fonts["bold"], figure, (round(cx) + ICON_ADVANCE, y - 2), colour)
+            if label:
+                text(canvas, fonts["tiny"], label, (drawn.right + 6, y + 8), INK_SOFT)
+            cx += width + gap
         y += 46
 
         # Hold: how full, and what kinds are aboard. The hold panel (H, or a click here) shows the rest.
