@@ -2,11 +2,14 @@
 import unittest
 from random import Random
 
+import pygame
+
 from gamedata import ECONOMY, load
 from market import (GOODS, with_customs, MOST_WARES, SALT, SPECIALS, SPICES, SUPPLIES, WARES, WHERE_SOLD, Listing,
                     best_ware, new_markets)
 from port_ui import rare_word, special_hint
 from seas import AMENITIES, SEAS
+import ui
 from vessels import POLARS, RAFT, VESSELS
 
 PORT_NAMES = [port.name for sea in SEAS for port in sea.ports]
@@ -296,6 +299,25 @@ class RareWares(unittest.TestCase):
             self.assertLessEqual({faith for faith, _ in good.by_faith}, faiths, good.key)
             if not good.provision:
                 self.assertTrue(0 < good.abroad <= 1, good.key)
+
+
+class ShortCoins(unittest.TestCase):
+    """The sidebar shortens a sum to K, M or B only when the full figure won't fit its place."""
+
+    def test_short_forms_keep_three_figures(self):
+        cases = {999: "999", 1000: "1K", 1234: "1.23K", 12345: "12.3K", 123456: "123K", 999999: "1M",
+                 1234567: "1.23M", 45678901: "45.7M", 2_500_000_000: "2.5B", -2081: "-2.08K"}
+        for value, short in cases.items():
+            self.assertEqual(ui.short_coins(value), short, value)
+
+    def test_a_row_writes_figures_in_full_until_they_crowd_it(self):
+        pygame.font.init()
+        font = ui.load_fonts()["bold"]
+        self.assertEqual(ui.fit_row(font, [2, 2310, 2709], [100, 100, 100], 500), ["2", "2,310", "2,709"])
+        crowded = ui.fit_row(font, [2, 1234567, -45210], [100, 100, 100], 480)
+        self.assertEqual(crowded[0], "2")
+        self.assertIn("1.23M", crowded)  # the widest goes short first
+        self.assertLessEqual(sum(font.size(figure)[0] for figure in crowded) + 300, 480)
 
 
 if __name__ == "__main__":

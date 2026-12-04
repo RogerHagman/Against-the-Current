@@ -36,9 +36,11 @@ Every version of Against the Current, newest first. Each versioned commit adds i
   - With a voyage saved, choosing a sea in the opening menu asks first: Enter again sets out, Esc goes back.
   - The saved voyage, and the save before it, move into an `Earlier voyages` folder, named for when they were set aside. Setting out afresh after a wreck does the same.
   - If the save can't be moved, the new voyage isn't saved at all, so it can never write over the old one.
+- **Large sums fit the sidebar:** the lumber, purse and bank row now lays itself out by the figures' widths. Sums stay in full while they fit; when crowded, the lumber's label goes first, then the widest sums shorten to K, M or B (12.3K, 1.23M). The purse's label no longer runs into the bank's coin.
 
 ### Under the hood
 
+- **`ui.py`:** `short_coins()` and `fit_row()` for the sidebar's money row.
 - **`save.py`:** `set_aside()` moves the saved voyage into Earlier voyages, and `earlier()` lists them; `main.py` calls it whenever a fresh voyage begins, and the menu asks before a new voyage when one is saved.
 - **New `trades.py`:** trade levels per port, moves between trades and goods, where each level rests, settling, and booms.
 - **The price model in `market.py`:**
