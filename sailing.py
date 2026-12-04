@@ -11,10 +11,12 @@ from bank import LOAN_RATE, Account, Venture
 from gamedata import ECONOMY
 
 SKILLS = ECONOMY["skills"]
-from market import (DRIFT, SPECIALS, SUPPLIES, WARES, Hold, Product, best_ware, new_markets, rare_listing,
-                    with_customs)
+BOOKKEEPER = SKILLS["bookkeeper"]
+from market import (DRIFT, RARITY, SPECIALS, SUPPLIES, WARES, Hold, Product, best_ware, new_markets,
+                    rare_listing, with_customs)
 from nations import NATIONS, RULES as NATION_RULES, Crown, standing
 import fortunes
+import trades
 from seas import NATION_OF, RED_SEA, SEAS, Sea, neighbour
 from weather import (CLIMATES, GALE, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
                      overpressed_drive, press, strength_band, windage, windward)
@@ -46,6 +48,7 @@ HOURS_PER_DAY = 24
 AMENITY_NAMES = {"market": "market", "shipwright": "shipyard", "inn": "inn", "bank": "counting house",
                  "chancery": "chancery"}
 GOSSIP_PRICE = ECONOMY["crew"]["round_of_drinks"]
+TRADE_RULES = trades.RULES
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
 RAFT_WINDAGE = 0.45  # how hard the wind shoves the raft bodily
 # A ship steers by the water flowing past her rudder: with little way on she barely answers the helm.
@@ -185,9 +188,11 @@ class Voyage:
     sold: dict[str, int] = field(default_factory=dict)  # units of wares you've sold in each port
     opened: set[str] = field(default_factory=set)  # ports whose merchants have shown you their special good
     rare: dict[str, dict] = field(default_factory=dict)  # by port, what you've sold of wares its market doesn't list
-    # Merchant skill in each category of goods (data/goods.toml). Not yet earned or hired: see skills in
-    # data/economy.toml for what each level will do.
+    # Merchant skill in each trade (data/goods.toml's category). Not yet earned; a bookkeeper lends you his.
     skills: dict[str, int] = field(default_factory=dict)
+    officers: list[str] = field(default_factory=list)  # the officers aboard, such as "bookkeeper"
+    # Every port's price level in each trade (trades.py), by port name, for every town in the world.
+    trades: dict[str, dict[str, float]] = None
     # How well each port is doing. It sets how many industries stand round the town; trade and investment
     # are to raise it.
     prosperity: dict[str, int] = None
@@ -208,7 +213,7 @@ class Voyage:
         sea = self.chart.sea
         self.notice = self.notice or sea.opening
         if self.markets is None:
-            self.markets = new_markets(sea)
+            self.markets = {}  # opened by meet(), below, once the trades stand
         if self.inns is None:
             self.inns = {port.name: port.sailors for port in sea.ports}
         if self.prosperity is None:
@@ -221,6 +226,13 @@ class Voyage:
         if self.crowns is None:
             # Every realm in the world keeps its books from the first day, reached or not.
             self.crowns = {key: Crown.of(nation) for key, nation in NATIONS.items()}
+        if self.trades is None:
+            # Each port's trades begin where they rest: a realm's customs are old, and its towns' fortunes too.
+            self.trades = {}
+            for name in fortunes.PLACES:
+                crown = self.crown(name)
+                self.trades[name] = {trade: trades.resting(trade, self.level(name), crown.squeeze if crown else 0.0)
+                                     for trade in trades.TRADES}
         self.meet(sea)
         if self.wind_goal is None:
             self.wind_goal, self.wind_time = new_spell(self.random, CLIMATES[sea.key])
@@ -231,7 +243,11 @@ class Voyage:
     def meet(self, sea):
         """Open the books on a sea's ports the first time the voyage reaches it."""
         for name, listings in new_markets(sea).items():
-            self.markets.setdefault(name, listings)
+            if name not in self.markets:
+                # A sea's markets open where its trades stand now, not where they stood when the voyage began.
+                for product, listing in listings.items():
+                    listing.level = trades.good_resting(self.trades[name][product.category])
+                self.markets[name] = listings
         for port in sea.ports:
             self.inns.setdefault(port.name, port.sailors)
             self.prosperity.setdefault(port.name, port.sailors)
@@ -558,12 +574,15 @@ class Voyage:
             self.hold.cargo_limit, self.hold.supply_limit = vessel.cargo, vessel.stores
             ashore = max(0, self.crew - vessel.crew_max)
             self.crew -= ashore
+            berthless = self.officers[vessel.officers:]
+            del self.officers[vessel.officers:]
             self.inns[port] = self.inns.get(port, 0) + ashore
             for product in SUPPLIES:
                 self.hold.supplies[product] = min(self.hold.supplies[product], vessel.stores)
             short = f" She needs {vessel.crew_min} sailors; hire them at the inn." if self.crew < vessel.crew_min else ""
             deal = f"for {cost:,} coins" if cost >= 0 else f"and took {-cost:,} coins in change"
-            self.notice = f"Bought a {vessel.name.lower()} {deal}, with your old ship traded in.{short}"
+            left = f" Your {' and '.join(berthless)} stayed ashore: she has no berth for an officer." if berthless else ""
+            self.notice = f"Bought a {vessel.name.lower()} {deal}, with your old ship traded in.{short}{left}"
 
     def buy_lumber(self, quantity=1):
         if self.ashore("shipwright") is None:
@@ -731,10 +750,20 @@ class Voyage:
             crown.new_day(key, self.random, self.thriving(key), self.people(key))
         # The towns' day after the crowns', so a plague is the news its realm is left with.
         notices = []
-        for port, news, _ in fortunes.new_day(self.prosperity, self.population, self.day, self.random):
+        here = set(self.sea.port_names.values())
+        for port, news, _, disaster in fortunes.new_day(self.prosperity, self.population, self.day, self.random):
             self.crown(port).news = news
-            if port in self.sea.port_names.values():
+            for trade, change in disaster.get("trades", {}).items():
+                trades.move_trade(self.trades[port], self.listings(port), trade, change)
+            if port in here:
                 notices.append(news)
+        for port, levels in self.trades.items():
+            listings = self.listings(port)
+            moved = trades.boom(levels, listings, self.random)
+            if moved and port in here:
+                notices.append(trades.news(*moved, port))
+            crown = self.crown(port)
+            trades.settle(levels, listings, self.level(port), crown.squeeze if crown else 0.0)
         for port, listings in (*self.markets.items(), *self.rare.items()):
             crown = self.crown(port)
             for listing in listings.values():
@@ -745,6 +774,12 @@ class Voyage:
             self.inns[port.name] = max(0, round(self.inns.get(port.name, 0) * (1 - back) + usual * back
                                                 + self.random.randint(-jitter, jitter)))
         self.account.accrue()
+        if "bookkeeper" in self.officers:
+            if self.hold.coins >= BOOKKEEPER["wage"]:
+                self.hold.coins -= BOOKKEEPER["wage"]
+            else:
+                self.officers.remove("bookkeeper")
+                notices.append("Your bookkeeper went ashore unpaid.")
         if self.crew:
             paid = min(self.crew, self.hold.coins // SAILOR_WAGE)
             self.hold.coins -= paid * SAILOR_WAGE
@@ -794,6 +829,9 @@ class Voyage:
         basis, coins = self.hold.average_cost(product) * aboard, self.hold.coins
         self.notice = self.hold.trade(product, listing, quantity, buying, self.price_walk(product),
                                       self.customs(port), self.crown(port))
+        # A run on a good moves its price level beyond the shelf, and its trade's a little.
+        moved = self.hold.owned(product) - aboard
+        trades.move_good(self.trades[port], product, listing, TRADE_RULES["per_unit"] * moved)
         if not buying and product in WARES:
             units = aboard - self.hold.owned(product)
             self.sold[port] = self.sold.get(port, 0) + units
@@ -810,8 +848,27 @@ class Voyage:
         if listing is not None:
             return listing
         if product not in self.rare.setdefault(port, {}):
-            self.rare[port][product] = rare_listing(product, self.sea.port(port).faith)
+            listing = rare_listing(product, self.sea.port(port).faith, port)
+            listing.level = trades.good_resting(self.trades[port][product.category])
+            self.rare[port][product] = listing
         return self.rare[port][product]
+
+    def listings(self, port):
+        """Every listing a port keeps, its market's and its rare buyers', as (product, listing) pairs."""
+        return [*self.markets.get(port, {}).items(), *self.rare.get(port, {}).items()]
+
+    def reading(self, port, product, listing):
+        """What a skilled merchant reads in a market's books for a good: its base price here, its rarity and
+        that multiplier, what you'd pay and be paid as shares of the standard (base times rarity), customs
+        and all, and its trade's level here. None when you lack the skill; sell is None for provisions."""
+        if not self.reads_rates(product):
+            return None
+        standard = listing.standard(product)
+        buy, sell = self.prices(port, product, listing)
+        return {"base": listing.base or product.base_price, "rarity": listing.rarity,
+                "multiplier": RARITY[listing.rarity], "buy": buy / standard,
+                "sell": sell / standard if product in WARES else None, "level": listing.level,
+                "trade": product.category, "trade_level": self.trades[port].get(product.category, 1.0)}
 
     def is_rare(self, port, product):
         """Whether a port's market doesn't deal in this ware, so it only buys it as a rarity."""
@@ -819,7 +876,37 @@ class Voyage:
 
     # --- merchant skills
     def skill(self, category):
-        return self.skills.get(category, SKILLS["start"])
+        """Your level in a trade: your own, or your bookkeeper's when he knows it better."""
+        own = self.skills.get(category, SKILLS["start"])
+        return max(own, BOOKKEEPER["level"]) if "bookkeeper" in self.officers else own
+
+    def hire_bookkeeper(self):
+        """Sign on a bookkeeper at the inn: he takes an officer's berth, and reads every market's books."""
+        port = self.ashore("inn")
+        if port is None:
+            return
+        fee = BOOKKEEPER["fee"]
+        if "bookkeeper" in self.officers:
+            self.notice = "You already keep a bookkeeper."
+        elif len(self.officers) >= self.vessel.officers:
+            self.notice = ("A bookkeeper wants an officer's berth, and a raft has none. Buy a ship first."
+                           if self.vessel is RAFT else f"Your {self.ship_name} has no officer's berth free.")
+        elif self.hold.coins < fee:
+            self.notice = f"A bookkeeper wants {fee} coins to sign on. You're short."
+        else:
+            self.hold.coins -= fee
+            self.officers.append("bookkeeper")
+            self.notice = (f"A bookkeeper signs on for {fee} coins and {BOOKKEEPER['wage']} a day. Every market's "
+                           "books are open to you now.")
+
+    def dismiss_bookkeeper(self):
+        if self.ashore("inn") is None:
+            return
+        if "bookkeeper" not in self.officers:
+            self.notice = "You keep no bookkeeper."
+            return
+        self.officers.remove("bookkeeper")
+        self.notice = "You pay off your bookkeeper, and the markets' books close to you."
 
     def reads_rates(self, product):
         """Whether you know a good's trade well enough to read its market rate, not just the market's mood."""

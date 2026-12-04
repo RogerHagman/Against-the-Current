@@ -30,6 +30,7 @@ class VesselClass:
     strength: int  # how hard a shore strike must be to do the same harm as to the raft (100)
     repair_lumber: int  # lumber to make good a damaged hull
     full_way: float  # speed, in tiles per second, at which her wake is fullest
+    officers: int = 0  # berths for officers, such as a bookkeeper
 
     @property
     def sails(self):
@@ -45,7 +46,8 @@ def read_ships():
         vessels[key] = VesselClass(key, ship["name"], ship["blurb"], ship["price"], ship["cargo"], ship["stores"],
                                    crew_min, crew_max, ship["rig"], float(ship["drive"]), float(ship["carries"]),
                                    float(ship["turn"]),
-                                   ship["strength"], ship["repair_lumber"], float(ship["full_way"]))
+                                   ship["strength"], ship["repair_lumber"], float(ship["full_way"]),
+                                   int(ship.get("officers", 0)))
     return rigs, vessels
 
 

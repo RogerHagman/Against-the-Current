@@ -14,7 +14,8 @@ import port_art
 from bank import DEPOSIT_RATE, LOAN_RATE
 from market import GLUTTED, WANTED, WARES
 from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image
-from sailing import GOSSIP_PRICE
+from sailing import BOOKKEEPER, GOSSIP_PRICE
+from trades import TRADES
 from seas import NATION_OF
 from ui import (BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
                 PARCHMENT_SHADE, PIXEL, RUBRIC, WOOD, WOOD_DARK, framed_panel, text, wrap)
@@ -229,6 +230,11 @@ class PortScreen:
                  Button("Pay off", voyage.crew > 0, False)), "", crew),
             Row("water", "A round", [(262, "and the talk of other ports", fonts["italic"], INK_SOFT)],
                 (Button(str(GOSSIP_PRICE), voyage.hold.coins >= GOSSIP_PRICE), None), "", ""),
+            Row("coins", "Bookkeeper", [(262, "reads every market's books", fonts["italic"], INK_SOFT)],
+                (Button(str(BOOKKEEPER["fee"]), "bookkeeper" not in voyage.officers
+                        and len(voyage.officers) < vessel.officers and voyage.hold.coins >= BOOKKEEPER["fee"]),
+                 Button("Pay off", "bookkeeper" in voyage.officers, False)),
+                "", f"{len(voyage.officers)} / {vessel.officers} officers"),
         ]
 
     def bank_rows(self, voyage, ventures):
@@ -264,6 +270,22 @@ class PortScreen:
         return [Row("coins", "Report", [(262, "on every realm's standing", self.fonts["italic"], INK_SOFT)],
                     (Button("Bought", False, False) if fresh else Button(str(price), voyage.hold.coins >= price),
                      None), "", dated)]
+
+    def books(self, voyage, focus):
+        """The line under a market's quote: what its books say of the chosen good, to a merchant who can read
+        them; to anyone else, only who could."""
+        port = voyage.docked.name
+        offered = list(voyage.on_offer(port).items())
+        if focus >= len(offered):
+            return ""
+        product, listing = offered[focus]
+        book = voyage.reading(port, product, listing)
+        if book is None:
+            return "You can't read this market's books. A bookkeeper hired at the inn could."
+        rarity = f"{book['rarity']} here, \u00d7{book['multiplier']:g}"
+        prices = f"buy at {book['buy']:.0%}" + (f", sell at {book['sell']:.0%}" if book["sell"] is not None else "")
+        return (f"{product.name}: base {book['base']}, {rarity}; {prices} of that. Price level {book['level']:.0%}; "
+                f"{TRADES[book['trade']].lower()} trade {book['trade_level']:.0%}.")
 
     def headers(self):
         return {"market": ((70, "Good"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"),
@@ -334,7 +356,12 @@ class PortScreen:
                     return "A raft has no room for a crew. Buy a ship at the shipwright first."
                 return (f"A {vessel.name.lower()} sails best with {vessel.crew_min} to {vessel.crew_max} hands. "
                         f"Each four sailors eat and drink as much as you do.")
-            return "A round loosens tongues: sailors tell what their home port is paying."
+            if focus == 1:
+                return "A round loosens tongues: sailors tell what their home port is paying."
+            if not voyage.vessel.officers:
+                return "A bookkeeper wants an officer's berth, and a raft has none. Buy a ship first."
+            return (f"A bookkeeper reads every market's books for you: base prices, rarity, price levels and how "
+                    f"each trade stands. {BOOKKEEPER['wage']} coins a day, paid at dawn.")
         if key == "chancery":
             report = voyage.report
             if report is None:
@@ -377,6 +404,8 @@ class PortScreen:
                 (voyage.dismiss if which else voyage.hire)(quantity)
             elif index == 1 and not which:
                 voyage.gossip()
+            elif index == 2:
+                (voyage.dismiss_bookkeeper if which else voyage.hire_bookkeeper)()
         elif key == "chancery":
             if index == 0 and not which:
                 voyage.buy_report()
@@ -541,6 +570,8 @@ class PortScreen:
         for line in wrap(fonts["bold"], self.summary(voyage, ventures, focus, rows), row_rects[0].width)[:2]:
             text(canvas, fonts["bold"], line, (left + 4, y), INK)
             y += fonts["bold"].get_linesize() - 2
+        if self.key == "market":
+            text(canvas, fonts["italic"], self.books(voyage, focus), (left + 4, y + 2), INK_SOFT)
         bank = round(voyage.account.deposit - voyage.account.debt)
         flag = f"You fly the {NATIONS[voyage.flag].adjective} flag." if voyage.flag else "You fly no flag."
         nation = NATIONS[NATION_OF[port]]

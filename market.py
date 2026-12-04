@@ -1,7 +1,12 @@
 """Goods, markets and the hold. The goods and where they are sold are data, in data/goods.toml; how
 prices move is in data/economy.toml.
+
+A unit's price in a port compounds its base price there, its rarity there (a multiplier), its price
+level (a share of the ordinary, moved by its trade: trades.py), what the port's faith makes of it,
+and how scarce or glutted the shelf is; then the merchant's markup or cut, and customs (nations.py).
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import cache
 from math import ceil, copysign, floor
 
 from gamedata import ECONOMY, load
@@ -16,13 +21,17 @@ DEPTH = MARKET["depth"]
 # Share of the gap to its usual level a market closes each day, as caravans and other ships come and go.
 DRIFT = MARKET["drift"]
 WANTED, GLUTTED = MARKET["wanted_below"], MARKET["glutted_above"]
+# Rarity levels, commonest first, and the multiplier each puts on a good's base price (economy.toml).
+RARITY_RULES = ECONOMY["rarity"]
+RARITY = {name: float(multiplier) for name, multiplier in RARITY_RULES["levels"]}
 
 
-def rare_listing(product, faith):
+def rare_listing(product, faith, port):
     """How a market that doesn't deal in a ware takes one off your hands: a thin demand, soon met, valued by
-    the ware's rarity and what the port's faith allows."""
+    the ware's rarity in the port, what its people make of it abroad, and what the port's faith allows."""
     return Listing(MARKET["rare_stock"] * DEPTH, MARKET["rare_demand"] * DEPTH,
-                   worth=product.rarity * product.worth_in(faith))
+                   worth=product.abroad * product.worth_in(faith), base=base_price(product, port),
+                   rarity=rarity(product, port, listed=False))
 
 
 @dataclass(frozen=True)
@@ -37,7 +46,7 @@ class Product:
     requires: tuple = ()  # the town industries that make it
     lasts: float = 0.0  # provisions: game hours a unit lasts one person
     without: float = 0.0  # provisions: health lost per game hour with none
-    rarity: float = 1.0  # what a port that doesn't list it pays, as a share of the rare price
+    abroad: float = 1.0  # what a port that doesn't list it makes of it, as a share of its price there
     by_faith: tuple = ()  # (faith, share of the price its ports pay) pairs
 
     def worth_in(self, faith):
@@ -54,17 +63,23 @@ MOST_WARES = 6  # wares a market can list, its special good among them; food and
 
 
 def read_goods():
-    """The goods, where each is sold, and each port's special good: (good key, the conditions that open it)."""
-    goods, markets, specials = {}, {}, {}
+    """The goods, where each is sold, each port's special good (good key, the conditions that open it), and
+    what ports say of a good's price and rarity there."""
+    goods, markets, specials, terms = {}, {}, {}, {}
     for key, good in load("goods").items():
         goods[key] = Product(key, good["name"], good["price"], good["kind"], good.get("category", ""),
                              good.get("called", good["name"].lower()),
                              good.get("icon", key), tuple(good.get("requires", ())), float(good.get("lasts", 0)),
-                             float(good.get("without", 0)), float(good.get("rarity", 1.0)),
+                             float(good.get("without", 0)), float(good.get("abroad", 1.0)),
                              tuple(good.get("by_faith", {}).items()))
         markets[key] = {}
         for port, place in good.get("markets", {}).items():
             markets[key][port] = (place["stock"], place["demand"])
+            said = {term: place[term] for term in ("price", "rarity") if term in place}
+            if said.get("rarity", "common") not in RARITY:
+                raise ValueError(f"data/goods.toml: {key} at {port}: unknown rarity {said['rarity']}")
+            if said:
+                terms[key, port] = said
             if "special" in place:
                 if port in specials:
                     raise ValueError(f"data/goods.toml: {port} has two special goods, {specials[port][0]} and {key}")
@@ -72,10 +87,10 @@ def read_goods():
                 if unknown:
                     raise ValueError(f"data/goods.toml: {key} at {port}: unknown condition {', '.join(unknown)}")
                 specials[port] = (key, dict(place["special"]))
-    return goods, markets, specials
+    return goods, markets, specials, terms
 
 
-GOODS, WHERE_SOLD, SPECIAL_KEYS = read_goods()
+GOODS, WHERE_SOLD, SPECIAL_KEYS, TERMS = read_goods()
 # The goods the code names; data/goods.toml may add more.
 FOOD, WATER, SALT, CLOTH, SPICES = (GOODS[key] for key in ("food", "water", "salt", "cloth", "spices"))
 SUPPLIES = tuple(good for good in GOODS.values() if good.provision)
@@ -85,12 +100,50 @@ PRODUCTS = (*SUPPLIES, *WARES)
 SPECIALS = {port: (GOODS[key], conditions) for port, (key, conditions) in SPECIAL_KEYS.items()}
 
 
+def base_price(product, port):
+    """A good's base price in a port: the port's own, if goods.toml gives one, else the good's."""
+    return TERMS.get((product.key, port), {}).get("price", product.base_price)
+
+
+@cache
+def sea_ports(port):
+    """The names of the ports in a port's sea, itself among them."""
+    from seas import PORTS
+    return next((tuple(place.name for place in places) for places in PORTS.values()
+                 if any(place.name == port for place in places)), (port,))
+
+
+@cache
+def rarity(product, port, listed=True):
+    """How rare a good is in a port (a key of RARITY): goods.toml's word for it, or worked out from where it
+    is sold. Where the port makes it, plentiful; where few ports of its sea list it, scarce; else common. A
+    port that doesn't list it buys it as rare, or exotic when no port of its sea lists it either."""
+    said = TERMS.get((product.key, port), {}).get("rarity")
+    if said:
+        return said
+    where = WHERE_SOLD[product.key]
+    sea = sea_ports(port)
+    listing = sum(name in where for name in sea)
+    if not listed or port not in where:
+        return "rare" if listing else "exotic"
+    stock, demand = where[port]
+    special = SPECIAL_KEYS.get(port, (None,))[0] == product.key
+    if special or stock >= demand * RARITY_RULES["plentiful_at"]:
+        return "plentiful"
+    if listing < len(sea) * RARITY_RULES["scarce_below"]:
+        return "scarce"
+    return "common"
+
+
 @dataclass
 class Listing:
     stock: int
     demand: int
     usual: int | None = None  # the stock the market drifts back toward
     worth: float = 1.0  # what this market makes of the good, as a share of its price: 0 won't touch it
+    base: float = 0.0  # the good's base price in this port; 0 takes the good's own
+    rarity: str = "common"  # how rare it is here: a key of RARITY, which multiplies the base price
+    level: float = 1.0  # its price level here, a share of the ordinary (trades.py)
 
     def __post_init__(self):
         if self.usual is None:
@@ -112,10 +165,14 @@ class Listing:
         """The market rate: what a unit is worth at today's stock, before the merchant's markup or cut."""
         return round(self.price_for_stock(product, self.stock))
 
+    def standard(self, product):
+        """The good's standard price here: its base price times its rarity. Price levels are shares of it."""
+        return (self.base or product.base_price) * RARITY[self.rarity]
+
     def price_for_stock(self, product, stock):
         scarcity = (self.demand - stock) / self.demand
         swing = max(MARKET["cheapest"], min(MARKET["dearest"], 1 + scarcity * MARKET["swing"]))
-        return product.base_price * self.worth * swing
+        return self.standard(product) * self.level * self.worth * swing
 
 
 def new_markets(sea=None):
@@ -126,7 +183,8 @@ def new_markets(sea=None):
     return {
         port.name: {product: Listing(WHERE_SOLD[product.key][port.name][0] * DEPTH,
                                      WHERE_SOLD[product.key][port.name][1] * DEPTH,
-                                     worth=product.worth_in(port.faith))
+                                     worth=product.worth_in(port.faith), base=base_price(product, port.name),
+                                     rarity=rarity(product, port.name))
                     for product in PRODUCTS if port.name in WHERE_SOLD[product.key]}
         for port in sea.ports
     }
@@ -248,7 +306,7 @@ class Hold:
         """How many units an order would fill, and for how many coins in all, without trading."""
         trial_hold = Hold(self.coins, dict(self.supplies), dict(self.wares), self.cargo_limit, self.supply_limit,
                           dict(self.paid))
-        trial_listing = Listing(listing.stock, listing.demand, worth=listing.worth)
+        trial_listing = replace(listing)
         before = trial_hold.coins
         trial_hold.trade(product, trial_listing, quantity, buying, walk, tax)
         if buying:

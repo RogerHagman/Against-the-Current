@@ -252,7 +252,8 @@ class RareWares(unittest.TestCase):
         voyage.hold.wares[silk] = 40
         coins = voyage.hold.coins
         first = voyage.buyer("Jeddah", silk).prices(silk)[1]
-        self.assertGreater(first, silk.base_price * silk.rarity * ECONOMY["market"]["sell_markdown"])
+        self.assertIn(voyage.buyer("Jeddah", silk).rarity, ("rare", "exotic"))
+        self.assertGreater(first, silk.base_price * silk.abroad * ECONOMY["market"]["sell_markdown"])
         voyage.trade(silk, False)
         paid = with_customs((0, first), voyage.customs("Jeddah"))[1]  # less the customs
         self.assertEqual(voyage.hold.coins - coins, paid)
@@ -262,6 +263,8 @@ class RareWares(unittest.TestCase):
         voyage.trade(silk, True)
         self.assertIn("No one in Jeddah deals in silk", voyage.notice)  # it buys rarities, but doesn't sell them
         self.assertNotIn(silk, voyage.markets["Jeddah"])
+        from tests.test_nations import Quiet
+        voyage.random = Quiet()  # no boom, slump or plague to move the silk trade meanwhile
         for _ in range(30):
             voyage.new_day()
         self.assertAlmostEqual(voyage.buyer("Jeddah", silk).prices(silk)[1], first, delta=2)
@@ -292,7 +295,7 @@ class RareWares(unittest.TestCase):
         for good in GOODS.values():
             self.assertLessEqual({faith for faith, _ in good.by_faith}, faiths, good.key)
             if not good.provision:
-                self.assertTrue(0 < good.rarity <= 1, good.key)
+                self.assertTrue(0 < good.abroad <= 1, good.key)
 
 
 if __name__ == "__main__":

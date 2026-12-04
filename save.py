@@ -3,7 +3,8 @@
 One voyage is kept at a time, as a JSON file in the player's own data folder (see folder() below; the
 AGAINST_THE_CURRENT_SAVES environment variable points it elsewhere). The game saves it when you dock, when
 you press F5, and when you quit; F9 or Continue in the opening menu takes it up again. The save before
-the last is kept beside it, in case the last one is somehow spoiled.
+the last is kept beside it, in case the last one is somehow spoiled. Setting out on a new voyage never
+writes over the saved one: it is set aside first, into the Earlier voyages folder (set_aside below).
 
 What is saved is the voyage itself (sailing.Voyage: the ship, crew, hold, books, weather, and every port's
 market, inn and prosperity), the merchant traffic of every sea the voyage has reached (where each ship is
@@ -26,9 +27,11 @@ from random import Random
 
 from pygame import Vector2
 
+import fortunes
+import trades
 from __version__ import __version__
 from bank import Account, Venture
-from market import PRODUCTS, Hold, Listing
+from market import PRODUCTS, Hold, Listing, base_price, rarity
 from nations import NATIONS, Crown
 from sailing import HOURS_PER_DAY, PortTraffic, Voyage, chart_for
 from seas import SEAS
@@ -37,6 +40,7 @@ from vessels import VESSELS
 FORMAT = 1
 FILE_NAME = "voyage.json"
 PREVIOUS = "voyage.previous.json"
+EARLIER = "Earlier voyages"  # where a voyage is set aside when a new one begins
 
 PRODUCT = {product.key: product for product in PRODUCTS}
 SEA = {sea.key: sea for sea in SEAS}
@@ -98,19 +102,23 @@ def to_products(values, convert=lambda value: value):
 
 
 def listing(value):
-    return {"stock": value.stock, "demand": value.demand, "usual": value.usual, "worth": value.worth}
-
-
-def to_listing(value):
-    return Listing(**value)
+    return {"stock": value.stock, "demand": value.demand, "usual": value.usual, "worth": value.worth,
+            "level": value.level}
 
 
 def listings(markets):
     return {port: by_product(goods, listing) for port, goods in markets.items()}
 
 
-def to_listings(markets):
-    return {port: to_products(goods, to_listing) for port, goods in markets.items()}
+def terms_read(listed):
+    """Read a port's listings back. A good's base price and rarity in a port are data, not state: they are
+    worked out afresh, so a save follows goods.toml when it changes."""
+    def read(markets):
+        return {port: {PRODUCT[key]: Listing(**value, base=base_price(PRODUCT[key], port),
+                                             rarity=rarity(PRODUCT[key], port, listed))
+                       for key, value in goods.items() if key in PRODUCT}
+                for port, goods in markets.items()}
+    return read
 
 
 def random_state(random):
@@ -171,15 +179,17 @@ CODECS = {
     "wind_goal": (vector, to_vector),
     "wind_mean": (vector, to_vector),
     "hold": (hold, to_hold),
-    "markets": (listings, to_listings),
-    "rare": (listings, to_listings),
+    "markets": (listings, terms_read(True)),
+    "rare": (listings, terms_read(False)),
     "supply_time": (by_product, to_products),
     "vessel": (lambda vessel: vessel.key, lambda key: VESSELS[key]),
     "account": (account, to_account),
     "opened": (sorted, set),
     "crowns": (crowns, to_crowns),
     "inns": (dict, dict), "sold": (dict, dict), "skills": (dict, dict), "prosperity": (dict, dict),
-    "population": (dict, dict), "ledgers": (dict, dict),
+    "population": (dict, dict), "ledgers": (dict, dict), "officers": (list, list),
+    "trades": (lambda value: {port: dict(levels) for port, levels in value.items()},
+               lambda value: {port: dict(levels) for port, levels in value.items()}),
     **{name: (same, same) for name in (
         "heading", "wind_time", "gust", "steady", "strain", "dismasted", "press_warned", "anchored", "hull",
         "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time",
@@ -216,6 +226,12 @@ def to_voyage(data):
         restored.crowns.setdefault(key, Crown.of(nation))
     if restored.flag not in NATIONS:
         restored.flag = None
+    # A save from before the trades: every port's trades start ordinary.
+    for name in fortunes.PLACES:
+        for trade in trades.TRADES:
+            restored.trades.setdefault(name, trades.fresh())
+            restored.trades[name].setdefault(trade, 1.0)
+    restored.officers = [officer for officer in restored.officers if officer == "bookkeeper"][:restored.vessel.officers]
     restored.day = data.get("day", int(restored.hours // HOURS_PER_DAY))
     restored.docked = find_port(data["docked"])
     restored.visited = {find_port(ref) for ref in data["visited"]}
@@ -352,3 +368,34 @@ def summary(where=None):
 
 def exists(where=None):
     return (Path(where) if where else path()).exists()
+
+
+def set_aside(where=None, now=None):
+    """A new voyage is beginning: move the saved one (and the save before it) into the Earlier voyages
+    folder, named for when it was set aside, so the new voyage's saves never write over it. Returns where
+    it went, or None when there was nothing saved."""
+    source = Path(where) if where else path()
+    if not source.exists():
+        return None
+    shelf = source.parent / EARLIER
+    shelf.mkdir(parents=True, exist_ok=True)
+    stamp = (now or datetime.now()).strftime("%Y-%m-%d %H.%M.%S")
+    name, count = f"voyage {stamp}", 1
+    while (shelf / f"{name}.json").exists():
+        count += 1
+        name = f"voyage {stamp} ({count})"
+    target = shelf / f"{name}.json"
+    os.replace(source, target)
+    before = source.with_name(PREVIOUS)
+    if before.exists():
+        os.replace(before, shelf / f"{name}.previous.json")
+    return target
+
+
+def earlier(where=None):
+    """The voyages set aside, newest first."""
+    shelf = (Path(where).parent if where else folder()) / EARLIER
+    if not shelf.is_dir():
+        return []
+    return sorted((file for file in shelf.glob("voyage *.json") if not file.name.endswith(".previous.json")),
+                  key=lambda file: file.stat().st_mtime_ns, reverse=True)

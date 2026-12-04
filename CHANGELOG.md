@@ -2,6 +2,62 @@
 
 Every version of Against the Current, newest first. Each versioned commit adds its entry here.
 
+## 0.17 — 2026-12-04: Prices, trades and the bookkeeper
+
+### Playing
+
+- **Every price compounds five things:**
+  - the good's base price in the port;
+  - its rarity there, as a multiplier;
+  - its price level;
+  - what the port's faith makes of it;
+  - scarcity or glut on the shelf.
+
+  The merchant's markup or cut and customs come after.
+- **Rarity:**
+  - Rarity has five tiers: plentiful ×0.85, common ×1, scarce ×1.15, rare ×1.2 and exotic ×1.4.
+  - A good is plentiful where the port makes it (its special good, or a stock well over demand), scarce where few ports of the sea list it, and common elsewhere.
+  - A market that doesn't list a ware buys it as rare, or as exotic when no port of its sea lists it. Wares carried from another sea now fetch a premium.
+- **Trades:**
+  - Every good belongs to a trade: provisions, foodstuffs, textiles, raw materials or luxuries.
+  - Every port keeps a price level for each trade and for each good. A trade's move carries half of itself to each of its goods there, and a good's move carries a quarter of itself to its trade. Every level settles back day by day.
+- **What moves them:**
+  - booms and slumps, told in your own sea;
+  - famine (food dearer), fire (timber and cloth dearer) and plague (every trade cheaper);
+  - a town's prosperity, for its luxuries;
+  - a realm's strangling customs, which rest its trades lower;
+  - your own bulk trade in a good.
+- **The bookkeeper:**
+  - An untrained captain reads only a market's mood. Hire a bookkeeper at the inn (80 coins, then 12 a day) to read its books: the market rate, the chosen good's base price, rarity, buy and sell levels, and its trade's level.
+  - He takes an officer's berth. The raft has none, and ships have one or two.
+  - He leaves if he isn't paid at dawn.
+  - Learning the skill yourself is on the roadmap.
+- **A new voyage no longer erases your saved one:**
+  - With a voyage saved, choosing a sea in the opening menu asks first: Enter again sets out, Esc goes back.
+  - The saved voyage, and the save before it, move into an `Earlier voyages` folder, named for when they were set aside. Setting out afresh after a wreck does the same.
+  - If the save can't be moved, the new voyage isn't saved at all, so it can never write over the old one.
+
+### Under the hood
+
+- **`save.py`:** `set_aside()` moves the saved voyage into Earlier voyages, and `earlier()` lists them; `main.py` calls it whenever a fresh voyage begins, and the menu asks before a new voyage when one is saved.
+- **New `trades.py`:** trade levels per port, moves between trades and goods, where each level rests, settling, and booms.
+- **The price model in `market.py`:**
+  - `Listing` gains `base`, `rarity` and `level`.
+  - `rarity()` works out a good's tier in a port.
+  - `base_price()` reads a port's own price.
+  - Goods' old `rarity` share is renamed `abroad`.
+- **New data:**
+  - `data/economy.toml`: `[rarity]` and `[trades]` sections. Each disaster gains `trades`, and `[skills]` gains `bookkeeper`.
+  - `data/ships.toml`: `officers` for each ship.
+  - `data/goods.toml`: a port's market entry may set its own `price` and `rarity`.
+- **The voyage:**
+  - It keeps every port's trades, which start where they rest, and its officers.
+  - `reading()` gives what the books say.
+  - `fortunes.new_day` now returns the disaster with its news.
+- **Saves:** goods' price levels, trades and officers are saved. Base price and rarity are worked out afresh on loading, so saves follow `goods.toml`. Older saves load at ordinary levels.
+- **Rare markets** are now 2 lots against a demand of 3, so the rarity tier carries the premium.
+- **Tests:** new `tests/test_trades.py`; 168 tests.
+
 ## 0.16 — 2026-12-04: Nations, treasuries and towns' fortunes
 
 ### Playing
