@@ -17,7 +17,8 @@ Every version of Against the Current, newest first. Each versioned commit adds i
   - a venture you hold shares in that miscarried.
 
   Hover over a mark, or choose it with Up and Down, to read it in the strip under the line.
-- **What a day costs:** wages, the bookkeeper and the loan's interest, less the deposit's, and how many days your purse keeps the ship without a sale.
+- **What a day costs:** wages, the bookkeeper and the loan's interest, less the deposit's, and how many days your purse keeps the ship without a sale. Interest too small to come to a coin a day is left out.
+- **A crowded page fits:** with many wares and shares, the Assets page sums the smaller wares into one line, then the smaller shares, so the net worth always stays on the page.
 - **The footer fits:** when the keys along the bottom crowd, the longest words shorten first (Full screen to Full, Whole chart to Chart), then the spare keys go.
 
 ### Under the hood
@@ -27,7 +28,7 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 - **The voyage** keeps `worth_days`, `ledger_marks` and `last_market`, and they are saved. Older saves start the ledger empty.
 - **`ui.py`:** `fit_footer()`; new `ledger` and `wreck` icons.
 - **New data:** `[ledger]` in `data/economy.toml`: `mark_sale_at` and `most_marks`.
-- **Tests:** new `tests/test_ledger.py`; 193 tests.
+- **Tests:** new `tests/test_ledger.py`; 197 tests.
 
 ## 0.17 — 2026-12-04: Prices, trades and the bookkeeper
 
