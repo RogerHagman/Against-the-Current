@@ -510,6 +510,12 @@ class CloseView:
     def offset(self):
         return int(self.origin.x), int(self.origin.y)
 
+    def screen_of(self, position):
+        """Where a chart position is drawn in the scene, or None until the view has been drawn."""
+        if self.origin is None or self.art is None:
+            return None
+        return self.to_screen(Vector2(position) * CELL)
+
     def to_screen(self, art_point):
         ox, oy = self.offset
         return (art_point[0] - ox) * ART, (art_point[1] - oy) * ART

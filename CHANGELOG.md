@@ -4,6 +4,19 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.24.0 — 2026-12-05: Ships' cards, and hailing a ship
+
+### Playing
+
+- **A card for every merchant ship:** click one on the chart or in the close view to see her picture, name and flag, owner and home port, where she lies or is bound and with what, what she lifts, her shares' prices and how many you hold, and her latest news. Tab, Left and Right step through the sea's ships.
+- **Hailing:** under way within three tiles of a merchant ship of your sea, Hail on her card (or Enter) speaks her. Her master calls across what she carries and what he reckons it fetches where she's bound, or that she lies waiting to load, and her crew passes on any word from other seas that hasn't reached you yet. What they tell is filed in the ledger's News, as a rumour and as news. A master has nothing new to tell for twelve hours after.
+
+### Under the hood
+
+- **New `ship_card.py`:** `ShipCard` and `picked()`, which finds the ship drawn nearest a click; `CloseView.screen_of()`. While a card is open the helm waits, as it does for the hold and the ledger.
+- **`sailing.py`:** `Voyage.hail()`, within `HAIL_RANGE` and once in `HAIL_HOURS` a ship; `Voyage.hailed`, saved with the voyage.
+- **Tests:** the ship cards and hailing in `tests/test_ship_detail.py`. 255 tests.
+
 ## 0.23.0 — 2026-12-05: The ship's log in the ledger, and the news
 
 ### Playing

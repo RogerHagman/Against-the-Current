@@ -205,3 +205,81 @@ class SidebarAndYard(unittest.TestCase):
             ships.next_frame()
             port.draw(canvas, voyage, (), (0, 0))
             self.assertTrue(desk.fleet[key].portraits, key)
+
+
+
+class ShipCards(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pygame.display.init()
+        pygame.font.init()
+        pygame.display.set_mode((1, 1))
+
+    def traffic(self):
+        from sailing import PortTraffic, load_chart
+        from random import Random
+        return PortTraffic(load_chart(NARROW_SEAS), Random(5))
+
+    def test_a_click_picks_the_ship_drawn_there(self):
+        from ship_card import PICK, picked
+        traffic = self.traffic()
+        first, second = traffic.ships[:2]
+        places = {id(first): (500, 400), id(second): (560, 400)}
+        where = lambda ship: places.get(id(ship))  # the rest are out of view
+        self.assertIs(picked(traffic.ships, where, (505, 380)), first)
+        self.assertIs(picked(traffic.ships, where, (556, 384)), second)
+        self.assertIsNone(picked(traffic.ships, where, (500, 400 + PICK + 20)))
+
+    def test_her_card_tells_her_story_and_steps_through_the_sea(self):
+        import main
+        from ship_card import ShipCard, course
+        desk = ui.Desk()
+        card = ShipCard(desk)
+        traffic, voyage = self.traffic(), in_london()
+        ship = traffic.ships[0]
+        self.assertIn(ship.port.name, course(ship))  # lying in port before she sails
+        voyage.account.shares[ship.venture.name] = 3
+        fleet, canvas = main.Fleet(), pygame.Surface(ui.CANVAS_SIZE)
+        card.show(ship)
+        for other in traffic.ships:
+            ships.next_frame()
+            card.draw(canvas, voyage, fleet, (0, 0))
+            card.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB), traffic)
+        self.assertIs(card.ship, ship)  # round the whole sea and back to her
+        card.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LEFT), traffic)
+        self.assertIs(card.ship, traffic.ships[-1])
+        card.handle_click(card.rect().center)
+        self.assertTrue(card.open)
+        card.handle_click((5, 5))
+        self.assertFalse(card.open)
+
+
+    def test_hail_a_ship_near_by_for_her_news(self):
+        from ship_card import ShipCard
+        from sailing import HAIL_HOURS, HAIL_RANGE
+        traffic, voyage = self.traffic(), in_london()
+        voyage.toggle_dock()
+        ship = traffic.ships[0]
+        traffic.depart(ship, voyage.markets)
+        voyage.abroad = [(voyage.day, "Fire swept through Visby, and 300 died.")]
+        card = ShipCard(ui.Desk())
+        card.show(ship)
+        voyage.position = ship.position + Vector2(HAIL_RANGE + 2, 0)
+        self.assertFalse(card.in_hail(ship, voyage))
+        voyage.position = ship.position + Vector2(1, 0)
+        self.assertTrue(card.in_hail(ship, voyage))
+        card.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN), traffic, voyage)
+        tags = [tag for _, tag, _ in voyage.news]
+        self.assertEqual(tags, ["news", "rumour"])
+        self.assertIn(ship.destination.name, voyage.news[1][2])
+        self.assertIn("Visby", voyage.notice)
+        card.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN), traffic, voyage)
+        self.assertEqual(len(voyage.news), 2)  # nothing new so soon, nor the same word twice
+        self.assertIn("told you all", voyage.notice)
+        voyage.hours += HAIL_HOURS
+        voyage.hail(ship)
+        self.assertEqual([tag for _, tag, _ in voyage.news], ["rumour", "news", "rumour"])
+
+
+if __name__ == "__main__":
+    unittest.main()

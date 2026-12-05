@@ -18,6 +18,7 @@ from menu import Menu
 from nations import NATIONS, flag_image
 from port_ui import PortScreen
 from sailing import PortTraffic, Voyage, chart_for
+from ship_card import ShipCard, picked
 from terrain import Camera, WaterMotion, chart_point, paint_chart
 
 TITLE = "Against the Current"
@@ -265,6 +266,7 @@ def main(sea=None, autopilot=None, saving=None):
     port = PortScreen(desk)
     hold = HoldPanel(desk)
     book = LedgerPanel(desk)  # the captain's ledger
+    card = ShipCard(desk)  # a merchant ship's card, opened with a click on her
     clock = pygame.time.Clock()
     log = ui.ShipLog()
     book.log = log
@@ -298,6 +300,7 @@ def main(sea=None, autopilot=None, saving=None):
         here.camera.follow(voyage.position)
         port.open = voyage.docked is not None
         hold.open = book.open = False
+        card.shut()
 
     def set_out_anew():
         """A fresh voyage never writes over the saved one: set it aside first, into Earlier voyages. If it
@@ -342,6 +345,17 @@ def main(sea=None, autopilot=None, saving=None):
     repeating = False
     fullscreen = False
 
+    def ship_places(ship):
+        """Where a merchant ship floats on the canvas in the view showing, or None when she's out of it."""
+        if show_close:
+            place = here.close_view(voyage.prosperity).screen_of(ship.position)
+            if place is not None:
+                place = (place[0], place[1] - 18)  # drawn twice the chart's size, so her middle stands higher
+        else:
+            point = chart_point(ship.position)
+            place = here.camera.to_view(point) if here.camera.visible(point) else None
+        return None if place is None else (place[0] + desk.chart_rect.x, place[1] + desk.chart_rect.y)
+
     try:
         while True:
             seconds = min(clock.tick(fps) / 1000, 0.05)
@@ -355,7 +369,9 @@ def main(sea=None, autopilot=None, saving=None):
                     return
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     point = event.pos
-                    if book.open:
+                    if card.open:
+                        card.handle_click(point, voyage)
+                    elif book.open:
                         book.handle_click(point)
                     elif hold.open:
                         hold.handle_click(point, voyage)
@@ -364,6 +380,10 @@ def main(sea=None, autopilot=None, saving=None):
                     elif port.open and voyage.docked:
                         every = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
                         port.handle_click(point, every, voyage, here.traffic.ventures)
+                    elif desk.chart_rect.collidepoint(point) and not voyage.failed:
+                        ship = picked(here.traffic.ships, ship_places, point)
+                        if ship is not None:
+                            card.show(ship)
                 if event.type != pygame.KEYDOWN:
                     continue
                 if event.key == pygame.K_F11:
@@ -371,11 +391,15 @@ def main(sea=None, autopilot=None, saving=None):
                 elif event.key == pygame.K_h and not voyage.failed:
                     hold.open = not hold.open
                     book.open = False
+                    card.shut()
                 elif event.key == pygame.K_l and not voyage.failed:
                     book.toggle()
                     hold.open = False
+                    card.shut()
                 elif event.key == pygame.K_ESCAPE:
-                    if book.open:
+                    if card.open:
+                        card.shut()
+                    elif book.open:
                         book.open = False
                     elif hold.open:
                         hold.open = False
@@ -409,6 +433,8 @@ def main(sea=None, autopilot=None, saving=None):
                     show_close = not show_close
                     if show_close:
                         here.close_view(voyage.prosperity).origin = None
+                elif card.open:
+                    card.handle_key(event, here.traffic, voyage)
                 elif book.open:
                     book.handle_key(event, voyage)
                 elif hold.open:
@@ -434,18 +460,19 @@ def main(sea=None, autopilot=None, saving=None):
                     set_out_anew()
                     here = reach(start)
                     port.open = hold.open = book.open = False
+                    card.shut()
                     here.camera.follow(voyage.position)
                     log.clear()
 
             port_open = port.open and voyage.docked is not None
             # Holding a key in the port screen or the hold keeps trading; in the ledger, keeps turning marks.
-            trading = port_open or hold.open or book.open
+            trading = port_open or hold.open or book.open or card.open
             if trading != repeating:
                 pygame.key.set_repeat(*((380, 90) if trading else (0, 0)))
                 repeating = trading
             keys = pygame.key.get_pressed()
             if seconds:
-                steering = not port_open and not hold.open and not book.open
+                steering = not port_open and not hold.open and not book.open and not card.open
                 voyage.update(seconds, (int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT])) * steering,
                               keys[pygame.K_UP] and steering, keys[pygame.K_DOWN] and steering)
                 paddling = bool(keys[pygame.K_UP] and steering and not voyage.vessel.sails)
@@ -491,6 +518,8 @@ def main(sea=None, autopilot=None, saving=None):
                 hold.draw(canvas, voyage, cursor)
             if book.open and not voyage.failed:
                 book.draw(canvas, voyage, cursor)
+            if card.open and not voyage.failed and not port_open:
+                card.draw(canvas, voyage, fleet, cursor)
             present()
     finally:
         if autopilot:

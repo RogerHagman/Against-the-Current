@@ -55,6 +55,8 @@ NEWS_TAGS = {"news": "News", "ventures": "Ventures", "rumour": "Rumour", "secret
 MOST_NEWS = 400
 MOST_ABROAD = 12  # disasters in other seas' towns kept for the inns and passing ships to tell of
 HEARSAY_DAYS = 10  # how many days old such word may be and still be told
+HAIL_RANGE = 3.0  # tiles within which you can hail a merchant ship
+HAIL_HOURS = 12.0  # and a master tells you nothing new more often than this
 TRADE_RULES = trades.RULES
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
 RAFT_WINDAGE = 0.45  # how hard the wind shoves the raft bodily
@@ -220,6 +222,7 @@ class Voyage:
     population: dict[str, float] = None  # every port's people, by name (fortunes.py)
     news: list = field(default_factory=list)  # (hours, tag, words), newest first: see NEWS_TAGS
     abroad: list = field(default_factory=list)  # (day, words), newest first: disasters beyond this sea
+    hailed: dict = field(default_factory=dict)  # each merchant ship's name: the hour you last hailed her
 
     def __post_init__(self):
         self.position = Vector2(self.chart.spawn)
@@ -836,6 +839,31 @@ class Voyage:
                 self.tell("news", told, show=False)
                 return told
         return ""
+
+    def hail(self, ship):
+        """Speak a passing merchant ship: her master tells what she carries and what it fetches where she's
+        bound (a rumour), and his crew any word from abroad (news)."""
+        if self.docked or ship.position.distance_to(self.position) > HAIL_RANGE:
+            self.notice = f"The {ship.name} is too far off to hail."
+            return
+        if self.hours - self.hailed.get(ship.name, -99.0) < HAIL_HOURS:
+            self.notice = f"The {ship.name}'s master has told you all he knows."
+            return
+        self.hailed[ship.name] = self.hours
+        if ship.destination is None:
+            words = f"The {ship.name}'s master calls across that she lies waiting to load at {ship.port.name}."
+        elif ship.cargo and self.markets.get(ship.destination.name, {}).get(ship.cargo[0]):
+            product, _, _ = ship.cargo
+            _, sell = self.markets[ship.destination.name][product].prices(product)
+            words = (f"The {ship.name}'s master calls across: {product.name.lower()} from {ship.port.name}, "
+                     f"bound for {ship.destination.name}, where he reckons it fetches {sell}.")
+        else:
+            words = (f"The {ship.name}'s master calls across: in ballast for {ship.destination.name}, for nothing "
+                     f"in {ship.port.name} pays there this week.")
+        self.tell("rumour", words)
+        heard = self.hearsay(f"The {ship.name}'s crew")
+        if heard:
+            self.notice = f"{words} {heard}"
 
     def tell(self, tag, words, show=True):
         """File a line of news under a tag of NEWS_TAGS; with show, it is also the notice of the moment."""
