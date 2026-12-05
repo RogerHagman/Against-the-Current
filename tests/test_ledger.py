@@ -484,6 +484,69 @@ class TheNews(unittest.TestCase):
         voyage.toggle_dock()
         self.assertEqual(voyage.quay, [])
 
+    @staticmethod
+    def comes_in(voyage, at, mishap=False):
+        """One of your ventures comes in to at, carrying spice bought cheap, by mishap or by luck."""
+        traffic = PortTraffic(voyage.chart, Random(1))
+        ship = traffic.ships[0]
+        port = next(port for port in voyage.chart.ports if port.name == at)
+        ship.cargo = (GOODS["spices"], 20, 100)
+        ship.port = ship.destination = port
+        voyage.account.shares[ship.venture.name] = 4
+        traffic.random = Quiet(roll=0.0) if mishap else Quiet(best=True)
+        return ship, traffic.arrive(ship, voyage.markets, voyage.account, voyage.crowns, voyage)
+
+    def test_the_house_writes_of_your_ventures_and_the_letters_wait_at_a_counting_house(self):
+        voyage = docked_at("Jeddah")
+        voyage.toggle_dock()  # at sea
+        deposit = voyage.account.deposit
+        ship, notice = self.comes_in(voyage, "Aden")
+        self.assertEqual(notice, "")  # nobody to tell you yet
+        self.assertGreater(voyage.account.deposit, deposit)  # but the house has paid it in
+        self.assertEqual(len(voyage.letters), 1)
+        self.assertFalse(any(ship.venture.name in words for _, _, words in voyage.news))
+        voyage.toggle_dock()  # back in at Jeddah, which has a counting house
+        self.assertEqual(voyage.letters, [])
+        letter = voyage.quay[-1]
+        self.assertTrue(letter.startswith("A letter from the house's factor at Aden: the " + ship.venture.name))
+        self.assertEqual(voyage.news[0][1:], ("ventures", letter))
+
+    def test_letters_wait_where_there_is_no_counting_house(self):
+        from sailing import Voyage, load_chart
+        from seas import NARROW_SEAS
+        chart = load_chart(NARROW_SEAS)
+        voyage = Voyage(chart, Random(3))
+        voyage.position = next(port for port in chart.ports if port.name == "Bristol").position
+        voyage.toggle_dock()
+        self.assertNotIn("bank", voyage.sea.port("Bristol").amenities)
+        voyage.write_letter("London", "the Christopher came in.")
+        voyage.toggle_dock()
+        voyage.toggle_dock()
+        self.assertEqual(len(voyage.letters), 1)
+        self.assertEqual(voyage.quay, [])
+
+    def test_a_loss_runs_ahead_of_the_letter_as_talk(self):
+        voyage = docked_at("Jeddah")
+        voyage.toggle_dock()
+        ship, _ = self.comes_in(voyage, "Aden", mishap=True)
+        self.assertIn("Her shares fell", voyage.letters[0][1])
+        talk = voyage.unheard[0]
+        self.assertEqual(talk[2], "Aden")
+        self.assertIn(f"The {ship.venture.name} lost her cargo on a reef off Aden", talk[1])
+        voyage.toggle_dock()
+        voyage.random = Random(1)
+        voyage.gossip()
+        self.assertIn(f"A sailor at the inn brings word: The {ship.venture.name}", voyage.notice)
+
+    def test_you_see_her_come_in_if_you_lie_in_the_port(self):
+        voyage = docked_at("Aden")
+        ship, notice = self.comes_in(voyage, "Aden")
+        self.assertTrue(notice.startswith(f"You watch the {ship.venture.name} come in"))
+        self.assertEqual(voyage.letters, [])
+        ship, notice = self.comes_in(voyage, "Aden", mishap=True)
+        self.assertIn("limp in", notice)
+        self.assertEqual(voyage.unheard, [])  # you saw it: nobody need tell you
+
     def test_the_news_is_saved_with_the_voyage(self):
         voyage = docked_at("Jeddah")
         voyage.tell("secret", "The merchants of Aden now offer you their frankincense.", show=False)

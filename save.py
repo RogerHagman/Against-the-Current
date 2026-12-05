@@ -192,6 +192,7 @@ CODECS = {
     "ledger_marks": (lambda marks: [dict(entry) for entry in marks], lambda marks: [dict(entry) for entry in marks]),
     "news": (lambda news: [list(entry) for entry in news], lambda news: [tuple(entry) for entry in news]),
     "quay": (list, list),
+    "letters": (lambda letters: [list(entry) for entry in letters], lambda letters: [tuple(entry) for entry in letters]),
     "unheard": (lambda unheard: [list(entry) for entry in unheard], lambda unheard: [tuple(entry) for entry in unheard]),
     "hailed": (dict, dict),
     "trades": (lambda value: {port: dict(levels) for port, levels in value.items()},

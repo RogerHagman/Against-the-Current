@@ -4,6 +4,19 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.25.0 — 2026-12-05: Letters from the house
+
+### Playing
+
+- **The house's letters:** when a ship you hold shares in comes in, the house pays your share into your account at once, as before, but you no longer hear of it wherever you are. The house's factor in that port writes to you, and the letter waits at the next counting house you put in at, shown under the keeper's words and filed in the ledger's News as Ventures. A port without a counting house keeps you waiting.
+- **Bad news runs ahead:** a ship's loss to a reef, pirates or spoiled bales is waterfront talk at once, whether or not you hold her shares, for a sailor at the inn or a ship you hail to pass on. A captain who listens can sell her shares before the letter comes.
+- **Watching her come in:** lie in the port as one of your ships arrives and you see her unload, or limp in, for yourself.
+
+### Under the hood
+
+- **`sailing.py`:** `Voyage.letters` (day, words, port), the last 40, saved with the voyage; `write_letter()`, and `see_ashore()` collects them in a port with a counting house into `Voyage.quay`. `PortTraffic.arrive()` returns a notice only when you are in the port, files a mishap as unheard news, and writes the rest as letters; without a voyage it returns the notice as before.
+- **Tests:** the letters wait for a counting house, a loss is told first as talk, and you see her come in from the port, in `tests/test_ledger.py`. 262 tests.
+
 ## 0.24.2 — 2026-12-05: News comes by word of mouth
 
 ### Playing
