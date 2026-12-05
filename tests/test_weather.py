@@ -7,7 +7,7 @@ from pygame import Vector2
 from sailing import MAX_HULL, chart_for
 from seas import BISCAY, NARROW_SEAS, RED_SEA, SEAS
 from tests.test_ships import docked
-from vessels import COG, JALBA, SAIL_SETTINGS
+from vessels import BALINGER, COG, JALBA, SAIL_SETTINGS
 from weather import CLIMATES, GALE, SAIL, STORM, blowing_from, compass, name_for
 
 FRESH, MODERATE, STORMY = 1.4, 1.0, 3.0
@@ -178,6 +178,29 @@ class UnderSail(unittest.TestCase):
         made_good(ship, 90, Vector2(1.8, 0), seconds=8, sail=3)
         self.assertFalse(ship.dismasted)
         self.assertEqual(SAIL_SETTINGS[ship.sail], "Close-reefed")
+
+    def test_a_light_ship_keeps_her_mast_below_a_gale(self):
+        # A balinger carries little sail: at full sail in a strong breeze she was far enough overpressed that
+        # her mast went, and with a new mast stepped and sail made again, went again. Below a gale the sail is
+        # what gives, and the spare the crew bends on is close-reefed at once, so the strain doesn't fill again.
+        for crew, wind in ((BALINGER.crew_min, 1.94), (BALINGER.crew_max, 1.9)):
+            ship = at_sea(BALINGER, crew)
+            ship.fatigue = 60
+            made_good(ship, 90, Vector2(wind, 0), seconds=12, sail=3)
+            self.assertFalse(ship.dismasted, crew)
+            self.assertEqual(ship.hull, MAX_HULL)
+            self.assertEqual(SAIL_SETTINGS[ship.sail], "Close-reefed")
+            self.assertLessEqual(ship.spread, 0.25)
+            self.assertIn("sail splits", ship.notice)
+
+    def test_a_split_sail_comes_in_at_once(self):
+        ship = at_sea(COG)
+        ship.set_wind(Vector2(1.8, 0))
+        ship.heading, ship.strain = 90, 99.9
+        ship.update(1 / 30, 0, False, False)
+        self.assertEqual(ship.sail, 0)
+        self.assertEqual(ship.spread, 0.25)
+        self.assertEqual(ship.strain, 0)
 
     def test_a_dismasted_ship_cannot_make_sail_until_a_new_mast_is_stepped(self):
         ship = at_sea(COG)

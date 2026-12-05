@@ -29,6 +29,7 @@ Every version of Against the Current, newest first. Each versioned commit adds i
   They set out from the sea's ports in turn. A save from before them sets them sailing fresh.
 - **A crowded page fits:** with many wares and shares, the Assets page sums the smaller wares into one line, then the smaller shares, so the net worth always stays on the page.
 - **The footer fits:** when the keys along the bottom crowd, the longest words shorten first (Full screen to Full, Whole chart to Chart), then the spare keys go.
+- **A sail gives before the mast:** below a gale, an overpressed rig splits a sail however hard she's pressed, and the crew bends on a close-reefed spare at once. A light ship like the balinger, at full sail in a strong breeze, used to lose her mast, and with sail made again, lose it again. Only a gale or a storm takes the mast now.
 
 ### Under the hood
 
@@ -39,7 +40,8 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 - **The voyage** keeps `worth_days`, `ledger_marks` and `last_market`, and they are saved. Older saves start the ledger empty.
 - **`ui.py`:** `fit_footer()`; new `ledger` and `wreck` icons.
 - **New data:** `[ledger]` in `data/economy.toml`: `mark_sale_at` and `most_marks`.
-- **Tests:** new `tests/test_ledger.py`; 203 tests.
+- **`sailing.py`:** `strain_rig` takes the sail in to close-reefed when a sail splits, as it did when the mast went; `breaking_press` is gone from `data/weather.toml`.
+- **Tests:** new `tests/test_ledger.py`; 205 tests.
 
 ## 0.17 — 2026-12-04: Prices, trades and the bookkeeper
 
