@@ -188,17 +188,18 @@ class Crew(unittest.TestCase):
         crewed.crew = 8
         self.assertAlmostEqual(crewed.ration_hours(WATER), lone.ration_hours(WATER) / 3)
 
-    def test_wages_at_dawn_and_desertion_when_broke(self):
+    def test_wages_at_dawn_and_heart_lost_when_broke(self):
         voyage = docked(coins=10000)
         voyage.buy_vessel(JALBA)
         voyage.hire(10)
         voyage.hold.coins = 1000
         voyage.update(24, 0, False, False)  # 06:00 to 06:00 the next day
         self.assertEqual(voyage.hold.coins, 1000 - 10 * SAILOR_WAGE)
-        voyage.hold.coins = 4 * SAILOR_WAGE
+        voyage.hold.coins, heart = 4 * SAILOR_WAGE, voyage.morale
         voyage.update(24, 0, False, False)
-        self.assertEqual((voyage.crew, voyage.hold.coins), (4, 0))
-        self.assertIn("deserted", voyage.notice)
+        self.assertEqual((voyage.crew, voyage.hold.coins), (10, 0))  # nobody deserts on the spot
+        self.assertLess(voyage.morale, heart)
+        self.assertIn("lose heart", voyage.notice)
 
 
 

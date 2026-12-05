@@ -186,6 +186,8 @@ CODECS = {
     "wind_next": (lambda spell: [*vector(spell[0]), spell[1]] if spell else None,
                   lambda data: (to_vector(data[:2]), data[2])),
     "wind_mean": (vector, to_vector),
+    "course": (lambda mark: vector(mark) if mark is not None else None, to_vector),
+    "route": (lambda marks: [vector(mark) for mark in marks], lambda marks: [to_vector(mark) for mark in marks]),
     "hold": (hold, to_hold),
     "markets": (listings, terms_read(True)),
     "rare": (listings, terms_read(False)),
@@ -208,16 +210,18 @@ CODECS = {
     "letters": (lambda letters: [list(entry) for entry in letters], lambda letters: [tuple(entry) for entry in letters]),
     "unheard": (lambda unheard: [list(entry) for entry in unheard], lambda unheard: [tuple(entry) for entry in unheard]),
     "hailed": (dict, dict),
-    "stores": (dict, dict), "store_time": (dict, dict), "rations": (dict, dict),
+    "stores": (dict, dict), "store_time": (dict, dict), "rations": (dict, dict), "tots": (dict, dict),
     "trades": (lambda value: {port: dict(levels) for port, levels in value.items()},
                lambda value: {port: dict(levels) for port, levels in value.items()}),
     **{name: (same, same) for name in (
         "heading", "wind_time", "gust", "steady", "strain", "dismasted", "press_warned", "anchored", "hull",
-        "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time",
+        "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time", "bowline_time", "beating", "beat_tacked",
+        "tack_to", "tack_crisp", "tack_time", "hands_time",
         "skill_recovery", "hours", "crew", "sail", "spread", "flag", "home", "report", "last_market", "awning",
-        "recruit_seed", "foretold")},
+        "recruit_seed", "foretold", "morale", "short_hours", "short_day")},
 }
-SPECIAL = {"chart", "visited", "docked", "ventures"}
+SPECIAL = {"chart", "visited", "docked", "ventures",
+           "_notice", "said"}  # the notice is saved by its property's name; what was said only waits for the log
 
 
 def voyage(state):

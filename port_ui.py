@@ -407,7 +407,73 @@ class PortScreen:
     def heard(self, voyage):
         """What the speech box tells under the keeper's words: in the inn, the talk over the round you stood;
         in the counting house, the house's letters; and anywhere, what you saw on the quay as you put in."""
-        return self.talk_tonight(voyage) + voyage.quay + (voyage.post if self.key == "bank" else [])
+        return [line for _, lines in self.bulletins(voyage) for line in lines]
+
+    def bulletins(self, voyage):
+        """The speech box's parts under the keeper's words, as (heading, lines newest first), leaving out the
+        empty ones: the talk tonight or the house's letters, then what you saw on the quay."""
+        parts = [("Tonight's talk", self.talk_tonight(voyage)[::-1]),
+                 ("The house's letters", voyage.post[::-1] if self.key == "bank" else []),
+                 ("On the quay", list(voyage.quay))]
+        return [(heading, lines) for heading, lines in parts if lines]
+
+    def draw_speech(self, canvas, speech, voyage, ventures):
+        """The keeper's words, then each part of what you hear under its own heading, newest first, the latest
+        line of all picked out on a lighter band with a red mark. What doesn't fit points to the ledger.
+        Returns how far down the box the words reach."""
+        fonts = self.fonts
+        inner = speech.width - 32
+        x, y = speech.x + 16, speech.y + 14
+        bottom = speech.bottom - 10
+        step = fonts["italic"].get_linesize() - 2
+        bulletins = self.bulletins(voyage)
+
+        def need(line):  # the room a heading and one line of what you hear take
+            return 40 + len(wrap(fonts["italic"], line, inner - 18)) * step + 8
+
+        # The keeper's first words always; the rest only while they leave room for the latest line of each part
+        # of what you hear.
+        keep = sum(need(lines[0]) for _, lines in bulletins) + (24 if bulletins else 0)
+        for index, line in enumerate(self.greeting(voyage, ventures)):
+            font = fonts["small"] if index == 0 else fonts["italic"]
+            parts = wrap(font, line, inner)
+            if index and y + len(parts) * (font.get_linesize() - 2) > bottom - keep:
+                break
+            for part in parts:
+                if y + font.get_linesize() > bottom:
+                    return y
+                text(canvas, font, part, (x, y), INK if index == 0 else INK_SOFT)
+                y += font.get_linesize() - 2
+            y += 4
+        latest, left_out = True, 0
+        for heading, lines in bulletins:
+            if y + need(lines[0]) > bottom - 24:
+                left_out += len(lines)
+                continue
+            y += 6
+            pygame.draw.line(canvas, PARCHMENT_EDGE, (x, y), (speech.right - 16, y), 2)
+            text(canvas, fonts["tiny"], heading.upper(), (x, y + 6), RUBRIC)
+            y += 34
+            for count, line in enumerate(lines):
+                parts = wrap(fonts["italic"], line, inner - 18)
+                height = len(parts) * (fonts["italic"].get_linesize() - 2)
+                if y + height > bottom - 24:  # room kept for the line that points to the ledger
+                    left_out += len(lines) - count
+                    break
+                if latest:
+                    band = pygame.Rect(x - 8, y - 4, inner + 16, height + 8)
+                    pygame.draw.rect(canvas, PARCHMENT, band, border_radius=3)
+                    pygame.draw.rect(canvas, RUBRIC, (band.x, band.y, 5, band.height))
+                else:
+                    pygame.draw.rect(canvas, INK_FAINT, (x, y + 12, 6, 6))
+                for part in parts:
+                    text(canvas, fonts["italic"], part, (x + 18, y), INK if latest else INK_SOFT)
+                    y += fonts["italic"].get_linesize() - 2
+                y += 8
+                latest = False
+        if left_out:
+            text(canvas, fonts["tiny"], f"{left_out} more in the ledger's News (L)", (x, bottom - 22), INK_FAINT)
+        return y
 
     def summary(self, voyage, ventures, focus, rows):
         """The line under the table: a quote, or what the chosen row means."""
@@ -634,24 +700,7 @@ class PortScreen:
         speech = pygame.Rect(scene.x, scene.bottom + 12, scene.width, panel.bottom - 48 - scene.bottom - 12)
         pygame.draw.rect(canvas, PARCHMENT_SHADE, speech, border_radius=3)
         pygame.draw.rect(canvas, INK, speech, 3, border_radius=3)
-        y = speech.y + 14
-        for index, line in enumerate(self.greeting(voyage, ventures)):
-            font = fonts["small"] if index == 0 else fonts["italic"]
-            for part in wrap(font, line, speech.width - 32):
-                if y + font.get_linesize() > speech.bottom - 8:
-                    break
-                text(canvas, font, part, (speech.x + 16, y), INK if index == 0 else INK_SOFT)
-                y += font.get_linesize() - 3
-            y += 6
-        # In the inn, the talk over the round you stood; then what you saw for yourself on the quay as you put in.
-        for line in self.heard(voyage):
-            for part in wrap(fonts["italic"], line, speech.width - 32):
-                if y + fonts["italic"].get_linesize() > speech.bottom - 8:
-                    break
-                text(canvas, fonts["italic"], part, (speech.x + 16, y), INK)
-                y += fonts["italic"].get_linesize() - 3
-            y += 6
-        said = y
+        said = self.draw_speech(canvas, speech, voyage, ventures)
 
         left = row_rects[0].x
         text(canvas, fonts["heading"], self.title(voyage), (left + 4, panel.y + 52), RUBRIC)

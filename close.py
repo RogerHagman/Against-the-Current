@@ -520,6 +520,13 @@ class CloseView:
         ox, oy = self.offset
         return (art_point[0] - ox) * ART, (art_point[1] - oy) * ART
 
+    def position_at(self, point):
+        """The chart position drawn at a point in the scene, or None until the view has been drawn."""
+        if self.origin is None or self.art is None:
+            return None
+        ox, oy = self.offset
+        return Vector2((point[0] / ART + ox) / CELL, (point[1] / ART + oy) / CELL)
+
     def bounds(self, scene):
         """West, south, east and north edges of the view, in degrees, for the desk's degree scale."""
         west, south, east, north = self.sea.bounds

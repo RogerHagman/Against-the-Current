@@ -23,7 +23,6 @@ import pygame
 from pygame import Vector2, Vector3
 
 from ships import FULL_SAIL, PIXEL, RAMPS, SIN_E, SPRAY, Trim, drawn_heading, leeward, screen_offset, to_world
-from vessels import polar
 
 HEEL_STEP = 3  # degrees: the heel is drawn in steps of this...
 MOST_HEEL = 18  # ...up to this
@@ -46,7 +45,7 @@ def trim_of(voyage, pressure=None):
         return FULL_SAIL
     if pressure is None:
         pressure = voyage.pressure()
-    luffing = (polar(vessel.rig, voyage.point_of_sail()) < LUFFING and voyage.wind.length() > 0.3
+    luffing = (voyage.drawing() < LUFFING and voyage.wind.length() > 0.3
                and not voyage.dismasted)
     heel = 0 if luffing or voyage.dismasted else HEEL_STEP * min(MOST_HEEL // HEEL_STEP,
                                                                  round(pressure * HEEL_PER_PRESS))

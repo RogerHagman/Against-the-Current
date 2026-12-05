@@ -1,7 +1,7 @@
 from collections import deque
 from dataclasses import dataclass, field
 from itertools import combinations
-from math import atan2, ceil, degrees, exp, floor
+from math import atan2, ceil, copysign, cos, degrees, exp, floor, radians
 from pathlib import Path
 from random import Random
 
@@ -17,6 +17,8 @@ DAY_SECONDS = (6, 96)  # the shortest and longest a game day may last, in real s
 GAME_SPEED = 24 / max(DAY_SECONDS[0], min(DAY_SECONDS[1], float(ECONOMY["time"]["day_seconds"])))
 STEP_HOURS = 0.05  # the longest a single step of the game runs, so a ship can't skip through a shoal
 RATIONS = ECONOMY["rations"]
+MORALE = ECONOMY["morale"]
+ORDERS = ECONOMY["officers"]["orders"]  # the officers' active skills
 AWNING = ECONOMY["shipyard"]["awning"]
 from market import (DRIFT, RARITY, SPECIALS, SUPPLIES, WARES, Hold, Product, best_ware, new_markets,
                     rare_listing, with_customs)
@@ -47,7 +49,7 @@ MAX_HEALTH = 100
 MAX_FATIGUE = 100
 # Each supply has a consumption interval and a health loss per second when absent (data/goods.toml).
 SUPPLY_RULES = {good: (good.lasts, good.without) for good in SUPPLIES}
-TURN_RATE = 125.0
+TURN_RATE = 125.0  # degrees a real second a ship turns at full helm with way on (a raft always)
 PADDLE_ACCELERATION = 6.4
 # On the compressed chart, a tile represents 0.75 nautical miles; speeds are per game hour.
 KNOTS_PER_TILE_PER_SECOND = 0.75
@@ -56,6 +58,7 @@ READ_WATER_FATIGUE = 8  # reading the water again before you've recovered from t
 # The next spell of weather is settled this many hours before it comes, whoever is aboard: the best navigator
 # aboard reads it in the sky EFFECTS["foresight"] hours ahead for each level of navigation.
 FORESIGHT_HOURS = EFFECTS["foresight"] * TOP
+LEADERSHIP = people.RULES["leadership"]
 SKILL_RECOVERY_SECONDS = 12.0
 CALM_CURRENT_SPEED = 0.07
 HOURS_PER_DAY = 24
@@ -67,6 +70,16 @@ GOSSIP_PRICE = ECONOMY["crew"]["round_of_drinks"]
 NEWS_TAGS = {"news": "News", "ventures": "Ventures", "rumour": "Rumour", "secret": "Trade secret"}
 MOST_NEWS = 400
 MOST_UNHEARD = 24  # what has befallen the towns, kept until someone tells you of it
+COURSE_REACHED = 0.8  # tiles from a mark at which the helm lets it go
+MOST_MARKS = 12  # marks a route holds, the one steered for and those after it
+MOST_SAID = 40  # notices kept for the ship's log between its readings
+# What the log says as the crew's heart falls past each mark, from the lowest.
+MORALE_MARKS = (
+    (10, "Mutiny is muttered below decks: morale is down to {}%. Pay them and feed them, or lose the ship."),
+    (MORALE["steal"], "The crew is sullen, morale {}%: hands who desert at the next landfall will help "
+                      "themselves to the cargo."),
+    (MORALE["desert"], "The crew grumbles: morale is down to {}%. Some may desert at the next landfall."),
+)
 MOST_LETTERS = 40  # the house's letters on your ventures, waiting for you at a counting house
 HEARSAY_DAYS = 10  # how many days old such word may be and still be told
 HAIL_RANGE = 3.0  # tiles within which you can hail a merchant ship
@@ -204,7 +217,10 @@ class Voyage:
     lumber: int = 2
     docked: Port | None = None
     visited: set[Port] = field(default_factory=set)
-    notice: str = ""
+    # What the voyage last said (the notice property, below), and everything it has said since the ship's log
+    # last read it: two things said in one step, a desertion at dawn and a warning, both reach the log.
+    _notice: str = field(default="", repr=False)
+    said: list = field(default_factory=list, repr=False, compare=False)
     speed: float = 0.0
     collision_cooldown: float = 0.0
     hold: Hold = field(default_factory=Hold)
@@ -212,11 +228,27 @@ class Voyage:
     begun: bool = False
     supply_time: dict[Product, float] = field(default_factory=lambda: dict.fromkeys(SUPPLY_RULES, 0.0))
     water_read_time: float = 0.0
+    bowline_time: float = 0.0  # game hours the bowlines (W) stay taut
+    course: Vector2 | None = None  # a mark on the chart the helm steers for, set with the mouse
+    route: list = field(default_factory=list)  # the marks after it, in order (shift-click adds one)
+    # The officers' orders ([officers.orders]): plotting the beat for the mark (B), a tack under way and
+    # whether it's put about smartly (K), the hours all hands stay on deck (Q).
+    beating: bool = False
+    beat_tacked: float = -99.0  # when the navigator last tacked her off the coast, in voyage hours
+    tack_to: float | None = None
+    tack_crisp: bool = False
+    tack_time: float = 0.0
+    hands_time: float = 0.0
     skill_recovery: float = 0.0
     # Voyage clock in game hours (GAME_SPEED of them pass in a real second). The voyage starts at dawn.
     hours: float = 6.0
     vessel: VesselClass = RAFT
     crew: int = 0  # sailors besides yourself
+    # The crew's heart, out of 100 ([morale]): unpaid wages and long short rations wear it down, and at nothing
+    # they mutiny. short_hours is how long they've gone short, short_day whether they did since dawn.
+    morale: float = MORALE["start"]
+    short_hours: float = 0.0
+    short_day: bool = False
     sail: int = len(SAIL_SETTINGS) - 1  # the setting ordered, an index into SAIL_SETTINGS
     spread: float = 1.0  # the sail actually set, as a share of full sail; the crew brings it to the order
     account: Account = field(default_factory=Account)
@@ -234,6 +266,7 @@ class Voyage:
     # The chandler's stores aboard (STORES), by key: casks of ale, crocks of vinegar, chests of remedies.
     stores: dict[str, int] = field(default_factory=dict)
     store_time: dict[str, float] = field(default_factory=dict)  # hours into the unit of each now being issued
+    tots: dict[str, float] = field(default_factory=dict)  # the share of a unit of each drink the dawn tots drew
     rations: dict[str, float] = field(default_factory=dict)  # share of a full ration of each, from the menu (P)
     awning: bool = False  # an awning rigged over her deck against the heat
     # Every port's price level in each trade (trades.py), by port name, for every town in the world.
@@ -262,6 +295,17 @@ class Voyage:
     post: list = field(default_factory=list)  # the house's letters collected here, read at the counting house
     letters: list = field(default_factory=list)  # (day, words, port), oldest first: the factors' letters, uncollected
     hailed: dict = field(default_factory=dict)  # each merchant ship's name: the hour you last hailed her
+
+    @property
+    def notice(self):
+        return self._notice
+
+    @notice.setter
+    def notice(self, words):
+        self._notice = words
+        if words:
+            self.said.append(words)
+            del self.said[:-MOST_SAID]
 
     def __post_init__(self):
         self.position = Vector2(self.chart.spawn)
@@ -361,6 +405,7 @@ class Voyage:
     def toggle_dock(self):
         if self.failed:
             return
+        self.clear_course(None)
         if self.docked:
             self.notice = f"Cast off from {self.docked.name}."
             self.docked = None
@@ -376,6 +421,8 @@ class Voyage:
         self.stop()
         self.anchored = False
         self.docked = port
+        self.bowline_time = self.hands_time = 0.0  # cast off alongside the quay, and the watch below stood down
+        self.tack_to = None
         if port not in self.visited:
             self.practise("navigation", EXPERIENCE["landfall"])
         self.visited.add(port)
@@ -386,6 +433,7 @@ class Voyage:
             self.notice = f"Docked at {port.name}. All {len(self.chart.ports)} ports of {self.sea.name} visited."
         else:
             self.notice = f"Docked at {port.name}."
+        self.desertions(port.name)
         self.offer_special(port.name)
 
     def toggle_anchor(self):
@@ -440,6 +488,11 @@ class Voyage:
     @property
     def wages(self):
         return self.crew * SAILOR_WAGE
+
+    @property
+    def dawn_wages(self):
+        """What dawn's pay comes to: every sailor's wage and every officer's."""
+        return self.wages + sum(officer.wage for officer in self.officers)
 
     def ration_hours(self, product):
         """How long a unit lasts the ship's company at the ration set: less in heat for water, and in cold
@@ -527,8 +580,9 @@ class Voyage:
 
     def handling(self):
         """How well the crew works her: short-handed or weary, worse; a full crew a little better."""
+        hands = 1 + self.hands_boost() if self.hands_time > 0 and self.crew else 1.0
         return (crew_factor(self.vessel, self.crew) * (1 - SAIL["weary"] * self.fatigue / MAX_FATIGUE)
-                * self.bettered("handling", "seamanship") * self.bettered("command", "command"))
+                * self.bettered("handling", "seamanship") * self.bettered("command", "command") * hands)
 
     @property
     def mast_lumber(self):
@@ -581,7 +635,7 @@ class Voyage:
 
     def foresight(self):
         """How many hours before the weather turns the best navigator aboard reads it in the sky."""
-        return EFFECTS["foresight"] * self.best("navigation")
+        return min(FORESIGHT_HOURS, EFFECTS["foresight"] * self.best("navigation"))
 
     def foreseen(self):
         """The coming spell's wind, once the best navigator aboard has read it in the sky, else None."""
@@ -635,7 +689,10 @@ class Voyage:
         """How well she answers the helm: a raft always turns, a ship needs way on."""
         if not self.vessel.sails:
             return 1.0
-        return min(1.0, STEERAGE_FLOOR + (1 - STEERAGE_FLOOR) * self.speed / (self.vessel.full_way * 0.45))
+        answers = min(1.0, STEERAGE_FLOOR + (1 - STEERAGE_FLOOR) * self.speed / (self.vessel.full_way * 0.45))
+        if self.tack_to is not None and self.tack_crisp:  # put about smartly, she answers with little way on
+            answers = max(answers, ORDERS["tack_steerage"])
+        return answers
 
     # --- the port's services; each needs the ship docked at a port that offers it
     def ashore(self, amenity=None):
@@ -824,6 +881,7 @@ class Voyage:
         elif not count:
             self.notice = "You don't have enough coins."
         else:
+            self.join(count)
             self.crew += count
             self.inns[port] -= count
             self.hold.coins -= count * SIGNING_FEE
@@ -841,6 +899,166 @@ class Voyage:
         self.crew -= count
         self.inns[port] = self.inns.get(port, 0) + count
         self.notice = f"Paid off {'one sailor' if count == 1 else f'{count} sailors'}."
+
+    # --- morale
+    @property
+    def company(self):
+        """The hands whose heart counts: the sailors and the officers."""
+        return self.crew + len(self.officers)
+
+    def join(self, count):
+        """New hands sign on at a fresh crew's heart, which mixes with the crew's own."""
+        here = self.company
+        self.morale = (self.morale * here + MORALE["start"] * count) / (here + count)
+
+    def hearten(self, amount):
+        if amount > 0 and self.company:
+            self.morale = min(100.0, self.morale + amount)
+
+    def dishearten(self, amount, notices=None):
+        """The crew loses heart, slower under a good commander. The log says so as it falls past a mark
+        (MORALE_MARKS), and at nothing the crew mutinies. What is said goes into notices, if given."""
+        if amount <= 0 or not self.company:
+            return
+        before = self.morale
+        self.morale = max(0.0, self.morale - amount * self.lessened("morale", "command"))
+        if self.morale <= 0:
+            self.mutiny(notices)
+            return
+        for mark, words in MORALE_MARKS:
+            if self.morale <= mark < before:
+                said = words.format(round(self.morale))
+                if notices is None:
+                    self.notice = said
+                else:
+                    notices.append(said)
+                break
+
+    def pay_wages(self, notices):
+        """At dawn, the officers' wages and then the sailors', as far as the purse goes. Whatever is left
+        unpaid costs heart; a day of full pay and full rations brings some back, and a tot of drink more."""
+        due = self.dawn_wages
+        unpaid = 0
+        for officer in self.officers:
+            if self.hold.coins >= officer.wage:
+                self.hold.coins -= officer.wage
+            else:
+                unpaid += officer.wage
+        if self.crew:
+            paid = min(self.crew, self.hold.coins // SAILOR_WAGE)
+            self.hold.coins -= paid * SAILOR_WAGE
+            unpaid += (self.crew - paid) * SAILOR_WAGE
+        if unpaid:
+            notices.append(f"Your purse couldn't pay {unpaid:,} coins of the crew's wages at dawn: they lose heart.")
+            self.dishearten(MORALE["unpaid"] * unpaid / due, notices)
+        elif due and not self.short_day:
+            self.hearten(MORALE["content"])
+        self.short_day = False
+        self.tot()
+
+    def tot(self):
+        """A tot of the best drink aboard, at its ration, to cheer the crew at dawn."""
+        drinks = [key for key, store in STORES.items()
+                  if store.get("cheer") and self.stores.get(key, 0) > 0 and self.ration(key) > 0]
+        if not drinks or not self.company or self.vessel is RAFT:
+            return
+        key = max(drinks, key=lambda drink: STORES[drink]["cheer"])
+        drawn = self.tots.get(key, 0.0) + MORALE["tot_hours"] / self.store_hours(key)
+        used = min(self.stores[key], int(drawn))
+        self.stores[key] -= used
+        self.tots[key] = drawn - used if self.stores[key] else 0.0
+        self.hearten(STORES[key]["cheer"] * self.ration(key))
+
+    def shortfall(self):
+        """How far short of a full ration of food or water the crew goes: out of either is a whole ration."""
+        return max(1.0 if not self.hold.supplies[product] else max(0.0, 1 - self.ration(product.key))
+                   for product in SUPPLIES)
+
+    def mood(self, hours):
+        """At sea: short rations wear down the crew's heart once they've gone short a while; generous ones
+        lift it."""
+        if not self.company:
+            self.short_hours = 0.0
+            return
+        short = self.shortfall()
+        if short > 0:
+            self.short_hours += hours
+            self.short_day = True
+            over = min(hours, self.short_hours - MORALE["short_grace"])
+            if over > 0:
+                self.dishearten(MORALE["short"] * short / 0.5 * over)
+        else:
+            self.short_hours = 0.0
+            self.hearten(MORALE["generous"] * hours
+                         * sum(max(0.0, self.ration(product.key) - 1) for product in SUPPLIES))
+
+    def desertions(self, port):
+        """At a landfall a discontented crew may lose some hands to the town, more the lower their heart;
+        at a quarter or below, they go with what they can carry. A master at arms keeps more of them."""
+        if not self.crew or self.morale > MORALE["desert"]:
+            return
+        fall = (MORALE["desert"] - self.morale) / MORALE["desert"]  # 0 at the mark, 1 at nothing
+        chance = (MORALE["desert_chance"] + (1 - MORALE["desert_chance"]) * fall) * self.lessened("desertion", "arms")
+        if self.random.random() >= chance:
+            return
+        gone = self.random.randint(1, max(1, round(self.crew * fall / 2)))
+        self.crew -= gone
+        self.inns[port] = self.inns.get(port, 0) + gone
+        hands = "a sailor" if gone == 1 else f"{gone} sailors"
+        if self.morale > MORALE["steal"]:
+            self.notice = f"At {port}, {hands} deserted, sick of the ship."
+            return
+        bales = self.carry_off(gone * MORALE["steal_bales"])
+        coins = min(self.hold.coins, gone * MORALE["steal_coins"])
+        self.hold.coins -= coins
+        took = [f"{bales} bale{'s' * (bales != 1)} of cargo" if bales else "", f"{coins:,} coins" if coins else ""]
+        took = " and ".join(word for word in took if word)
+        self.notice = f"At {port}, {hands} deserted" + (f", taking {took} with them." if took else ".")
+        if took:
+            ledger.mark(self, "ledger", "Deserters robbed you", f"{hands.capitalize()}, at {port}", took)
+
+    def carry_off(self, bales):
+        """Deserters take up to this many bales of cargo, at random from what's aboard. Returns how many."""
+        taken = 0
+        while taken < bales and self.hold.cargo:
+            product = self.random.choices(list(self.hold.wares), weights=list(self.hold.wares.values()))[0]
+            self.hold.paid[product] = self.hold.paid.get(product, 0.0) - self.hold.average_cost(product)
+            self.hold.wares[product] -= 1
+            if not self.hold.wares[product]:
+                self.hold.paid[product] = 0.0
+            taken += 1
+        return taken
+
+    def mutiny(self, notices=None):
+        """The crew's heart gone, they take the ship, cargo, stores and all, and leave you the raft with a few
+        days' food and water. Your purse stays with you."""
+        lost, where = self.ship_name, self.docked.name if self.docked else None
+        self.vessel, self.hull, self.sail, self.spread = RAFT, MAX_HULL, len(SAIL_SETTINGS) - 1, 1.0
+        self.dismasted, self.strain, self.awning = False, 0.0, False
+        self.flag = self.home = None
+        self.bowline_time = self.hands_time = 0.0
+        self.tack_to = None
+        self.crew = 0
+        self.officers.clear()
+        self.hold.wares = dict.fromkeys(WARES, 0)
+        self.hold.paid = dict.fromkeys(WARES, 0.0)
+        self.hold.cargo_limit, self.hold.supply_limit = RAFT.cargo, RAFT.stores
+        for product in SUPPLIES:
+            self.hold.supplies[product] = min(self.hold.supplies[product],
+                                              ECONOMY["start"]["supplies"].get(product.key, 0))
+        self.stores, self.store_time, self.tots = {}, {}, {}
+        self.lumber = min(self.lumber, 2)
+        self.morale, self.short_hours, self.short_day = MORALE["start"], 0.0, False
+        if where is None:
+            self.stop()
+        said = (f"Mutiny! The crew took your {lost} and sailed off, leaving you the raft on the quay at {where}."
+                if where else f"Mutiny! The crew took your {lost} and set you adrift on a raft.")
+        if notices is None:
+            self.notice = said
+        else:
+            notices.append(said)
+        ledger.mark(self, "wreck", f"Lost the {lost} to mutiny", f"At {where}" if where else "At sea",
+                    "Cargo and stores went with her")
 
     def gossip(self):
         """Buy a round at the inn and hear what another port is paying."""
@@ -976,21 +1194,7 @@ class Voyage:
             self.inns[port.name] = max(0, round(self.inns.get(port.name, 0) * (1 - back) + usual * back
                                                 + self.random.randint(-jitter, jitter)))
         self.account.accrue(self.rates())
-        for officer in list(self.officers):
-            if self.hold.coins >= officer.wage:
-                self.hold.coins -= officer.wage
-            else:
-                self.officers.remove(officer)
-                notices.append(f"{officer.name}, your {officer.job}, went ashore unpaid.")
-                ledger.mark(self, "ledger", f"Your {officer.job} went ashore", f"{officer.name}, unpaid at dawn")
-        if self.crew:
-            paid = min(self.crew, self.hold.coins // SAILOR_WAGE)
-            self.hold.coins -= paid * SAILOR_WAGE
-            if paid < self.crew:
-                # A master at arms keeps some of the unpaid aboard, for a while.
-                gone = max(1, round((self.crew - paid) * self.lessened("desertion", "arms")))
-                self.crew -= gone
-                notices.append(f"{gone} unpaid sailor{'s' * (gone > 1)} deserted.")
+        self.pay_wages(notices)
         seized = self.account.seize(self.credit_limit(), self.ventures)
         if seized:
             notices.append(seized)
@@ -1074,18 +1278,73 @@ class Voyage:
 
     def finish(self, notice):
         self.notice = notice
-        self.water_read_time = 0.0
+        self.water_read_time = self.bowline_time = self.hands_time = 0.0
+        self.tack_to = None
         self.stop()
+
+    def skill_fatigue(self, amount, skill):
+        """The fatigue a skill's work costs: less the better the best hand aboard at it knows the work, down to
+        a quarter of it."""
+        return amount * max(0.25, 1 - ORDERS["fatigue_skill"] * self.best(skill))
+
+    def tire(self, amount, skill):
+        """Tire the ship's company by a skill's work; returns the words saying how much, for a notice."""
+        cost = self.skill_fatigue(amount, skill)
+        self.fatigue = min(MAX_FATIGUE, self.fatigue + cost)
+        return f" Fatigue +{cost:.0f}." if cost >= 2 else f" Fatigue +{cost:.1f}."
 
     def read_water(self):
         if self.failed:
             return
         # The best seaman aboard reads it longer, and spares you the strain.
+        self.tire(ORDERS["read_fatigue"], "seamanship")
         if self.skill_recovery > 0:
             self.fatigue = min(MAX_FATIGUE, self.fatigue + self.read_strain())
             self.notice = "Repeatedly reading the water adds fatigue."
         self.water_read_time = self.read_hours()
         self.skill_recovery = SKILL_RECOVERY_SECONDS
+
+    def haul_bowlines(self):
+        """Haul the bowlines taut (W): for some hours she points higher and makes less leeway, at the cost of
+        the work. The best seaman aboard points her higher and keeps them taut longer."""
+        if self.failed:
+            return
+        if not self.vessel.sails:
+            self.notice = "A raft has no bowlines to haul."
+            return
+        if self.docked:
+            self.notice = "Cast off before you haul the bowlines."
+            return
+        if self.dismasted:
+            self.notice = "There's no sail on the stump to haul taut."
+            return
+        tired = self.tire(SAIL["bowline_haul"] * (2 if self.alone() else 1), "seamanship")
+        self.bowline_time = self.bowline_hours()
+        who = "You haul" if self.alone() else "The crew hauls"
+        self.notice = (f"{who} the bowlines taut: she points {round(self.bowline_degrees())}° higher for "
+                       f"{self.bowline_time:.0f} hours.{tired}")
+
+    def bowline_degrees(self):
+        """How much nearer the wind she draws with the bowlines taut: more the better the seaman aboard,
+        half as much with you alone."""
+        degrees = SAIL["bowline_degrees"] + EFFECTS["bowline_degrees"] * self.best("seamanship")
+        return degrees * (SAIL["alone_trim"] if self.alone() else 1.0)
+
+    def bowline_hours(self):
+        return SAIL["bowline_hours"] + EFFECTS["bowline_hours"] * self.best("seamanship")
+
+    def drawing_point(self, point=None):
+        """The angle off the wind her sails draw at: her heading's, or nearer the wind's drive with the
+        bowlines taut, eased in from bowline_from degrees off the wind to all of it twenty nearer."""
+        point = self.point_of_sail() if point is None else point
+        if self.bowline_time <= 0:
+            return point
+        weight = max(0.0, min(1.0, (point - SAIL["bowline_from"]) / 20))
+        return point - self.bowline_degrees() * weight
+
+    def drawing(self):
+        """Share of full drive her rig gives at the angle she draws at (vessels.polar)."""
+        return polar(self.vessel.rig, self.drawing_point())
 
     def trade(self, product, buying, quantity=1):
         """Trade up to quantity units at the docked port's market; None trades as many as possible."""
@@ -1162,9 +1421,23 @@ class Voyage:
         """Whoever aboard knows a skill best, and so does that work: you, when no officer knows it better."""
         return max(self.aboard(), key=lambda person: (person.level(skill), person.captain))
 
-    def best(self, skill):
-        """The best level aboard in a skill."""
+    def known(self, skill):
+        """The best level aboard in a skill, as it stands: what a skill must reach to do a thing at all."""
         return self.doer(skill).level(skill)
+
+    def leadership(self):
+        """How much better every station aboard works for the captain's leadership, as a share: once you have
+        LEADERSHIP["lead"] levels in one skill and LEADERSHIP["total"] in all, LEADERSHIP["per_level"] for each
+        level of your skills; until then nothing."""
+        captain = self.captain
+        levels = captain.skill_levels
+        if levels < LEADERSHIP["total"] or max(captain.level(skill) for skill in people.SKILLS) < LEADERSHIP["lead"]:
+            return 0.0
+        return LEADERSHIP["per_level"] * levels
+
+    def best(self, skill):
+        """How well the best hand aboard at a skill does its work: his level, lifted by your leadership."""
+        return self.known(skill) * (1 + self.leadership())
 
     def skill(self, category=None):
         """Your level in trade, or your bookkeeper's when he knows it better. One skill serves every trade."""
@@ -1203,12 +1476,16 @@ class Voyage:
             learners.append((self.captain, amount * people.RULES["watching"]))
         learners += [(officer, amount * people.RULES["learner"]) for officer in self.officers
                      if officer.job == "cadet" and officer is not doer]
+        led = self.leadership()
         for person, share in learners:
             level = person.learn(skill, share)
             if level is not None:
                 name = SKILL_INFO[skill]["name"].lower()
                 if person.captain:
                     self.notice = f"Your {name} grows: you are level {level} in it now."
+                    if self.leadership() > led:
+                        self.notice = (("You lead by example" if not led else "Your leadership grows")
+                                       + f": every station aboard works {round(self.leadership() * 100)}% better.")
                 else:
                     self.notice = (f"{person.name}, your {person.job}, grows in {name}: level {level} now. "
                                    f"He'll ask {person.wage} a day from dawn.")
@@ -1219,6 +1496,8 @@ class Voyage:
         if under_sail:
             hard = 2.0 if self.wind.length() >= GALE else 1.0
             self.practise("seamanship", EXPERIENCE["seamanship"] * hard * hours)
+            if self.bowline_time > 0 and windward(self.point_of_sail(), self.drawing()):
+                self.practise("seamanship", EXPERIENCE["bowlines"] * hours)
         if not self.anchored and self.speed > 0.05:
             self.practise("navigation", EXPERIENCE["navigation"] * hours)
         if self.crew:
@@ -1270,6 +1549,7 @@ class Voyage:
             self.notice = f"{person.name} wants {person.fee} coins to sign on as {job}. You're short."
         else:
             self.hold.coins -= person.fee
+            self.join(1)
             self.officers.append(person)
             if tag:
                 self.engaged.append(tag)
@@ -1305,7 +1585,7 @@ class Voyage:
 
     def reads_rates(self, product):
         """Whether you know a good's trade well enough to read its market rate, not just the market's mood."""
-        return self.skill(product.category) >= SKILLS["see_rates_at"]
+        return self.known("trade") >= SKILLS["see_rates_at"]
 
     def price_walk(self, product):
         """How far a big order walks the price, as a share of the plain market's walk."""
@@ -1376,6 +1656,7 @@ class Voyage:
             self.supply_time[product] = leftover if self.hold.supplies[product] else 0.0
         self.health = max(0.0, self.health - health_loss)
         self.issue_stores(seconds)
+        self.mood(seconds)
 
     def issue_stores(self, seconds):
         """At sea, the stores the air calls for are issued at their rations, and a remedy dresses the crew's
@@ -1460,21 +1741,235 @@ class Voyage:
         rate = (effort if effort else -recovery) + self.exposure_fatigue() - self.rations_rest()
         self.fatigue = max(0.0, min(MAX_FATIGUE, self.fatigue + rate * seconds))
 
+    # --- steering for a mark (the mouse)
+    def set_course(self, point, add=False):
+        """Steer for a point on the chart: the helm takes her there, as near the wind as she'll sail. With add
+        (shift-click), the point is the route's next mark after the last one laid, and the helm sails them
+        in turn; without, it starts a new route."""
+        if self.failed or self.docked:
+            return
+        point = Vector2(point)
+        if add and self.course is not None:
+            if 1 + len(self.route) >= MOST_MARKS:
+                self.notice = f"A route holds {MOST_MARKS} marks; that's as far ahead as you can plot."
+                return
+            last = self.route[-1] if self.route else self.course
+            self.route.append(point)
+            miles = last.distance_to(point) * KNOTS_PER_TILE_PER_SECOND
+            self.notice = f"Mark {len(self.route) + 1} laid, {miles:.0f} mile{'s' * (round(miles) != 1)} beyond the last."
+            return
+        self.course, self.route = point, []
+        miles = self.position.distance_to(self.course) * KNOTS_PER_TILE_PER_SECOND  # a tile is 0.75 nautical miles
+        self.notice = (f"Steering for your mark, {miles:.0f} mile{'s' * (round(miles) != 1)} off. "
+                       "Shift-click to lay more beyond it.")
+
+    def clear_course(self, words="You take the helm."):
+        self.beating = False
+        self.route = []
+        if self.course is not None:
+            self.course = None
+            if words:
+                self.notice = words
+
+    def next_mark(self):
+        """A mark reached: on to the route's next, the navigator still plotting, or the route is done."""
+        if not self.route:
+            self.clear_course("You've reached your mark.")
+            return
+        self.course = self.route.pop(0)
+        left = len(self.route)
+        self.notice = ("Mark reached. Steering for the next" + (f", {left} more after it." if left else ", the last."))
+
+    def best_point(self):
+        """The nearest she sails to the wind to make ground toward it: the angle off it (on the point-of-sail
+        scale, 180 dead into it) where her rig, as it draws now, makes the most ground to windward."""
+        if not self.vessel.sails:
+            return 180.0
+        return max(range(90, 181, 2),
+                   key=lambda point: polar(self.vessel.rig, self.drawing_point(point)) * -cos(radians(point)))
+
+    def wind_eye(self):
+        """The heading straight into the wind."""
+        return (degrees(atan2(self.wind.y, self.wind.x)) + 180) % 360
+
+    def overstand(self):
+        """Degrees past the layline she holds on before tacking for the mark: the helmsman's guess, or the
+        navigator's reckoning while he plots the beat, nearer the mark the better he knows his work."""
+        if not self.beating:
+            return ORDERS["beat_plain"]
+        return ORDERS["beat_overstand"] * max(0.0, TOP - self.best("navigation")) / TOP
+
+    def course_heading(self):
+        """The heading the helm wants for the mark: straight for it, or close-hauled on the tack she's on while
+        it lies up into the wind, until it lies far enough past the other tack's heading to tack for it."""
+        to_mark = self.course - self.position
+        bearing = degrees(atan2(to_mark.y, to_mark.x)) % 360
+        if not self.vessel.sails:
+            return bearing
+        reach = 180 - self.best_point()  # the nearest she sails to the wind's eye, in degrees off it
+        into = self.wind_eye()
+        offset = (bearing - into + 180) % 360 - 180  # the mark off the wind's eye
+        side = (self.heading - into + 180) % 360 - 180 or 1.0  # the tack she's on
+        if abs(offset) >= reach and (offset * side > 0 or abs(offset) >= reach + self.overstand()):
+            return bearing
+        return (into + copysign(reach, side)) % 360
+
+    def beating_up(self):
+        """Whether she's close-hauled for the mark, working up to it tack by tack."""
+        if self.course is None or not self.vessel.sails:
+            return False
+        to_mark = self.course - self.position
+        bearing = degrees(atan2(to_mark.y, to_mark.x)) % 360
+        return abs((self.course_heading() - bearing + 180) % 360 - 180) > 1
+
+    def coast_ahead(self, distance):
+        """Whether land lies within this many tiles ahead on her heading."""
+        forward = Vector2(1, 0).rotate(self.heading)
+        steps = max(1, int(distance / 0.5))
+        return any(not self.chart.is_navigable(self.position + forward * (distance * step / steps))
+                   for step in range(1, steps + 1))
+
+    def navigate_beat(self):
+        """The navigator plotting the beat: he tacks her off the coast before she runs onto it, and calls for
+        a smart tack when one's due, if someone aboard knows how to put her about."""
+        if not self.beating_up():
+            return
+        into = self.wind_eye()
+        side = (self.heading - into + 180) % 360 - 180 or 1.0
+        lookout = ORDERS["beat_lookout"] + ORDERS["beat_lookout_level"] * self.best("navigation")
+        if self.hours - self.beat_tacked >= ORDERS["beat_settle"] and self.coast_ahead(lookout):
+            self.beat_tacked = self.hours
+            self.start_tack((into - copysign(180 - self.best_point(), side)) % 360, self.knows("seamanship"))
+            navigator = self.doer("navigation")
+            self.notice = ("You tack her off the coast." if navigator.captain
+                           else f"{navigator.name}, your {navigator.job}, tacks her off the coast.")
+            return
+        target = self.course_heading()
+        through = (target - into + 180) % 360 - 180
+        if through * side < 0 and abs(through) < 90 and self.knows("seamanship"):  # the mark's tack is due
+            self.start_tack(target, True)
+
+    # --- the officers' orders
+    def knows(self, skill):
+        """Whether anyone aboard has a level in a skill: an order needs someone who knows the work."""
+        return self.known(skill) >= 1
+
+    def plot_beat(self):
+        """Plot the beat (B): the navigator works her up to the mark, tack by tack, or stops."""
+        if self.failed or not self.vessel.sails:
+            return
+        if self.beating:
+            self.beating = False
+            self.notice = "You take the beat back from your navigator."
+        elif not self.knows("navigation"):
+            self.notice = "No one aboard knows navigation well enough to plot a beat."
+        elif self.course is None:
+            self.notice = "Set a mark first: click the sea where you want to go."
+        else:
+            self.beating = True
+            navigator = self.doer("navigation")
+            who = "You plot" if navigator.captain else f"{navigator.name}, your {navigator.job}, plots"
+            tired = self.tire(ORDERS["beat_call"], "navigation")
+            self.notice = f"{who} the beat for your mark, tacking at the laylines and off the coast.{tired}"
+
+    def start_tack(self, heading, crisp):
+        """Go about onto a heading; a smart tack tires the crew a little. Returns the words saying how much."""
+        self.tack_to, self.tack_crisp, self.tack_time = heading % 360, crisp, 0.0
+        if not crisp:
+            return ""
+        self.practise("seamanship", EXPERIENCE["tack"])
+        return self.tire(ORDERS["tack_fatigue"], "seamanship")
+
+    def ready_about(self):
+        """Ready about (K): she's put about onto the other tack smartly, the same angle off the wind."""
+        if self.failed or not self.vessel.sails:
+            return
+        if self.docked or self.anchored:
+            self.notice = "She has to be under way to go about."
+        elif not self.knows("seamanship"):
+            self.notice = "No one aboard knows seamanship well enough to put her about smartly."
+        else:
+            into = self.wind_eye()
+            tired = self.start_tack(into - ((self.heading - into + 180) % 360 - 180), True)
+            self.notice = f"Ready about! Helm's a-lee: she comes through the wind smartly.{tired}"
+
+    def tack_quickness(self):
+        """How many times as fast the helm turns in a smart tack."""
+        if self.tack_to is None or not self.tack_crisp:
+            return 1.0
+        return ORDERS["tack_turn"] + ORDERS["tack_turn_level"] * self.best("seamanship")
+
+    def call_all_hands(self):
+        """All hands (Q): the watch below is called up, and for some hours she's worked harder, at the cost of
+        their rest and a little of their heart."""
+        if self.failed or not self.vessel.sails:
+            return
+        if not self.crew:
+            self.notice = "There are no hands to call."
+        elif not self.knows("command"):
+            self.notice = "No one aboard has the command to call all hands."
+        else:
+            self.hands_time = ORDERS["hands_hours"] + ORDERS["hands_hours_level"] * self.best("command")
+            self.dishearten(ORDERS["hands_morale"])
+            self.practise("command", EXPERIENCE["all_hands"])
+            tired = self.tire(ORDERS["hands_call"], "command")
+            self.notice = (f"All hands on deck! For {self.hands_time:.0f} hours she's worked "
+                           f"{round(self.hands_boost() * 100)}% harder.{tired}")
+
+    def hands_boost(self):
+        """How much better she's handled with all hands on deck."""
+        return ORDERS["hands_boost"] + ORDERS["hands_boost_level"] * self.best("command")
+
+    def course_turn(self):
+        """The helm to put over for the mark, from -1 to 1, easing off as she comes onto her heading."""
+        error = (self.course_heading() - self.heading + 180) % 360 - 180
+        return max(-1.0, min(1.0, error / 20))
+
     def update(self, seconds, turn, paddling, braking):
         """Advance the voyage. paddling and braking are the raft's held keys; ships use trim()."""
         if self.failed:
             return
+        if turn and (self.course is not None or self.tack_to is not None):
+            self.tack_to = None
+            self.clear_course()
+        if self.course is not None and not self.docked:
+            if self.position.distance_to(self.course) < COURSE_REACHED:
+                self.next_mark()
+            if self.course is not None and self.beating and self.tack_to is None:
+                self.navigate_beat()
+        if self.tack_to is not None:  # going about: the helm hard over until she's on her new heading
+            self.tack_time += seconds
+            error = (self.tack_to - self.heading + 180) % 360 - 180
+            if abs(error) < 4 or self.tack_time > ORDERS["tack_hours"] or self.docked:
+                self.tack_to = None
+            else:
+                turn = max(-1.0, min(1.0, error / 10))
+        if self.tack_to is None and self.course is not None and not self.docked:
+            turn = self.course_turn()
+            paddling = paddling or not self.vessel.sails  # the raft paddles for it
         self.hours += seconds
         day = int(self.hours // HOURS_PER_DAY)
         while self.day < day:
             self.day += 1
             self.new_day()
         self.water_read_time = max(0, self.water_read_time - seconds)
+        if self.bowline_time > 0:
+            self.bowline_time = max(0.0, self.bowline_time - seconds)
+            if not self.bowline_time:
+                self.notice = "The bowlines have slackened. Press W to haul them taut again."
+        if self.hands_time > 0:
+            self.hands_time = max(0.0, self.hands_time - seconds)
+            if not self.hands_time:
+                self.notice = "All hands stand down: the watch below goes back to its rest."
+        if self.beating and self.course is not None and self.beating_up():
+            self.practise("navigation", EXPERIENCE["beat"] * seconds)
         self.skill_recovery = max(0, self.skill_recovery - seconds)
         self.update_weather(seconds)
         self.collision_cooldown = max(0, self.collision_cooldown - seconds)
         if self.docked:
             self.fatigue = max(0.0, self.fatigue - 7 * seconds)
+            self.short_hours = 0.0
+            self.hearten(MORALE["shore"] * seconds)
             if all(self.hold.supplies.values()):
                 self.heal(2.5 * seconds)
             return
@@ -1484,7 +1979,11 @@ class Voyage:
             return
         self.handle_sail(seconds)
         self.drill(seconds)
-        self.heading = (self.heading + turn * TURN_RATE * self.vessel.turn * self.steerage() * seconds) % 360
+        # The helm answers in real time, whatever the game speed: seconds are game hours, so divide them back.
+        helm = turn * TURN_RATE * self.vessel.turn * self.steerage() * self.tack_quickness() * seconds / GAME_SPEED
+        self.heading = (self.heading + helm) % 360
+        if self.tack_to is not None and self.tack_crisp:  # put about smartly, she carries her way round with her
+            self.velocity.rotate_ip(helm * ORDERS["tack_carry"])
         if self.anchored:
             # The anchor holds whatever blows; riding out a gale gives the crew no rest, though.
             self.update_fatigue(seconds, recovery=SAIL["anchor_recovery"] if self.wind.length() < GALE else 0)
@@ -1543,12 +2042,19 @@ class Voyage:
         if not vessel.sails or self.docked or self.anchored:
             return 0.0
         point = self.point_of_sail()
-        return press(self.felt_wind(), vessel.carries, self.spread, point, polar(vessel.rig, point), self.handling())
+        return press(self.felt_wind(), vessel.carries, self.spread, point, self.drawing(), self.handling())
+
+    def trimmed(self):
+        """How well her canvas is trimmed to draw: as well as she is handled, but a captain alone trims a close
+        reef SAIL["alone_trim"] as well as a crew, enough to work slowly to windward, not only to run."""
+        if self.alone():
+            return self.handling() * SAIL["alone_trim"] / crew_factor(self.vessel, 0)
+        return self.handling()
 
     def sail_drive(self):
         """Share of full drive the sails give on this heading, with this crew, sail setting and press."""
         vessel = self.vessel
-        drawing = polar(vessel.rig, self.point_of_sail()) * self.spread * self.handling()
+        drawing = self.drawing() * self.spread * self.trimmed()
         return drawing * overpressed_drive(self.pressure())
 
     def sail_force(self, forward, seconds):
@@ -1557,7 +2063,8 @@ class Voyage:
         drive = vessel.drive * self.sail_drive() * strength
         # The keel resists being pushed sideways; what's left of the wind's shove is leeway.
         side = Vector2(-forward.y, forward.x)
-        self.velocity -= side * self.velocity.dot(side) * (1 - exp(-keel_grip(strength, KEEL_GRIP) * seconds))
+        grip = keel_grip(strength, KEEL_GRIP) * (1 + SAIL["bowline_grip"] if self.bowline_time > 0 else 1)
+        self.velocity -= side * self.velocity.dot(side) * (1 - exp(-grip * seconds))
         self.work_the_ship(seconds, pressure, strength)
         if not self.failed:
             self.strain_rig(seconds, pressure, strength)
@@ -1571,8 +2078,15 @@ class Voyage:
         point = self.point_of_sail()
         above = max(0.0, self.spread - SAIL_SPREAD[0]) / (1 - SAIL_SPREAD[0])
         effort = max(0.0, 1 - self.crew / vessel.crew_min) * 6 * above + (4 if self.leaking else 0)
-        effort += SAIL["windward_fatigue"] * windward(point, polar(vessel.rig, point)) * strength
+        hard_on = windward(point, self.drawing())
+        effort += SAIL["windward_fatigue"] * hard_on * strength
+        if self.bowline_time > 0:
+            effort += self.skill_fatigue(SAIL["bowline_fatigue"] * hard_on, "seamanship")
         effort += SAIL["overpressed_fatigue"] * max(0.0, pressure - 1)
+        if self.hands_time > 0 and self.crew:
+            effort += self.skill_fatigue(ORDERS["hands_fatigue"], "command")
+        if self.beating and self.course is not None and self.beating_up():
+            effort += self.skill_fatigue(ORDERS["beat_fatigue"], "navigation")
         effort += SAIL["storm_fatigue"] if strength >= GALE else 0
         rate = (effort if effort else -SAIL["recovery"]) + self.exposure_fatigue() - self.rations_rest()
         self.fatigue = max(0.0, min(MAX_FATIGUE, self.fatigue + rate * seconds))

@@ -5,6 +5,7 @@ Frames, icons and dials are drawn as pixel art at one third of screen
 resolution and enlarged 3x, so they share the chart's pixel grid. Text is
 set in EB Garamond at full resolution, like ink on parchment.
 """
+from math import ceil
 from random import Random
 
 import pygame
@@ -12,7 +13,7 @@ from pygame import Vector2
 
 from market import SUPPLIES, WARES
 from nations import NATIONS, flag_image, percent
-from sailing import CALM_CURRENT_SPEED, MAX_FATIGUE, MAX_HEALTH, MAX_HULL, current_at
+from sailing import CALM_CURRENT_SPEED, MAX_FATIGUE, MAX_HEALTH, MAX_HULL, MORALE, current_at
 from ship_fx import trim_of
 from terrain import FONT_DIR, TILE
 from vessels import SAIL_SETTINGS, SAIL_SPREAD
@@ -96,6 +97,15 @@ def fit_footer(font, keys, room):
     if width(keys) > room:
         keys = tuple((key, "Dock" if action.startswith("Dock at") else action) for key, action in keys)
     return keys
+
+
+def orders_key(voyage):
+    """The footer's chip for the officers' orders someone aboard knows how to give (B, Q, K), or none."""
+    if not voyage.vessel.sails:
+        return ()
+    keys = [key for key, skill in (("B", "navigation"), ("Q", "command"), ("K", "seamanship"))
+            if voyage.knows(skill) and (key != "Q" or voyage.crew)]
+    return ((" ".join(keys), "Orders"),) if keys else ()
 
 
 def short_coins(value):
@@ -291,6 +301,13 @@ ICON_ROWS = {
     # The plate under the compass: lying at anchor, and moored to a bollard on the quay.
     "anchored": ("....nnn....", "....n.n....", "....nnn....", ".NnNNNNNnN.", ".....nN....", ".....nN....",
                  ".....nN....", "n....nN...n", "Nn...nN..nN", ".Nn..nN.nN.", "..NNNnNNN..", "....NNN...."),
+    # The bowlines hauled taut (W): a square sail, its weather edge hauled down to the bow.
+    "bowlines": ("..M........", "..MSSSS....", "..MSsSSSy..", "..MSSsSS.y.", "..MSSSSS..y", "..MSSSS...y",
+                 "..M.......y", "HHHHHHHHHHH", ".HhhhhhhhH."),
+    # The officers' orders: the beat plotted for a mark (B), and all hands on deck (Q).
+    "beat": (".....kRR.", ".....kRr.", ".....k...", "....S....", "...S.....", "....S....", ".....S...", "....S....",
+             "...S.....", "..S......"),
+    "all_hands": (".kk...kk.", ".ss...ss.", "IIII.IIII", ".II...II.", ".II...II.", ".k.k.k.k."),
     "docked": ("..NNNN......", ".NnnnnN.....", "..NnNN......", "..NnNNsk....", "..NnNN.sk...", "..NnNN..sk..",
                "..NnNN...sk.", "..NnNN....sk", "PPPPPPPPPPPP", "pPPpPPPpPPPp"),
 }
@@ -473,6 +490,7 @@ POINTS_OF_SAIL = ((25, "Running before the wind"), (70, "Broad reach"), (110, "B
 WEARY = 55  # fatigue at which the crew are called weary
 TIRING = 35  # and at which the plate cautions that they are tiring
 DAMAGED = 70  # a hull below this (but not yet leaking) is a caution
+MUTINOUS = 10  # morale at or below which the plate warns of mutiny
 LOW_STORES = 24  # hours of food or water left at which the plate cautions
 WORKING_STRAIN = 15  # strain at which the rig is working hard, short of straining (30)
 NEAR_PRESS = 0.95  # press at the edge of her limit, short of overpressed (1); a fresh beam reach runs about 0.9
@@ -501,11 +519,15 @@ def trouble_note(voyage):
     empty = [product.name.lower() for product in SUPPLIES if not voyage.hold.owned(product)]
     if empty:
         return f"No {' or '.join(empty)} aboard  ·  {'Buy at the market (T)' if voyage.docked else 'Make port'}"
+    if voyage.company and voyage.morale <= MUTINOUS:
+        return "Mutiny brewing  ·  Pay them, feed them"
     if voyage.docked or voyage.anchored:
         return ""
     if warning := heavy_weather(voyage):
         return warning
     if voyage.alone() and vessel.sails and not voyage.docked:  # the canvas comes in by itself
+        if trim_of(voyage).luffing:  # too close to the wind to draw: alone, she needs telling most of all
+            return "No crew, luffing  ·  Bear away, then tack"
         return "No crew  ·  Creep to port close-reefed"
     if vessel.sails:
         if voyage.strain >= 30:
@@ -536,6 +558,12 @@ def caution_note(voyage):
             return f"{what} foreseen from the {where}  ·  {advice}"
     if stores_hours(voyage) < LOW_STORES:
         return f"Stores for under a day  ·  {'Buy at the market (T)' if voyage.docked else 'Make port'}"
+    if voyage.hold.coins < voyage.dawn_wages:
+        return f"Can't pay dawn's wages  ·  {'Sell, or draw coin' if voyage.docked else 'Unpaid, they lose heart'}"
+    if voyage.company and voyage.morale <= MORALE["steal"]:
+        return "Crew sullen  ·  Deserters will rob you"
+    if voyage.company and voyage.morale <= MORALE["desert"]:
+        return f"Crew discontent  ·  {'Pay and feed them well' if voyage.docked else 'Hands may desert ashore'}"
     if voyage.hull < DAMAGED:
         if voyage.docked:
             return "Hull damaged  ·  Repair at the shipyard (T)"
@@ -562,6 +590,8 @@ def state_note(voyage):
         return "Becalmed"
     point = voyage.point_of_sail()
     name = next(name for limit, name in POINTS_OF_SAIL if point < limit)
+    if voyage.course is not None:
+        return f"{name}  ·  {'Beating for your mark' if voyage.beating and voyage.beating_up() else 'For your mark'}"
     return f"{name}  ·  {SAIL_SETTINGS[voyage.sail]}"
 
 
@@ -776,11 +806,19 @@ class ShipLog:
         self.last = None
 
     def watch(self, voyage):
-        """Write down a new notice: only what concerns your own ship. News of the world, your ventures,
-        rumours and trade secrets (voyage.news) are left out, even when they share a notice with it."""
-        if voyage.notice != self.last:
-            self.last = voyage.notice
-            words = voyage.notice
+        """Write down every notice given since the last look (voyage.said), not only the last, so two given in
+        one step both reach the log; the same words twice running are written once. Only what concerns your
+        own ship: news of the world, your ventures, rumours and trade secrets (voyage.news) are left out, even
+        when they share a notice with it."""
+        said = getattr(voyage, "said", None)
+        given = list(said) if said is not None else [voyage.notice]
+        if said is not None:
+            said.clear()
+        for notice in given:
+            if notice == self.last:
+                continue
+            self.last = notice
+            words = notice
             for _, _, news in getattr(voyage, "news", ())[:12]:
                 words = words.replace(news, "")
             words = " ".join(words.split())
@@ -831,6 +869,46 @@ def portrait_sea(size):
                     sea.set_at(((x + step) % size[0], y), colour)
         _portrait_seas[size] = sea
     return _portrait_seas[size]
+
+
+_MARK_FONT = []
+
+
+def mark_font():
+    """The figures in a route's marks, loaded the first time they're drawn."""
+    if not _MARK_FONT:
+        _MARK_FONT.append(Face(FONT_DIR / "EBGaramond12-Bold.ttf", 18))
+    return _MARK_FONT[0]
+
+
+def draw_course(surface, ship, *marks):
+    """The marks the helm steers for (Voyage.course, then Voyage.route), on the chart: a dotted line out from
+    the ship through each in turn, the one she steers for a brass ring with a cross in it, those after it
+    paler rings, numbered from the second."""
+    points = [Vector2(ship), *(Vector2(mark) for mark in marks)]
+    for index, (start, end) in enumerate(zip(points, points[1:])):
+        gap = end - start
+        length = gap.length()
+        if length > 24:
+            step = gap / length
+            for along in range(18, int(length) - 14, 14):
+                dot = start + step * along
+                pygame.draw.circle(surface, INK, dot, 3)
+                pygame.draw.circle(surface, PARCHMENT if index == 0 else PARCHMENT_SHADE, dot, 2)
+    font = mark_font() if len(marks) > 1 else None
+    for index, mark in reversed(list(enumerate(points[1:]))):
+        centre = (round(mark.x), round(mark.y))
+        ring = BRASS_LIGHT if index == 0 else PARCHMENT_SHADE
+        pygame.draw.circle(surface, INK, centre, 12, 5)
+        pygame.draw.circle(surface, ring, centre, 11, 3)
+        if index == 0:
+            for sign in (-1, 1):
+                pygame.draw.line(surface, INK, (centre[0] - 6, centre[1] - 6 * sign), (centre[0] + 6, centre[1] + 6 * sign), 4)
+                pygame.draw.line(surface, ring, (centre[0] - 5, centre[1] - 5 * sign), (centre[0] + 5, centre[1] + 5 * sign), 2)
+        else:
+            pygame.draw.circle(surface, PARCHMENT, centre, 8)
+            number = font.render(str(index + 1), True, INK)
+            surface.blit(number, number.get_rect(center=(centre[0], centre[1] + 1)))
 
 
 def draw_portrait(canvas, art, box, wind, trim, frame, flag=None):
@@ -1087,6 +1165,7 @@ class Desk:
         y = self.section(canvas, y, vessel.name, f"{vessel.rig} rig" if vessel.sails else "paddle and mat sail")
         box = pygame.Rect(x, y - 4, *SIDEBAR_PORTRAIT)
         self.draw_portrait(canvas, voyage, box)
+        self.draw_badges(canvas, voyage, box)
         column = box.right + 16
         if vessel.sails:
             short = voyage.crew < vessel.crew_min
@@ -1109,6 +1188,10 @@ class Desk:
                 warn = ", straining!" if voyage.strain >= 30 else ", overpressed" if pressure > 1 else ""
                 note, short = f"press {round(pressure * 100)}%{warn}", pressure > 1
             text(canvas, fonts["tiny"], note, (column, y + 114), RUBRIC if short else INK_SOFT)
+            if voyage.company:  # the crew's heart: at half or below, hands may desert
+                low = voyage.morale <= MORALE["desert"]
+                text(canvas, fonts["tiny"], f"morale {round(voyage.morale)}%{', discontent' if low else ''}",
+                     (column, y + 138), RUBRIC if low else INK_SOFT)
         else:
             for index, line in enumerate(wrap(fonts["body"], "You alone, at the paddle.", right - column)):
                 text(canvas, fonts["body"], line, (column, y - 2 + index * 34), INK_SOFT)
@@ -1125,13 +1208,18 @@ class Desk:
             lines = wrap(font, entry, width) if index == 0 else [clipped(font, entry, width)]
             if y + font.get_linesize() > self.paper.bottom - 24:
                 return
-            text(canvas, fonts["tiny"], stamp, (x, y + (5 if index else 8)), INK_FAINT)
+            if index == 0:  # the latest, picked out on a lighter band with a red mark
+                tall = min(len(lines) * (font.get_linesize() - 4), self.paper.bottom - 24 - y)
+                band = pygame.Rect(x - 12, y - 2, right - x + 20, tall + 8)
+                pygame.draw.rect(canvas, PARCHMENT_SHADE, band, border_radius=3)
+                pygame.draw.rect(canvas, RUBRIC, (band.x, band.y, 5, band.height))
+            text(canvas, fonts["tiny"], stamp, (x, y + (5 if index else 8)), INK_SOFT if index == 0 else INK_FAINT)
             for line in lines:
                 if y + font.get_linesize() > self.paper.bottom - 24:
                     return
                 text(canvas, font, line, (x + 92, y), color)
                 y += font.get_linesize() - 4
-            y += 4
+            y += 12 if index == 0 else 4
 
     def draw_lumber(self, canvas, lumber, left, right, y):
         """The lumber aboard, ending at right: its icon and figure, and the word if there is room after left."""
@@ -1146,6 +1234,29 @@ class Desk:
         drawn = text(canvas, fonts["bold"], figure, (x + ICON_ADVANCE, y), RUBRIC if not lumber else INK)
         if width > ICON_ADVANCE + drawn.width:
             text(canvas, fonts["tiny"], "lumber", (drawn.right + 6, y + 10), INK_SOFT)
+
+    def draw_badges(self, canvas, voyage, box):
+        """Badges down the portrait's left corner for what's working on her now: the bowlines taut (W) and all
+        hands on deck (Q), with the hours each still holds, and the beat plotted for your mark (B)."""
+        badges = []
+        if voyage.bowline_time > 0:
+            badges.append(("bowlines", f"{ceil(voyage.bowline_time)}h"))
+        if voyage.hands_time > 0:
+            badges.append(("all_hands", f"{ceil(voyage.hands_time)}h"))
+        if voyage.beating and voyage.course is not None:
+            badges.append(("beat", ""))
+        y = box.y + 8
+        for name, words in badges:
+            icon = self.icons[name]
+            hours = self.fonts["tiny"].render(words, True, INK) if words else None
+            width = icon.get_width() + (hours.get_width() + 14 if hours else 8)
+            badge = pygame.Rect(box.x + 8, y, width, icon.get_height() + 6)
+            pygame.draw.rect(canvas, PARCHMENT, badge, border_radius=3)
+            pygame.draw.rect(canvas, INK, badge, 2, border_radius=3)
+            canvas.blit(icon, (badge.x + 4, badge.y + 3))
+            if hours:
+                canvas.blit(hours, hours.get_rect(midleft=(badge.x + icon.get_width() + 10, badge.centery + 1)))
+            y = badge.bottom + 4
 
     def draw_portrait(self, canvas, voyage, box):
         """Your ship as she is now, in a frame of sea: her sails set, reefed or furled as they stand, heeling as
@@ -1185,6 +1296,7 @@ class Desk:
             else:
                 helm = (("Up", "Paddle"), ("Down", "Brake"), ("Left / Right", "Steer"))
             keys = helm + (("Space", "Raise anchor" if voyage.anchored else "Drop anchor"), ("C", "Read the water"),
+                           *((("W", "Bowlines"),) if voyage.vessel.sails else ()), *orders_key(voyage),
                            ("E", dock), ("R", "Repair"))
             keys += (("Z", "Chart" if close else "Close view"), ("M", "Whole chart"), ("H", "Hold"), ("P", "Rations"), ("L", "Ledger"))
             if voyage.docked:
@@ -1198,7 +1310,9 @@ class Desk:
             image = small.render(key, True, INK)
             chip = image.get_rect(topleft=(x, y)).inflate(24, 12)
             chip.topleft = (x, y)
-            highlight = key == "C" and voyage.water_read_time > 0
+            highlight = ((key == "C" and voyage.water_read_time > 0) or (key == "W" and voyage.bowline_time > 0)
+                         or (action == "Orders" and (voyage.hands_time > 0 or voyage.tack_to is not None
+                                                     or (voyage.beating and voyage.course is not None))))
             # A brass key plate on the rail, burnished bright while its key is working.
             pygame.draw.rect(canvas, BRASS_LIGHT if highlight else KEY_PLATE, chip, border_radius=3)
             pygame.draw.rect(canvas, KEY_RIM, chip, 3, border_radius=3)

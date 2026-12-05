@@ -7,7 +7,7 @@ from unittest import mock
 from pygame import Vector2
 
 from market import CARGO_LIMIT, FOOD, PRODUCTS, SALT, SUPPLY_LIMIT, WATER, Hold, new_markets
-from sailing import LEAK_HULL, READ_WATER_SECONDS, SKILL_RECOVERY_SECONDS, Voyage, load_chart
+from sailing import LEAK_HULL, ORDERS, READ_WATER_SECONDS, SKILL_RECOVERY_SECONDS, Voyage, load_chart
 
 CHART = load_chart()
 # These tests read the base rates of fatigue and stores, so they keep the air comfortable; the Red Sea's
@@ -65,15 +65,16 @@ class Fatigue(unittest.TestCase):
 
     def test_reading_the_water_too_often_tires(self):
         v = Voyage(CHART, Random(2))
+        reading = ORDERS["read_fatigue"]  # each reading's own small cost, with no seaman aboard
         v.read_water()
-        self.assertEqual((v.water_read_time, v.fatigue), (READ_WATER_SECONDS, 0))
+        self.assertEqual((v.water_read_time, v.fatigue), (READ_WATER_SECONDS, reading))
         v.read_water()
-        self.assertEqual(v.fatigue, 8)
+        self.assertEqual(v.fatigue, 8 + 2 * reading)  # and again too soon, the strain on top
         v.update(SKILL_RECOVERY_SECONDS, 0, False, False)
         # Twelve hours at anchor rest the crew and the skill alike.
         self.assertEqual(v.fatigue, 0)
         v.read_water()
-        self.assertEqual(v.fatigue, 0)
+        self.assertEqual(v.fatigue, reading)
 
     def test_paddling_into_a_strong_headwind_is_hard_work(self):
         v = Voyage(CHART, Random(2))

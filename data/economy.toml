@@ -143,6 +143,7 @@ generous_rest = 3.0    # fatigue eased an hour at sea for each full ration's wor
 #   eases       the share of the air's bite it takes off at a full ration (combined with the others)
 #   lasts       game hours one unit lasts one person at a full ration (each mess of four sailors
 #               drinks as much again)
+#   cheer       drink only: morale a tot of it at dawn lifts, at a full ration ([morale] tot_hours)
 #   faiths      sold only in ports of these faiths; left out, everywhere
 #   about       a line for the shop
 [stores.ale]
@@ -152,6 +153,7 @@ price = 24
 against = "cold"
 eases = 0.3
 lasts = 30
+cheer = 3
 faiths = ["christian"]
 about = "small casks for the mess"
 
@@ -162,6 +164,7 @@ price = 64
 against = "cold"
 eases = 0.45
 lasts = 40
+cheer = 5
 faiths = ["christian"]
 about = "red to warm the watch"
 
@@ -172,6 +175,7 @@ price = 170
 against = "cold"
 eases = 0.7
 lasts = 120
+cheer = 8
 faiths = ["christian"]
 about = "the water of life, by the dram"
 
@@ -195,7 +199,7 @@ about = "salves, herbs and bandages"
 
 
 [crew]
-wage = 6              # coins per sailor per day. Unpaid sailors desert.
+wage = 6              # coins per sailor per day. Unpaid, they lose heart ([morale]).
 signing_fee = 12      # coins to sign on each sailor at the inn
 mess = 4              # sailors who eat and drink as much as you do: provisions go
                       # 1 + crew / mess times as fast
@@ -203,6 +207,31 @@ round_of_drinks = 8   # coins for a round at the inn, and a sailor's tip about a
 inn_return = 0.4      # share of the gap back to a port's ordinary idle sailors (ports.toml) the
                       # inn closes each day
 inn_jitter = 3        # and up to this many more or fewer turn up, at random
+
+
+# ---------------------------------------------------------------- morale
+#
+# The crew's heart, from 0 to 100%. Wages unpaid at dawn and long stretches of short rations wear it down;
+# full pay and full bellies bring it back slowly, generous rations, a tot of drink and shore leave quicker.
+# At half or below, some may desert at a landfall; at a quarter or below, they take what they can carry; at
+# nothing, the crew mutinies, takes your ship and leaves you the raft.
+
+[morale]
+start = 75            # a new crew's heart, and the heart of hands newly signed on
+unpaid = 25           # lost at a dawn the purse can't pay the ship's company, by the share left unpaid
+short_grace = 24      # game hours on short rations the crew takes without complaint...
+short = 1.0           # ...then lost an hour, by the worst shortfall over half a ration (out of food or
+                      # water counts as a whole ration short: twice this)
+content = 4           # regained at a dawn when everyone was paid and nobody went short the day before
+generous = 0.4        # regained an hour at sea for each full ration's worth above a full ration
+tot_hours = 3         # a tot of drink at dawn takes this many hours' issue of the best drink aboard
+                      # (stores.<key>.cheer), at its ration, and cheers the crew by its cheer x ration
+shore = 0.25          # regained an hour lying in port
+desert = 50           # at or below this, a landfall may cost some hands...
+steal = 25            # ...and at or below this, the deserters take wares and coins with them
+desert_chance = 0.25  # the chance of desertion at a landfall, at `desert`, rising to certain at nothing
+steal_bales = 2       # bales of cargo each deserter carries off, while there are any
+steal_coins = 18      # and coins from your purse, while there are any
 
 
 # ---------------------------------------------------------------- the counting house
@@ -450,10 +479,17 @@ fee_base = 20       # coins to sign an officer on...
 fee_per_level = 30  # ...and more for each level of his skills
 wage_base = 4       # his wage, paid at dawn...
 wage_per_level = 4  # ...and more for each level he has now: as he learns, he asks more
+# Leadership: a captain with `lead` levels in one skill and `total` in all lifts every station aboard, each doing
+# its work as if `per_level` better for every skill level the captain has (1% a level).
+leadership = { lead = 5, total = 15, per_level = 0.01 }
 
 [officers.experience]  # what earns experience in each skill
 trade = 0.05        # per coin of goods bought or sold
 seamanship = 1.0    # per hour under sail, twice that from a gale up
+bowlines = 1.0      # seamanship: per hour close-hauled with the bowlines taut, on top
+tack = 2            # seamanship: each time she's put about (K)
+beat = 1.0          # navigation: per hour plotting a beat (B) up into the wind
+all_hands = 5       # command: each time all hands are called (Q)
 navigation = 0.6    # per hour under way...
 landfall = 15       # ...and on first making a port
 command = 0.8       # per hour at sea with a crew aboard
@@ -469,6 +505,8 @@ handling = 0.06     # seamanship: the crew sets and takes in sail this share qui
 reef_fatigue = 0.12 # seamanship: going aloft tires the crew this share less
 read_hours = 1.2    # seamanship: reading the water (C) lasts this many hours longer than six
 read_strain = 1.4   # seamanship: reading it again soon after tires you this much less than eight
+bowline_degrees = 2 # seamanship: hauling the bowlines (W) points her this many degrees higher still
+bowline_hours = 0.8 # seamanship: and they hold this many hours longer
 foresight = 2       # navigation: hours before the weather turns that it is read in the sky
 command = 0.05      # command: the crew works the ship this share better
 effort = 0.08       # command: hard work tires everyone this share less
@@ -476,7 +514,41 @@ healing = 0.2       # medicine: health returns, and remedies heal, this share be
 short_rations = 0.08  # medicine: short rations wear health this share less
 hull_harm = 0.06    # carpentry: a blow does the hull this share less harm
 repair_lumber = 0.1 # carpentry: a repair at sea takes this share less lumber, at least one
-desertion = 0.15    # arms: unpaid sailors desert this share less
+morale = 0.08       # command: the crew loses heart this share slower
+desertion = 0.15    # arms: discontented hands desert at a landfall this share less often
+
+# The officers' orders, active skills you call on with a key. Each needs someone aboard with a level in its
+# skill, and the best hand aboard at it does it better.
+[officers.orders]
+# What each costs in fatigue (each skill's work, at the bottom of its own part, and the bowlines' in
+# weather.toml) is cut by this share for each level of the best hand aboard at the skill, to no less
+# than a quarter of it.
+fatigue_skill = 0.15
+read_fatigue = 1.5       # reading the water (C), seamanship; reading it again soon after strains you more
+# Plot the beat (B), navigation: with a mark set up into the wind, he tacks her for it at the laylines,
+# and off the coast before she runs onto it.
+beat_plain = 6           # degrees past the layline the helmsman holds on before he tacks, with no one plotting
+beat_overstand = 10      # degrees past it a navigator of level 0 holds on, falling to none at level 5
+beat_lookout = 1.5       # tiles ahead he watches for the coast...
+beat_lookout_level = 0.5 # ...and this many more a level
+beat_settle = 0.5        # game hours after a tack before he'll tack again
+beat_call = 1.0          # fatigue setting the crew to the beat...
+beat_fatigue = 0.5       # ...and an hour working up to the mark, tack by tack
+# All hands (Q), command: the watch below called up to work her.
+hands_hours = 2          # how long they stay on deck...
+hands_hours_level = 0.4  # ...and this many hours more a level
+hands_boost = 0.15       # she's handled this share better (sail set quicker, more carried, more drive)...
+hands_boost_level = 0.03 # ...and this much more a level
+hands_call = 4.0         # fatigue turning the watch below out...
+hands_fatigue = 4.0      # ...and an hour while they're up
+hands_morale = 3         # morale it costs to call them, less under a good commander
+# Ready about (K), seamanship: she's put about onto the other tack smartly.
+tack_turn = 1.6          # the helm turns this many times as fast through the tack...
+tack_turn_level = 0.2    # ...and this much faster a level
+tack_steerage = 0.7      # and she answers it at least this well, however little way she has on
+tack_carry = 0.8         # and she carries this share of her way round with her onto the new tack
+tack_hours = 2.0         # game hours before an unfinished tack is given up
+tack_fatigue = 2.0       # fatigue putting her about
 
 # Each job: the icon the inn shows, the skills it is chiefly hired for, and its lesser skills. A cadet is a
 # learner, hired for nothing yet, with his own fee and wage.
@@ -493,12 +565,12 @@ cadet = { icon = "health", chief = [], lesser = [], fee = 10, wage = 2 }
 
 [officers.skills]  # each skill's name and what it does, for the Crew page
 trade = { name = "Trade", does = "reads market rates; bargains on big lots" }
-seamanship = { name = "Seamanship", does = "sail handling; reading the water" }
-navigation = { name = "Navigation", does = "reads the weather in the sky" }
-command = { name = "Command", does = "the crew works better, tires less" }
+seamanship = { name = "Seamanship", does = "sail handling; the water; bowlines (W), ready about (K)" }
+navigation = { name = "Navigation", does = "reads the weather in the sky; plots the beat (B)" }
+command = { name = "Command", does = "the crew works better, tires less, keeps heart; all hands (Q)" }
 medicine = { name = "Medicine", does = "health returns; short rations hurt less" }
 carpentry = { name = "Carpentry", does = "less hull damage; cheaper repairs" }
-arms = { name = "Arms", does = "boarding; keeps unpaid hands aboard" }
+arms = { name = "Arms", does = "boarding; fewer hands desert" }
 marksmanship = { name = "Marksmanship", does = "bows and crossbows, for fights to come" }
 tactics = { name = "Tactics", does = "closing or running, for fights to come" }
 

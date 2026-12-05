@@ -14,7 +14,7 @@ import save
 import ui
 from market import GOODS, SUPPLIES
 from officers import EFFECTS, EXPERIENCE, JOBS, LEVELS, RULES, SKILLS, Person, level_for, standard
-from sailing import FORESIGHT_HOURS, READ_WATER_FATIGUE, READ_WATER_SECONDS, MAX_HULL
+from sailing import FORESIGHT_HOURS, ORDERS, READ_WATER_FATIGUE, READ_WATER_SECONDS, MAX_HULL
 from tests.test_data import docked_at
 from tests.test_nations import Quiet
 from tests.test_ship_fx import under_way
@@ -145,7 +145,7 @@ class AtTheInn(unittest.TestCase):
         self.assertEqual(voyage.officers, [])
         self.assertIn("You're short", voyage.notice)
 
-    def test_officers_are_paid_at_dawn_and_go_ashore_unpaid(self):
+    def test_officers_are_paid_at_dawn_and_lose_heart_unpaid(self):
         voyage = on_a(MARKAB)
         for job in ("first mate", "barber-surgeon"):
             voyage.hire_officer(job)
@@ -153,10 +153,11 @@ class AtTheInn(unittest.TestCase):
         coins = voyage.hold.coins
         voyage.new_day()
         self.assertEqual(coins - voyage.hold.coins, sum(officer.wage for officer in voyage.officers))
-        voyage.hold.coins = 0
+        voyage.hold.coins, heart = 0, voyage.morale
         voyage.new_day()
-        self.assertEqual(voyage.officers, [])
-        self.assertIn("went ashore unpaid", voyage.notice)
+        self.assertEqual(len(voyage.officers), 2)  # they stay aboard, for now
+        self.assertLess(voyage.morale, heart)
+        self.assertIn("lose heart", voyage.notice)
 
 class LearningByDoing(unittest.TestCase):
     def test_whoever_knows_a_skill_best_does_the_work(self):
@@ -268,13 +269,16 @@ class WhatSkillsDo(unittest.TestCase):
         ship.read_water()
         self.assertEqual(ship.water_read_time, READ_WATER_SECONDS)
         ship.read_water()
-        self.assertEqual(ship.fatigue, READ_WATER_FATIGUE)
+        reading = ship.skill_fatigue(ORDERS["read_fatigue"], "seamanship")  # each reading's own small cost
+        self.assertAlmostEqual(ship.fatigue, READ_WATER_FATIGUE + 2 * reading)
         master = weathering("sailing master")
         level = master.best("seamanship")
         master.read_water()
         self.assertAlmostEqual(master.water_read_time, READ_WATER_SECONDS + EFFECTS["read_hours"] * level)
         master.read_water()
-        self.assertAlmostEqual(master.fatigue, READ_WATER_FATIGUE - EFFECTS["read_strain"] * level)
+        reading_well = master.skill_fatigue(ORDERS["read_fatigue"], "seamanship")
+        self.assertLess(reading_well, reading)
+        self.assertAlmostEqual(master.fatigue, READ_WATER_FATIGUE - EFFECTS["read_strain"] * level + 2 * reading_well)
 
     def test_a_seaman_and_a_mate_get_more_out_of_the_crew(self):
         ship = under_way(COG)
@@ -302,16 +306,17 @@ class WhatSkillsDo(unittest.TestCase):
         raft.officers[0].set_level("carpentry", 5)
         self.assertEqual(raft.repair_lumber, 1)
 
-    def test_a_master_at_arms_keeps_unpaid_hands_aboard(self):
+    def test_a_master_at_arms_keeps_discontented_hands_aboard(self):
         plain, kept = on_a(MARKAB), on_a(MARKAB)
         kept.officers = [standard("master at arms")]
         for voyage in (plain, kept):
-            voyage.hire(MARKAB.crew_max)
-            voyage.random = Quiet()
-            voyage.hold.coins = sum(officer.wage for officer in voyage.officers)  # the officers paid, no one else
-            voyage.new_day()
-        self.assertEqual(kept.officers[0].job, "master at arms")
-        self.assertGreater(kept.crew, plain.crew)
+            voyage.crew = MARKAB.crew_max
+            voyage.morale = 30.0  # a 55% chance of desertion; with his arms at 2, 38%
+            voyage.random = Quiet(0.45)  # and the fewest go
+            voyage.toggle_dock()
+            voyage.toggle_dock()  # a landfall
+        self.assertEqual(kept.crew, MARKAB.crew_max)
+        self.assertEqual(plain.crew, MARKAB.crew_max - 1)
 
 
 class Saved(unittest.TestCase):

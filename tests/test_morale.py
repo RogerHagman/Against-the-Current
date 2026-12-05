@@ -1,0 +1,257 @@
+"""The crew's morale (sailing.Voyage.morale, [morale] in data/economy.toml): unpaid wages and long short rations
+wear it down; pay, food, drink and shore leave bring it back. At half or below, hands may desert at a
+landfall; at a quarter or below they rob you as they go; at nothing they mutiny and leave you the raft."""
+import os
+import unittest
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+
+import ledger
+import save
+from market import GOODS, SUPPLIES, WARES
+from officers import standard
+from sailing import MORALE, SAILOR_WAGE, STORES
+from tests.test_data import docked_at
+from tests.test_nations import Quiet
+from vessels import MARKAB, RAFT
+
+FOOD, WATER = SUPPLIES
+
+
+def crewed(vessel=MARKAB, coins=200000):
+    """A ship docked at Jeddah with a full crew, well stocked."""
+    voyage = docked_at("Jeddah", coins=coins)
+    voyage.buy_vessel(vessel)
+    voyage.crew = vessel.crew_max
+    for product in SUPPLIES:
+        voyage.hold.supplies[product] = voyage.hold.supply_limit
+    voyage.said.clear()
+    return voyage
+
+
+def at_sea(voyage):
+    voyage.toggle_dock()
+    voyage.begun = True
+    return voyage
+
+
+def landfall(voyage):
+    """Cast off and put straight back in."""
+    if voyage.docked:
+        voyage.toggle_dock()
+    voyage.toggle_dock()
+
+
+class Wages(unittest.TestCase):
+    def test_a_new_crew_starts_content(self):
+        self.assertEqual(crewed().morale, MORALE["start"])
+
+    def test_unpaid_wages_cost_heart_by_the_share_unpaid(self):
+        voyage = crewed()
+        voyage.hold.coins = voyage.dawn_wages // 2
+        voyage.new_day()
+        self.assertEqual(voyage.crew, MARKAB.crew_max)  # nobody walks off at dawn
+        self.assertAlmostEqual(voyage.morale, MORALE["start"] - MORALE["unpaid"] * 0.5, delta=1.0)
+        self.assertIn("lose heart", voyage.notice)
+
+    def test_a_good_commander_slows_the_loss(self):
+        plain, led = crewed(), crewed()
+        led.officers = [standard("first mate")]
+        for voyage in (plain, led):
+            voyage.hold.coins = 0
+            voyage.new_day()
+        self.assertGreater(led.morale, plain.morale)
+
+    def test_full_pay_and_full_rations_bring_heart_back(self):
+        voyage = crewed()
+        voyage.morale = 40.0
+        voyage.new_day()
+        self.assertEqual(voyage.morale, 40.0 + MORALE["content"])
+
+    def test_new_hands_sign_on_content_and_mix_in(self):
+        voyage = crewed()
+        voyage.crew = MARKAB.crew_max // 2
+        voyage.morale = 20.0
+        voyage.inns["Jeddah"] = MARKAB.crew_max
+        voyage.hire(MARKAB.crew_max // 2)
+        self.assertAlmostEqual(voyage.morale, (20.0 + MORALE["start"]) / 2, delta=1.0)
+
+
+class Rations(unittest.TestCase):
+    def test_short_rations_are_borne_a_while_then_wear_heart_down(self):
+        voyage = at_sea(crewed())
+        voyage.rations["food"] = 0.5
+        voyage.mood(MORALE["short_grace"] - 1)
+        self.assertEqual(voyage.morale, MORALE["start"])
+        voyage.mood(5)
+        self.assertAlmostEqual(voyage.morale, MORALE["start"] - 4 * MORALE["short"], places=3)
+
+    def test_running_out_is_twice_as_bad_as_half_rations(self):
+        half, out = at_sea(crewed()), at_sea(crewed())
+        half.rations["water"] = 0.5
+        out.hold.supplies[WATER] = 0
+        for voyage in (half, out):
+            voyage.short_hours = MORALE["short_grace"]
+            voyage.mood(5)
+        self.assertAlmostEqual(MORALE["start"] - out.morale, 2 * (MORALE["start"] - half.morale), places=3)
+
+    def test_a_full_meal_ends_the_stretch(self):
+        voyage = at_sea(crewed())
+        voyage.short_hours = 100
+        voyage.mood(1)
+        self.assertEqual(voyage.short_hours, 0)
+
+    def test_generous_rations_lift_heart(self):
+        voyage = at_sea(crewed())
+        voyage.morale = 40.0
+        voyage.rations.update(food=1.5, water=1.5)
+        voyage.mood(10)
+        self.assertAlmostEqual(voyage.morale, 40.0 + MORALE["generous"] * 10, places=3)
+
+    def test_a_day_gone_short_brings_no_heart_back_at_dawn(self):
+        voyage = at_sea(crewed())
+        voyage.morale = 40.0
+        voyage.rations["food"] = 0.8
+        voyage.mood(1)
+        voyage.new_day()
+        self.assertEqual(voyage.morale, 40.0)
+
+
+class Drink(unittest.TestCase):
+    def test_a_tot_at_dawn_cheers_the_crew(self):
+        voyage = crewed()
+        voyage.morale = 40.0
+        voyage.stores["ale"] = 5
+        for _ in range(10):
+            voyage.new_day()
+        self.assertGreater(voyage.morale, 40.0 + 10 * MORALE["content"])
+        self.assertLess(voyage.stores["ale"], 5)
+
+    def test_the_best_drink_aboard_is_poured(self):
+        voyage = crewed()
+        voyage.stores.update(ale=5, aqua_vitae=5)
+        voyage.morale = 40.0
+        voyage.tot()
+        self.assertEqual(voyage.morale, 40.0 + STORES["aqua_vitae"]["cheer"])
+
+    def test_no_tot_when_its_ration_is_stopped(self):
+        voyage = crewed()
+        voyage.stores["ale"] = 5
+        voyage.rations["ale"] = 0.0
+        voyage.morale = 40.0
+        voyage.tot()
+        self.assertEqual(voyage.morale, 40.0)
+
+
+class ShoreLeave(unittest.TestCase):
+    def test_heart_returns_in_port(self):
+        voyage = crewed()
+        voyage.morale = 30.0
+        voyage.update(4, 0, False, False)
+        self.assertAlmostEqual(voyage.morale, 30.0 + 4 * MORALE["shore"], places=3)
+
+
+class Desertion(unittest.TestCase):
+    def test_a_content_crew_stays(self):
+        voyage = crewed()
+        voyage.morale = MORALE["desert"] + 1
+        voyage.random = Quiet(0.0)  # every chance comes up
+        landfall(voyage)
+        self.assertEqual(voyage.crew, MARKAB.crew_max)
+
+    def test_at_half_or_below_some_may_desert_at_a_landfall(self):
+        voyage = crewed()
+        voyage.morale = 40.0
+        voyage.random = Quiet(0.0, best=True)
+        coins, inn = voyage.hold.coins, voyage.inns["Jeddah"]
+        landfall(voyage)
+        gone = MARKAB.crew_max - voyage.crew
+        self.assertGreaterEqual(gone, 1)
+        self.assertEqual(voyage.inns["Jeddah"], inn + gone)  # they're at the inn, looking for a better ship
+        self.assertEqual(voyage.hold.coins, coins)  # and took nothing
+        self.assertIn("deserted", voyage.notice)
+
+    def test_the_chance_may_not_come_up(self):
+        voyage = crewed()
+        voyage.morale = 49.0
+        voyage.random = Quiet(0.9)
+        landfall(voyage)
+        self.assertEqual(voyage.crew, MARKAB.crew_max)
+
+    def test_at_a_quarter_or_below_they_take_cargo_and_coins(self):
+        voyage = crewed()
+        spices = GOODS["spices"]
+        voyage.hold.wares[spices], voyage.hold.paid[spices] = 10, 100.0
+        voyage.morale = 20.0
+        voyage.random = Quiet(0.0)  # one deserter
+        voyage.random.choices = lambda population, weights: [population[weights.index(max(weights))]]
+        coins = voyage.hold.coins
+        landfall(voyage)
+        self.assertEqual(voyage.crew, MARKAB.crew_max - 1)
+        self.assertEqual(voyage.hold.wares[spices], 10 - MORALE["steal_bales"])
+        self.assertAlmostEqual(voyage.hold.paid[spices], 10.0 * (10 - MORALE["steal_bales"]))
+        self.assertEqual(coins - voyage.hold.coins, MORALE["steal_coins"])
+        self.assertIn("taking", voyage.notice)
+        self.assertEqual(ledger.shown(voyage)[-1]["title"], "Deserters robbed you")
+
+
+class Mutiny(unittest.TestCase):
+    def test_at_nothing_the_crew_takes_the_ship_and_leaves_you_the_raft(self):
+        voyage = at_sea(crewed())
+        voyage.officers = [standard("first mate")]
+        voyage.hold.wares[GOODS["spices"]] = 10
+        voyage.stores["ale"] = 4
+        coins = voyage.hold.coins
+        voyage.morale = 1.0
+        voyage.dishearten(5)
+        self.assertIs(voyage.vessel, RAFT)
+        self.assertEqual((voyage.crew, voyage.officers, voyage.hold.cargo, voyage.stores), (0, [], 0, {}))
+        self.assertEqual(voyage.hold.coins, coins)  # your purse stays with you
+        self.assertEqual(voyage.hold.supplies[FOOD], 5)  # a few days' food and water
+        self.assertEqual(voyage.hold.cargo_limit, RAFT.cargo)
+        self.assertIn("Mutiny", voyage.notice)
+        self.assertEqual(ledger.shown(voyage)[-1]["title"], "Lost the markab to mutiny")
+
+    def test_unpaid_too_long_the_crew_mutinies_in_port(self):
+        voyage = crewed()
+        voyage.hold.coins = 0
+        days = 0
+        while voyage.vessel is not RAFT and days < 20:
+            voyage.new_day()
+            days += 1
+        self.assertIs(voyage.vessel, RAFT)
+        self.assertEqual(days, 3)  # a full crew unpaid three dawns running
+        self.assertIn("quay at Jeddah", voyage.notice)
+
+    def test_the_log_warns_as_heart_falls(self):
+        voyage = crewed()
+        voyage.morale = 52.0
+        voyage.dishearten(4)
+        self.assertIn("grumbles", voyage.notice)
+        voyage.morale = 27.0
+        voyage.dishearten(4)
+        self.assertIn("help themselves", voyage.notice)
+
+
+class ThePlate(unittest.TestCase):
+    def test_the_plate_warns_as_heart_falls(self):
+        import ui
+        voyage = crewed()
+        for morale, words in ((60, ""), (45, "Crew discontent  ·  Pay and feed them well"),
+                              (20, "Crew sullen  ·  Deserters will rob you"), (8, "Mutiny brewing  ·  Pay them, feed them")):
+            voyage.morale = morale
+            self.assertEqual(ui.trouble_note(voyage) or ui.caution_note(voyage), words)
+
+
+class Saved(unittest.TestCase):
+    def test_morale_is_saved(self):
+        voyage = crewed()
+        voyage.morale, voyage.short_hours, voyage.short_day = 33.5, 12.0, True
+        voyage.tots["ale"] = 0.4
+        restored = save.to_voyage(save.voyage(voyage))
+        self.assertEqual((restored.morale, restored.short_hours, restored.short_day, restored.tots),
+                         (33.5, 12.0, True, {"ale": 0.4}))
+
+
+if __name__ == "__main__":
+    unittest.main()

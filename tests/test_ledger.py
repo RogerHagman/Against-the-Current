@@ -115,14 +115,10 @@ class WrittenEachDawn(unittest.TestCase):
 
 
 class Marks(unittest.TestCase):
-    def test_a_ship_bought_and_a_bookkeeper_hired_and_gone(self):
+    def test_a_ship_bought_and_a_bookkeeper_hired(self):
         voyage = with_cargo(skilled=True)
         self.assertEqual([entry["kind"] for entry in ledger.shown(voyage)], ["ship", "ledger"])
         self.assertEqual(ledger.shown(voyage)[0]["title"], "Bought a jalba")
-        voyage.hold.coins = 0
-        voyage.day += 1
-        voyage.new_day()  # unpaid at dawn
-        self.assertEqual(ledger.shown(voyage)[-1]["title"], "Your bookkeeper went ashore")
 
     def test_a_sale_is_marked_once_it_makes_or_loses_enough_and_lots_add_up(self):
         voyage = docked_at("Jeddah", coins=200000)
@@ -347,6 +343,7 @@ class TheLog(unittest.TestCase):
 
     def written(self, entries=60):
         voyage = with_cargo(skilled=False)
+        voyage.said.clear()  # what setting her up said is not this log's
         log = ui.ShipLog()
         for index in range(entries):
             voyage.hours = 6 + index * 1.7
@@ -400,6 +397,7 @@ class TheNews(unittest.TestCase):
 
     def test_the_log_keeps_to_your_ship_and_the_news_keeps_the_rest(self):
         voyage = with_cargo(skilled=False)
+        voyage.said.clear()
         log = ui.ShipLog()
         voyage.notice = "Anchor raised."
         log.watch(voyage)
@@ -412,6 +410,18 @@ class TheNews(unittest.TestCase):
         log.watch(voyage)
         self.assertEqual([words for _, words in log.entries], ["2 unpaid sailors deserted.", "Anchor raised."])
         self.assertEqual([tag for _, tag, _ in voyage.news], ["news", "ventures"])
+
+    def test_two_notices_in_one_step_both_reach_the_log(self):
+        voyage = with_cargo(skilled=False)
+        voyage.said.clear()
+        log = ui.ShipLog()
+        voyage.notice = "Your purse couldn't pay the crew at dawn: 3 unpaid sailors deserted."
+        voyage.notice = "She's overpressed, heeling hard and sagging to leeward. Take in a reef (Down)."
+        log.watch(voyage)  # once a frame, after both
+        self.assertEqual([words for _, words in log.entries][::-1], [
+            "Your purse couldn't pay the crew at dawn: 3 unpaid sailors deserted.",
+            "She's overpressed, heeling hard and sagging to leeward. Take in a reef (Down)."])
+        self.assertEqual(voyage.said, [])
 
     def test_rumours_and_trade_secrets_are_filed_as_news(self):
         voyage = docked_at("Jeddah")
@@ -463,7 +473,7 @@ class TheNews(unittest.TestCase):
         self.assertTrue(heard[0].startswith("A sailor from"))
         self.assertFalse(any(line in heard for line in voyage.post))
         port.tab = [key for key, _ in port.tabs].index("bank")
-        self.assertEqual(port.heard(voyage), voyage.post)
+        self.assertEqual(port.heard(voyage), voyage.post[::-1])  # newest first
         port.tab = [key for key, _ in port.tabs].index("market")
         self.assertEqual(port.talk_tonight(voyage), [])
 
