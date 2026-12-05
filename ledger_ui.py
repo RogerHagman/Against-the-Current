@@ -10,6 +10,9 @@ to a captain who can read its market (a bookkeeper aboard); anyone else sees wha
 The right page draws your net worth day by day, from the worth the voyage writes each dawn, with a mark on
 the line for each thing that moved it (ledger.mark). Point at a mark, or step through them with Up and Down,
 to read it in the strip under the line. Below that: what a day at sea costs, and how long the purse lasts.
+
+Tab, Left or Right, or a click on its tab, turns to the Investments page: the counting house's books and
+your shares sea by sea on the left, and every ship you hold shares in, in any sea, on the right.
 """
 import re
 
@@ -27,6 +30,8 @@ PAD = 70  # a page's margin
 MOST_WARES, MOST_SHARES = 5, 3  # rows of each before the rest are summed in one, room allowing
 FEWEST_WARES = 2  # a crowded page sums the wares down to this many rows before it sums the shares
 ROW, NOTED, WARE_ROW = 52, 78, 44  # heights: a row, a row with a note under it, a ware's row
+PAGES = ("Assets", "Investments")  # the ledger's tabs, in order
+SHARE_ROW, COLUMN_ROW = 70, 62  # a ship on the Investments page: in one column with her news, or in two
 MEDALLION = 26
 ICONS = {"coins": "coins", "ship": "hull", "ledger": "ledger", "wreck": "wreck"}
 AMOUNT = re.compile(r"([+\-−])\d")  # a signed sum in a mark's words: + is green, - red
@@ -60,7 +65,7 @@ def assets_height(reckoning, wares, shares):
         height += WARE_ROW * (wares + (wares < len(reckoning.wares))) + 10
     held = sorted(reckoning.shares, key=lambda entry: -entry[2])
     height += sum(NOTED if venture.last else ROW for venture, _, _ in held[:shares])
-    height += ROW * (shares < len(held))
+    height += NOTED * (shares < len(held))  # the line for the rest, with its note
     if reckoning.debt:
         height += 4 + 42 + 12 + NOTED
     return height
@@ -91,6 +96,15 @@ def fit_assets(reckoning, room):
     return wares, shares
 
 
+def shorten(font, words, width):
+    """Words cut to fit a width: whole parts between dots dropped from the end first, then letters."""
+    while font.size(words)[0] > width and "  ·  " in words:
+        words = words.rsplit("  ·  ", 1)[0]
+    while font.size(words)[0] > width and len(words) > 1:
+        words = words[:-2] + "…"
+    return words
+
+
 def coins(value):
     return ui.short_coins(value) if abs(value) >= 100_000 else f"{value:,}"
 
@@ -100,6 +114,8 @@ class LedgerPanel:
         self.desk = desk
         self.fonts = desk.fonts
         self.open = False
+        self.page = PAGES[0]
+        self.tabs = []  # (rect, page) of each tab drawn, for the mouse
         self.chosen = None  # the mark read in the strip, by its place among the shown marks; None: the latest
         self.spots = []  # (centre, index) of each mark drawn, for the mouse
         self.icons = {kind: desk.icons[name] if name in desk.icons else ui.make_icon(name)
@@ -122,16 +138,26 @@ class LedgerPanel:
         self.open = not self.open
         self.chosen = None
 
+    def turn(self, step=1):
+        self.page = PAGES[(PAGES.index(self.page) + step) % len(PAGES)]
+
     def handle_key(self, event, voyage):
+        if event.key in (pygame.K_TAB, pygame.K_RIGHT, pygame.K_LEFT):
+            self.turn(-1 if event.key == pygame.K_LEFT else 1)
+            return
         marks = ledger.shown(voyage)
-        if not marks or event.key not in (pygame.K_UP, pygame.K_DOWN):
+        if self.page != "Assets" or not marks or event.key not in (pygame.K_UP, pygame.K_DOWN):
             return
         current = len(marks) - 1 if self.chosen is None else min(self.chosen, len(marks) - 1)
         step = -1 if event.key == pygame.K_UP else 1
         self.chosen = max(0, min(len(marks) - 1, current + step))
 
     def handle_click(self, position):
-        """A click on a mark chooses it; a click outside the book shuts it."""
+        """A click on a tab turns to its page, and on a mark chooses it; a click outside the book shuts it."""
+        for tab, page in self.tabs:
+            if tab.collidepoint(position):
+                self.page = page
+                return
         if not self.rect().collidepoint(position):
             self.open = False
             return
@@ -167,20 +193,34 @@ class LedgerPanel:
             canvas.blit(shade, (left.right - 1 - step, left.y))
             canvas.blit(shade, (right.x + step, right.y))
         pygame.draw.rect(canvas, WOOD_DARK, (left.right, left.y, 12, left.height))
-        self.draw_tab(canvas, book, "Assets")
+        self.draw_tabs(canvas, book)
 
         reckoning = ledger.reckon(voyage)
-        self.draw_assets(canvas, left, voyage, reckoning)
-        self.draw_worth(canvas, right, voyage, reckoning, cursor)
-        text(canvas, self.fonts["small"], "Up / Down choose a mark   ·   L or Esc closes the ledger",
-             (book.centerx, book.bottom - 2), BRASS_LIGHT, "midtop")
+        if self.page == "Assets":
+            self.spots = []
+            self.draw_assets(canvas, left, voyage, reckoning)
+            self.draw_worth(canvas, right, voyage, reckoning, cursor)
+            hint = "Up / Down choose a mark   ·   Tab turns the page   ·   L or Esc closes the ledger"
+        else:
+            self.spots = []
+            self.draw_investments(canvas, left, voyage, reckoning)
+            self.draw_shares(canvas, right, voyage)
+            hint = "Tab turns the page   ·   L or Esc closes the ledger"
+        text(canvas, self.fonts["small"], hint, (book.centerx, book.bottom - 2), BRASS_LIGHT, "midtop")
 
-    def draw_tab(self, canvas, book, name):
-        label = self.fonts["heading"].render(name, True, PARCHMENT)
-        tab = pygame.Rect(book.x + 90, book.y - 52, label.get_width() + 48, 68)
-        pygame.draw.rect(canvas, RUBRIC, tab, border_top_left_radius=8, border_top_right_radius=8)
-        pygame.draw.rect(canvas, WOOD_DARK, tab, 3, border_top_left_radius=8, border_top_right_radius=8)
-        canvas.blit(label, label.get_rect(center=(tab.centerx, tab.y + 30)))
+    def draw_tabs(self, canvas, book):
+        """The tabs along the top of the book: the open page's red, the others brown."""
+        self.tabs = []
+        x = book.x + 90
+        for page in PAGES:
+            label = self.fonts["heading"].render(page, True, PARCHMENT if page == self.page else BRASS_LIGHT)
+            tab = pygame.Rect(x, book.y - 52, label.get_width() + 48, 68)
+            colour = RUBRIC if page == self.page else WOOD
+            pygame.draw.rect(canvas, colour, tab, border_top_left_radius=8, border_top_right_radius=8)
+            pygame.draw.rect(canvas, WOOD_DARK, tab, 3, border_top_left_radius=8, border_top_right_radius=8)
+            canvas.blit(label, label.get_rect(center=(tab.centerx, tab.y + 30)))
+            self.tabs.append((tab, page))
+            x = tab.right + 12
 
     # --- the left page: what you own and owe
     def draw_assets(self, canvas, page, voyage, reckoning):
@@ -262,7 +302,8 @@ class LedgerPanel:
         rest = shares[most_shares:]
         if rest:
             ships = f"{len(rest)} more ships" if most_shares else f"{len(rest)} ships"
-            y = row(y, f"Shares in {ships}", f"{sum(value for _, _, value in rest):,}")
+            y = row(y, f"Shares in {ships}", f"{sum(value for _, _, value in rest):,}",
+                    "Each one is on the Investments page (Tab)")
         if reckoning.debt:
             y += 4
             text(canvas, fonts["heading"], "What you owe", (L, y), INK_SOFT)
@@ -294,6 +335,103 @@ class LedgerPanel:
                  GREEN_INK if change > 0 else RUBRIC if change < 0 else INK_SOFT, "midright")
             text(canvas, fonts["small"], f"{ware.fetch:,}", (R, middle), INK, "midright")
         return y + 44
+
+    # --- the Investments page: the house's books and your shares by sea on the left, ship by ship on the right
+    def draw_investments(self, canvas, page, voyage, reckoning):
+        fonts = self.fonts
+        L, R = page.x + PAD, page.right - PAD
+        y = page.y + 56
+        where = f"in {voyage.docked.name}" if voyage.docked else "at sea"
+        day, _ = ui.clock(voyage.hours)
+        text(canvas, fonts["heading"], f"{day}  ·  {where}", (L, y), RUBRIC)
+        y += 36
+        text(canvas, fonts["market_title"], "Your investments", (L - 4, y))
+        y += 92
+
+        def heading(y, words):
+            text(canvas, fonts["heading"], words, (L, y), INK_SOFT)
+            pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y + 42), (R, y + 42), 2)
+            return y + 54
+
+        def row(y, label, value, note=None, colour=INK):
+            text(canvas, fonts["bold"], label, (L, y), INK)
+            text(canvas, fonts["body"], value, (R, y), colour, "topright")
+            if note:
+                text(canvas, fonts["small"], note, (L, y + 36), INK_SOFT)
+            return y + (NOTED if note else ROW)
+
+        y = heading(y, "At the counting house")
+        y = row(y, "Deposit", f"{reckoning.deposit:,}",
+                f"Earning {ledger.DEPOSIT_RATE * 100:g}% a day" if reckoning.deposit else "Nothing laid by")
+        if reckoning.debt:
+            y = row(y, "Loan", f"−{reckoning.debt:,}", f"Growing {ledger.LOAN_RATE * 100:g}% a day", RUBRIC)
+        holdings = ledger.holdings(voyage)
+        shares_value = sum(holding.value for holding in holdings)
+        y = row(y, "Your shares", f"{shares_value:,}",
+                f"{sum(holding.held for holding in holdings)} shares in {len(holdings)} "
+                f"ship{'s' * (len(holdings) != 1)}, at what the house would pay now" if holdings
+                else "You hold no shares yet")
+        y += 18
+        y = heading(y, "Sea by sea")
+        for sea, ships, held, value in ledger.by_sea(voyage):
+            note = (f"Shares in {held} of its {ships} ships" if held
+                    else f"None of its {ships} ships: buy at one of its counting houses")
+            y = row(y, sea.name, f"{value:,}" if held else "—", note, INK if held else INK_SOFT)
+        y += 8
+        pygame.draw.line(canvas, INK, (L, y), (R, y), 3)
+        y += 18
+        invested = reckoning.deposit + shares_value - reckoning.debt
+        text(canvas, fonts["market_title"], "In all", (L - 4, y))
+        text(canvas, fonts["market_title"], f"{invested:,}", (R, y), GREEN_INK if invested >= 0 else RUBRIC,
+             "topright")
+
+    def draw_shares(self, canvas, page, voyage):
+        """Every ship you hold shares in, in any sea: one column with each ship's news while they fit, two
+        columns without it past that, and the last place summing the rest if even those are full."""
+        fonts = self.fonts
+        L, R = page.x + PAD, page.right - PAD
+        y = page.y + 56
+        text(canvas, fonts["heading"], "Your shares, ship by ship", (L, y), RUBRIC)
+        y += 54
+        pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
+        y += 14
+        holdings = ledger.holdings(voyage)
+        if not holdings:
+            for line in ("Every sea's merchant ships sell shares in their",
+                         "ventures at its counting houses. When one comes in,",
+                         "most of her profit is paid into your account."):
+                text(canvas, fonts["italic"], line, (L, y), INK_SOFT)
+                y += 44
+            return
+        room = page.bottom - 40 - y
+        if len(holdings) * SHARE_ROW <= room:  # one column, each ship with her news under her
+            for holding in holdings:
+                venture = holding.venture
+                text(canvas, fonts["bold"], venture.name, (L, y), INK)
+                text(canvas, fonts["small"], f"{holding.held} of {venture.shares} shares", (L + 560, y + 6), INK_SOFT,
+                     "topright")
+                text(canvas, fonts["body"], f"{holding.value:,}", (R, y), INK, "topright")
+                note = f"{holding.sea.name if holding.sea else '?'}  ·  {venture.last}  ·  {venture.prices()[1]} a share"
+                text(canvas, fonts["small"], shorten(fonts["small"], note, R - L), (L, y + 36), INK_SOFT)
+                y += SHARE_ROW
+            return
+        # Two columns, each ship with her shares and sea under her; past that the last place sums the rest.
+        width = (R - L - 48) // 2
+        fit = room // COLUMN_ROW
+        shown = holdings if len(holdings) <= 2 * fit else holdings[:2 * fit - 1]
+        for index, holding in enumerate(shown):
+            x, top = L + (index // fit) * (width + 48), y + (index % fit) * COLUMN_ROW
+            venture = holding.venture
+            text(canvas, fonts["bold"], shorten(fonts["bold"], venture.name, width - 110), (x, top), INK)
+            text(canvas, fonts["body"], f"{holding.value:,}", (x + width, top), INK, "topright")
+            note = f"{holding.held} of {venture.shares} shares  ·  {holding.sea.name if holding.sea else '?'}"
+            text(canvas, fonts["small"], shorten(fonts["small"], note, width), (x, top + 34), INK_SOFT)
+        rest = holdings[len(shown):]
+        if rest:
+            x, top = L + width + 48, y + (fit - 1) * COLUMN_ROW
+            text(canvas, fonts["bold"], f"and {len(rest)} more", (x, top), INK_SOFT)
+            text(canvas, fonts["body"], f"{sum(holding.value for holding in rest):,}", (x + width, top), INK,
+                 "topright")
 
     # --- the right page: worth day by day, its marks, and a day's costs
     def draw_worth(self, canvas, page, voyage, reckoning, cursor):
