@@ -5,11 +5,13 @@ then rows with up to two actions each. Up and Down choose a row, B and S take it
 1-4 pick the lot size and Shift takes all; Left and Right (or Tab) change tabs.
 """
 from dataclasses import dataclass, field
+from functools import partial
 
 import pygame
 from pygame import Vector2
 
 import market_art
+from chandler_art import chandlery
 import north_art
 import port_art
 from market import GLUTTED, WANTED, WARES
@@ -43,8 +45,9 @@ LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
 LEDGER_PITCH = 34  # from one realm's line of the report to the next
 BUTTON_X = (640, 836)  # the two action buttons' offsets within a row
 # The scene painted beside each tab, by the sea's style.
-SCENES = {"levant": {"market": market_art.stall, **port_art.SCENES}, "north": north_art.SCENES,
-          "south": north_art.SOUTH_SCENES}
+SCENES = {"levant": {"market": market_art.stall, **port_art.SCENES, "chandler": partial(chandlery, look="levant")},
+          "north": {**north_art.SCENES, "chandler": partial(chandlery, look="north")},
+          "south": {**north_art.SOUTH_SCENES, "chandler": partial(chandlery, look="south")}}
 
 
 @dataclass
@@ -103,27 +106,6 @@ def rare_word(voyage, port):
     if refused:
         lines.append(f"And keep that {refused[0].called} out of sight. No one here will touch it.")
     return lines
-
-
-def chandler_scene(stall):
-    """The chandler's: the market's scene with ship's stores heaped before it, casks, a coil of rope and a
-    lantern, until the shop has a scene of its own."""
-    art = pygame.Surface((stall.get_width() // PIXEL, stall.get_height() // PIXEL), pygame.SRCALPHA)
-    ground = art.get_height() - 8
-    for x, rise in ((18, 0), (36, 0), (27, 13), (100, 0)):  # casks, three in a pile and one apart
-        body = pygame.Rect(x, ground - 16 - rise, 16, 16)
-        pygame.draw.ellipse(art, (124, 84, 48), body)
-        pygame.draw.ellipse(art, (90, 58, 32), body, 2)
-        for hoop in (body.y + 4, body.bottom - 5):
-            pygame.draw.line(art, (60, 44, 34), (body.x + 2, hoop), (body.right - 3, hoop))
-    for radius, colour in ((11, (176, 146, 92)), (8, (150, 120, 76)), (5, (196, 168, 112)), (2, (120, 92, 58))):
-        pygame.draw.circle(art, colour, (70, ground - 6), radius)  # a coil of rope
-    pygame.draw.rect(art, (60, 44, 34), (122, ground - 22, 8, 12))  # a lantern
-    pygame.draw.rect(art, (236, 196, 96), (124, ground - 20, 4, 7))
-    pygame.draw.line(art, (60, 44, 34), (126, ground - 22), (126, ground - 26))
-    image = stall.copy()
-    image.blit(pygame.transform.scale(art, stall.get_size()), (0, 0))
-    return image
 
 
 class PortScreen:
@@ -576,9 +558,7 @@ class PortScreen:
         """The painted scene for a tab. The chancery is a counting house's room hung with the banners of the
         realms its letters come from: banners, nation keys."""
         if (key, port) not in self.scenes:
-            if key == "chandler":
-                self.scenes[key, port] = chandler_scene(SCENES[style]["market"](SCENE_SIZE, port))
-            elif key == "chancery":
+            if key == "chancery":
                 image = SCENES[style]["bank"](SCENE_SIZE, port).copy()
                 pygame.draw.rect(image, WOOD_DARK, (12, 18, SCENE_SIZE[0] - 24, 6))
                 gap = (SCENE_SIZE[0] - 24) / max(1, len(banners))
