@@ -6,7 +6,7 @@ from pygame import Vector2
 
 from market import SALT, WATER
 from sailing import MAX_HULL, Voyage, load_chart
-from vessels import (JALBA, MARKAB, RAFT, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE, SIGNING_FEE, SUNBUQ, crew_factor,
+from vessels import (BALINGER, CARAVEL, JALBA, MARKAB, RAFT, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE, SIGNING_FEE, SUNBUQ, crew_factor,
                      polar, trade_in)
 
 CHART = load_chart()
@@ -222,6 +222,68 @@ class Amenities(unittest.TestCase):
         voyage.buy_vessel(COG)
         self.assertIs(voyage.vessel, COG)
 
+
+
+class SmallBoats(unittest.TestCase):
+    """A færing in the north and a fishing caravel in the south: the step up from the raft, a run or two of trade
+    away, before a balinger or a caravel."""
+
+    def test_every_european_yard_builds_a_small_boat_the_raft_can_trade_up_to(self):
+        from market import Hold
+        from seas import SEAS
+        from vessels import FAERING, PESCAREZA
+        boats = {"narrow_seas": FAERING, "baltic": FAERING, "biscay": PESCAREZA, "iberia": PESCAREZA}
+        from port_ui import ROWS
+        for sea in SEAS:
+            for port in sea.ports:
+                self.assertLessEqual(len(port.shipwright) + 3, ROWS, port.name)  # with lumber, repair and registry
+                if port.shipwright and sea.key in boats:
+                    cheapest = min(port.shipwright, key=lambda vessel: vessel.price)
+                    self.assertIs(cheapest, boats[sea.key], port.name)
+        for boat in (FAERING, PESCAREZA):
+            self.assertGreater(boat.price, Hold().coins, boat.name)  # not bought off the beach: trade first
+            self.assertEqual(boat.crew_min, 2, boat.name)
+            self.assertTrue(all(boat.price * 1.5 < ship.price and boat.cargo < ship.cargo
+                                for ship in (SUNBUQ, BALINGER, CARAVEL)), boat.name)
+
+    def test_a_small_boat_sails_nearly_as_well_as_the_ship_she_leads_to(self):
+        # The raft keeps up only while someone paddles; under sail the boats come close to the bigger ships
+        # they lead to, but they need a reef sooner.
+        from tests.test_weather import OPEN_SEA, at_sea
+        from vessels import FAERING, PESCAREZA
+
+        def speed(voyage, heading, wind):
+            voyage.chart, voyage.heading = OPEN_SEA, heading
+            voyage.velocity.update(0, 0)
+            voyage.set_wind(Vector2(wind, 0))
+            for _ in range(300):
+                voyage.position = Vector2(21, 21)  # held in open water
+                voyage.update(1 / 30, 0, False, False)
+            return voyage.velocity.length()
+
+        raft = docked()
+        raft.docked, raft.anchored = None, False
+        drifting = speed(raft, 90, 1.0)
+        for boat, bigger in ((FAERING, BALINGER), (PESCAREZA, CARAVEL)):
+            for heading in (0, 90):
+                small, big = speed(at_sea(boat), heading, 0.9), speed(at_sea(bigger), heading, 0.9)
+                self.assertTrue(0.8 * big < small < big, (boat.name, heading))
+            self.assertGreater(speed(at_sea(boat), 90, 1.0), drifting * 2, boat.name)
+            self.assertLess(boat.carries, bigger.carries, boat.name)
+
+    def test_off_the_raft_into_a_faering_in_london(self):
+        from seas import NARROW_SEAS
+        from vessels import FAERING
+        chart = load_chart(NARROW_SEAS)
+        voyage = Voyage(chart, Random(4))
+        voyage.position = chart.ports[[port.name for port in chart.ports].index("London")].position
+        voyage.toggle_dock()
+        voyage.hold.coins = FAERING.price
+        voyage.buy_vessel(FAERING)
+        self.assertIs(voyage.vessel, FAERING)
+        self.assertEqual(voyage.hold.coins, 0)  # the raft fetches nothing in trade
+        self.assertEqual(voyage.hold.cargo_limit, FAERING.cargo)
+        self.assertIn("hire them at the inn", voyage.notice)
 
 
 class Seas(unittest.TestCase):

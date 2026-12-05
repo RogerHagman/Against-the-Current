@@ -4,6 +4,17 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.20.0 — 2026-12-05: Two small boats
+
+### Playing
+
+- **Two small boats between the raft and a ship:** the **færing**, a Norse four-oared boat with a small square sail, in every yard of the Narrow Seas and the Baltic, and the **fishing caravel** (caravela pescareza), the one-lateen boat the caravel grew from, in every yard of Biscay and Iberia. Each costs 1,500–1,600 coins, a run or two of trade from the raft, holds 22 bales and 22 stores, and needs two hands (room for four). She sails at about nine-tenths of a balinger's or a caravel's speed and needs a reef sooner, and has no berth for an officer.
+
+### Under the hood
+
+- **Ships:** `faering` and `pescareza` in `data/ships.toml`, `shipyard.py` and the `shipwright` lists in `data/ports.toml`; `FAERING` and `PESCAREZA` in `vessels.py`.
+- **Tests:** the small boats in `tests/test_ships.py`. 226 tests.
+
 ## 0.19.0 — 2026-12-05: A living rig
 
 ### Playing

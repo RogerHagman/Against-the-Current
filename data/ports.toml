@@ -114,7 +114,7 @@ sailors = 34
 faith = "christian"
 nation = "england"
 population = 40000
-shipwright = ["balinger", "cog"]
+shipwright = ["faering", "balinger", "cog"]
 landmarks = ["church", "crane"]
 town = { radius = 15, colours = "brick", tower = "spire", houses = "gabled" }
 label_offset = [-40, -56]
@@ -127,7 +127,7 @@ sailors = 26
 faith = "christian"
 nation = "flanders"
 population = 45000
-shipwright = ["cog", "hulk"]
+shipwright = ["faering", "cog", "hulk"]
 landmarks = ["church", "crane"]
 town = { radius = 14, colours = [[132, 58, 42], [204, 176, 136], [84, 58, 40]], tower = "spire", houses = "gabled" }
 label_offset = [70, 46]
@@ -140,7 +140,7 @@ sailors = 20
 faith = "christian"
 nation = "england"
 population = 3000
-shipwright = ["balinger", "cog"]
+shipwright = ["faering", "balinger", "cog"]
 landmarks = ["church"]
 town = { radius = 11, colours = "brick", tower = "spire", houses = "gabled" }
 label_offset = [-130, 30]
@@ -167,7 +167,7 @@ sailors = 16
 faith = "christian"
 nation = "france"
 population = 4000
-shipwright = ["balinger", "cog"]
+shipwright = ["faering", "balinger", "cog"]
 landmarks = ["church"]
 town = { radius = 10, colours = [[96, 84, 72], [206, 184, 146], [90, 62, 44]], tower = "spire", houses = "gabled" }
 label_offset = [0, 52]
@@ -180,7 +180,7 @@ sailors = 24
 faith = "christian"
 nation = "hanse"
 population = 15000
-shipwright = ["cog", "hulk"]
+shipwright = ["faering", "cog", "hulk"]
 landmarks = ["church", "crane"]
 town = { radius = 13, colours = [[140, 56, 40], [186, 150, 112], [80, 54, 38]], tower = "spire", houses = "gabled" }
 label_offset = [-110, 20]
@@ -193,7 +193,7 @@ sailors = 18
 faith = "christian"
 nation = "england"
 population = 10000
-shipwright = ["balinger", "cog"]
+shipwright = ["faering", "balinger", "cog"]
 amenities = ["market", "shipwright", "inn"]
 landmarks = ["church"]
 town = { radius = 11, colours = "brick", tower = "spire", houses = "gabled" }
@@ -210,7 +210,7 @@ sailors = 32
 faith = "christian"
 nation = "hanse"
 population = 20000
-shipwright = ["cog", "hulk"]
+shipwright = ["faering", "cog", "hulk"]
 landmarks = ["church", "crane"]
 town = { radius = 15, colours = "hanse", tower = "spire", houses = "gabled" }
 label_offset = [-90, 40]
@@ -223,7 +223,7 @@ sailors = 20
 faith = "christian"
 nation = "denmark"
 population = 3000
-shipwright = ["balinger", "cog"]
+shipwright = ["faering", "balinger", "cog"]
 landmarks = ["church", "castle"]
 town = { radius = 11, colours = [[132, 62, 46], [200, 176, 136], [88, 60, 42]], tower = "spire", houses = "gabled" }
 label_offset = [110, 0]
@@ -236,7 +236,7 @@ sailors = 22
 faith = "christian"
 nation = "hanse"
 population = 8000
-shipwright = ["cog"]
+shipwright = ["faering", "cog"]
 landmarks = ["church"]
 town = { radius = 12, colours = [[140, 70, 50], [214, 200, 170], [90, 64, 44]], tower = "spire", houses = "gabled" }
 label_offset = [-90, 30]
@@ -249,7 +249,7 @@ sailors = 24
 faith = "christian"
 nation = "teutonic"
 population = 10000
-shipwright = ["cog", "hulk"]
+shipwright = ["faering", "cog", "hulk"]
 landmarks = ["church", "crane"]
 town = { radius = 13, colours = "hanse", tower = "spire", houses = "gabled" }
 label_offset = [0, 52]
@@ -262,7 +262,7 @@ sailors = 16
 faith = "christian"
 nation = "hanse"
 population = 8000
-shipwright = ["cog"]
+shipwright = ["faering", "cog"]
 landmarks = ["church"]
 town = { radius = 11, colours = "hanse", tower = "spire", houses = "gabled" }
 label_offset = [-70, 40]
@@ -275,7 +275,7 @@ sailors = 18
 faith = "christian"
 nation = "sweden"
 population = 5000
-shipwright = ["balinger", "cog"]
+shipwright = ["faering", "balinger", "cog"]
 landmarks = ["church", "castle"]
 town = { radius = 11, colours = [[150, 76, 54], [204, 184, 150], [92, 66, 46]], tower = "spire", houses = "gabled" }
 label_offset = [0, -52]
@@ -288,7 +288,7 @@ sailors = 12
 faith = "christian"
 nation = "sweden"
 population = 3000
-shipwright = ["balinger"]
+shipwright = ["faering", "balinger"]
 amenities = ["market", "shipwright", "inn"]
 landmarks = ["castle"]
 town = { radius = 9, colours = [[140, 66, 48], [204, 184, 150], [88, 62, 44]], tower = "spire", houses = "gabled" }
@@ -305,7 +305,7 @@ sailors = 22
 faith = "christian"
 nation = "brittany"
 population = 12000
-shipwright = ["balinger", "cog"]
+shipwright = ["pescareza", "balinger", "cog"]
 landmarks = ["church", "castle"]
 town = { radius = 12, colours = "brick", tower = "spire", houses = "gabled" }
 label_offset = [30, -50]
@@ -318,7 +318,7 @@ sailors = 22
 faith = "christian"
 nation = "france"
 population = 10000
-shipwright = ["balinger", "cog"]
+shipwright = ["pescareza", "balinger", "cog"]
 landmarks = ["church", "castle"]
 town = { radius = 11, colours = [[150, 80, 56], [214, 200, 168], [92, 66, 46]], tower = "spire", houses = "gabled" }
 label_offset = [120, 10]
@@ -331,7 +331,7 @@ sailors = 26
 faith = "christian"
 nation = "england"
 population = 30000
-shipwright = ["cog"]
+shipwright = ["pescareza", "cog"]
 landmarks = ["church", "crane"]
 town = { radius = 14, colours = [[150, 80, 56], [214, 196, 160], [92, 66, 46]], tower = "spire", houses = "gabled" }
 label_offset = [-100, 20]
@@ -344,7 +344,7 @@ sailors = 18
 faith = "christian"
 nation = "england"
 population = 10000
-shipwright = ["balinger", "cog"]
+shipwright = ["pescareza", "balinger", "cog"]
 landmarks = ["church"]
 town = { radius = 10, colours = [[150, 80, 56], [222, 210, 182], [92, 66, 46]], tower = "spire", houses = "gabled" }
 label_offset = [-100, 0]
@@ -357,7 +357,7 @@ sailors = 18
 faith = "christian"
 nation = "castile"
 population = 3000
-shipwright = ["balinger", "cog", "nef"]
+shipwright = ["pescareza", "balinger", "cog", "nef"]
 amenities = ["market", "shipwright", "inn"]
 landmarks = ["church"]
 town = { radius = 10, colours = "spanish", tower = "spire", houses = "gabled" }
@@ -371,7 +371,7 @@ sailors = 14
 faith = "christian"
 nation = "castile"
 population = 5000
-shipwright = ["balinger", "caravel"]
+shipwright = ["pescareza", "balinger", "caravel"]
 landmarks = ["church", "castle"]
 town = { radius = 10, colours = "spanish", tower = "spire", houses = "gabled" }
 label_offset = [0, -56]
@@ -384,7 +384,7 @@ sailors = 16
 faith = "christian"
 nation = "portugal"
 population = 8000
-shipwright = ["caravel", "balinger"]
+shipwright = ["pescareza", "caravel", "balinger"]
 landmarks = ["church"]
 town = { radius = 11, colours = "spanish", tower = "spire", houses = "gabled" }
 label_offset = [110, 20]
@@ -400,7 +400,7 @@ sailors = 28
 faith = "christian"
 nation = "portugal"
 population = 35000
-shipwright = ["caravel", "nef"]
+shipwright = ["pescareza", "caravel", "nef"]
 landmarks = ["church", "castle"]
 town = { radius = 14, colours = "white", tower = "spire", houses = "flat" }
 label_offset = [-110, 10]
@@ -413,7 +413,7 @@ sailors = 12
 faith = "christian"
 nation = "portugal"
 population = 3000
-shipwright = ["caravel"]
+shipwright = ["pescareza", "caravel"]
 amenities = ["market", "shipwright", "inn"]
 landmarks = ["church"]
 town = { radius = 9, colours = "white", tower = "spire", houses = "flat" }
@@ -427,7 +427,7 @@ sailors = 28
 faith = "christian"
 nation = "castile"
 population = 25000
-shipwright = ["nef", "caravel"]
+shipwright = ["pescareza", "nef", "caravel"]
 landmarks = ["church", "castle"]
 town = { radius = 15, colours = "white", tower = "spire", houses = "flat" }
 label_offset = [110, 0]
@@ -440,7 +440,7 @@ sailors = 18
 faith = "islam"
 nation = "marinids"
 population = 20000
-shipwright = ["caravel"]
+shipwright = ["pescareza", "caravel"]
 landmarks = ["mosque", "castle"]
 look = "levant"
 town = { radius = 11, colours = "moorish", tower = "minaret", houses = "flat" }
@@ -454,7 +454,7 @@ sailors = 20
 faith = "islam"
 nation = "granada"
 population = 20000
-shipwright = ["caravel"]
+shipwright = ["pescareza", "caravel"]
 landmarks = ["mosque", "castle"]
 look = "levant"
 town = { radius = 12, colours = "moorish", tower = "minaret", houses = "flat" }
@@ -468,7 +468,7 @@ sailors = 12
 faith = "christian"
 nation = "castile"
 population = 4000
-shipwright = ["caravel"]
+shipwright = ["pescareza", "caravel"]
 amenities = ["market", "shipwright", "inn"]
 landmarks = ["church", "castle"]
 town = { radius = 10, colours = "white", tower = "spire", houses = "flat" }
@@ -482,7 +482,7 @@ sailors = 16
 faith = "islam"
 nation = "marinids"
 population = 15000
-shipwright = ["caravel"]
+shipwright = ["pescareza", "caravel"]
 landmarks = ["mosque"]
 look = "levant"
 town = { radius = 11, colours = "moorish", tower = "minaret", houses = "flat" }
