@@ -217,10 +217,15 @@ class Hold:
     cargo_limit: int = CARGO_LIMIT
     supply_limit: int = SUPPLY_LIMIT
     paid: dict[Product, float] = field(default_factory=lambda: dict.fromkeys(WARES, 0.0))  # cost of what's aboard
+    # Jobs taken at the guildhall (contracts.py): bales carried for others, which take room but aren't yours,
+    # and your own bales promised to a guild, which can't be sold. Both are set by sailing.Voyage.sync_hold.
+    freight: int = 0
+    reserved: dict[Product, int] = field(default_factory=dict)
 
     @property
     def cargo(self):
-        return sum(self.wares.values())
+        """Bales in the hold: your wares, and the freight you carry for others."""
+        return sum(self.wares.values()) + self.freight
 
     def average_cost(self, product):
         """What the wares of this kind aboard cost you, on average, per unit."""
@@ -247,6 +252,8 @@ class Hold:
             return "Provisions are for the voyage."
         if not self.wares[product]:
             return f"You don't have any {product.name.lower()} to sell."
+        if self.wares[product] <= self.reserved.get(product, 0):
+            return f"The rest of your {product.called} is promised to a guild."
         return ""
 
     def buy(self, product, listing, quantity=1):
@@ -305,7 +312,7 @@ class Hold:
     def quote(self, product, listing, quantity, buying, walk=1.0, tax=0.0):
         """How many units an order would fill, and for how many coins in all, without trading."""
         trial_hold = Hold(self.coins, dict(self.supplies), dict(self.wares), self.cargo_limit, self.supply_limit,
-                          dict(self.paid))
+                          dict(self.paid), self.freight, dict(self.reserved))
         trial_listing = replace(listing)
         before = trial_hold.coins
         trial_hold.trade(product, trial_listing, quantity, buying, walk, tax)

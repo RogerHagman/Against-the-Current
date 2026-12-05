@@ -5,7 +5,7 @@ Frames, icons and dials are drawn as pixel art at one third of screen
 resolution and enlarged 3x, so they share the chart's pixel grid. Text is
 set in EB Garamond at full resolution, like ink on parchment.
 """
-from math import ceil
+from math import ceil, cos, pi, sin
 from random import Random
 
 import pygame
@@ -909,6 +909,62 @@ def draw_course(surface, ship, *marks):
             pygame.draw.circle(surface, PARCHMENT, centre, 8)
             number = font.render(str(index + 1), True, INK)
             surface.blit(number, number.get_rect(center=(centre[0], centre[1] + 1)))
+
+
+# The wreck's flotsam, drifting away from her in a trail that thins as it spreads, as offsets from her centre
+# in pixels: planks (dx, dy, length, slant in degrees), casks (dx, dy, radius), and white foam on the sea.
+WRECK_PLANKS = ((-30, 24, 20, 25), (-48, 36, 16, -30), (-24, 44, 12, -55), (-64, 50, 18, 70), (-44, 60, 10, 5),
+                (-84, 68, 14, 20), (-104, 84, 10, -40), (32, -18, 14, 40), (14, 36, 10, 80), (-70, 30, 8, -15))
+WRECK_CASKS = ((-40, 12, 7), (-58, 62, 6), (-30, 64, 5), (34, 8, 5), (-92, 54, 4), (-78, 86, 5))
+WRECK_FOAM = ((-34, 34), (-56, 48), (-76, 62), (-96, 76), (-18, 18), (20, 12))
+
+
+def wreck_loop():
+    """The red ring round a wreck as a chartmaker inks it by hand: a little lopsided and wobbling, and
+    carried on past where it began, the end overlapping the start, as offsets in pixels."""
+    points = []
+    for step in range(49):
+        turn = step / 44 * 2 * pi + 0.6  # a little over a full turn
+        reach = 27 + 3 * sin(2 * turn + 1.1) + 1.5 * sin(5 * turn) + step * 0.12
+        points.append((reach * 1.12 * cos(turn), reach * 0.94 * sin(turn)))
+    return tuple(points)
+
+
+WRECK_LOOP = wreck_loop()
+
+
+def draw_wreck(surface, point):
+    """A wreck you've taken a rescue for, on the chart: her hull half sunk with a broken mast and a torn sail,
+    in a red ring, with planks, casks and foam spread about her on the sea."""
+    x, y = round(point[0]), round(point[1])
+    for dx, dy in WRECK_FOAM:  # the sea breaking on what's left of her
+        pygame.draw.arc(surface, PARCHMENT, (x + dx - 10, y + dy - 4, 20, 9), 0.3, 2.8, 3)
+    for dx, dy, length, slant in WRECK_PLANKS:
+        half = Vector2(length / 2, 0).rotate(slant)
+        ends = (x + dx - half.x, y + dy - half.y), (x + dx + half.x, y + dy + half.y)
+        pygame.draw.line(surface, INK, *ends, 7)
+        pygame.draw.line(surface, WOOD_LIGHT, *ends, 3)
+    for dx, dy, size in WRECK_CASKS:
+        pygame.draw.circle(surface, INK, (x + dx, y + dy), size)
+        pygame.draw.circle(surface, WOOD_LIGHT, (x + dx, y + dy), size - 2)
+        pygame.draw.line(surface, INK, (x + dx - size + 2, y + dy), (x + dx + size - 2, y + dy), 2)  # its hoop
+    loop = [(x + dx, y + dy) for dx, dy in WRECK_LOOP]
+    for colour, width in ((INK, 7), (RUBRIC, 3)):  # each stroke's joints rounded, as a pen would leave them
+        pygame.draw.lines(surface, colour, False, loop, width)
+        for joint in loop:
+            pygame.draw.circle(surface, colour, joint, width // 2)
+    # Her hull, heeled over and down by the stern, the sea washing over her waist.
+    hull = [(x - 18, y + 2), (x + 16, y - 6), (x + 19, y + 1), (x + 8, y + 11), (x - 12, y + 12)]
+    pygame.draw.polygon(surface, INK, hull)
+    pygame.draw.polygon(surface, WOOD, [(px + (1 if px < x else -1), py + (1 if py < y else -1)) for px, py in hull])
+    pygame.draw.line(surface, WOOD_LIGHT, (x - 14, y + 4), (x + 14, y - 3), 2)  # her gunwale
+    pygame.draw.line(surface, PARCHMENT, (x - 16, y + 12), (x + 6, y + 13), 3)  # foam along her side
+    # The mast, snapped and leaning, with what's left of the sail.
+    pygame.draw.line(surface, INK, (x - 2, y + 2), (x - 12, y - 20), 6)
+    pygame.draw.line(surface, WOOD_LIGHT, (x - 2, y + 1), (x - 11, y - 18), 2)
+    sail = [(x - 11, y - 18), (x + 6, y - 14), (x - 1, y - 6), (x + 3, y - 2), (x - 6, y - 4)]
+    pygame.draw.polygon(surface, PARCHMENT, sail)
+    pygame.draw.polygon(surface, INK, sail, 2)
 
 
 def draw_portrait(canvas, art, box, wind, trim, frame, flag=None):

@@ -26,10 +26,12 @@ import re
 
 import pygame
 
+import contracts
 import ledger
 import ui
 from market import SUPPLIES
 from nations import NATIONS, percent
+from seas import NATION_OF
 from officers import FIGHTING, JOBS, SKILL_INFO, SKILLS, TOP
 from sailing import LEADERSHIP, MORALE, NEWS_TAGS
 from ui import (BRASS, BRASS_DARK, BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
@@ -40,7 +42,7 @@ PAD = 70  # a page's margin
 MOST_WARES, MOST_SHARES = 5, 3  # rows of each before the rest are summed in one, room allowing
 FEWEST_WARES = 2  # a crowded page sums the wares down to this many rows before it sums the shares
 ROW, NOTED, WARE_ROW = 52, 78, 44  # heights: a row, a row with a note under it, a ware's row
-PAGES = ("Assets", "Investments", "Crew", "Log", "News")  # the ledger's tabs, in order
+PAGES = ("Assets", "Investments", "Crew", "Jobs", "Log", "News")  # the ledger's tabs, in order
 FILTERS = (None, "news", "ventures", "rumour", "secret")  # the News page's filters, on keys 1 to 5
 FILTER_NAMES = {None: "All", "news": "News", "ventures": "Ventures", "rumour": "Rumours", "secret": "Trade secrets"}
 TAG_COLOURS = {"news": INK, "ventures": GREEN_INK, "rumour": WIND_BLUE, "secret": RUBRIC}
@@ -254,6 +256,11 @@ class LedgerPanel:
             self.spots = []
             self.draw_skills(canvas, left, voyage)
             self.draw_officers(canvas, right, voyage)
+            hint = "Tab turns the page   ·   L or Esc closes the ledger"
+        elif self.page == "Jobs":
+            self.spots = []
+            self.draw_jobs(canvas, left, voyage)
+            self.draw_names(canvas, right, voyage)
             hint = "Tab turns the page   ·   L or Esc closes the ledger"
         else:
             self.spots = []
@@ -602,6 +609,95 @@ class LedgerPanel:
             text(canvas, fonts["italic"], "Buy a ship at a shipwright to carry officers.", (L, y + 22), INK_FAINT,
                  "midleft")
         self.draw_morale(canvas, page, voyage)
+
+    # --- the Jobs page: the jobs in hand on the left, your name with each realm on the right
+    def draw_jobs(self, canvas, page, voyage):
+        """Every job in hand: what it is and for whom, where it ends, the days left, and what it pays now."""
+        fonts = self.fonts
+        L, R = page.x + PAD, page.right - PAD
+        y = page.y + 56
+        most = contracts.RULES["most_in_hand"]
+        text(canvas, fonts["heading"], f"{len(voyage.jobs)} of {most} jobs in hand", (L, y), RUBRIC)
+        y += 36
+        text(canvas, fonts["market_title"], "Your jobs", (L - 4, y))
+        y += 92
+        pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
+        y += 18
+        for job in voyage.jobs:
+            icon = self.desk.icons[job.icon]
+            canvas.blit(icon, icon.get_rect(midleft=(L, y + 22)))
+            late = job.late(voyage.day)
+            left = job.days_left(voyage.day)
+            when = (f"{late} day{'s' * (late != 1)} late" if late else "due today" if left == 1
+                    else f"{left} days left")
+            room = R - L - 64 - fonts["body"].size(when)[0] - 30
+            text(canvas, fonts["bold"], shorten(fonts["bold"], f"{job.name}: {job.what()}", room), (L + 64, y + 22),
+                 INK, "midleft")
+            text(canvas, fonts["body"], when, (R, y + 22), RUBRIC if late or left == 1 else INK, "midright")
+            where = (f"For {job.issuer}, posted at {job.origin}" if job.kind != "rescue" or job.aboard
+                     else f"For {job.issuer}: sail to the wreck marked on the chart")
+            text(canvas, fonts["italic"], where, (L + 64, y + 62), INK_SOFT, "midleft")
+            text(canvas, fonts["small"], f"Pays {job.pay(voyage.day):,} more if done today  ·  "
+                 f"{job.advance:,} paid in advance  ·  broken, {job.advance + job.forfeit:,}",
+                 (L + 64, y + 100), INK, "midleft")
+            y += 140
+            pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
+            y += 18
+        if not voyage.jobs:
+            text(canvas, fonts["italic"], "No jobs in hand. Every port's guildhall posts work: freight, guild orders,",
+                 (L, y + 22), INK_FAINT, "midleft")
+            text(canvas, fonts["italic"], "envoys to carry and rescues at sea.", (L, y + 56), INK_FAINT, "midleft")
+        rules = contracts.RULES
+        y = page.bottom - 150
+        pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
+        hint = (f"A job pays {round(rules['advance'] * 100)}% when you take it and the rest when it's done. Each day "
+                f"late costs {round(rules['late_cut'] * 100)}% of the fee; {rules['give_up']} days late, or lost with "
+                "the ship, it is broken, and you owe the advance back and a forfeit. Freight's forfeit is the goods' "
+                "worth, and what is left of them is yours.")
+        for index, line in enumerate(ui.wrap(fonts["small"], hint, R - L)[:4]):
+            text(canvas, fonts["small"], line, (L, y + 16 + index * 30), INK_SOFT)
+
+    def draw_names(self, canvas, page, voyage):
+        """Your name with each realm whose guildhalls you have worked for, or that you lie in, with the jobs
+        kept and broken for it."""
+        fonts = self.fonts
+        L, R = page.x + PAD, page.right - PAD
+        y = page.y + 56
+        text(canvas, fonts["heading"], "Kept, broken, and what they make of you", (L, y), RUBRIC)
+        y += 36
+        text(canvas, fonts["market_title"], "Your name", (L - 4, y))
+        y += 92
+        realms = list(dict.fromkeys([*voyage.job_record, *(realm for realm, points in voyage.names.items() if points),
+                                     *([NATION_OF[voyage.docked.name]] if voyage.docked else [])]))
+        realms = [realm for realm in realms if realm in NATIONS]
+        text(canvas, fonts["small"], "Realm", (L, y), INK_SOFT)
+        text(canvas, fonts["small"], "Kept", (L + 560, y), INK_SOFT, "topright")
+        text(canvas, fonts["small"], "Broken", (L + 700, y), INK_SOFT, "topright")
+        text(canvas, fonts["small"], "Your name", (R, y), INK_SOFT, "topright")
+        y += 40
+        pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
+        y += 14
+        for realm in realms:
+            kept, broken = voyage.job_record.get(realm, [0, 0])
+            points = voyage.name_with(realm)
+            middle = y + 22
+            text(canvas, fonts["bold"], NATIONS[realm].called, (L, middle), INK, "midleft")
+            text(canvas, fonts["body"], str(kept), (L + 560, middle), INK, "midright")
+            text(canvas, fonts["body"], str(broken), (L + 700, middle), RUBRIC if broken else INK, "midright")
+            word = contracts.standing_word(points)
+            text(canvas, fonts["body"], word, (R, middle),
+                 RUBRIC if points < -0.5 else GREEN_INK if points > 1 else INK_SOFT, "midright")
+            y += ROW
+        if not realms:
+            text(canvas, fonts["italic"], "No realm knows you yet.", (L, y + 22), INK_FAINT, "midleft")
+        rules = contracts.RULES
+        y = page.bottom - 150
+        pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
+        hint = ("A job kept raises your name with the realm whose port posted it; one broken lowers it twice as "
+                "far, and it eases back as the days pass. A good name shows you more jobs and better pay "
+                f"({round(rules['name_pay'] * 100)}% a step); a realm that shuns you posts you nothing.")
+        for index, line in enumerate(ui.wrap(fonts["small"], hint, R - L)[:4]):
+            text(canvas, fonts["small"], line, (L, y + 16 + index * 30), INK_SOFT)
 
     def draw_morale(self, canvas, page, voyage):
         """The crew's heart, at the foot of the officers' page: how it stands, and what moves it."""

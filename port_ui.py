@@ -17,6 +17,7 @@ import port_art
 from market import GLUTTED, WANTED, WARES
 from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image, percent
 from officers import JOBS, SKILL_INFO
+import contracts
 from sailing import AWNING, GOSSIP_PRICE, STORES
 from rations_ui import easing
 from trades import TRADES
@@ -33,16 +34,18 @@ ROWS = 9  # a market's food, water and up to seven wares
 PITCH = 74  # from one row to the next
 YARD_PORTRAIT_HEIGHT = 290  # the most room the yard's picture of a ship takes
 TABS = (("market", "Market"), ("chandler", "Chandler"), ("shipwright", "Shipwright"), ("inn", "Inn"),
-        ("bank", "Counting house"), ("chancery", "Chancery"))
+        ("bank", "Counting house"), ("chancery", "Chancery"), ("guildhall", "Guildhall"))
 TITLES = {"market": "The market of", "chandler": "The ship chandler of", "shipwright": "The shipwrights of",
-          "chancery": "The chancery of"}  # the inn and bank are named by the sea
+          "chancery": "The chancery of", "guildhall": "The guildhall of"}  # the inn and bank are named by the sea
+GUILDHALL_TITLES = {"levant": "The wakala of"}  # the merchants' agency house of the Red Sea's ports
 # Lot sizes: what each chip moves, per tab. None takes as much as possible.
 LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "chandler": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "shipwright": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "inn": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "bank": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
-        "chancery": ()}  # the report is bought whole
+        "chancery": (),  # the report is bought whole
+        "guildhall": ()}  # a job is taken whole
 LEDGER_PITCH = 34  # from one realm's line of the report to the next
 BUTTON_X = (640, 836)  # the two action buttons' offsets within a row
 # The scene painted beside each tab, by the sea's style.
@@ -157,7 +160,8 @@ class PortScreen:
         if voyage.docked is None:
             return
         amenities = voyage.sea.port(voyage.docked.name).amenities
-        tabs = tuple(tab for tab in TABS if tab[0] in amenities)
+        # Every port with a market has a guildhall, where its merchants and guilds post their jobs.
+        tabs = tuple(tab for tab in TABS if tab[0] in amenities or (tab[0] == "guildhall" and "market" in amenities))
         if tabs != self.tabs:
             key = self.key
             self.tabs = tabs
@@ -166,6 +170,8 @@ class PortScreen:
             self.lot = max(0, min(self.lot, len(LOTS[self.key]) - 1))
 
     def title(self, voyage):
+        if self.key == "guildhall":
+            return GUILDHALL_TITLES.get(voyage.sea.look(voyage.docked.name), TITLES["guildhall"])
         return {"inn": voyage.sea.inn, "bank": voyage.sea.house}.get(self.key) or TITLES[self.key]
 
     # --- what each tab shows
@@ -313,6 +319,54 @@ class PortScreen:
                              Button(str(sell), held > 0)), "", f"{held} / {venture.shares}"))
         return rows
 
+    @staticmethod
+    def guildhall_jobs(voyage):
+        """The guildhall's rows as (kind, job): your jobs in hand, then those posted here, as many as the rows
+        hold."""
+        hand = [("hand", job) for job in voyage.jobs]
+        posted = [("posted", job) for job in voyage.job_offers()]
+        return (hand + posted)[:ROWS]
+
+    @staticmethod
+    def when(voyage, job, kind):
+        """How long a job allows, or has left."""
+        if kind == "posted":
+            return f"{job.days} day{'s' * (job.days != 1)}"
+        late = job.late(voyage.day)
+        if late:
+            return f"{late} late"
+        left = job.days_left(voyage.day)
+        return "due today" if left == 1 else f"{left} left"
+
+    @staticmethod
+    def fitted(what, after, font, width):
+        """A job's words and its days, the words cut short to fit the width."""
+        while font.size(what + after)[0] > width and len(what) > 1:
+            what = what[:-2].rstrip(" ,") + "…"
+        return what + after
+
+    def guildhall_rows(self, voyage, ventures):
+        fonts, rows = self.fonts, []
+        port = voyage.docked.name
+        for kind, job in self.guildhall_jobs(voyage):
+            words = self.fitted(job.brief(), f"  ·  {self.when(voyage, job, kind)}", fonts["small"],
+                                BUTTON_X[0] - 262 - 16)
+            colour = RUBRIC if kind == "hand" and job.late(voyage.day) else INK if kind == "hand" else INK_SOFT
+            cells = [(262, words, fonts["small"], colour)]
+            if kind == "hand":
+                here = job.destination == port and (job.kind != "rescue" or job.aboard)
+                buttons = (Button("Hand over", here and (job.kind != "supply"
+                                                         or voyage.hold.wares.get(job.product, 0) >= job.bales), False)
+                           if job.destination == port else None, Button("Give up", True, False))
+                rows.append(Row(job.icon, job.name, cells, buttons, "", f"{job.pay(voyage.day) + job.advance:,}"))
+            else:
+                rows.append(Row(job.icon, job.name, cells, (Button("Take", not voyage.job_blocker(job), False), None),
+                                f"{job.advance:,} now", f"{job.fee:,}"))
+        if not rows:
+            rows.append(Row("ledger", "No work", [(262, "nothing posted for you here this week", fonts["italic"],
+                                                   INK_SOFT)], (None, None)))
+        return rows
+
     def chancery_rows(self, voyage, ventures):
         price = NATION_RULES["report_price"]
         report = voyage.report
@@ -347,7 +401,9 @@ class PortScreen:
                 "inn": ((70, "Hands and officers"), (262, "Tonight"), (665, "Hire"), (861, "Dismiss"), (1070, "Aboard")),
                 "bank": ((70, "Account"), (262, "Terms, or news of the ship"), (665, "In / Buy"),
                          (861, "Out / Sell"), (1070, "Yours")),
-                "chancery": ((70, "Letters"), (262, "Covering"), (665, "Buy"), (1070, "Yours"))}[self.key]
+                "chancery": ((70, "Letters"), (262, "Covering"), (665, "Buy"), (1070, "Yours")),
+                "guildhall": ((70, "Job"), (262, "What, where, and the days it allows"), (665, "Take / Hand over"),
+                              (861, "Give up"), (1070, "Pays"))}[self.key]
 
     def greeting(self, voyage, ventures):
         port = voyage.docked.name
@@ -370,12 +426,32 @@ class PortScreen:
                     else "The yard's quiet tonight; every sailor in town has found a berth.",
                     f"Each signs for {SIGNING_FEE} coins and wants {SAILOR_WAGE} a day, paid at dawn.",
                     self.officers_word(voyage)]
+        if self.key == "guildhall":
+            return self.guildhall_word(voyage)
         if self.key == "chancery":
             return ["The clerks copy every letter that comes in from the courts of the world.",
                     f"For {NATION_RULES['report_price']} coins they'll read you how every realm's treasury "
                     "stands, what its customs take, and the latest news of it."]
         return ["The house keeps your account in every port of the sea.",
                 f"Shares pay out when a ship comes in. The house will lend you up to {voyage.credit_limit():,}."]
+
+    @staticmethod
+    def guildhall_word(voyage):
+        """What the guildhall's clerk says: who posts work here, and what your name is worth with the realm."""
+        port = voyage.docked.name
+        nation = NATIONS[NATION_OF[port]]
+        name = voyage.name_with(nation.key)
+        levant = voyage.sea.look(port) == "levant"
+        first = ("The brokers of the wakala match merchants' bales, the sultan's envoys and the harbour's errands "
+                 "to ships." if levant else
+                 "Merchants post their freight here, the guilds their orders, the crown its envoys, and the "
+                 "harbour master his rescues.")
+        if name <= contracts.RULES["shunned"]:
+            return [first, f"Your name is mud with {nation.name}. No one here will trust you with a job."]
+        record = voyage.job_record.get(nation.key, [0, 0])
+        kept = f" You have kept {record[0]} and broken {record[1]} for its people." if any(record) else ""
+        return [first, f"With {nation.name} your name is {contracts.standing_word(name)}.{kept}",
+                "A job pays a share now and the rest when it's done. Late, it pays less; broken, you owe a forfeit."]
 
     @staticmethod
     def officers_word(voyage):
@@ -539,6 +615,20 @@ class PortScreen:
             if len(voyage.officers) >= voyage.vessel.officers:
                 return f"{person.name}, {person.job}: {knows} Your {voyage.ship_name} has no officer's berth free."
             return f"{person.name}, {person.job}: {knows} Whoever knows a skill best aboard does that work."
+        if key == "guildhall":
+            jobs = self.guildhall_jobs(voyage)
+            if focus >= len(jobs):
+                return "Come back next week, when the guildhall posts new work."
+            kind, job = jobs[focus]
+            if kind == "posted":
+                blocker = voyage.job_blocker(job)
+                return (f"{job.terms()} {job.days} days; pays {job.fee:,}, {job.advance:,} of it now. "
+                        f"Broken, it costs you {job.advance + job.forfeit:,}." + (f" {blocker}" if blocker else ""))
+            late, left = job.late(voyage.day), job.days_left(voyage.day)
+            when = (f"{late} day{'s' * (late != 1)} late" if late else "Due today" if left == 1
+                    else f"{left} days left")
+            return (f"{job.terms()} {when}; pays {job.pay(voyage.day):,} more "
+                    f"if done today. Given up, it costs you {job.advance + job.forfeit:,}.")
         if key == "chancery":
             report = voyage.report
             if report is None:
@@ -599,6 +689,16 @@ class PortScreen:
         elif key == "chancery":
             if index == 0 and not which:
                 voyage.buy_report()
+        elif key == "guildhall":
+            jobs = self.guildhall_jobs(voyage)
+            if index < len(jobs):
+                kind, job = jobs[index]
+                if kind == "posted" and not which:
+                    voyage.take_job(job)
+                elif kind == "hand" and which:
+                    voyage.give_up_job(job)
+                elif kind == "hand":
+                    voyage.deliver(job)
         elif key == "bank":
             if index == 0:
                 (voyage.withdraw if which else voyage.deposit)(quantity)
@@ -669,9 +769,28 @@ class PortScreen:
                     image.blit(flag, (x, 24))
                     pygame.draw.rect(image, INK, (x - 2, 22, flag.get_width() + 4, flag.get_height() + 4), 2)
                 self.scenes[key, port] = image
+            elif key == "guildhall":
+                self.scenes[key, port] = self.notice_board(SCENES[style]["bank"](SCENE_SIZE, port).copy())
             else:
                 self.scenes[key, port] = SCENES[style][key](SCENE_SIZE, port)
         return self.scenes[key, port]
+
+    @staticmethod
+    def notice_board(image):
+        """The guildhall: a counting room with a board of posted jobs on its wall, papers pinned askew."""
+        board = pygame.Rect(SCENE_SIZE[0] - 188, 40, 160, 132)
+        pygame.draw.rect(image, WOOD_DARK, board.inflate(12, 12))
+        pygame.draw.rect(image, WOOD, board)
+        papers = ((10, 10, 42, 52), (60, 6, 38, 46), (106, 14, 44, 40), (16, 70, 46, 50), (70, 60, 40, 56),
+                  (114, 64, 36, 44))
+        for x, y, width, height in papers:
+            paper = pygame.Rect(board.x + x, board.y + y, width, height)
+            pygame.draw.rect(image, PARCHMENT, paper)
+            pygame.draw.rect(image, INK_SOFT, paper, 2)
+            for line in range(paper.y + 10, paper.bottom - 6, 8):
+                pygame.draw.line(image, INK_FAINT, (paper.x + 6, line), (paper.right - 6, line), 2)
+            pygame.draw.rect(image, RUBRIC, (paper.centerx - 3, paper.y - 2, 6, 6))  # the seal or pin
+        return image
 
     def draw(self, canvas, voyage, ventures, cursor):
         fonts, desk = self.fonts, self.desk

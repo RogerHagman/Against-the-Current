@@ -27,6 +27,7 @@ from random import Random
 
 from pygame import Vector2
 
+import contracts
 import fortunes
 import trades
 from __version__ import __version__
@@ -210,6 +211,10 @@ CODECS = {
     "letters": (lambda letters: [list(entry) for entry in letters], lambda letters: [tuple(entry) for entry in letters]),
     "unheard": (lambda unheard: [list(entry) for entry in unheard], lambda unheard: [tuple(entry) for entry in unheard]),
     "hailed": (dict, dict),
+    "jobs": (lambda jobs: [job.saved() for job in jobs], lambda saved: [contracts.Job.restored(entry) for entry in saved]),
+    "jobs_taken": (list, list), "names": (dict, dict),
+    "job_record": (lambda record: {realm: list(tally) for realm, tally in record.items()},
+                   lambda record: {realm: list(tally) for realm, tally in record.items()}),
     "stores": (dict, dict), "store_time": (dict, dict), "rations": (dict, dict), "tots": (dict, dict),
     "trades": (lambda value: {port: dict(levels) for port, levels in value.items()},
                lambda value: {port: dict(levels) for port, levels in value.items()}),
@@ -262,6 +267,7 @@ def to_voyage(data):
     restored.officers = restored.officers[:restored.vessel.officers]
     if "captain" not in data and data.get("skills"):
         restored.captain.set_level("trade", max(data["skills"].values()))
+    restored.sync_hold()  # the freight aboard and the bales promised follow from the jobs in hand
     restored.day = data.get("day", int(restored.hours // HOURS_PER_DAY))
     restored.docked = find_port(data["docked"])
     restored.visited = {find_port(ref) for ref in data["visited"]}
