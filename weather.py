@@ -1,9 +1,9 @@
-"""The weather: each sea's climate, spells of wind, gusts, and what the wind asks of a ship's rig.
+"""The weather: each sea's climate, spells of wind, gusts, what the wind asks of a ship's rig, and the sky and the air.
 
 The numbers are data, in data/weather.toml, which explains them.
 """
 from dataclasses import dataclass
-from math import atan2, degrees, exp, radians, sin, sqrt
+from math import atan2, cos, degrees, exp, pi, radians, sin, sqrt
 
 from pygame import Vector2
 
@@ -28,11 +28,82 @@ class Climate:
     gusts: float
     gales: float
     storms: float
+    temperature: float  # °C, the day through
+    swing: float  # how much warmer the afternoon is than the small hours
 
 
 CLIMATES = {key: Climate(float(sea["from"]), float(sea["spread"]), float(sea["strength"]), float(sea["variability"]),
-                         float(sea["gusts"]), float(sea["gales"]), float(sea["storms"]))
+                         float(sea["gusts"]), float(sea["gales"]), float(sea["storms"]), float(sea["temperature"]),
+                         float(sea["swing"]))
             for key, sea in WEATHER["seas"].items()}
+SKY = WEATHER["sky"]
+WARMTH = WEATHER["warmth"]
+
+
+def ramp(low, high, value):
+    """0 below low, 1 above high, easing between."""
+    if value <= low:
+        return 0.0
+    if value >= high:
+        return 1.0
+    share = (value - low) / (high - low)
+    return share * share * (3 - 2 * share)
+
+
+@dataclass(frozen=True)
+class Sky:
+    name: str  # "Fair", "Squalls of rain"
+    icon: str  # its icon in ui.ICON_ROWS
+    rain: float  # 0 dry to 1 a downpour
+    gloom: float  # how far the light is darkened, 0 to SKY["gloom"]
+    dust: bool = False  # a warm sea's gale blows dust, not rain
+    lightning: bool = False
+
+
+def sky(strength, warm, hour):
+    """The sky over a sea, warm or not, in a wind of this strength at this hour of the day. Its rain follows
+    the same rule as the rain the ship's audio plays: squalls in a cold sea's gale, a downpour in any storm."""
+    night = hour >= SKY["night"][0] or hour < SKY["night"][1]
+    downpour = ramp(STORM - 0.25, STORM, strength)
+    squalls = 0.0 if warm else ramp(GALE - 0.2, GALE, strength) * (1 - downpour)
+    gale = ramp(GALE - 0.2, GALE, strength)
+    gloom = SKY["gloom"] * max(downpour, gale * 0.5)
+    if strength >= STORM - 0.25:
+        return Sky("Storm", "storm", downpour, gloom, lightning=True)
+    if strength >= GALE - 0.2:
+        if warm:
+            return Sky("Blowing dust", "haze", 0.0, gloom, dust=True)
+        return Sky("Squalls of rain", "rain", squalls, gloom)
+    if strength >= SKY["overcast"]:
+        return Sky("Overcast", "cloud", 0.0, 0.0)
+    if strength >= SKY["cloudy"]:
+        return Sky("Fair, some cloud", "moon_cloud" if night else "sun_cloud", 0.0, 0.0)
+    return Sky("Clear" if night else "Fair", "moon" if night else "sun", 0.0, 0.0)
+
+
+def air(climate, hour, strength, rain=0.0):
+    """The air in °C: the sea's warmth, warmest in the afternoon and coolest in the small hours, cooled by a
+    strong wind and by rain."""
+    daily = cos((hour - SKY["warmest"]) / 24 * 2 * pi) * climate.swing / 2
+    chill = SKY["wind_chill"] * max(0.0, strength - 1.0) + SKY["rain_chill"] * rain
+    return climate.temperature + daily - chill
+
+
+def temperature(climate, hour, strength, rain=0.0):
+    """The air in whole °C, as the title bar shows it."""
+    return round(air(climate, hour, strength, rain))
+
+
+def exposure(celsius):
+    """How far the air lies beyond the comfortable range: (degrees of heat, degrees of cold), one of them 0."""
+    low, high = WARMTH["comfortable"]
+    return max(0.0, celsius - high), max(0.0, low - celsius)
+
+
+def severity(degrees):
+    """How hard the air bites at so many degrees past the comfortable range: worse with each degree than the
+    last, so the far ends are far worse than the near ones."""
+    return degrees * (1 + degrees / WARMTH["bite"])
 
 
 CARDINALS = ("E", "SE", "S", "SW", "W", "NW", "N", "NE")

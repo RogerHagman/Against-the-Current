@@ -7,7 +7,7 @@ import pygame
 
 import save
 from market import GOODS, SALT, new_markets, with_customs
-from nations import (ALIEN, FLAG_SIZE, NATIONS, PEOPLE, RULES, UPKEEP, Crown, flag_image, income, pennant,
+from nations import (ALIEN, BANK, FLAG_SIZE, NATIONS, PEOPLE, RULES, UPKEEP, Crown, flag_image, income, pennant,
                      standing, trade_left)
 from sailing import PortTraffic, Voyage, load_chart
 from seas import BISCAY, NARROW_SEAS, NATION_OF, PORTS, RED_SEA, SEAS
@@ -203,10 +203,20 @@ class YourFlag(unittest.TestCase):
         voyage.flag = "mamluks"
         voyage.crowns["mamluks"].treasury += 123
         voyage.crowns["rasulids"].rate = 0.2
+        voyage.crowns["rasulids"].loan, voyage.crowns["rasulids"].rate_days = 0.025, 7
         restored = save.to_voyage(save.voyage(voyage))
         self.assertEqual(restored.flag, "mamluks")
         self.assertEqual(restored.crowns["mamluks"].treasury, voyage.crowns["mamluks"].treasury)
         self.assertEqual(restored.crowns["rasulids"].rate, 0.2)
+        self.assertEqual((restored.crowns["rasulids"].loan, restored.crowns["rasulids"].rate_days), (0.025, 7))
+
+    def test_a_save_from_before_the_rates_lends_at_each_realms_usual(self):
+        voyage = docked_at("Jeddah")
+        data = save.voyage(voyage)
+        data["crowns"] = {key: state[:6] for key, state in data["crowns"].items()}
+        restored = save.to_voyage(data)
+        self.assertEqual(restored.crowns["mamluks"].loan, NATIONS["mamluks"].loan_rate)
+        self.assertEqual(restored.crowns["mamluks"].deposit, NATIONS["mamluks"].deposit_rate)
 
     def test_a_save_from_before_the_nations_opens_every_crown_it_needs(self):
         voyage = docked_at("Jeddah")
@@ -273,3 +283,64 @@ class Pennants(unittest.TestCase):
 if __name__ == "__main__":
     pygame.init()
     unittest.main()
+
+
+class Rates(unittest.TestCase):
+    """What money costs under each flag: a nation's own lever, pulled at most once in rate_wait days."""
+
+    def crown(self, reserve, trend):
+        crown = Crown.of(NATIONS["england"])
+        crown.treasury = UPKEEP["england"] * reserve
+        crown.history = [crown.treasury - trend]
+        crown.rate_days = BANK["rate_wait"]
+        return crown
+
+    def test_every_realm_lends_dearer_than_it_pays(self):
+        for nation in NATIONS.values():
+            self.assertLess(nation.deposit_rate, nation.loan_rate, nation.key)
+            self.assertTrue(BANK["loan_lowest"] <= nation.loan_rate <= BANK["loan_highest"], nation.key)
+
+    def test_a_short_crown_makes_money_dear_and_a_flush_one_cheap(self):
+        usual = NATIONS["england"]
+        crown = self.crown(RULES["low"] - 5, -1000)
+        self.assertIn("Raised the rate on loans", crown.set_rates("england"))
+        self.assertAlmostEqual(crown.loan, usual.loan_rate + BANK["rate_step"])
+        self.assertAlmostEqual(crown.deposit, usual.deposit_rate + BANK["rate_step"])
+        crown = self.crown(RULES["high"] + 5, 1000)
+        self.assertIn("Lowered the rate on loans", crown.set_rates("england"))
+        self.assertAlmostEqual(crown.loan, usual.loan_rate - BANK["rate_step"])
+
+    def test_it_moves_its_rates_at_most_once_in_the_wait(self):
+        crown = self.crown(RULES["low"] - 5, -1000)
+        crown.set_rates("england")
+        raised = crown.loan
+        for _ in range(BANK["rate_wait"] - 1):
+            crown.rate_days += 1
+            self.assertEqual(crown.set_rates("england"), "")
+        self.assertEqual(crown.loan, raised)
+        crown.rate_days += 1
+        crown.set_rates("england")
+        self.assertGreater(crown.loan, raised)
+
+    def test_in_ordinary_times_the_rates_ease_back_to_the_usual(self):
+        usual = NATIONS["england"]
+        crown = self.crown((RULES["low"] + RULES["high"]) / 2, 0)
+        self.assertEqual(crown.set_rates("england"), "")  # at its usual already: nothing to do
+        crown.loan, crown.deposit = usual.loan_rate + 0.005, usual.deposit_rate + 0.005
+        self.assertIn("back toward", crown.set_rates("england"))
+        self.assertAlmostEqual(crown.loan, usual.loan_rate + 0.004)
+        self.assertEqual(crown.rate_days, 0)
+
+    def test_the_rates_keep_within_their_bounds(self):
+        crown = self.crown(RULES["low"] - 5, -1000)
+        crown.loan = crown.deposit = BANK["loan_highest"]
+        crown.set_rates("england")
+        self.assertEqual(crown.loan, BANK["loan_highest"])
+        self.assertLessEqual(crown.deposit, BANK["deposit_highest"])
+
+    def test_a_crown_takes_the_action_at_dawn_when_it_may(self):
+        crown = self.crown(RULES["low"] - 5, -1000)
+        crown.rate_days = BANK["rate_wait"] - 1
+        news = crown.new_day("england", Quiet())
+        self.assertIn("rate on loans", news)
+        self.assertEqual(crown.rate_days, 0)

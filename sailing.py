@@ -7,20 +7,34 @@ from random import Random
 
 from pygame import Vector2
 
-from bank import LOAN_RATE, Account, Venture
+from bank import DEPOSIT_RATE, LOAN_RATE, Account, Venture
 from gamedata import ECONOMY
 
 SKILLS = ECONOMY["skills"]
 BOOKKEEPER = SKILLS["bookkeeper"]
+SAILING_MASTER = SKILLS["sailing_master"]
+STORES = ECONOMY["stores"]  # the chandler's ship's stores, by key
+DAY_SECONDS = (6, 96)  # the shortest and longest a game day may last, in real seconds ([time] in economy.toml)
+# Game hours that pass in a real second: a day of HOURS_PER_DAY hours lasts day_seconds.
+GAME_SPEED = 24 / max(DAY_SECONDS[0], min(DAY_SECONDS[1], float(ECONOMY["time"]["day_seconds"])))
+STEP_HOURS = 0.05  # the longest a single step of the game runs, so a ship can't skip through a shoal
+RATIONS = ECONOMY["rations"]
+AWNING = ECONOMY["shipyard"]["awning"]
+# The officers a ship can sign on at the inn, in the order the inn lists them: their terms, and what
+# having one aboard opens to you, and what closes when he goes.
+OFFICERS = {"bookkeeper": (BOOKKEEPER, "Every market's books are open to you now.", "the markets' books close to you"),
+            "sailing master": (SAILING_MASTER, "He reads the sky and the water for you, hours ahead of the weather.",
+                               "you read the sky alone again")}
 from market import (DRIFT, RARITY, SPECIALS, SUPPLIES, WARES, Hold, Product, best_ware, new_markets,
                     rare_listing, with_customs)
-from nations import NATIONS, RULES as NATION_RULES, Crown, standing
+from nations import NATIONS, RULES as NATION_RULES, Crown, percent, standing
 import fortunes
 import ledger
 import trades
 from seas import NATION_OF, RED_SEA, SEAS, Sea, neighbour
 from weather import (CLIMATES, GALE, HARBOUR, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
-                     overpressed_drive, press, strength_band, windage, windward)
+                     WARMTH, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
+                     windward)
 from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
                      SIGNING_FEE, VesselClass, crew_factor, polar, trade_in)
 
@@ -40,13 +54,14 @@ MAX_FATIGUE = 100
 SUPPLY_RULES = {good: (good.lasts, good.without) for good in SUPPLIES}
 TURN_RATE = 125.0
 PADDLE_ACCELERATION = 6.4
-# On the compressed chart, a tile represents 0.75 nautical miles and a real second one game hour.
+# On the compressed chart, a tile represents 0.75 nautical miles; speeds are per game hour.
 KNOTS_PER_TILE_PER_SECOND = 0.75
 READ_WATER_SECONDS = 6.0
+READ_WATER_FATIGUE = 8  # reading the water again before you've recovered from the last time
 SKILL_RECOVERY_SECONDS = 12.0
 CALM_CURRENT_SPEED = 0.07
 HOURS_PER_DAY = 24
-AMENITY_NAMES = {"market": "market", "shipwright": "shipyard", "inn": "inn", "bank": "counting house",
+AMENITY_NAMES = {"market": "market", "chandler": "chandler", "shipwright": "shipyard", "inn": "inn", "bank": "counting house",
                  "chancery": "chancery"}
 GOSSIP_PRICE = ECONOMY["crew"]["round_of_drinks"]
 # What reaches you of the world beyond your own ship, kept apart from the ship's log, each line tagged: the
@@ -108,6 +123,15 @@ class Chart:
         return all(self.is_navigable(start.lerp(end, step / steps)) for step in range(1, steps + 1))
 
 
+def game_steps(real_seconds, speed=GAME_SPEED):
+    """The game hours a frame's real seconds make at the game speed, as steps none longer than STEP_HOURS."""
+    hours = real_seconds * speed
+    if hours <= 0:
+        return []
+    count = max(1, ceil(hours / STEP_HOURS - 1e-9))
+    return [hours / count] * count
+
+
 def load_chart(sea=RED_SEA):
     port_names = sea.port_names
     rows = tuple(Path(sea.chart_file).read_text(encoding="utf-8").splitlines())
@@ -166,6 +190,9 @@ class Voyage:
     wind_time: float = 0.0
     wind_goal: Vector2 = None
     wind_mean: Vector2 = None
+    # The spell after this one, as (wind, hours), settled SAILING_MASTER["foresight"] hours before it comes:
+    # a sailing master aboard reads it then.
+    wind_next: tuple | None = None
     gust: float = 0.0
     steady: bool = False  # hold the wind as set_wind left it: no spells, no gusts
     strain: float = 0.0  # how near the rig is to giving way, out of 100
@@ -187,7 +214,7 @@ class Voyage:
     supply_time: dict[Product, float] = field(default_factory=lambda: dict.fromkeys(SUPPLY_RULES, 0.0))
     water_read_time: float = 0.0
     skill_recovery: float = 0.0
-    # Voyage clock in game hours; a real second is one hour. The voyage starts at dawn.
+    # Voyage clock in game hours (GAME_SPEED of them pass in a real second). The voyage starts at dawn.
     hours: float = 6.0
     vessel: VesselClass = RAFT
     crew: int = 0  # sailors besides yourself
@@ -201,6 +228,11 @@ class Voyage:
     # Merchant skill in each trade (data/goods.toml's category). Not yet earned; a bookkeeper lends you his.
     skills: dict[str, int] = field(default_factory=dict)
     officers: list[str] = field(default_factory=list)  # the officers aboard, such as "bookkeeper"
+    # The chandler's stores aboard (STORES), by key: casks of ale, crocks of vinegar, chests of remedies.
+    stores: dict[str, int] = field(default_factory=dict)
+    store_time: dict[str, float] = field(default_factory=dict)  # hours into the unit of each now being issued
+    rations: dict[str, float] = field(default_factory=dict)  # share of a full ration of each, from the menu (P)
+    awning: bool = False  # an awning rigged over her deck against the heat
     # Every port's price level in each trade (trades.py), by port name, for every town in the world.
     trades: dict[str, dict[str, float]] = None
     # How well each port is doing. It sets how many industries stand round the town; trade and investment
@@ -223,7 +255,8 @@ class Voyage:
     population: dict[str, float] = None  # every port's people, by name (fortunes.py)
     news: list = field(default_factory=list)  # (hours, tag, words), newest first: see NEWS_TAGS
     unheard: list = field(default_factory=list)  # (day, words, port), newest first: news nobody has told you yet
-    quay: list = field(default_factory=list)  # what you learned on putting in: the port's news, the house's letters
+    quay: list = field(default_factory=list)  # what you saw on putting in: the port's own news
+    post: list = field(default_factory=list)  # the house's letters collected here, read at the counting house
     letters: list = field(default_factory=list)  # (day, words, port), oldest first: the factors' letters, uncollected
     hailed: dict = field(default_factory=dict)  # each merchant ship's name: the hour you last hailed her
 
@@ -328,7 +361,7 @@ class Voyage:
         if self.docked:
             self.notice = f"Cast off from {self.docked.name}."
             self.docked = None
-            self.quay = []
+            self.quay, self.post = [], []
             self.begun = True
             return
 
@@ -397,14 +430,61 @@ class Voyage:
         return self.crew * SAILOR_WAGE
 
     def ration_hours(self, product):
-        return SUPPLY_RULES[product][0] / self.mouths
+        """How long a unit lasts the ship's company at the ration set: less in heat for water, and in cold
+        for food."""
+        heat, cold = self.bite()
+        thirst = 1 + (WARMTH["heat_water"] * heat if product.key == "water" else 0.0)
+        hunger = 1 + (WARMTH["cold_food"] * cold if product.key == "food" else 0.0)
+        return SUPPLY_RULES[product][0] / self.mouths / thirst / hunger / self.ration(product.key)
+
+    def ration(self, key):
+        """The share of a full ration the crew gets of a provision or a store."""
+        return self.rations.get(key, 1.0)
+
+    def set_ration(self, key, step):
+        """Move a ration a step up (1) or down (-1) the menu's steps."""
+        steps = RATIONS["provisions"] if key in ("food", "water") else RATIONS["extras"]
+        now = self.ration(key)
+        index = min(range(len(steps)), key=lambda at: abs(steps[at] - now))
+        self.rations[key] = steps[max(0, min(len(steps) - 1, index + step))]
+
+    def store_hours(self, key):
+        """How long one unit of a store lasts the ship's company at its ration while it's issued."""
+        ration = self.ration(key)
+        return STORES[key]["lasts"] / self.mouths / ration if ration else float("inf")
+
+    def issuing(self, against):
+        """The stores issued against "heat" or "cold" at their rations, when the air calls for them: those with
+        a ration set and some aboard."""
+        return [key for key, store in STORES.items() if store["against"] == against
+                and self.stores.get(key, 0) > 0 and self.ration(key) > 0]
+
+    def eased(self, against):
+        """The share of the heat's or the cold's bite the crew is spared: by the awning against the heat, and
+        by whatever is issued against either, each sparing its own share of what's left."""
+        left = 1 - AWNING["eases"] if against == "heat" and self.awning else 1.0
+        for key in self.issuing(against):
+            left *= 1 - min(0.9, STORES[key]["eases"] * self.ration(key))
+        return 1 - left
+
+    def bite(self):
+        """How hard the heat and the cold bite the crew now, (heat, cold), after what eases them."""
+        heat, cold = self.exposure()
+        return severity(heat) * (1 - self.eased("heat")), severity(cold) * (1 - self.eased("cold"))
+
+    def rations_rest(self):
+        """Fatigue eased an hour at sea by generous rations of food and water, while there is any."""
+        return RATIONS["generous_rest"] * sum(max(0.0, self.ration(product.key) - 1) for product in SUPPLIES
+                                              if self.hold.supplies[product])
 
     def trim(self, step):
         """Shake out a reef (step 1) or take one in (step -1). The crew needs a moment to do it."""
         if self.failed or not self.vessel.sails:
             return
         sail = max(0, min(len(SAIL_SETTINGS) - 1, self.sail + step))
-        if self.dismasted and sail > 0:
+        if self.alone() and sail > 0:
+            self.notice = "Alone, you can handle her only close-reefed. Sign on hands at an inn."
+        elif self.dismasted and sail > 0:
             self.notice = (f"Dismasted: only a scrap of sail on the stump. R steps a new mast with {self.mast_lumber} "
                            "lumber, or any shipwright fits one.")
         elif sail != self.sail:
@@ -413,8 +493,16 @@ class Voyage:
         elif step < 0:
             self.notice = "She's close-reefed. Drop anchor to stop."
 
+    def alone(self):
+        """Whether you're working a ship that wants a crew with none: you can handle her only close-reefed."""
+        return bool(self.vessel.crew_min) and not self.crew
+
     def handle_sail(self, seconds):
-        """The crew reefs or shakes out toward the order, quicker with a full crew."""
+        """The crew reefs or shakes out toward the order, quicker with a full crew. With no crew, you take
+        her in to a close reef yourself, slowly."""
+        if self.alone() and self.sail:
+            self.sail = 0
+            self.notice = "With no crew, you take her in to a close reef alone. She'll creep, but she'll answer."
         goal = SAIL_SPREAD[self.sail]
         step = SAIL_HANDLING * self.handling() * seconds
         spread = goal if abs(goal - self.spread) <= step else self.spread + step * (1 if goal > self.spread else -1)
@@ -443,13 +531,63 @@ class Voyage:
             return
         climate = CLIMATES[self.sea.key]
         self.wind_time -= hours
+        if self.wind_next is None and self.wind_time <= SAILING_MASTER["foresight"]:
+            self.wind_next = new_spell(self.random, climate)
+            self.foresee_weather()
         if self.wind_time <= 0:
             before = self.wind_goal
-            self.wind_goal, self.wind_time = new_spell(self.random, climate)
+            self.wind_goal, self.wind_time = self.wind_next or new_spell(self.random, climate)
+            self.wind_next = None
             self.announce_weather(before)
         self.wind_mean = ease(self.wind_mean, self.wind_goal, hours)
         self.gust = gust(self.random, self.gust, climate, hours)
         self.wind = self.wind_mean * max(0.0, 1 + self.gust)
+
+    def sky(self):
+        """The sky overhead now (weather.Sky): it follows the wind, without its gusts."""
+        return sky(self.wind_mean.length(), self.sea.warm, self.hours % HOURS_PER_DAY)
+
+    def air(self):
+        """The air, in °C."""
+        return air(CLIMATES[self.sea.key], self.hours % HOURS_PER_DAY, self.wind_mean.length(), self.sky().rain)
+
+    def temperature(self):
+        """The air, in whole °C, as the title bar shows it."""
+        return round(self.air())
+
+    def exposure(self):
+        """Degrees of heat and of cold beyond the comfortable range (weather.WARMTH)."""
+        return exposure(self.air())
+
+    def exposure_fatigue(self):
+        """How much faster heat or cold tires the crew at sea, an hour."""
+        return WARMTH["exposure_fatigue"] * sum(self.bite())
+
+    def foreseen(self):
+        """The coming spell's wind, if your sailing master has read it in the sky, else None."""
+        return self.wind_next[0] if self.wind_next and "sailing master" in self.officers else None
+
+    def foresee_weather(self):
+        """Your sailing master reads the next spell in the sky hours before it comes, when it brings a markedly
+        different wind."""
+        coming = self.foreseen()
+        if coming is None or self.docked or self.failed:
+            return
+        old, new = strength_band(self.wind_goal.length()), strength_band(coming.length())
+        if old == new:
+            return
+        where = compass(-coming)
+        if coming.length() >= STORM:
+            self.notice = (f"Your sailing master reads the sky: a storm is coming from the {where} within hours. "
+                           "Find an anchorage, or make ready to run before it close-reefed.")
+        elif coming.length() >= GALE:
+            self.notice = (f"Your sailing master reads the sky: a gale will make up from the {where} within hours. "
+                           "Close-reef in good time, or find an anchorage.")
+        elif new > old:
+            self.notice = (f"Your sailing master reads the sky: the wind will freshen to a "
+                           f"{name_for(coming.length()).lower()} from the {where} within hours.")
+        else:
+            self.notice = f"Your sailing master reads the sky: the wind will ease within hours, and shift to the {where}."
 
     def announce_weather(self, before):
         """The log notes a spell that brings a markedly different wind, while there's time to act on it."""
@@ -535,6 +673,12 @@ class Voyage:
         """The crown of the nation that holds a port."""
         return self.crowns.get(NATION_OF.get(port))
 
+    def rates(self):
+        """What the counting house pays on a deposit and charges on a loan a day: the rates of the nation whose
+        flag you fly, or the house's own when you fly none."""
+        crown = self.crowns.get(self.flag)
+        return (crown.deposit, crown.loan) if crown else (DEPOSIT_RATE, LOAN_RATE)
+
     def customs(self, port):
         """The share of each sale and purchase a port's customs take from you."""
         crown = self.crown(port)
@@ -595,7 +739,9 @@ class Voyage:
             self.hold.coins -= cost
             self.vessel, self.hull, self.sail, self.spread = vessel, MAX_HULL, len(SAIL_SETTINGS) - 1, 1.0
             self.dismasted, self.strain = False, 0.0
+            self.awning = False  # it went with the old ship
             self.hold.cargo_limit, self.hold.supply_limit = vessel.cargo, vessel.stores
+            self.stores = {key: min(units, vessel.stores) for key, units in self.stores.items()}
             ashore = max(0, self.crew - vessel.crew_max)
             self.crew -= ashore
             berthless = self.officers[vessel.officers:]
@@ -727,7 +873,7 @@ class Voyage:
             return
         self.account.debt += amount
         self.hold.coins += amount
-        self.notice = f"Borrowed {amount:,} coins at {LOAN_RATE * 100:g}% a day."
+        self.notice = f"Borrowed {amount:,} coins at {percent(self.rates()[1])} a day."
 
     def repay(self, quantity):
         if self.ashore("bank") is None:
@@ -804,14 +950,15 @@ class Voyage:
             back, jitter = ECONOMY["crew"]["inn_return"], ECONOMY["crew"]["inn_jitter"]
             self.inns[port.name] = max(0, round(self.inns.get(port.name, 0) * (1 - back) + usual * back
                                                 + self.random.randint(-jitter, jitter)))
-        self.account.accrue()
-        if "bookkeeper" in self.officers:
-            if self.hold.coins >= BOOKKEEPER["wage"]:
-                self.hold.coins -= BOOKKEEPER["wage"]
+        self.account.accrue(self.rates())
+        for officer in list(self.officers):
+            wage = OFFICERS[officer][0]["wage"]
+            if self.hold.coins >= wage:
+                self.hold.coins -= wage
             else:
-                self.officers.remove("bookkeeper")
-                notices.append("Your bookkeeper went ashore unpaid.")
-                ledger.mark(self, "ledger", "Your bookkeeper went ashore", "Unpaid at dawn")
+                self.officers.remove(officer)
+                notices.append(f"Your {officer} went ashore unpaid.")
+                ledger.mark(self, "ledger", f"Your {officer} went ashore", "Unpaid at dawn")
         if self.crew:
             paid = min(self.crew, self.hold.coins // SAILOR_WAGE)
             self.hold.coins -= paid * SAILOR_WAGE
@@ -848,9 +995,9 @@ class Voyage:
 
     def see_ashore(self, port):
         """Put in at a town, and see for yourself what has befallen it: its unheard news. Where it has a
-        counting house, collect the house's letters on your ventures. Both are filed, and kept in quay for the
-        port screen to show."""
-        self.quay = []
+        counting house, collect the house's letters on your ventures. Both are filed; the news is kept in quay
+        for every place in the port to show, the letters in post for the counting house alone."""
+        self.quay, self.post = [], []
         for entry in [entry for entry in self.unheard if len(entry) > 2 and entry[2] == port]:
             self.unheard.remove(entry)
             seen = f"On the quay at {port}: {entry[1]}"
@@ -860,7 +1007,7 @@ class Voyage:
             for _, words, written in self.letters:
                 letter = f"A letter from the house's factor at {written}: {words}"
                 self.tell("ventures", letter, show=False)
-                self.quay.append(letter)
+                self.post.append(letter)
             self.letters = []
 
     def write_letter(self, port, words):
@@ -908,10 +1055,11 @@ class Voyage:
     def read_water(self):
         if self.failed:
             return
+        master = "sailing master" in self.officers  # he reads it longer, and spares you the strain
         if self.skill_recovery > 0:
-            self.fatigue = min(MAX_FATIGUE, self.fatigue + 8)
+            self.fatigue = min(MAX_FATIGUE, self.fatigue + (SAILING_MASTER["read_fatigue"] if master else READ_WATER_FATIGUE))
             self.notice = "Repeatedly reading the water adds fatigue."
-        self.water_read_time = READ_WATER_SECONDS
+        self.water_read_time = SAILING_MASTER["read_seconds"] if master else READ_WATER_SECONDS
         self.skill_recovery = SKILL_RECOVERY_SECONDS
 
     def trade(self, product, buying, quantity=1):
@@ -985,37 +1133,44 @@ class Voyage:
         own = self.skills.get(category, SKILLS["start"])
         return max(own, BOOKKEEPER["level"]) if "bookkeeper" in self.officers else own
 
-    def hire_bookkeeper(self):
-        """Sign on a bookkeeper at the inn: he takes an officer's berth, and reads every market's books."""
+    def hire_officer(self, officer):
+        """Sign on an officer at the inn (OFFICERS): he takes an officer's berth, and his fee is paid at once."""
         port = self.ashore("inn")
         if port is None:
             return
-        fee = BOOKKEEPER["fee"]
-        if "bookkeeper" in self.officers:
-            self.notice = "You already keep a bookkeeper."
+        terms, opens, _ = OFFICERS[officer]
+        fee = terms["fee"]
+        if officer in self.officers:
+            self.notice = f"You already keep a {officer}."
         elif len(self.officers) >= self.vessel.officers:
-            self.notice = ("A bookkeeper wants an officer's berth, and a raft has none. Buy a ship first."
+            self.notice = (f"A {officer} wants an officer's berth, and a raft has none. Buy a ship first."
                            if self.vessel is RAFT else f"Your {self.ship_name} has no officer's berth free.")
         elif self.hold.coins < fee:
-            self.notice = f"A bookkeeper wants {fee} coins to sign on. You're short."
+            self.notice = f"A {officer} wants {fee} coins to sign on. You're short."
         else:
             self.hold.coins -= fee
-            self.officers.append("bookkeeper")
-            self.notice = (f"A bookkeeper signs on for {fee} coins and {BOOKKEEPER['wage']} a day. Every market's "
-                           "books are open to you now.")
-            ledger.mark(self, "ledger", "Hired a bookkeeper", f"At the inn in {port}",
-                        f"{fee} coins, then {BOOKKEEPER['wage']} a day")
+            self.officers.append(officer)
+            self.notice = f"A {officer} signs on for {fee} coins and {terms['wage']} a day. {opens}"
+            ledger.mark(self, "ledger", f"Hired a {officer}", f"At the inn in {port}",
+                        f"{fee} coins, then {terms['wage']} a day")
 
-    def dismiss_bookkeeper(self):
+    def dismiss_officer(self, officer):
         port = self.ashore("inn")
         if port is None:
             return
-        if "bookkeeper" not in self.officers:
-            self.notice = "You keep no bookkeeper."
+        if officer not in self.officers:
+            self.notice = f"You keep no {officer}."
             return
-        self.officers.remove("bookkeeper")
-        self.notice = "You pay off your bookkeeper, and the markets' books close to you."
-        ledger.mark(self, "ledger", "Paid off your bookkeeper", f"At the inn in {port}")
+        self.officers.remove(officer)
+        self.notice = f"You pay off your {officer}, and {OFFICERS[officer][2]}."
+        ledger.mark(self, "ledger", f"Paid off your {officer}", f"At the inn in {port}")
+
+    def hire_bookkeeper(self):
+        """Sign on a bookkeeper at the inn: he reads every market's books."""
+        self.hire_officer("bookkeeper")
+
+    def dismiss_bookkeeper(self):
+        self.dismiss_officer("bookkeeper")
 
     def reads_rates(self, product):
         """Whether you know a good's trade well enough to read its market rate, not just the market's mood."""
@@ -1081,14 +1236,95 @@ class Voyage:
             elapsed = self.supply_time[product]
             usable_time = units * interval - elapsed
             health_loss += max(0.0, seconds - usable_time) * health_rate
+            # Short rations stretch the stores at a cost that grows with the shortfall's square.
+            shortfall = max(0.0, 1 - self.ration(product.key))
+            health_loss += min(seconds, usable_time) * RATIONS["short_health"] * shortfall ** 2 * health_rate
             used, leftover = divmod(min(units * interval, elapsed + seconds), interval)
             self.hold.supplies[product] -= int(used)
             self.supply_time[product] = leftover if self.hold.supplies[product] else 0.0
         self.health = max(0.0, self.health - health_loss)
+        self.issue_stores(seconds)
+
+    def issue_stores(self, seconds):
+        """At sea, the stores the air calls for are issued at their rations, and a remedy dresses the crew's
+        hurts when their health runs low."""
+        heat, cold = self.exposure()
+        for against, felt in (("heat", heat), ("cold", cold)):
+            if not felt:  # a spell of it over: the next one is announced afresh
+                for key, store in STORES.items():
+                    if store["against"] == against:
+                        self.store_time.pop(key, None)
+                continue
+            for key in self.issuing(against):
+                if key not in self.store_time:
+                    self.notice = (f"Against the {against}, the crew is given {STORES[key]['name'].lower()} at "
+                                   f"{round(self.ration(key) * 100)}% rations.")
+                elapsed = self.store_time.get(key, 0.0) + seconds
+                interval = self.store_hours(key)
+                used = min(self.stores[key], int(elapsed // interval))
+                self.stores[key] -= used
+                self.store_time[key] = elapsed - used * interval
+                if not self.stores[key]:
+                    self.notice = f"The last of the {STORES[key]['name'].lower()} is gone."
+                    self.store_time.pop(key, None)
+        for key, store in STORES.items():
+            if store["against"] == "hurt" and self.stores.get(key) and self.health < store["below"]:
+                self.stores[key] -= 1
+                self.health = min(MAX_HEALTH, self.health + store["heals"])
+                self.notice = f"The crew's hurts are dressed with {store['name'].lower()}."
+
+    def sells_store(self, key, port=None):
+        """Whether the chandler where you lie, or in the named port, sells this store."""
+        name = port or (self.docked.name if self.docked else None)
+        if name is None or "chandler" not in self.sea.port(name).amenities:
+            return False
+        faiths = STORES[key].get("faiths")
+        return not faiths or self.sea.port(name).faith in faiths
+
+    def buy_store(self, key, quantity=1):
+        """Buy ship's stores at the chandler: up to the ship's stores limit of each."""
+        port = self.ashore("chandler")
+        if port is None:
+            return
+        store = STORES[key]
+        if not self.sells_store(key):
+            self.notice = f"No chandler in {port} will sell you {store['name'].lower()}."
+            return
+        room = self.hold.supply_limit - self.stores.get(key, 0)
+        count = min(room, self.hold.coins // store["price"])
+        if quantity is not None:
+            count = min(count, quantity)
+        if room <= 0:
+            self.notice = f"Your {store['name'].lower()} stores are full."
+        elif count <= 0:
+            self.notice = "You don't have enough coins."
+        else:
+            self.hold.coins -= count * store["price"]
+            self.stores[key] = self.stores.get(key, 0) + count
+            self.notice = f"Bought {count} {store['name'].lower()} for {count * store['price']:,} coins."
+
+    def awning_price(self):
+        return ceil(AWNING["base"] + AWNING["share"] * self.vessel.price)
+
+    def buy_awning(self):
+        """Rig an awning over her deck at the shipyard, against the heat."""
+        if self.ashore("shipwright") is None:
+            return
+        price = self.awning_price()
+        if self.vessel is RAFT:
+            self.notice = "A raft has no deck to rig an awning over."
+        elif self.awning:
+            self.notice = f"Your {self.ship_name} already has her awning."
+        elif self.hold.coins < price:
+            self.notice = f"An awning for your {self.ship_name} costs {price:,} coins. You're short."
+        else:
+            self.hold.coins -= price
+            self.awning = True
+            self.notice = f"The yard rigs an awning over her deck for {price:,} coins: shade against the heat."
 
     def update_fatigue(self, seconds, headwind=0.0, recovery=0.0, short_handed=0.0):
         effort = max(0.0, headwind - 0.9) * 7 + short_handed * 6 + (4 if self.leaking else 0)
-        rate = effort if effort else -recovery
+        rate = (effort if effort else -recovery) + self.exposure_fatigue() - self.rations_rest()
         self.fatigue = max(0.0, min(MAX_FATIGUE, self.fatigue + rate * seconds))
 
     def update(self, seconds, turn, paddling, braking):
@@ -1195,14 +1431,16 @@ class Voyage:
         return forward * drive + self.wind * shove
 
     def work_the_ship(self, seconds, pressure, strength):
-        """Fatigue under sail: short hands, a leak, beating to windward, fighting too much sail, a gale."""
+        """Fatigue under sail: short hands, a leak, beating to windward, fighting too much sail, a gale.
+        Short hands tire only working canvas above the close reef, which few hands, or you alone, can tend."""
         vessel = self.vessel
         point = self.point_of_sail()
-        effort = max(0.0, 1 - self.crew / vessel.crew_min) * 6 + (4 if self.leaking else 0)
+        above = max(0.0, self.spread - SAIL_SPREAD[0]) / (1 - SAIL_SPREAD[0])
+        effort = max(0.0, 1 - self.crew / vessel.crew_min) * 6 * above + (4 if self.leaking else 0)
         effort += SAIL["windward_fatigue"] * windward(point, polar(vessel.rig, point)) * strength
         effort += SAIL["overpressed_fatigue"] * max(0.0, pressure - 1)
         effort += SAIL["storm_fatigue"] if strength >= GALE else 0
-        rate = effort if effort else -SAIL["recovery"]
+        rate = (effort if effort else -SAIL["recovery"]) + self.exposure_fatigue() - self.rations_rest()
         self.fatigue = max(0.0, min(MAX_FATIGUE, self.fatigue + rate * seconds))
 
     def strain_rig(self, seconds, pressure, strength):

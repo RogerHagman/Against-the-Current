@@ -79,7 +79,7 @@ class Play(unittest.TestCase):
             10: [key(pygame.K_DOWN), key(pygame.K_DOWN), key(pygame.K_2)],  # salt, lots of 5
             12: [key(pygame.K_b)],
             16: [key(pygame.K_s, pygame.KMOD_SHIFT)],  # sell it all back
-            20: [key(pygame.K_RIGHT)],  # the shipwright: the sunbuq is the first row
+            20: [key(pygame.K_RIGHT), key(pygame.K_RIGHT)],  # past the chandler to the shipwright: the sunbuq is the first row
             22: [key(pygame.K_b)],
             26: [key(pygame.K_RIGHT), key(pygame.K_1)],  # the inn: sign on four
             28: [key(pygame.K_b)] * 4,
@@ -160,13 +160,14 @@ class Play(unittest.TestCase):
         for tab, paint in real.items():
             port_ui.SCENES["north"][tab] = lambda size, port, tab=tab, paint=paint: painted.append((tab, port)) or paint(size, port)
         steps = {5: [key(pygame.K_e)], 8: [key(pygame.K_RIGHT)], 11: [key(pygame.K_RIGHT)],
-                 14: [key(pygame.K_RIGHT)], 18: []}
+                 14: [key(pygame.K_RIGHT)], 17: [key(pygame.K_RIGHT)], 21: []}
         try:
             with Script(steps) as run:
                 game.main(NARROW_SEAS)
         finally:
             port_ui.SCENES["north"].update(real)
-        self.assertEqual(painted, [(tab, "London") for tab in ("market", "shipwright", "inn", "bank")])
+        # The chandler's is the market's scene with ship's stores heaped before it, so it paints the market again.
+        self.assertEqual(painted, [(tab, "London") for tab in ("market", "market", "shipwright", "inn", "bank")])
 
     def test_the_desk_follows_the_ship_into_the_next_sea(self):
         from seas import BISCAY

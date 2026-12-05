@@ -3,7 +3,7 @@
 # This file is read when the game starts. Edit it freely, then restart; tests/test_data.py checks it.
 # How each rig takes the wind, and how much wind each ship carries, is in ships.toml.
 #
-# Time: one real second is one game hour. Wind strength is in wind units: 1.0 is a moderate breeze,
+# Time: all of it in game hours; how long one lasts in real seconds is [time] in economy.toml. Wind strength is in wind units: 1.0 is a moderate breeze,
 # the wind a ship's drive in ships.toml is measured in. A sail's drive grows with the wind; the press
 # on her rig grows with its square.
 #
@@ -55,6 +55,9 @@ gust_hours = 0.8        # how quickly gusts come and go
 #   gusts        how hard the wind gusts round its spell's strength, as a share
 #   gales        chance that a new spell is a gale
 #   storms       chance that it is a storm
+#   temperature  the air in °C, the day through, in the sailing season (there are no seasons yet)
+#   swing        how much warmer the afternoon is than the small hours, in °C. A strong wind cools
+#                the air, and rain cools it more (sky below).
 
 [seas.red_sea]          # the northerly that blows down the Red Sea most of the year
 from = 340
@@ -64,6 +67,8 @@ variability = 0.25
 gusts = 0.10
 gales = 0.03
 storms = 0.01
+temperature = 31  # the desert's heat, cooler by night
+swing = 8
 
 [seas.narrow_seas]      # Atlantic westerlies, fickle, with the Channel's gales
 from = 240
@@ -73,6 +78,8 @@ variability = 0.35
 gusts = 0.18
 gales = 0.10
 storms = 0.03
+temperature = 16
+swing = 5
 
 [seas.baltic]           # westerlies, lighter, shifting round the compass
 from = 250
@@ -82,6 +89,8 @@ variability = 0.35
 gusts = 0.16
 gales = 0.07
 storms = 0.02
+temperature = 15
+swing = 5
 
 [seas.biscay]           # the open Atlantic: north-westerlies, swell and the bay's storms
 from = 290
@@ -91,6 +100,8 @@ variability = 0.35
 gusts = 0.20
 gales = 0.12
 storms = 0.04
+temperature = 19
+swing = 5
 
 [seas.iberia]           # the Portuguese northerly down the coast
 from = 340
@@ -100,6 +111,40 @@ variability = 0.30
 gusts = 0.14
 gales = 0.05
 storms = 0.02
+temperature = 22
+swing = 7
+
+
+# ---------------------------------------------------------------- the sky
+#
+# The sky follows the wind: fair in light airs, clouding over as it freshens, squalls of rain in a
+# northern gale (dust in a warm sea's), and a downpour in any storm. The title bar names it, with the
+# temperature, and the chart darkens, rains and flashes with it.
+[sky]
+cloudy = 1.0          # from this wind the sky shows cloud...
+overcast = 1.6        # ...and from this it is overcast
+night = [21, 5]       # the moon instead of the sun, from the first hour to the second
+warmest = 15          # the hour of the day's warmest air
+wind_chill = 2.0      # °C colder for each wind unit past a moderate breeze (1.0)
+rain_chill = 2.0      # °C colder in a downpour
+gloom = 0.45          # how far a storm darkens the chart (a gale's squalls, about half that)
+
+
+# ---------------------------------------------------------------- heat and cold
+#
+# Between the comfortable temperatures nothing changes. Beyond them the air weighs on the crew, and
+# more with each degree than the last: in heat they drink more, in cold they eat more, and either way
+# they tire faster at sea. In port they shelter, and nothing is eaten from the ship's stores.
+#
+# How hard the air bites is its severity: the degrees past the range, d, times (1 + d / bite). So
+# 8°C off Southampton (d = 2) bites 2.4, freezing (d = 10) 20, and -30°C in the Arctic (d = 40) 200:
+# twenty times the degrees, eighty times the bite.
+[warmth]
+comfortable = [10, 25]  # °C
+bite = 10               # degrees past the range at which each further degree counts double
+heat_water = 0.02       # each point of a hot severity: water goes this much faster (2%)
+cold_food = 0.02        # each point of a cold severity: food goes this much faster
+exposure_fatigue = 0.05 # each point of either: the crew tires this much more an hour at sea
 
 
 # ---------------------------------------------------------------- under sail

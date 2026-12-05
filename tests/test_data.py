@@ -87,6 +87,22 @@ class Economy(unittest.TestCase):
         self.assertGreater(market["glutted_above"], 1)
         self.assertTrue(0 <= market["drift"] <= 1)
 
+    def test_a_day_lasts_a_minute_and_the_game_speed_follows(self):
+        from sailing import DAY_SECONDS, GAME_SPEED, HOURS_PER_DAY
+        day = ECONOMY["time"]["day_seconds"]
+        self.assertTrue(DAY_SECONDS[0] <= day <= DAY_SECONDS[1])
+        self.assertAlmostEqual(GAME_SPEED * day, HOURS_PER_DAY)
+
+    def test_a_faster_game_takes_more_steps_none_too_long(self):
+        from sailing import STEP_HOURS, game_steps
+        self.assertEqual(game_steps(0.0), [])
+        self.assertEqual(game_steps(0.02, 1.0), [0.02])
+        steps = game_steps(0.05, 4.0)  # a slow frame at the fastest speed
+        self.assertAlmostEqual(sum(steps), 0.2)
+        self.assertTrue(all(step <= STEP_HOURS + 1e-12 for step in steps))
+        self.assertEqual(len(steps), 4)
+        self.assertAlmostEqual(sum(game_steps(0.05, 0.25)), 0.0125)
+
     def test_a_new_voyage_starts_with_provisions_the_raft_can_carry(self):
         for key, units in ECONOMY["start"]["supplies"].items():
             self.assertIn(GOODS[key], SUPPLIES, key)
@@ -98,9 +114,9 @@ class Economy(unittest.TestCase):
 
 
 class RegionalGoods(unittest.TestCase):
-    """Each port trades its own wares, at most six of them, and may keep one special good back."""
+    """Each port trades its own wares, at most seven of them, and may keep one special good back."""
 
-    def test_markets_list_at_most_six_wares_and_one_special(self):
+    def test_markets_list_at_most_seven_wares_and_one_special(self):
         for port in PORT_NAMES:
             wares = [good for good in WARES if port in WHERE_SOLD[good.key]]
             self.assertLessEqual(len(wares), MOST_WARES, f"{port} lists {len(wares)} wares")

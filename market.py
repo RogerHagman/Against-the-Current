@@ -59,7 +59,7 @@ class Product:
 
 
 SPECIAL_CONDITIONS = ("sold", "prosperity", "industry")
-MOST_WARES = 6  # wares a market can list, its special good among them; food and water come besides
+MOST_WARES = 7  # wares a market can list, its special good among them; food and water come besides
 
 
 def read_goods():

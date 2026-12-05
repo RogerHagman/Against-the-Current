@@ -3,6 +3,7 @@ import unittest
 from random import Random
 
 from bank import DEPOSIT_RATE, LOAN_RATE, Account, Venture
+from nations import NATIONS
 from market import SPICES, new_markets
 from sailing import PortTraffic, Voyage, load_chart
 
@@ -39,10 +40,11 @@ class Deposits(unittest.TestCase):
         voyage, _ = docked()
         voyage.deposit(1000)
         self.assertEqual((voyage.hold.coins, voyage.account.deposit), (4000, 1000))
+        rate, _ = voyage.rates()
         voyage.update(24, 0, False, False)
-        self.assertAlmostEqual(voyage.account.deposit, 1000 * (1 + DEPOSIT_RATE))
+        self.assertAlmostEqual(voyage.account.deposit, 1000 * (1 + rate))
         voyage.withdraw(None)
-        self.assertEqual(voyage.hold.coins, 4000 + int(1000 * (1 + DEPOSIT_RATE)))
+        self.assertEqual(voyage.hold.coins, 4000 + int(1000 * (1 + rate)))
 
     def test_the_house_only_deals_in_port(self):
         voyage, _ = docked()
@@ -59,8 +61,9 @@ class Loans(unittest.TestCase):
         self.assertEqual((voyage.hold.coins, voyage.account.debt), (limit, limit))
         voyage.borrow(100)
         self.assertIn("no more", voyage.notice)
+        _, rate = voyage.rates()
         voyage.update(24, 0, False, False)
-        self.assertAlmostEqual(voyage.account.debt, limit * (1 + LOAN_RATE))
+        self.assertAlmostEqual(voyage.account.debt, limit * (1 + rate))
         voyage.repay(None)
         self.assertGreater(voyage.account.debt, 0)
         self.assertEqual(voyage.hold.coins, 0)
@@ -120,3 +123,24 @@ class Shares(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RatesByFlag(unittest.TestCase):
+    def test_the_house_deals_at_the_rates_of_your_flag(self):
+        voyage, _ = docked()
+        voyage.flag = "flanders"
+        crown = voyage.crowns["flanders"]
+        self.assertEqual(voyage.rates(), (crown.deposit, crown.loan))
+        self.assertEqual((crown.deposit, crown.loan),
+                         (NATIONS["flanders"].deposit_rate, NATIONS["flanders"].loan_rate))
+        voyage.flag = None
+        self.assertEqual(voyage.rates(), (DEPOSIT_RATE, LOAN_RATE))
+
+    def test_a_loan_grows_at_its_flags_rate(self):
+        voyage, _ = docked(coins=0)
+        voyage.flag = "france"
+        voyage.crowns["france"].loan = 0.03
+        voyage.borrow(1000)
+        self.assertIn("3.0% a day", voyage.notice)
+        voyage.update(24, 0, False, False)
+        self.assertAlmostEqual(voyage.account.debt, 1000 * 1.03)

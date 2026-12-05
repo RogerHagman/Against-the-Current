@@ -18,8 +18,9 @@
 #                 prosperity, and with it how many industries stand round it.
 #   shipwright    the ships its yards build, by their keys in ships.toml. Empty: it builds none.
 #   amenities     what it offers, each a tab in the port screen and a building on the quay:
-#                 "market", "shipwright", "inn", "bank" (the counting house) and "chancery" (where
-#                 the clerks sell news of every realm). Left out: all five.
+#                 "market", "chandler" (ship's stores: economy.toml, [stores]), "shipwright", "inn",
+#                 "bank" (the counting house) and "chancery" (where the clerks sell news of every
+#                 realm). Left out: all six.
 #   landmarks     scenery on the skyline: "church", "mosque", "castle", "crane"
 #   look          draw its scenes in another style than its sea's: "levant", "north" or "south"
 #   town          how it is drawn on the chart:
@@ -154,7 +155,7 @@ faith = "christian"
 nation = "england"
 population = 6000
 shipwright = []
-amenities = ["market", "inn", "bank"]
+amenities = ["market", "chandler", "inn", "bank"]
 landmarks = ["castle"]
 town = { radius = 10, colours = [[126, 70, 52], [190, 168, 132], [86, 60, 42]], tower = "spire", houses = "gabled" }
 label_offset = [70, 50]
@@ -194,7 +195,7 @@ faith = "christian"
 nation = "england"
 population = 10000
 shipwright = ["faering", "balinger", "cog"]
-amenities = ["market", "shipwright", "inn"]
+amenities = ["market", "chandler", "shipwright", "inn"]
 landmarks = ["church"]
 town = { radius = 11, colours = "brick", tower = "spire", houses = "gabled" }
 label_offset = [-20, -56]
@@ -289,7 +290,7 @@ faith = "christian"
 nation = "sweden"
 population = 3000
 shipwright = ["faering", "balinger"]
-amenities = ["market", "shipwright", "inn"]
+amenities = ["market", "chandler", "shipwright", "inn"]
 landmarks = ["castle"]
 town = { radius = 9, colours = [[140, 66, 48], [204, 184, 150], [88, 62, 44]], tower = "spire", houses = "gabled" }
 label_offset = [-90, 0]
@@ -358,7 +359,7 @@ faith = "christian"
 nation = "castile"
 population = 3000
 shipwright = ["pescareza", "balinger", "cog", "nef"]
-amenities = ["market", "shipwright", "inn"]
+amenities = ["market", "chandler", "shipwright", "inn"]
 landmarks = ["church"]
 town = { radius = 10, colours = "spanish", tower = "spire", houses = "gabled" }
 label_offset = [0, -56]
@@ -414,7 +415,7 @@ faith = "christian"
 nation = "portugal"
 population = 3000
 shipwright = ["pescareza", "caravel"]
-amenities = ["market", "shipwright", "inn"]
+amenities = ["market", "chandler", "shipwright", "inn"]
 landmarks = ["church"]
 town = { radius = 9, colours = "white", tower = "spire", houses = "flat" }
 label_offset = [0, 52]
@@ -469,7 +470,7 @@ faith = "christian"
 nation = "castile"
 population = 4000
 shipwright = ["pescareza", "caravel"]
-amenities = ["market", "shipwright", "inn"]
+amenities = ["market", "chandler", "shipwright", "inn"]
 landmarks = ["church", "castle"]
 town = { radius = 10, colours = "white", tower = "spire", houses = "flat" }
 label_offset = [0, -56]

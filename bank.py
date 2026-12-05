@@ -12,8 +12,10 @@ from gamedata import ECONOMY
 
 # All tuned in data/economy.toml.
 BANK, VENTURES = ECONOMY["bank"], ECONOMY["ventures"]
-DEPOSIT_RATE = BANK["deposit_rate"]  # the house's daily share to depositors
-LOAN_RATE = BANK["loan_rate"]  # added to a debt each day
+# The house's daily share to depositors, and what it adds to a debt each day, for a ship that flies no flag.
+# Under a flag, it deals at that nation's rates (nations.Crown).
+DEPOSIT_RATE = BANK["deposit_rate"]
+LOAN_RATE = BANK["loan_rate"]
 BASE_CREDIT = BANK["base_credit"]  # what the house will lend anyone with a ship and a name
 LEND_AGAINST = BANK["lend_against"]  # share of your ship and shares' worth it lends against besides
 SEIZE_AT = BANK["seize_at"]  # past this share of the credit limit, the house takes back what it can
@@ -62,10 +64,11 @@ class Account:
     def share_value(self, ventures):
         return sum(self.held(venture) * venture.prices()[1] for venture in ventures)
 
-    def accrue(self, days=1):
-        """A day's interest each way."""
-        self.deposit *= (1 + DEPOSIT_RATE) ** days
-        self.debt *= (1 + LOAN_RATE) ** days
+    def accrue(self, rates=(DEPOSIT_RATE, LOAN_RATE), days=1):
+        """A day's interest each way, at (deposit rate, loan rate)."""
+        deposit_rate, loan_rate = rates
+        self.deposit *= (1 + deposit_rate) ** days
+        self.debt *= (1 + loan_rate) ** days
 
     def credit_limit(self, collateral, ventures):
         """The most the house will have outstanding: a base line, plus a share of what you own."""

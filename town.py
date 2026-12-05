@@ -27,8 +27,8 @@ INK = (40, 30, 26)
 SHADOW = (0, 0, 0, 70)
 
 # What a player sees named over each building in the close view.
-AMENITY_LABELS = {"market": "Market", "shipwright": "Shipyard", "bank": "Counting house", "inn": "Inn",
-                  "chancery": "Chancery"}
+AMENITY_LABELS = {"market": "Market", "chandler": "Chandler", "shipwright": "Shipyard", "bank": "Counting house",
+                  "inn": "Inn", "chancery": "Chancery"}
 STYLES = {
     # Ground, paving, stone, plaster, timber, roof tiles, awnings, and the colour of the town's signs.
     "levant": {"ground": (214, 194, 152), "paving": (226, 212, 178), "stone": (232, 224, 204),
@@ -106,6 +106,7 @@ ICONS = {
     "sack": ("..#..", ".###.", "#####", "##o##", ".###."),
     "ship": ("..#..", "..##.", "..#..", "#####", ".###."),
     "key": (".##..", "#..#.", ".##..", "..#..", "..###"),
+    "anchor": ("..#..", ".###.", "..#..", "#.#.#", ".###."),
 }
 
 
@@ -302,6 +303,26 @@ def counting_house(surface, b, ox, oy):
             surface.fill(style["stone"], (cx, y - h - 5, 2, 2))
         outline_rect(surface, style["timber"], (left + 2, y - h + 6, 5, 5))
     sign(surface, left + w, y - h + 5, "coin", style["sign"])
+
+
+def chandler(surface, b, ox, oy):
+    """The ship chandler's: a low storehouse by the water, its door open under a pentice, casks stacked
+    beside it, a coil of rope on the ground, and an anchor on its sign."""
+    x, y = round(b.x - ox), round(b.y - oy)
+    style = STYLES[b.style]
+    ground_shadow(surface, x, y, 20)
+    left, w, h = x - 9, 15, 8
+    outline_rect(surface, style["stone"] if b.style != "north" else shade(style["timber"], 0.25), (left, y - h, w, h + 1))
+    surface.fill((54, 38, 30), (left + 5, y - 6, 4, 6))  # the open door
+    poly(surface, style["roof"], ((left - 1, y - h), (left + w, y - h), (left + w - 2, y - h - 4), (left + 1, y - h - 4)))
+    pygame.draw.line(surface, shade(style["timber"], -0.2), (left - 2, y - h + 1), (left + w + 1, y - h + 1))
+    for cx, cy in ((x + 8, y - 2), (x + 11, y - 2), (x + 9, y - 5)):  # casks
+        pygame.draw.ellipse(surface, (124, 84, 48), (cx - 1, cy - 2, 4, 4))
+        pygame.draw.ellipse(surface, INK, (cx - 1, cy - 2, 4, 4), 1)
+    pygame.draw.circle(surface, (196, 168, 112), (x - 12, y - 1), 2)  # a coil of rope
+    pygame.draw.circle(surface, INK, (x - 12, y - 1), 2, 1)
+    surface.set_at((x - 12, y - 1), (150, 120, 76))
+    sign(surface, left + w, y - h + 2, "anchor", style["sign"])
 
 
 def chancery(surface, b, ox, oy):
@@ -642,7 +663,7 @@ def fishery(surface, b, ox, oy):
 BUILDINGS = {
     "lot": (lot, 18), "pier": (pier, 120), "house": (house, 12),
     "market": (market, 18), "shipyard": (shipyard, 34), "bank": (counting_house, 14), "inn": (inn, 16),
-    "chancery": (chancery, 24),
+    "chancery": (chancery, 24), "chandler": (chandler, 16),
     "church": (church, 22), "mosque": (mosque, 22), "crane": (crane, 22), "castle": (castle, 22),
     "windmill": (windmill, 18), "sheepfold": (sheepfold, 16), "salt_pans": (salt_pans, 16),
     "lumber_camp": (lumber_camp, 16), "mine": (mine, 16), "quarry": (quarry, 16), "vineyard": (vineyard, 16),
@@ -763,6 +784,10 @@ def lay_out(chart, sea, port, prosperity=None, invested=()):
         tile = take(coast=False) or take()
         if tile:
             place("market", tile, AMENITY_LABELS["market"])
+    if "chandler" in info.amenities:
+        tile = take(coast=True) or take()  # by the water, where the ships are fitted out
+        if tile:
+            place("chandler", tile, AMENITY_LABELS["chandler"])
     if "bank" in info.amenities:
         tile = take(coast=False) or take()
         if tile:

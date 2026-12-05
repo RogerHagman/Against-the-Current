@@ -33,7 +33,7 @@ from __version__ import __version__
 from bank import Account, Venture
 from market import PRODUCTS, Hold, Listing, base_price, rarity
 from nations import NATIONS, Crown
-from sailing import HOURS_PER_DAY, PortTraffic, Voyage, chart_for
+from sailing import HOURS_PER_DAY, OFFICERS, PortTraffic, Voyage, chart_for
 from seas import SEAS
 from vessels import VESSELS
 
@@ -161,12 +161,17 @@ def same(value):
 
 
 def crowns(value):
-    return {key: [crown.rate, crown.treasury, crown.burden, crown.history, crown.news, crown.days]
+    return {key: [crown.rate, crown.treasury, crown.burden, crown.history, crown.news, crown.days,
+                  crown.loan, crown.deposit, crown.rate_days]
             for key, crown in value.items()}
 
 
 def to_crowns(value):
-    return {key: Crown(*state) for key, state in value.items() if key in NATIONS}
+    crowns = {key: Crown(*state) for key, state in value.items() if key in NATIONS}
+    for key, crown in crowns.items():
+        if not crown.loan:  # a save from before the nations set their rates: their usual ones
+            crown.loan, crown.deposit = NATIONS[key].loan_rate, NATIONS[key].deposit_rate
+    return crowns
 
 
 # Each Voyage field: how to write it, and how to read it back. chart, visited and docked need the sea and
@@ -177,6 +182,8 @@ CODECS = {
     "velocity": (vector, to_vector),
     "wind": (vector, to_vector),
     "wind_goal": (vector, to_vector),
+    "wind_next": (lambda spell: [*vector(spell[0]), spell[1]] if spell else None,
+                  lambda data: (to_vector(data[:2]), data[2])),
     "wind_mean": (vector, to_vector),
     "hold": (hold, to_hold),
     "markets": (listings, terms_read(True)),
@@ -191,16 +198,17 @@ CODECS = {
     "worth_days": (lambda days: [list(entry) for entry in days], lambda days: [tuple(entry) for entry in days]),
     "ledger_marks": (lambda marks: [dict(entry) for entry in marks], lambda marks: [dict(entry) for entry in marks]),
     "news": (lambda news: [list(entry) for entry in news], lambda news: [tuple(entry) for entry in news]),
-    "quay": (list, list),
+    "quay": (list, list), "post": (list, list),
     "letters": (lambda letters: [list(entry) for entry in letters], lambda letters: [tuple(entry) for entry in letters]),
     "unheard": (lambda unheard: [list(entry) for entry in unheard], lambda unheard: [tuple(entry) for entry in unheard]),
     "hailed": (dict, dict),
+    "stores": (dict, dict), "store_time": (dict, dict), "rations": (dict, dict),
     "trades": (lambda value: {port: dict(levels) for port, levels in value.items()},
                lambda value: {port: dict(levels) for port, levels in value.items()}),
     **{name: (same, same) for name in (
         "heading", "wind_time", "gust", "steady", "strain", "dismasted", "press_warned", "anchored", "hull",
         "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time",
-        "skill_recovery", "hours", "crew", "sail", "spread", "flag", "home", "report", "last_market")},
+        "skill_recovery", "hours", "crew", "sail", "spread", "flag", "home", "report", "last_market", "awning")},
 }
 SPECIAL = {"chart", "visited", "docked", "ventures"}
 
@@ -238,7 +246,7 @@ def to_voyage(data):
         for trade in trades.TRADES:
             restored.trades.setdefault(name, trades.fresh())
             restored.trades[name].setdefault(trade, 1.0)
-    restored.officers = [officer for officer in restored.officers if officer == "bookkeeper"][:restored.vessel.officers]
+    restored.officers = [officer for officer in restored.officers if officer in OFFICERS][:restored.vessel.officers]
     restored.day = data.get("day", int(restored.hours // HOURS_PER_DAY))
     restored.docked = find_port(data["docked"])
     restored.visited = {find_port(ref) for ref in data["visited"]}

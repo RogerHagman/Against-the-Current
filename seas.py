@@ -17,7 +17,7 @@ from vessels import BALINGER, CARAVEL, COG, HULK, JALBA, MARKAB, NEF, SUNBUQ, VE
 
 ROOT = Path(__file__).parent
 # The port screen's tabs, in order, and what each place is called on the quay.
-AMENITIES = ("market", "shipwright", "inn", "bank", "chancery")
+AMENITIES = ("market", "chandler", "shipwright", "inn", "bank", "chancery")
 EVERYTHING = AMENITIES
 
 

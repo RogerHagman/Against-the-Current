@@ -53,7 +53,7 @@
 # Both are in lots; each lot is economy.toml's market.depth units in the game. A port that is not
 # listed does not trade the good at all. Port names must match ports.toml.
 #
-# A market lists at most six wares, its special good among them; food and water come besides.
+# A market lists at most seven wares, its special good among them; food and water come besides.
 # A port keeps back at most one special good.
 
 
@@ -646,3 +646,44 @@ abroad = 0.7
 Seville = { stock =  6, demand = 10 }
 Ceuta   = { stock = 22, demand =  8 }
 "Salé"  = { stock = 24, demand =  8 }
+
+[ale]
+name = "Ale"
+called = "ale"
+kind = "ware"
+category = "foodstuffs"
+price = 18
+icon = "ale"
+about = "English ale and the Hanse's hopped beer from Bremen and Lübeck: the north's daily drink, ashore and afloat. Against the cold, a crew drinks it from the hold (weather.toml, [comforts])."
+requires = ["windmill"]
+abroad = 0.5
+by_faith = { islam = 0.0 }
+
+[ale.markets]
+# The Narrow Seas
+London  = { stock = 22, demand = 16 }
+Bristol = { stock = 18, demand = 14 }
+Brugge  = { stock = 14, demand = 18 }
+Bremen  = { stock = 26, demand = 14 }
+# The Baltic
+"Lübeck"   = { stock = 24, demand = 14 }
+Danzig     = { stock = 12, demand = 16 }
+Copenhagen = { stock = 10, demand = 16 }
+
+[aqua_vitae]
+name = "Aqua vitae"
+called = "aqua vitae"
+kind = "ware"
+category = "luxuries"
+price = 150
+icon = "aqua_vitae"
+about = "The water of life: wine distilled by apothecaries and monks, sold as a physic. A rare, dear spirit, and the strongest comfort against the cold (weather.toml, [comforts])."
+requires = ["vineyard"]
+by_faith = { islam = 0.0 }
+
+[aqua_vitae.markets]
+# The Bay of Biscay
+Bordeaux      = { stock = 6, demand = 5 }
+"La Rochelle" = { stock = 4, demand = 5 }
+# Iberia and the Strait
+Lisbon = { stock = 3, demand = 5 }
