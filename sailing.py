@@ -25,6 +25,7 @@ from market import (DRIFT, RARITY, SPECIALS, SUPPLIES, WARES, Hold, Product, bes
 from nations import NATIONS, RULES as NATION_RULES, Crown, percent, standing
 import officers as people
 from officers import EFFECTS, EXPERIENCE, FIGHTING, JOBS, SKILL_INFO, TOP, Person
+import contracts
 import fortunes
 import ledger
 import trades
@@ -63,7 +64,8 @@ SKILL_RECOVERY_SECONDS = 12.0
 CALM_CURRENT_SPEED = 0.07
 HOURS_PER_DAY = 24
 AMENITY_NAMES = {"market": "market", "chandler": "chandler", "shipwright": "shipyard", "inn": "inn", "bank": "counting house",
-                 "chancery": "chancery"}
+                 "chancery": "chancery", "guildhall": "guildhall"}
+JOBS_RULES = contracts.RULES
 GOSSIP_PRICE = ECONOMY["crew"]["round_of_drinks"]
 # What reaches you of the world beyond your own ship, kept apart from the ship's log, each line tagged: the
 # news of towns and trades, your ventures' fortunes, rumours heard at the inn, and merchants' trade secrets.
@@ -295,6 +297,13 @@ class Voyage:
     post: list = field(default_factory=list)  # the house's letters collected here, read at the counting house
     letters: list = field(default_factory=list)  # (day, words, port), oldest first: the factors' letters, uncollected
     hailed: dict = field(default_factory=dict)  # each merchant ship's name: the hour you last hailed her
+    # Jobs taken at the guildhalls (contracts.py), those you've taken as "port:period:index" so they aren't
+    # posted to you again, your name with each realm by its key, and the jobs you've kept and broken for each,
+    # as [kept, broken].
+    jobs: list = field(default_factory=list)
+    jobs_taken: list = field(default_factory=list)
+    names: dict = field(default_factory=dict)
+    job_record: dict = field(default_factory=dict)
 
     @property
     def notice(self):
@@ -435,6 +444,7 @@ class Voyage:
             self.notice = f"Docked at {port.name}."
         self.desertions(port.name)
         self.offer_special(port.name)
+        self.deliver_jobs(port.name)
 
     def toggle_anchor(self):
         if self.docked or self.failed:
@@ -482,8 +492,14 @@ class Voyage:
 
     @property
     def mouths(self):
-        """How many rations' worth the ship eats: yourself, plus one for every mess of sailors."""
-        return 1 + self.crew / MESS
+        """How many rations' worth the ship eats: yourself, plus one for every mess of sailors and passengers."""
+        return 1 + (self.crew + self.passengers) / MESS
+
+    @property
+    def passengers(self):
+        """People aboard for a job: envoys, and the people taken off a wreck."""
+        return sum(1 if job.kind == "envoy" else job.heads for job in self.jobs
+                   if job.kind == "envoy" or (job.kind == "rescue" and job.aboard))
 
     @property
     def wages(self):
@@ -1020,7 +1036,7 @@ class Voyage:
     def carry_off(self, bales):
         """Deserters take up to this many bales of cargo, at random from what's aboard. Returns how many."""
         taken = 0
-        while taken < bales and self.hold.cargo:
+        while taken < bales and any(self.hold.wares.values()):
             product = self.random.choices(list(self.hold.wares), weights=list(self.hold.wares.values()))[0]
             self.hold.paid[product] = self.hold.paid.get(product, 0.0) - self.hold.average_cost(product)
             self.hold.wares[product] -= 1
@@ -1033,6 +1049,7 @@ class Voyage:
         """The crew's heart gone, they take the ship, cargo, stores and all, and leave you the raft with a few
         days' food and water. Your purse stays with you."""
         lost, where = self.ship_name, self.docked.name if self.docked else None
+        self.lose_jobs(f"lost with your {lost}", notices)
         self.vessel, self.hull, self.sail, self.spread = RAFT, MAX_HULL, len(SAIL_SETTINGS) - 1, 1.0
         self.dismasted, self.strain, self.awning = False, 0.0, False
         self.flag = self.home = None
@@ -1195,6 +1212,7 @@ class Voyage:
                                                 + self.random.randint(-jitter, jitter)))
         self.account.accrue(self.rates())
         self.pay_wages(notices)
+        self.overdue_jobs(notices)
         seized = self.account.seize(self.credit_limit(), self.ventures)
         if seized:
             notices.append(seized)
@@ -1591,6 +1609,209 @@ class Voyage:
         """How far a big order walks the price, as a share of the plain market's walk."""
         return max(0.0, 1 - SKILLS["bulk_per_level"] * self.skill(product.category))
 
+    # --- jobs at the guildhall (contracts.py)
+    def guildhall(self):
+        """The port whose guildhall you stand in: every port with a market has one. None at sea."""
+        port = self.ashore()
+        if port is None or "market" not in self.sea.port(port).amenities:
+            return None
+        return port
+
+    def job_period(self):
+        return self.day // JOBS_RULES["period"]
+
+    def name_with(self, realm):
+        """Your name with a realm, in points: 0 while it doesn't know you."""
+        return self.names.get(realm, 0.0)
+
+    def make_name(self, realm, points):
+        self.names[realm] = max(JOBS_RULES["lowest"], min(JOBS_RULES["highest"], self.name_with(realm) + points))
+
+    def novice(self):
+        """How much more a captain new to the guildhalls is paid: novice_pay for the first job, falling away
+        with each job kept, anywhere, until novice_jobs of them."""
+        kept = sum(tally[0] for tally in self.job_record.values())
+        return JOBS_RULES["novice_pay"] * max(0.0, 1 - kept / JOBS_RULES["novice_jobs"])
+
+    def job_factor(self, realm):
+        """What your trade, your name with a realm, and how new you are to the work do to every fee its
+        guildhalls post."""
+        return ((1 + JOBS_RULES["trade_pay"] * self.best("trade"))
+                * max(0.5, 1 + JOBS_RULES["name_pay"] * self.name_with(realm)) * (1 + self.novice()))
+
+    def jobs_shown(self, realm):
+        """How many of a port's jobs you are shown: more as your name with its realm grows, one more from a
+        level in trade, none once it shuns you."""
+        name = self.name_with(realm)
+        if name <= JOBS_RULES["shunned"]:
+            return 0
+        shown = JOBS_RULES["shown"] + int(name / 2) + (self.known("trade") >= JOBS_RULES["reveal_at"])
+        return max(1, min(JOBS_RULES["drawn"], shown))
+
+    def job_offers(self, port=None):
+        """The jobs a port's guildhall shows you, priced for you: the port you lie in, unless named. Those you've
+        taken are gone from it."""
+        name = port or self.guildhall()
+        if name is None:
+            return []
+        realm = NATION_OF.get(name, "")
+        drawn = contracts.offers(self.recruit_seed, self.sea, name, self.job_period(), self.hold.cargo_limit)
+        if self.vessel is RAFT:  # the clerk shows a raft's captain the work a raft can do first
+            drawn.sort(key=contracts.needs_ship)
+        factor = self.job_factor(realm)
+        return [contracts.priced(job, factor) for job in drawn[:self.jobs_shown(realm)]
+                if job.tag not in self.jobs_taken]
+
+    def sync_hold(self):
+        """Set the hold's freight and promised bales from the jobs in hand."""
+        self.hold.freight = sum(job.bales for job in self.jobs if job.kind == "freight")
+        reserved = {}
+        for job in self.jobs:
+            if job.kind == "supply":
+                reserved[job.product] = reserved.get(job.product, 0) + job.bales
+        self.hold.reserved = reserved
+
+    def job_blocker(self, job):
+        """Why you can't take a job now, or ''."""
+        if len(self.jobs) >= JOBS_RULES["most_in_hand"]:
+            return f"You already have {len(self.jobs)} jobs in hand."
+        if contracts.needs_ship(job) and self.vessel is RAFT:
+            return "That wants a ship, not a raft."
+        if job.kind == "freight" and self.hold.cargo + job.bales > self.hold.cargo_limit:
+            return f"There's no room in your hold for {job.bales} more bales."
+        return ""
+
+    def take_job(self, choice):
+        """Take one of the guildhall's jobs, by its place among job_offers() or as the job: its advance is paid
+        at once, freight is loaded, and an envoy comes aboard."""
+        port = self.guildhall()
+        if port is None:
+            return
+        offered = self.job_offers()
+        job = next((job for index, job in enumerate(offered) if job is choice or job == choice or index == choice),
+                   None)
+        if job is None:
+            self.notice = "No such job is posted here."
+            return
+        blocker = self.job_blocker(job)
+        if blocker:
+            self.notice = blocker
+            return
+        job.due = self.day + job.days - 1
+        self.jobs.append(job)
+        self.jobs_taken.append(job.tag)
+        self.hold.coins += job.advance
+        self.sync_hold()
+        within = f"within {job.days} day{'s' * (job.days != 1)}"
+        if job.kind == "freight":
+            said = f"You load {job.what()}, {within}."
+        elif job.kind == "supply":
+            said = f"You undertake to bring {job.what()} {within}."
+        elif job.kind == "envoy":
+            said = f"{job.who} comes aboard, bound for {job.destination} {within}."
+        else:
+            said = f"You set out to take {job.heads} people off {job.who} {within}. The wreck is marked on the chart."
+        self.notice = f"{said} {contracts.upper_first(job.issuer)} pays {job.advance} coins now, {job.fee - job.advance} more when it's done."
+
+    def deliver_jobs(self, port):
+        """Putting in at a port, finish every job that ends here and can be: land freight, envoys and survivors,
+        and hand over a guild's bales once you hold them all."""
+        for job in [job for job in self.jobs if job.destination == port]:
+            self.deliver(job)
+
+    def deliver(self, job):
+        """Finish a job in the port you lie in, if it can be. Returns True when it was done."""
+        port = self.docked.name if self.docked else None
+        if port != job.destination or job not in self.jobs:
+            return False
+        if job.kind == "rescue" and not job.aboard:
+            return False
+        if job.kind == "supply":
+            product = job.product
+            have = self.hold.wares.get(product, 0)
+            if have < job.bales:
+                self.notice = f"{contracts.upper_first(job.issuer)} still wait{'s' * (not job.issuer.endswith('merchants'))} for {job.bales - have} more bales of {product.called}."
+                return False
+            self.hold.paid[product] = self.hold.paid.get(product, 0.0) - self.hold.average_cost(product) * job.bales
+            self.hold.wares[product] -= job.bales
+            if not self.hold.wares[product]:
+                self.hold.paid[product] = 0.0
+        late = job.late(self.day)
+        pay = job.pay(self.day)
+        self.jobs.remove(job)
+        self.sync_hold()
+        self.hold.coins += pay
+        self.make_name(job.realm, JOBS_RULES["late"] if late else JOBS_RULES["kept"])
+        self.job_record.setdefault(job.realm, [0, 0])[0] += 1
+        done = {"freight": f"You land {job.what().split(' for ')[0]} for {job.issuer}",
+                "supply": f"You hand {job.what().split(' to ')[0]} to {job.issuer}",
+                "envoy": f"{job.who} goes ashore at {port}",
+                "rescue": f"You land the {job.heads} you saved from {job.who}"}[job.kind]
+        when = f", {late} day{'s' * (late != 1)} late" if late else ""
+        self.notice = f"{done}{when}: paid {pay:,} coins."
+        ledger.mark(self, "coins", f"{job.name} done at {port}", job.what(),
+                    f"+{pay + job.advance:,} in all" + (f", {late} days late" if late else ""))
+        return True
+
+    def give_up_job(self, job):
+        """Give up a job in port: it is broken, and you pay its forfeit."""
+        if self.ashore() is None or job not in self.jobs:
+            return
+        self.notice = self.break_job(job, "given up")
+
+    def break_job(self, job, why, goods_lost=False):
+        """A job broken: owe the advance back and its forfeit, paid from the purse and then, short, put on your
+        account at the counting house. Freight still aboard is yours now, at what it was worth. Your name with
+        the realm suffers. Returns the words saying so."""
+        self.jobs.remove(job)
+        owed = job.advance + job.forfeit
+        paid = min(self.hold.coins, owed)
+        self.hold.coins -= paid
+        self.account.debt += owed - paid
+        if job.kind == "freight" and not goods_lost:
+            product = job.product
+            self.hold.wares[product] = self.hold.wares.get(product, 0) + job.bales
+            self.hold.paid[product] = self.hold.paid.get(product, 0.0) + job.value
+        self.sync_hold()
+        self.make_name(job.realm, JOBS_RULES["broken"])
+        self.job_record.setdefault(job.realm, [0, 0])[1] += 1
+        owing = f" (the house lends you {owed - paid:,})" if owed > paid else ""
+        kept = " The bales are yours now." if job.kind == "freight" and not goods_lost else ""
+        ledger.mark(self, "wreck", f"{job.name} broken", job.what(), f"-{owed:,} forfeit, {why}")
+        return f"{job.name}, {job.what()}, {why}: you owe {job.issuer} {owed:,} coins{owing}.{kept}"
+
+    def overdue_jobs(self, notices):
+        """Dawn: every name eases back toward nothing, and the jobs past saving are broken."""
+        for realm, points in self.names.items():
+            self.names[realm] = (max(0.0, points - JOBS_RULES["ease"]) if points > 0
+                                 else min(0.0, points + JOBS_RULES["ease"]))
+        for job in [job for job in self.jobs if job.broken_by(self.day)]:
+            why = "and no one is left on the wreck" if job.kind == "rescue" and not job.aboard else "too late"
+            notices.append(self.break_job(job, why))
+
+    def lose_jobs(self, why, notices=None):
+        """The ship lost: every job with something aboard her is broken, the goods gone with her."""
+        for job in [job for job in self.jobs if job.kind in ("freight", "envoy") or (job.kind == "rescue" and job.aboard)]:
+            said = self.break_job(job, why, goods_lost=True)
+            if notices is None:
+                self.notice = said
+            else:
+                notices.append(said)
+
+    def wrecks(self):
+        """The wrecks you've taken a rescue for and not yet reached, in this sea, as points in tiles."""
+        return [Vector2(job.spot) for job in self.jobs
+                if job.kind == "rescue" and not job.aboard and job.sea == self.sea.key]
+
+    def take_off_survivors(self):
+        """Within reach of a wreck you've taken the job for, her people come aboard."""
+        for job in self.jobs:
+            if (job.kind == "rescue" and not job.aboard and job.sea == self.sea.key
+                    and self.position.distance_to(job.spot) <= JOBS_RULES["rescue_reach"]):
+                job.aboard = True
+                self.notice = (f"You take {job.heads} people off {job.who}. Land them at {job.destination} "
+                               f"within {max(0, job.days_left(self.day))} days.")
+
     # --- each port's special good
     def on_offer(self, port):
         """The listings a port's market shows you: all it trades, less a special good it hasn't shown you yet."""
@@ -1948,6 +2169,8 @@ class Voyage:
             turn = self.course_turn()
             paddling = paddling or not self.vessel.sails  # the raft paddles for it
         self.hours += seconds
+        if self.jobs and not self.docked:
+            self.take_off_survivors()
         day = int(self.hours // HOURS_PER_DAY)
         while self.day < day:
             self.day += 1

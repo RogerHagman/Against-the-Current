@@ -579,3 +579,80 @@ tactics = { name = "Tactics", does = "closing or running, for fights to come" }
 [ledger]
 mark_sale_at = 300  # a day's sales of one ware in one port are marked once they gain or lose this much
 most_marks = 200    # the ledger keeps the latest marks; older ones fall off its line
+
+
+# ---------------------------------------------------------------- jobs at the guildhall
+#
+# Every port's guildhall (the wakala in the Red Sea) posts commissions (contracts.py): merchants' freight to
+# carry, guilds' orders to fill, the crown's envoys to carry, and the harbour master's rescues. Each port
+# draws its jobs afresh every `period` days. A job is taken for its advance, and pays the rest of its fee
+# when it is done; late, the fee shrinks by the day, and past `give_up` days late the job is broken.
+# Breaking one costs the advance back and a forfeit, and your name with the realm that posted it.
+#
+#   distance  tiles along the sea route from the port to the job's end (a rescue: to the wreck and back)
+#   days      allowed = distance / pace / 24, plus slack days drawn between the two figures; a tight job
+#             (a `tight` chance) has a tight slack and pays `tight_pay` times as much
+
+[contracts]
+period = 7            # days each port's jobs stand before the guildhall posts new ones
+drawn = 6             # jobs drawn at each port; how many you are shown depends on your name (below)
+shown = 3             # jobs shown to a captain the realm doesn't know...
+reveal_at = 2         # ...one more from this level of trade, yours or a bookkeeper's (the plain level)
+most_in_hand = 5      # jobs you can hold at once
+pace = 1.2            # tiles an hour a job's days allow for along the route
+slack = [1.0, 3.0]    # days of grace drawn on top
+tight_slack = [0.3, 0.8]
+tight = 0.3           # the chance a job is tight...
+tight_pay = 1.4       # ...and what it pays for it
+advance = 0.25        # share of the fee paid when you take a job
+late_cut = 0.25       # share of the fee lost for each day late
+give_up = 4           # days late before the job is broken
+forfeit = 0.5         # share of the fee owed when a job is broken, besides the advance back
+trade_pay = 0.04      # each level of trade aboard (the best hand's) adds this share to every fee
+least_fee = 50        # no job pays less than this...
+least_per_tile = 1.2  # ...and this much a tile of its distance, before your trade and name move it
+novice_jobs = 8       # a captain new to the guildhalls is paid a little over for his first jobs: the first...
+novice_pay = 0.25     # ...pays this share more, falling away job by job until this many are kept
+kinds = { freight = 4, supply = 3, envoy = 2, rescue = 1 }  # how often each kind is posted
+
+# Freight: a merchant loads bales of a ware his port sells into your hold. They take room but aren't yours to
+# sell. The fee is a share of the goods' value: base, and more per tile. Broken, you owe their value too, and
+# the bales left aboard are yours.
+freight_hold = [0.25, 0.7]   # bales, as a share of your hold
+freight_base = 0.06
+freight_per_tile = 0.0016
+# Supply: a guild wants bales of a ware its port doesn't make brought there; you buy them where you can. It
+# pays this much over the ware's standard price there, and more by the tile from the nearest port that sells it.
+supply_hold = [0.2, 0.5]
+supply_premium = 0.15
+supply_per_tile = 0.0015
+# Envoy: carry an envoy of the realm to another port. Needs a ship; he eats like one of the crew.
+envoy_base = 60
+envoy_per_tile = 2.4
+# Rescue: a ship is wrecked at sea; take off her people within reach of the wreck and land them back here
+# before the days run out. Needs a ship; they eat like crew once aboard.
+rescue_heads = [3, 10]
+rescue_head = 10
+rescue_per_tile = 0.35
+rescue_reach = 1.6    # tiles from the wreck within which you take them off
+
+# Your name with each realm, from `lowest` to `highest`, starting at 0: a kept job raises it, a broken one
+# lowers it, and it eases back toward 0 a little each dawn. Each point shows you half a job more (or fewer),
+# and moves every fee by name_pay. At `shunned` or below, the realm's guildhalls post you nothing.
+kept = 1.0
+broken = -2.0
+late = 0.5            # a job done late raises it only this much
+lowest = -6
+highest = 6
+ease = 0.05
+name_pay = 0.06
+shunned = -4
+names = [[-4, "shunned"], [-1.5, "doubted"], [1, "unknown"], [3, "known"], [5, "trusted"], [99, "honoured"]]
+
+# Who posts a guild's order, by the ware's trade; a Muslim port's merchants are called by `islam`.
+[contracts.guilds]
+foodstuffs = "the victuallers' guild"
+textiles = "the drapers' guild"
+"raw materials" = "the smiths' guild"
+luxuries = "the mercers' guild"
+islam = "the Karimi merchants"

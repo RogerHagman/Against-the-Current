@@ -109,6 +109,8 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
                for index, ship in enumerate(traffic.ships)]
     vessels.append((voyage.position, voyage.heading, fleet[voyage.vessel.key],
                     voyage.speed / voyage.vessel.full_way, 0, voyage.flag))
+    for wreck in voyage.wrecks():
+        ui.draw_wreck(scene, camera.to_view(chart_point(wreck)))
     if voyage.course is not None:
         ui.draw_course(scene, camera.to_view(chart_point(voyage.position)),
                        *(camera.to_view(chart_point(mark)) for mark in (voyage.course, *voyage.route)))
@@ -549,6 +551,9 @@ def main(sea=None, autopilot=None, saving=None):
                 desk.draw(canvas, voyage, log, port_open, fullscreen, close_view.bounds(scene), close=True,
                           hold_open=hold.open, ledger_open=book.open, rations_open=rations.open)
                 close_view.draw(scene, voyage, here.traffic, fleet, fonts, elapsed, seconds, fx)
+                for wreck in voyage.wrecks():
+                    if (wreck_at := close_view.screen_of(wreck)) is not None:
+                        ui.draw_wreck(scene, wreck_at)
                 if voyage.course is not None:
                     ship_at = close_view.screen_of(voyage.position)
                     if ship_at is not None:
