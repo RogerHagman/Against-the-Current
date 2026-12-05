@@ -166,8 +166,7 @@ class Play(unittest.TestCase):
                 game.main(NARROW_SEAS)
         finally:
             port_ui.SCENES["north"].update(real)
-        # The chandler's is the market's scene with ship's stores heaped before it, so it paints the market again.
-        self.assertEqual(painted, [(tab, "London") for tab in ("market", "market", "shipwright", "inn", "bank")])
+        self.assertEqual(painted, [(tab, "London") for tab in ("market", "chandler", "shipwright", "inn", "bank")])
 
     def test_the_desk_follows_the_ship_into_the_next_sea(self):
         from seas import BISCAY
