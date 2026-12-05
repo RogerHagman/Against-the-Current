@@ -13,6 +13,7 @@ WEATHER = load("weather")
 SCALE = tuple((float(limit), name) for limit, name in WEATHER["scale"])
 SPELLS = WEATHER["spells"]
 SAIL = WEATHER["sail"]
+HARBOUR = WEATHER["harbour"]
 GALE = SPELLS["gale"][0]  # from this strength the wind is a gale
 STORM = SPELLS["storm"][0]  # and from this, a storm
 STRONG = SPELLS["strongest"]  # the strongest ordinary wind

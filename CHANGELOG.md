@@ -4,6 +4,18 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.22.0 — 2026-12-05: A harbour's lee, and sails that split less readily
+
+### Playing
+
+- **A harbour's lee:** close to a port the wind presses her rig 30% less and shoves her bodily 70% less, fading to nothing six tiles out, while her sails drive as hard as ever. Working out of port against an onshore wind is no longer a trap. On a fixed heading, a cog that could not get clear of port in 39 of 168 strong-breeze cases now fails in 17; the rest are river mouths that need tacking.
+- **Sails split less readily:** the rig strains only past a press of 140% (was 125%), strains about half as fast, and eases whenever the press drops below that, so the odd gust does no lasting harm. A cog at full sail in a fresh breeze holds about 19 hours, where she held 6; in a strong breeze about 5, where she held 2.4.
+
+### Under the hood
+
+- **`sailing.py`:** `Voyage.shelter()` and `felt_wind()`; the press, and the wind's shove on ship and raft, ease in a harbour's lee (`[harbour]` in `data/weather.toml`). `strain_rig` eases strain whenever the press is below `strain_from`; `strain_from` 1.4, `strain_rate` 22, `strain_ease` 20.
+- **Tests:** the harbour's lee and the easier strain in `tests/test_weather.py`, whose ships under sail now sail in open water as its helper always said. 245 tests.
+
 ## 0.21.0 — 2026-12-05: Finer ships, and your ship in the sidebar
 
 ### Playing

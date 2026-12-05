@@ -8,7 +8,7 @@ from sailing import MAX_HULL, chart_for
 from seas import BISCAY, NARROW_SEAS, RED_SEA, SEAS
 from tests.test_ships import docked
 from vessels import BALINGER, COG, JALBA, SAIL_SETTINGS
-from weather import CLIMATES, GALE, SAIL, STORM, blowing_from, compass, name_for
+from weather import CLIMATES, GALE, HARBOUR, SAIL, STORM, blowing_from, compass, name_for
 
 FRESH, MODERATE, STORMY = 1.4, 1.0, 3.0
 OPEN_SEA = chart_for(BISCAY)
@@ -20,7 +20,25 @@ def at_sea(vessel=JALBA, crew=None):
     voyage.vessel, voyage.sail, voyage.spread = vessel, len(SAIL_SETTINGS) - 1, 1.0
     voyage.crew = vessel.crew_min if crew is None else crew
     voyage.docked, voyage.anchored = None, False
+    voyage.position = Vector2(open_water(voyage.chart))
     return voyage
+
+
+_open_water = {}
+
+
+def open_water(chart):
+    """The nearest point to the chart's middle with water all round and no harbour's lee."""
+    if id(chart) not in _open_water:
+        width, height = chart.size
+        middle = Vector2(width, height) / 2
+        spots = sorted(((x + 0.5, y + 0.5) for x in range(width) for y in range(height)),
+                       key=lambda spot: middle.distance_squared_to(spot))
+        _open_water[id(chart)] = next(
+            Vector2(spot) for spot in spots
+            if all(chart.is_navigable(Vector2(spot) + (dx, dy)) for dx in range(-3, 4) for dy in range(-3, 4))
+            and min(Vector2(spot).distance_to(port.position) for port in chart.ports) > HARBOUR["range"] + 1)
+    return _open_water[id(chart)]
 
 
 def made_good(voyage, heading, wind, seconds=6.0, sail=None):
@@ -193,6 +211,23 @@ class UnderSail(unittest.TestCase):
             self.assertLessEqual(ship.spread, 0.25)
             self.assertIn("sail splits", ship.notice)
 
+    def test_strain_eases_once_the_press_is_below_the_line(self):
+        ship = at_sea(COG)
+        ship.set_wind(Vector2(1.6, 0) * 0.92)  # a beam reach under one reef, between overpressed and straining
+        ship.heading, ship.sail, ship.spread, ship.strain = 90, 2, 0.75, 50.0
+        self.assertTrue(1 < ship.pressure() < SAIL["strain_from"])
+        ship.update(1.0, 0, False, False)
+        self.assertLess(ship.strain, 50.0)
+
+    def test_full_sail_in_a_fresh_breeze_holds_for_hours(self):
+        ship = at_sea(COG)
+        ship.set_wind(Vector2(1.6, 0))
+        ship.heading = 90
+        for _ in range(30 * 8):
+            ship.update(1 / 30, 0, False, False)
+        self.assertEqual(ship.sail, len(SAIL_SETTINGS) - 1)  # eight hours on, short-handed, nothing has given
+        self.assertGreater(ship.strain, 30)  # but the rig groans
+
     def test_a_split_sail_comes_in_at_once(self):
         ship = at_sea(COG)
         ship.set_wind(Vector2(1.8, 0))
@@ -225,6 +260,25 @@ class UnderSail(unittest.TestCase):
         ship.yard_repair()
         self.assertFalse(ship.dismasted)
         self.assertIn("new mast", ship.notice)
+
+
+
+class HarbourLee(unittest.TestCase):
+    def test_close_to_port_the_wind_presses_and_shoves_her_less(self):
+        pier, out = docked(), at_sea(COG)
+        pier.vessel, pier.sail, pier.spread, pier.crew = COG, 3, 1.0, COG.crew_min
+        pier.docked, pier.anchored = None, False
+        for ship in (pier, out):
+            ship.set_wind(Vector2(1.6, 0))
+            ship.heading = 90
+        self.assertEqual(pier.shelter(), 1.0)
+        self.assertEqual(out.shelter(), 0.0)
+        self.assertAlmostEqual(pier.pressure() / out.pressure(), (1 - HARBOUR["lull"]) ** 2)
+        # Head to wind, her sails don't draw: what moves her is the wind's shove, much less in harbour.
+        for ship in (pier, out):
+            ship.heading = 180
+            ship.update(0.5, 0, False, False)
+        self.assertLess(pier.velocity.length(), out.velocity.length() * 0.6)
 
 
 if __name__ == "__main__":
