@@ -5,11 +5,14 @@ The vessel types themselves live in shipyard.py, each assembled from these parts
 so a new ship from any century or coast is a short recipe rather than new drawing code.
 
 A model is a list of flat-shaded faces in the vessel's own frame: x points to the bow,
-y to starboard and z up, measured in art pixels. The renderer draws them at art
+y to starboard and z up, measured in units of two screen pixels on the chart. The renderer draws them at art
 resolution with a short colour ramp per material, adds hand-placed pixel touches
-(sewn stitching, clinker laps, sail hems, a glint on the rail), outlines the result and
-enlarges it with nearest-neighbour scaling. Ships use a finer grid than the chart
-(2x against 3x) so they stay small on the map and still carry dense detail.
+(sewn stitching, clinker laps and their rivets, plank butts, sail cloths and hems, a glint on the
+rail) and outlines the result. Each strake of planking and each plank along it takes its own
+shade of the material, and the deck is laid in boards. On the chart a unit of the model is two
+screen pixels, drawn as two art pixels (DETAIL), so ships stay small on the map and still carry
+dense detail; a portrait (the sidebar's picture of your ship, the yard's of a ship for sale) draws
+more art pixels to the unit and is shown pixel for pixel.
 
 Every vessel is drawn turned partway toward a side-on view, the way ship artists draw
 them, and each rig turns as one piece toward the viewer so a sail never shows edge-on.
@@ -28,7 +31,8 @@ from math import atan2, cos, degrees, pi, radians, sin
 import pygame
 from pygame import Vector2, Vector3
 
-PIXEL = 2
+PIXEL = 2  # screen pixels a unit of the model, on the chart
+DETAIL = 2  # art pixels a unit on the chart: an art pixel is one screen pixel
 HEADING_STEPS = 64
 WIND_STEPS = 32
 # The camera looks north from the south, raised this far above the horizon.
@@ -99,6 +103,19 @@ FIGURES = {
     "haul": ("..S", ".HS", ".Sr", "RRr", "RRr", ".Rr", ".Rr", ".r."),
     "sit": (".H.", ".S.", "RRr", "SRr", "RRr"),
     "row": (".H", "RS", "Rr"),
+}
+# The same at two art pixels a unit, for the finer grid: a hood or hair over the head, a face in
+# light and shade, sleeves, a belt of shadow, and legs apart.
+FINE_FIGURES = {
+    "stand": ("..HHH..", ".HHHHH.", ".HSSSs.", "..SSs..", "..RRr..", ".RRRRr.", "RRRRRrr", "SRRRRrS",
+              "SRRRRrS", ".RRRRr.", ".rrrrr.", ".RRRrr.", ".RR.rr.", ".RR.rr.", ".RR.rr.", ".ss.ss."),
+    "steer": ("..HHH...", ".HHHHH..", ".HSSSs..", "..SSs...", "..RRr...", ".RRRRrRR", "RRRRRrrS", "RRRRRr..",
+              ".RRRRr..", ".rrrrr..", ".RRRrr..", ".RRRrr..", ".RR.rr..", ".RR.rr..", ".RR.rr..", ".ss.ss.."),
+    "haul": ("......SS", "..HHH.Ss", ".HHHHHS.", ".HSSSsR.", "..SSsRR.", "..RRrR..", ".RRRRr..", "RRRRRr..",
+             "RRRRRr..", ".RRRRr..", ".rrrrr..", ".RRRrr..", ".RR.rr..", ".RR.rr..", ".RR.rr..", ".ss.ss.."),
+    "sit": ("..HHH..", ".HHHHH.", ".HSSSs.", "..SSs..", "..RRr..", ".RRRRr.", "RRRRRrr", "SRRRRrS", "RRRRRRr",
+            "RRRRRRr"),
+    "row": ("..HH.", ".HHHH", ".HSSs", "..SsS", ".RRrS", "RRRr.", "RRRr."),
 }
 HAIR = (44, 30, 24)
 STANDING_LAYERS = ("floor", "cargo", "crew", "mast", "detail")
@@ -224,6 +241,40 @@ class Hull:
         return min(self.gunwale, key=lambda point: abs(point.x - x))
 
 
+STRAKE = 0.9  # height of a strake of planking, in units
+PLANK_RUN = 3  # stations a plank runs before it butts against the next
+DECK_BOARDS = 6
+PLANK_SHADES = (1.0, 1.07, 0.93)  # a plank's own shade of its material: as it is, a touch lighter, a touch darker
+
+
+def plank_tone(ramp, strake, plank):
+    """The ramp for one plank: its material in one of PLANK_SHADES, picked by strake and plank so neighbours
+    differ without a pattern showing. The shades are kept in RAMPS as "material~n"."""
+    return shaded(ramp, ((strake * 73856093) ^ (plank * 19349663)) % len(PLANK_SHADES))
+
+
+def shaded(ramp, shade):
+    if shade == 0:
+        return ramp
+    name = f"{ramp}~{shade}"
+    if name not in RAMPS:
+        factor = PLANK_SHADES[shade]
+        RAMPS[name] = tuple(tuple(min(255, round(channel * factor)) for channel in colour) for colour in RAMPS[ramp])
+    return name
+
+
+def material(ramp):
+    """The material a ramp shades: "oak~2" is oak."""
+    return ramp.split("~")[0]
+
+
+def inside_of(ramp):
+    """The bare timber seen inside a coated plank, in the plank's own shade."""
+    if material(ramp) not in COATED:
+        return ramp
+    return shaded("inner", int(ramp.split("~")[1]) if "~" in ramp else 0)
+
+
 def hull(model, length, beam, freeboard, bands, sheer=0.25, stations=14, bow=0.0, stern=0.0,
          seams=(), stern_sheer=0.0, flare=1.0, bilge=0.84):
     """A planked hull from waterline to gunwale.
@@ -252,37 +303,72 @@ def hull(model, length, beam, freeboard, bands, sheer=0.25, stations=14, bow=0.0
         b0 = waterline[i].lerp(gunwale[i], high)
         return [Vector3(p.x, side * p.y, p.z) for p in (a0, a1, b1, b0)]
 
+    # Each band of material is laid in strakes about STRAKE high, and each strake in planks PLANK_RUN stations
+    # long, their butts staggered from strake to strake. Every plank takes its own shade of the material.
+    strakes = []
+    for low, high, ramp in bands:
+        count = max(1, round((high - low) * freeboard / STRAKE))
+        strakes += [(low + (high - low) * s / count, low + (high - low) * (s + 1) / count, ramp) for s in range(count)]
     for side in (-1, 1):
         for i in range(stations):
-            for low, high, ramp in bands:
+            for k, (low, high, ramp) in enumerate(strakes):
                 quad = strip(i, low, high, side)
-                model.face(quad if side == -1 else quad[::-1], ramp, "hull")
+                model.face(quad if side == -1 else quad[::-1], plank_tone(ramp, k, (i + k * 2) // PLANK_RUN), "hull")
     # Transoms close square ends across the hull.
     for index, width, facing in ((0, stern, -1), (stations, bow, 1)):
         if width:
-            for low, high, ramp in bands:
+            for k, (low, high, ramp) in enumerate(strakes):
                 low_point = waterline[index].lerp(gunwale[index], low)
                 high_point = waterline[index].lerp(gunwale[index], high)
                 quad = [Vector3(low_point.x, -low_point.y, low_point.z), Vector3(low_point),
                         Vector3(high_point), Vector3(high_point.x, -high_point.y, high_point.z)]
-                model.face(quad if facing == 1 else quad[::-1], ramp, "hull")
+                model.face(quad if facing == 1 else quad[::-1], plank_tone(ramp, k, index), "hull")
 
-    stitch, glint = RAMPS["rope"][1], RAMPS["rail"][-1]
-    # A clinker lap casts a thin shadow on the strake below it, darker than any lit plank.
-    lap = tuple(max(0, channel - 12) for channel in RAMPS[bands[0][2]][0])
+    styles = {style for _, style in seams}
+    stitch, glint, iron = RAMPS["rope"][1], RAMPS["rail"][-1], RAMPS["iron"][2]
+    lift = 0.45 / freeboard  # half a unit, as a share of the side's height
+
+    def along(fraction, side, first=1, last=None):
+        last = stations if last is None else last
+        return [Vector3(p.x, side * p.y, p.z) for p in
+                (waterline[i].lerp(gunwale[i], fraction) for i in range(first, last))]
+
     for side in (-1, 1):
-        for fraction, style in seams:
-            line = [Vector3(p.x, side * p.y, p.z) for p in
-                    (waterline[i].lerp(gunwale[i], fraction) for i in range(stations + 1))]
-            if style == "lap":
-                model.marks.append((line[1:-1], side, lap))
-            else:
-                for point in line[1:-1]:
-                    model.marks.append(([point], side, stitch))
+        for k, (low, high, ramp) in enumerate(strakes):
+            if k:
+                below = strakes[k - 1][2]
+                line = along(low, side)
+                if "lap" in styles:
+                    # A clinker lap: the strake's lower edge stands proud of the one below, dark beneath and lit
+                    # along its face, riveted through every half station.
+                    model.marks.append((line, side, tuple(max(0, channel - 12) for channel in RAMPS[below][0])))
+                    model.marks.append((along(min(1.0, low + lift), side), side, RAMPS[ramp][-2]))
+                    for i in range(1, stations):
+                        for half in (0.0, 0.5):
+                            point = waterline[i].lerp(waterline[i + 1], half).lerp(
+                                gunwale[i].lerp(gunwale[i + 1], half), min(1.0, low + lift * 1.8))
+                            if (i + half + k * 0.5) % 1 == 0:
+                                model.marks.append(([Vector3(point.x, side * point.y, point.z)], side, iron))
+                elif "stitch" in styles:
+                    model.marks.append((line, side, RAMPS[below][0]))
+                    for point in line:
+                        model.marks.append(([point + Vector3(0, 0, 0.5)], side, stitch))
+                else:
+                    model.marks.append((line, side, RAMPS[below][0]))  # a caulked carvel seam
+            # The butts where one plank ends against the next.
+            for i in range(1, stations):
+                if (i + k * 2) % PLANK_RUN == 0:
+                    foot, head = (waterline[i].lerp(gunwale[i], fraction) for fraction in (low, high))
+                    model.marks.append(([Vector3(foot.x, side * foot.y, foot.z), Vector3(head.x, side * head.y, head.z)],
+                                        side, RAMPS[ramp][0]))
         rail = [Vector3(p.x, side * p.y * 0.98, p.z - 0.3) for p in gunwale[2:-2]]
         model.marks.append((rail, side, glint))
+    # The deck, laid in boards that taper toward the ends as the hull narrows.
     floor = [Vector3(p.x * 0.92, p.y * 0.80, p.z * 0.40) for p in gunwale]
-    model.face(floor + [Vector3(p.x, -p.y, p.z) for p in reversed(floor)], "planks", "floor")
+    for board in range(DECK_BOARDS):
+        inner, outer = (-1 + 2 * edge / DECK_BOARDS for edge in (board, board + 1))
+        model.face([Vector3(p.x, p.y * inner, p.z) for p in floor] + [Vector3(p.x, p.y * outer, p.z) for p in reversed(floor)],
+                   plank_tone("planks", board, board), "floor")
     model.waterline = waterline
     return Hull(gunwale, waterline)
 
@@ -342,7 +428,7 @@ def oars(model, shape, count, x0, x1, reach, ramp="spar", rowers=True):
             blade = Vector3(x - reach * 0.35, side * (port.y + reach), -0.2)
             model.face((loom, blade, blade + (1.0, 0, 0), loom + (0.7, 0, 0)), ramp, "outboard")
         if rowers:
-            model.marks.append(([Vector3(x, 0, port.z + 0.9)], 0, RAMPS["skin"][2]))
+            model.marks.append(([Vector3(x, 0, port.z + 0.9), Vector3(x, 0, port.z + 1.5)], 0, RAMPS["skin"][2]))
 
 
 def bowsprit(model, root, length, lift=0.25):
@@ -365,7 +451,12 @@ def sail_fill(trim, frame):
 
 
 def sail_grid(model, top_start, top_end, bottom_start, bottom_end, belly, cloth, columns=6, rows=7,
-              strips="rows", battens=False):
+              strips="rows", battens=False, bonnet=False):
+    """A sail as a grid of panels between its head (top) and foot (bottom), bellied out to leeward.
+
+    Linen ("sail") is sewn from narrow cloths running head to foot, so it is drawn plain with a seam
+    between each cloth; matting and junk cloth alternate their strips. bonnet laces a bonnet along the
+    foot of a square course, the extra strip a northern ship added in light airs."""
     grid = [[None] * (columns + 1) for _ in range(rows + 1)]
     fill = sail_fill(*_drawing)
     for row in range(rows + 1):
@@ -374,13 +465,31 @@ def sail_grid(model, top_start, top_end, bottom_start, bottom_end, belly, cloth,
             u = column / columns
             point = top_start.lerp(top_end, u).lerp(bottom_start.lerp(bottom_end, u), v)
             grid[row][column] = point + belly * (4 * u * (1 - u)) * (0.35 + v * (1.3 - v)) * fill(u, v)
+    linen = cloth == "sail"
     for row in range(rows):
         for column in range(columns):
-            # Alternate panels read as sewn cloths or woven strips of matting.
+            # Alternate panels read as woven strips of matting.
             stripe = row if strips == "rows" else column
-            ramp = cloth if stripe % 2 == 0 else f"{cloth}_seam"
+            ramp = cloth if linen or stripe % 2 == 0 else f"{cloth}_seam"
             model.face((grid[row][column], grid[row][column + 1], grid[row + 1][column + 1], grid[row + 1][column]),
                        ramp, "sail")
+
+    def at(u, v):
+        r, c = min(rows - 1e-6, v * rows), min(columns - 1e-6, u * columns)
+        r0, c0 = int(r), int(c)
+        top = grid[r0][c0].lerp(grid[r0][c0 + 1], c - c0)
+        return top.lerp(grid[r0 + 1][c0].lerp(grid[r0 + 1][c0 + 1], c - c0), r - r0)
+
+    if linen:
+        seam = RAMPS["sail_seam"][2]
+        for line in range(1, columns):
+            model.trims.append(([at(line / columns, row / rows) for row in range(rows + 1)], seam, model.rig))
+    if bonnet and rows >= 3:
+        lacing = columns * 4
+        model.trims.append(([at(column / columns, 0.8) for column in range(columns + 1)], RAMPS["sail_seam"][0],
+                            model.rig))
+        model.trims.append(([at(step / lacing, 0.8 + (0.025 if step % 2 else -0.025)) for step in range(lacing + 1)],
+                            RAMPS["rope"][0], model.rig))
     # A darker hem round the edges, as a pixel artist shades a sail; battens cross a junk's sail.
     hem = RAMPS[f"{cloth}_seam"][0]
     model.trims.append(([grid[rows][column] for column in range(columns + 1)], hem, model.rig))
@@ -471,11 +580,12 @@ def emblem_cross(model, centre, across, size, color=(176, 40, 30)):
 
 
 def square_rig(model, x, deck, height, yard_z, foot_z, yard_half, foot_half, wind_angle, cloth, rows=None,
-               topsail=None, cross=False, flag=True):
+               topsail=None, cross=False, flag=True, bonnet=True):
     """A pole mast with a square sail on a yard, braced round to the wind.
 
     topsail is (yard_z, foot_z, yard_half, foot_half) for a second, smaller sail above, set over a top
-    (the fighting platform at the masthead). cross paints a red cross on the course.
+    (the fighting platform at the masthead). cross paints a red cross on the course. bonnet laces a bonnet
+    to the foot of a linen course at full sail: shortening sail, it is the first thing taken off.
     """
     trim = _drawing[0]
     if trim.dismasted:
@@ -496,7 +606,7 @@ def square_rig(model, x, deck, height, yard_z, foot_z, yard_half, foot_half, win
     foot_a, foot_b = foot - across * foot_half, foot + across * foot_half
     if spread > 0:
         sail_grid(model, yard_a, yard_b, foot_a, foot_b, facing * foot_half * 0.3, cloth,
-                  rows=max(2, round(full_rows * spread)))
+                  rows=max(2, round(full_rows * spread)), bonnet=bonnet and spread >= 1)
         if spread < 1:
             furl(model, yard_a, yard_b, cloth, drop=1.0)
     else:
@@ -685,29 +795,43 @@ def checkerboard(size):
 FLUTTER_FRAMES = 3
 
 
-def draw_figure(surfaces, foot, pose, body, headgear, mirror, hidden=None):
-    rows = FIGURES[pose]
+def figure_height(detail):
+    """How many art pixels tall a standing figure is drawn at this detail."""
+    return len(FINE_FIGURES["stand"]) * max(1, int(detail // 2)) if detail >= 2 else len(FIGURES["stand"])
+
+
+def draw_figure(surfaces, foot, pose, body, headgear, mirror, hidden=None, detail=1):
+    """A crew member standing on foot (art pixels). From two art pixels a unit up the figure is the finer one,
+    each of its pixels drawn detail // 2 art pixels square."""
+    rows = FINE_FIGURES[pose] if detail >= 2 else FIGURES[pose]
+    size = max(1, int(detail // 2))
     width = len(rows[0])
     clothing, skin = RAMPS[body], RAMPS["skin"]
     palette = {"H": RAMPS[headgear][1] if headgear else HAIR, "S": skin[2], "s": skin[1],
                "R": clothing[-2], "r": clothing[max(0, len(clothing) - 4)]}
-    left = int(foot.x) - width // 2
-    top = int(foot.y) - len(rows) + 1
+    left = int(foot.x) - width * size // 2
+    top = int(foot.y) - len(rows) * size + 1
+    bounds = hidden.get_size() if hidden else None
     for dy, row in enumerate(rows):
         for dx, key in enumerate(row[::-1] if mirror else row):
-            spot = (left + dx, top + dy)
-            if key != "." and not (hidden and 0 <= spot[0] < hidden.get_size()[0]
-                                   and 0 <= spot[1] < hidden.get_size()[1] and hidden.get_at(spot)):
-                for surface in surfaces:
-                    surface.set_at(spot, palette[key])
+            if key == ".":
+                continue
+            for sy in range(size):
+                for sx in range(size):
+                    spot = (left + dx * size + sx, top + dy * size + sy)
+                    if hidden and 0 <= spot[0] < bounds[0] and 0 <= spot[1] < bounds[1] and hidden.get_at(spot):
+                        continue
+                    for surface in surfaces:
+                        surface.set_at(spot, palette[key])
 
 
-def render(model, heading, frame=0, heel=0.0, fall=0.0, rig_only=False):
-    """The model's image at this heading, and where its origin falls in it.
+def render(model, heading, frame=0, heel=0.0, fall=0.0, rig_only=False, detail=DETAIL):
+    """The model's image at this heading, and where its origin falls in it, in screen pixels.
 
     heel lays her over (degrees, positive to starboard). fall lays the masts and rig over further, about
     the deck, as when the mast goes by the board; with rig_only, only the masts and rig are drawn, in an
-    image the same size as the whole ship's, to be laid over a dismasted hull."""
+    image the same size as the whole ship's, to be laid over a dismasted hull. detail is art pixels a unit:
+    below PIXEL the image is enlarged to PIXEL screen pixels a unit, at or above it shown as drawn."""
     turns = {}
 
     def turn_for(rig):
@@ -719,11 +843,23 @@ def render(model, heading, frame=0, heel=0.0, fall=0.0, rig_only=False):
 
     deck = model.masts[0][0].z if model.masts else 0.0
 
+    ch, sh = cos(radians(heading)), sin(radians(heading))
+    hc, hs = cos(radians(heel)), sin(radians(heel))
+
     def place(point, rigged=False, turn=None):
         # The rig is laid over (falling) in her own frame, turned toward the viewer about its mast, and
         # then the whole ship heels, so a turned rig stays on its mast.
-        world = face_viewer(to_world(roll(point, fall, deck) if rigged else point, heading), turn)
-        return to_world(roll(to_world(world, -heading), heel), heading) if heel else world
+        if rigged and fall:
+            point = roll(point, fall, deck)
+        world = Vector3(point.x * ch - point.y * sh, point.x * sh + point.y * ch, point.z)
+        if turn is not None:
+            world = face_viewer(world, turn)
+        if not heel:
+            return world
+        # Heeling is a roll about her own fore-and-aft line: back into her frame, roll, and out again.
+        along, across = world.x * ch + world.y * sh, world.y * ch - world.x * sh
+        across, up = across * hc + world.z * hs, world.z * hc - across * hs
+        return Vector3(along * ch - across * sh, along * sh + across * ch, up)
 
     axis = to_world(Vector3(1, 0, 0), heading)
     # The pennant's free end lifts and falls through a few frames, so flags flutter on the chart.
@@ -741,8 +877,15 @@ def render(model, heading, frame=0, heel=0.0, fall=0.0, rig_only=False):
              for points, side, color in model.marks if side == 0 or side * facing > 0.15]
     trims = [([place(point, True, turn_for(rig)) for point in points], color) for points, color, rig in model.trims]
 
-    every = [project(point) for points, _, _ in faces for point in points]
-    every += [project(place(foot)) + Vector2(0, -10) for foot, *_ in model.figures]
+    lift_y, lift_z = SIN_E * detail, COS_E * detail
+
+    def flat(point):
+        return Vector2(point.x * detail, point.y * lift_y - point.z * lift_z)
+
+    # Each face's outline on the picture plane, worked out once for the bounds and again for the fill.
+    screen = {id(points): [flat(point) for point in points] for points, _, _ in faces}
+    every = [point for outline in screen.values() for point in outline]
+    every += [flat(place(foot)) + Vector2(0, -figure_height(detail) - 2) for foot, *_ in model.figures]
     left = min(point.x for point in every) - 4
     top = min(point.y for point in every) - 4
     width = int(max(point.x for point in every) - left) + 6
@@ -753,26 +896,39 @@ def render(model, heading, frame=0, heel=0.0, fall=0.0, rig_only=False):
     alternate = pygame.Surface((width, height), pygame.SRCALPHA)
 
     def fill(points, colors):
-        outline = [project(point) + offset for point in points]
+        outline = [point + offset for point in screen[id(points)]]
         pygame.draw.polygon(body, colors[0], outline)
         pygame.draw.polygon(alternate, colors[1], outline)
 
-    def stroke(points, color):
+    dot = max(1, int(detail // 2))
+
+    def stroke(points, color, width=1):
         for surface in (body, alternate):
             if len(points) == 1:
-                surface.set_at([int(value) for value in project(points[0]) + offset], color)
+                spot = flat(points[0]) + offset
+                if dot == 1:
+                    surface.set_at((int(spot.x), int(spot.y)), color)
+                else:
+                    surface.fill(color, (int(spot.x), int(spot.y), dot, dot))
             else:
-                pygame.draw.lines(surface, color, False, [project(point) + offset for point in points])
+                pygame.draw.lines(surface, color, False, [flat(point) + offset for point in points], width)
+
+    hem = max(1, round(detail * 0.6))  # sail hems, battens and painted crosses
+    rope = max(1, int(detail // 4))
+    blow = max(1, int(PIXEL // detail))
+
+    def finished(image):
+        if blow == 1:
+            return image, offset
+        return pygame.transform.scale(image, (width * blow, height * blow)), offset * blow
 
     if rig_only:
         for points, ramp, layer in sorted((face for face in faces if face[2] in RIG_LAYERS or face[2] == "mast"),
                                           key=lambda face: depth(face[0])):
             fill(points, shade(points, ramp, dither=layer == "sail"))
         for points, color in trims:
-            stroke(points, color)
-        image = pygame.Surface((width, height), pygame.SRCALPHA)
-        image.blit(outlined(body, alternate, width, height), (0, 0))
-        return pygame.transform.scale(image, (width * PIXEL, height * PIXEL)), offset * PIXEL
+            stroke(points, color, hem)
+        return finished(outlined(body, alternate, width, height))
 
     hull_faces = sorted((face for face in faces if face[2] == "hull"), key=lambda face: depth(face[0]))
     # Outboard fittings on the far side hide behind the hull; those on the near side hang in front of it.
@@ -784,7 +940,7 @@ def render(model, heading, frame=0, heel=0.0, fall=0.0, rig_only=False):
     # Back-facing planks are the inside of the far wall, seen over the near gunwale.
     for points, ramp, _ in hull_faces:
         if normal_of(points).dot(TOWARD_CAMERA) <= 0:
-            fill(points, shade(points, "inner" if ramp in COATED else ramp, axis=axis))
+            fill(points, shade(points, inside_of(ramp), axis=axis))
     standing = [(layer != "floor", depth(points), "face", (points, ramp, layer))
                 for points, ramp, layer in faces if layer in STANDING_LAYERS]
     mirror = cos(radians(heading)) < 0  # figures face the bow
@@ -804,44 +960,50 @@ def render(model, heading, frame=0, heel=0.0, fall=0.0, rig_only=False):
             fill(points, shade(points, ramp, dither=layer == "floor"))
         else:
             world, pose, clothing, headgear = item
-            draw_figure((body, alternate), project(world) + offset, pose, clothing, headgear, mirror)
+            draw_figure((body, alternate), flat(world) + offset, pose, clothing, headgear, mirror, detail=detail)
     cover = pygame.Surface((width, height), pygame.SRCALPHA)
     for points, ramp, _ in hull_faces:
         if normal_of(points).dot(TOWARD_CAMERA) > 0:
             fill(points, shade(points, ramp, two_sided=False, axis=axis))
-            pygame.draw.polygon(cover, (255, 255, 255), [project(point) + offset for point in points])
+            pygame.draw.polygon(cover, (255, 255, 255), [point + offset for point in screen[id(points)]])
     for points, color in marks:
         stroke(points, color)
     for points, ramp, _ in near:
         fill(points, shade(points, ramp, dither=False))
     for start, end in lines:
-        stroke((start, end), RAMPS["rope"][0])
+        stroke((start, end), RAMPS["rope"][0], rope)
     rig_faces = sorted((face for face in faces if face[2] in RIG_LAYERS), key=lambda face: depth(face[0]))
     for points, ramp, layer in rig_faces:
         fill(points, shade(points, ramp, dither=layer == "sail"))
     for points, color in trims:
-        stroke(points, color)
+        stroke(points, color, hem)
     hull_cover = pygame.mask.from_surface(cover, 60)
     for _, world, pose, clothing, headgear in sorted(in_front, key=lambda entry: entry[0]):
-        draw_figure((body, alternate), project(world) + offset, pose, clothing, headgear, mirror, hull_cover)
+        draw_figure((body, alternate), flat(world) + offset, pose, clothing, headgear, mirror, hull_cover,
+                    detail=detail)
 
     sprite = pygame.Surface((width, height), pygame.SRCALPHA)
     if model.waterline:
         outline = [Vector3(p.x * 1.08, p.y * 1.25 + (0.6 if p.y else 0), 0) for p in model.waterline]
         outline += [Vector3(p.x, -p.y, 0) for p in reversed(outline)]
-        pygame.draw.polygon(sprite, FOAM, [project(to_world(point, heading)) + offset for point in outline])
+        pygame.draw.polygon(sprite, FOAM, [flat(to_world(point, heading)) + offset for point in outline])
         # A bright curl of spray where the bow meets the water.
         bow = model.waterline[-1]
         for side in (-1, 1):
-            spray = [project(to_world(Vector3(bow.x + 1.5 - step * 2.2, side * (0.8 + step * 1.3), 0), heading))
+            spray = [flat(to_world(Vector3(bow.x + 1.5 - step * 2.2, side * (0.8 + step * 1.3), 0), heading))
                      + offset for step in range(4)]
             pygame.draw.lines(sprite, SPRAY, False, spray)
     sprite.blit(outlined(body, alternate, width, height), (0, 0))
-    return pygame.transform.scale(sprite, (width * PIXEL, height * PIXEL)), offset * PIXEL
+    return finished(sprite)
+
+
+SEL_OUT = (82, 72, 76)  # an edge pixel takes the colour inside it, darkened this far (out of 255)
 
 
 def outlined(body, alternate, width, height):
-    """The two dithered paintings merged through a checkerboard, ringed with a dark outline (art pixels)."""
+    """The two dithered paintings merged through a checkerboard, ringed with an outline one art pixel wide.
+    The outline is selective, as pixel artists draw it: each edge pixel a deep shade of the colour it
+    borders, so a pale sail is rimmed in dark umber and a pitched hull in black."""
     alternate.blit(checkerboard((width, height)), (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
     body.blit(alternate, (0, 0))
     mask = pygame.mask.from_surface(body, 60)
@@ -849,7 +1011,13 @@ def outlined(body, alternate, width, height):
     for step in ((1, 0), (-1, 0), (0, 1), (0, -1)):
         ring.draw(mask, step)
     ring.erase(mask, (0, 0))
-    image = ring.to_surface(setcolor=OUTLINE, unsetcolor=(0, 0, 0, 0))
+    dark = body.copy()
+    dark.fill((*SEL_OUT, 255), special_flags=pygame.BLEND_RGBA_MULT)
+    image = pygame.Surface((width, height), pygame.SRCALPHA)
+    for step in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        image.blit(dark, step)
+    image.blit(ring.to_surface(setcolor=(255, 255, 255, 255), unsetcolor=(0, 0, 0, 0)), (0, 0),
+               special_flags=pygame.BLEND_RGBA_MULT)
     image.blit(body, (0, 0))
     return image
 
@@ -903,6 +1071,9 @@ renders_left = RENDERS_PER_FRAME
 # the oldest let go first, so a long voyage through every trim doesn't fill memory. Falling rigs likewise.
 MOST_TRIMMED = 400
 MOST_FALLS = 48
+MOST_PORTRAITS = 24
+PORTRAIT_DETAILS = (5, 4, 3.5, 3, 2.5, 2)  # art pixels a unit a portrait may take, finest first
+PORTRAIT_SLACK = 6  # pixels kept spare when guessing her portrait's size from her chart image's
 
 # The nearby images that may stand in for a missing one, nearest first.
 STAND_IN_STEPS = sorted(((dh, dw) for dh in range(-3, 4) for dw in range(-3, 4)), key=lambda d: abs(d[0]) + abs(d[1]))
@@ -925,6 +1096,9 @@ class ShipArt:
         self.falls = {}  # the rig going by the board, by (heading, wind, trim, angle) steps
         self.trims = {FULL_SAIL}  # every trim drawn so far, for stand-ins
         self.trimmed = deque()  # the cache keys of images in other trims than full sail, oldest first
+        self.portraits = {}  # her picture drawn finer, by (heading, wind, frame, trim, room)
+        self.portrait_details = {}  # the detail her portrait takes in each room
+        self.portrait_shown = {}  # the key of the portrait last shown in each room
         shape = builder(0.0)
         self.stern = -min(point.x for point in shape.waterline) if shape.waterline else 8.0
         self.beam = max(abs(point.y) for point in shape.waterline) if shape.waterline else 4.0
@@ -975,6 +1149,41 @@ class ShipArt:
                 while len(self.trimmed) > MOST_TRIMMED:
                     self.forget(self.trimmed.popleft())
         return image
+
+    def portrait(self, heading, wind, trim=FULL_SAIL, frame=0, flag=None, room=(400, 260)):
+        """Her picture drawn finer than on the chart, to be shown pixel for pixel: the sidebar's picture of your
+        ship, and the yard's of a ship for sale. It takes the finest of PORTRAIT_DETAILS at which she fits room
+        (width, height) under full sail. A new one takes this frame's drawing; when that is spent the last one
+        shown in this room stands in, unless there is none yet."""
+        room = tuple(room)
+        heading_step, snapped, wind_step = self.steps(heading, wind)
+        if room not in self.portrait_details:
+            # Her size grows with the detail, so one drawing at the chart's tells how fine she fits.
+            size = render(self.build(WIND_STEPS // 4, FULL_SAIL, 0), snapped)[0].get_size()
+            self.portrait_details[room] = next(
+                (detail for detail in PORTRAIT_DETAILS
+                 if all(side * detail / DETAIL + PORTRAIT_SLACK <= most for side, most in zip(size, room))),
+                PORTRAIT_DETAILS[-1])
+        key = heading_step, wind_step, frame % FLUTTER_FRAMES, trim, room
+        global renders_left
+        if key not in self.portraits and renders_left <= 0 and self.portrait_shown.get(room) in self.portraits:
+            key = self.portrait_shown[room]  # this frame's drawing is spent: the last one shown stands in
+        if key not in self.portraits:
+            renders_left -= 1
+            while len(self.portraits) >= MOST_PORTRAITS:  # let the oldest go
+                image, _ = self.portraits.pop(next(iter(self.portraits)))
+                for flown in [flown for flown in self.flown if flown[0] == id(image)]:
+                    del self.flown[flown]
+            self.portraits[key] = render(self.build(wind_step, trim, frame % FLUTTER_FRAMES), snapped,
+                                         frame % FLUTTER_FRAMES, heel=self.heel(trim, wind_step),
+                                         detail=self.portrait_details[room])
+        self.portrait_shown[room] = key
+        image, anchor = self.portraits[key]
+        if flag:
+            if (id(image), flag) not in self.flown:
+                self.flown[id(image), flag] = self.colours(image, flag)
+            image = self.flown[id(image), flag]
+        return image, anchor
 
     def forget(self, key):
         """Let a cached image go, with its recolourings (keyed by the image's id, which may be reused)."""

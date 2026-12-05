@@ -261,6 +261,7 @@ def main(sea=None, autopilot=None, saving=None):
     show_overview = False
     show_close = False
     fleet = Fleet()
+    desk.fleet = fleet
     port = PortScreen(desk)
     hold = HoldPanel(desk)
     book = LedgerPanel(desk)  # the captain's ledger

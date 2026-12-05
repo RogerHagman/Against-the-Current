@@ -99,7 +99,7 @@ def faering(wind_angle):
     model.person(6.5, 1.0, 1.8, headcloth="madder", body="tunic", pose="haul")
 
     head, foot_a, foot_b, rig = square_rig(model, 0.5, 1.6, 24, 21.0, freeboard + 2.0, 6.5, 7.5, wind_angle,
-                                           "sail", rows=4)
+                                           "sail", rows=4, bonnet=False)
     model.lines += [(head, stem_top, None), (head, stern_top, None),
                     (foot_a, Vector3(-6, -beam * 0.45, freeboard), rig),
                     (foot_b, Vector3(-6, beam * 0.45, freeboard), rig)]

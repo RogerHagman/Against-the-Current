@@ -11,6 +11,7 @@ from pygame import Vector2
 
 from market import SUPPLIES, WARES
 from sailing import CALM_CURRENT_SPEED, MAX_FATIGUE, MAX_HEALTH, MAX_HULL, current_at
+from ship_fx import trim_of
 from terrain import FONT_DIR, TILE
 from vessels import SAIL_SETTINGS, SAIL_SPREAD
 from weather import compass, name_for
@@ -534,11 +535,48 @@ def wrap(font, value, width):
     return lines
 
 
+SIDEBAR_PORTRAIT = (224, 164)  # the frame round your ship's portrait in the sidebar
+PORTRAIT_HEADING = 15  # a portrait shows her bow to the right, turned a little toward you
+PORTRAIT_WINDS = 16  # the directions the wind may take in the sidebar portrait
+PORTRAIT_WATER = ((50, 96, 126), (66, 116, 146), (140, 186, 198))
+_portrait_seas = {}
+
+
+def portrait_sea(size):
+    """Open water to frame a ship's portrait: deep blue, with swells in dithered dashes catching the light."""
+    if size not in _portrait_seas:
+        deep, swell, glint = PORTRAIT_WATER
+        sea = pygame.Surface(size)
+        sea.fill(deep)
+        random = Random(size[0] * 7919 + size[1])
+        for _ in range(size[0] * size[1] // 70):
+            x, y, length = random.randrange(size[0]), random.randrange(size[1]), random.randrange(4, 14)
+            colour = glint if random.random() < 0.18 else swell
+            for step in range(0, length, 2 if colour == glint else 1):
+                if (x + step + y) % 2 == 0 or colour == swell:
+                    sea.set_at(((x + step) % size[0], y), colour)
+        _portrait_seas[size] = sea
+    return _portrait_seas[size]
+
+
+def draw_portrait(canvas, art, box, wind, trim, frame, flag=None):
+    """A ship's portrait (ships.ShipArt.portrait) centred in a framed box of sea."""
+    canvas.blit(portrait_sea(box.size), box)
+    image, _ = art.portrait(PORTRAIT_HEADING, wind, trim, frame, flag, room=(box.width - 12, box.height - 10))
+    shown = image.get_bounding_rect()
+    clip = canvas.get_clip()
+    canvas.set_clip(box.inflate(-6, -6).clip(clip))
+    canvas.blit(image, (box.centerx - shown.centerx, box.centery - shown.centery + 2))
+    canvas.set_clip(clip)
+    pygame.draw.rect(canvas, INK, box, 3, border_radius=3)
+
+
 class Desk:
     """Everything around the chart: frame, sidebar and footer. The port screen sits over it (port_ui.py)."""
 
     def __init__(self, chart_size=CHART_VIEW):
         self.fonts = load_fonts()
+        self.fleet = None  # ship art by vessel key (main.Fleet), for the portrait of your ship
         self.chart_rect = pygame.Rect(CHART_ORIGIN, chart_size)
         self.backdrop = night_backdrop()
         self.frame = chart_frame(chart_size)
@@ -696,33 +734,37 @@ class Desk:
         y += 46
         self.hold_rect = pygame.Rect(self.paper.x, top, self.paper.width, y - top)
 
-        # The ship and her crew
+        # The ship and her crew: her portrait as she is now, and beside it her crew and how her sails stand.
         vessel = voyage.vessel
         y = self.section(canvas, y, vessel.name, f"{vessel.rig} rig" if vessel.sails else "paddle and mat sail")
+        box = pygame.Rect(x, y - 4, *SIDEBAR_PORTRAIT)
+        self.draw_portrait(canvas, voyage, box)
+        column = box.right + 16
         if vessel.sails:
             short = voyage.crew < vessel.crew_min
             crew = f"Crew {voyage.crew} of {vessel.crew_min}-{vessel.crew_max}"
-            text(canvas, fonts["body"], crew, (x, y - 2), RUBRIC if short else INK)
+            crew_font = fonts["body"] if fonts["body"].size(crew)[0] <= right - column else fonts["small"]
+            text(canvas, crew_font, crew, (column, y - 2), RUBRIC if short else INK)
             goal = SAIL_SPREAD[voyage.sail]
             setting = (SAIL_SETTINGS[voyage.sail] if abs(voyage.spread - goal) < 0.01
                        else "Reefing..." if voyage.spread > goal else "Shaking out...")
             if voyage.dismasted:
                 setting = "Dismasted"
-            text(canvas, fonts["bold"], setting, (right, y - 2), RUBRIC if voyage.dismasted else INK, "topright")
+            text(canvas, fonts["bold"], setting, (column, y + 32), RUBRIC if voyage.dismasted else INK)
             under_way = not (voyage.docked or voyage.anchored)
             drive = voyage.sail_drive() if under_way else 0.0
             pressure = voyage.pressure() if under_way else 0.0
-            gauge(canvas, pygame.Rect(x, y + 38, (right - x) // PIXEL * PIXEL, 9), drive, WIND_BLUE)
+            gauge(canvas, pygame.Rect(column, y + 76, (right - column) // PIXEL * PIXEL, 9), drive, WIND_BLUE)
             note = "short-handed" if short else f"wages {voyage.wages} a day" if voyage.crew else ""
-            text(canvas, fonts["tiny"], f"sails drawing {round(drive * 100)}%", (x, y + 52), INK_SOFT)
+            text(canvas, fonts["tiny"], f"sails drawing {round(drive * 100)}%", (column, y + 90), INK_SOFT)
             if under_way:  # the press on her rig: over 100%, reef
                 warn = ", straining!" if voyage.strain >= 30 else ", overpressed" if pressure > 1 else ""
                 note, short = f"press {round(pressure * 100)}%{warn}", pressure > 1
-            text(canvas, fonts["tiny"], note, (right, y + 52), RUBRIC if short else INK_SOFT, "topright")
-            y += 84
+            text(canvas, fonts["tiny"], note, (column, y + 114), RUBRIC if short else INK_SOFT)
         else:
-            text(canvas, fonts["body"], "You alone, at the paddle.", (x, y - 2), INK_SOFT)
-            y += 44
+            for index, line in enumerate(wrap(fonts["body"], "You alone, at the paddle.", right - column)):
+                text(canvas, fonts["body"], line, (column, y - 2 + index * 34), INK_SOFT)
+        y = box.bottom + 14
 
         # Ship's log
         y = self.section(canvas, y, "Ship's log")
@@ -739,6 +781,20 @@ class Desk:
                 text(canvas, font, line, (x + 92, y), color)
                 y += font.get_linesize() - 4
             y += 6
+
+    def draw_portrait(self, canvas, voyage, box):
+        """Your ship as she is now, in a frame of sea: her sails set, reefed or furled as they stand, heeling as
+        she heels, under her colours. She is turned bow to the right, with the wind turned along with her."""
+        if self.fleet is None:
+            return
+        trim = trim_of(voyage)
+        wind = Vector2(voyage.wind).rotate(PORTRAIT_HEADING - voyage.heading)
+        if wind.length() > 0:  # her sails swing round in coarser steps here than on the chart
+            step = 360 / PORTRAIT_WINDS
+            wind.from_polar((wind.length(), round(wind.as_polar()[1] / step) * step))
+        # Her pennant streams still; only sails shaking or straining flutter, so a steady ship is one drawing.
+        frame = pygame.time.get_ticks() * 11 // 1000 if trim.luffing or trim.strained else 0
+        draw_portrait(canvas, self.fleet[voyage.vessel.key], box, wind, trim, frame, voyage.flag)
 
     def draw_footer(self, canvas, voyage, port_open, fullscreen, close=False, hold_open=False, ledger_open=False):
         y = self.chart_rect.bottom + FRAME + 22

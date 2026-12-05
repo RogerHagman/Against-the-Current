@@ -4,6 +4,21 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.21.0 — 2026-12-05: Finer ships, and your ship in the sidebar
+
+### Playing
+
+- **Finer ships, the same size:** ships on the chart are drawn with twice the pixels and keep their size. Hulls are planked strake by strake, each plank its own shade: clinker laps are riveted, carvel seams caulked, and decks laid in boards. Linen sails are sewn from cloths, with a bonnet laced on at full sail. The crew are drawn finer, and the outline takes a darker shade of what it borders instead of black.
+- **Your ship in the sidebar:** a larger picture of her heads the ship section, drawn as fine as she fits: her sails set, reefed or furled as they stand, heeling, shaking or straining, under her colours. The ship's log has a little less room.
+- **The yard shows its ships:** below the shipwright's words, a picture of the ship under the cursor or chosen in the list, under full sail.
+
+### Under the hood
+
+- **`ships.py`, finer art:** `DETAIL` art pixels a unit (2, one art pixel to a screen pixel at `PIXEL` 2); `render()` takes a `detail` and caches each face's outline on screen. `hull()` lays strakes and planks in `~n` shades of each material (`plank_tone()`, `inside_of()`), with rivets, stitching, caulking and deck boards. `sail_grid()` sews linen from cloths, with a bonnet; `FINE_FIGURES` for the crew. The outline is built with whole-surface blits. A chart image takes 2.5–5 ms to draw, against 1.6–3.3 before.
+- **Portraits:** `ShipArt.portrait()` picks the finest of `PORTRAIT_DETAILS` that fits the room, keeps 24, and shares the frame's drawing budget. `ui.draw_portrait()` frames one on a dithered sea; the sidebar shows your ship turned bow to the right, following the wind in 16 steps, and animated only while her sails shake or strain. `PortScreen.draw_ship()` shows the yard's.
+- **The close view** draws its ships first, and skips that frame's land painting when they drew a new image (never two frames running), so its frames stay within budget.
+- **Tests:** new `tests/test_ship_detail.py`. 242 tests.
+
 ## 0.20.0 — 2026-12-05: Two small boats
 
 ### Playing

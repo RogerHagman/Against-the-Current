@@ -18,6 +18,7 @@ from time import perf_counter
 import pygame
 from pygame import Vector2
 
+import ships
 from sailing import LAND_TILES
 from terrain import BAYER, KINDS, TERRAIN, TILE, make_mound, make_peak
 from town import CELL, INK, draw_buildings, lay_out, seed_of, shade
@@ -161,6 +162,7 @@ class CloseView:
         self.chart_paint = painted.surface
         self.chunks = {}
         self.painting = None  # the chunk being painted in stages: (key, its paint_steps)
+        self.waited = False  # whether this frame's painting gave way to drawing a ship
         self.fallbacks = {}
         self.origin = None
         random = Random(seed_of("close", self.sea.key))
@@ -556,7 +558,13 @@ class CloseView:
         around = [(cx, cy) for cy in range(first[1] - 1, last[1] + 2) for cx in range(first[0] - 1, last[0] + 2)
                   if (cx, cy) not in visible and 0 <= cx * CHUNK < self.cols and 0 <= cy * CHUNK < self.rows]
         missing = [key for key in visible if key not in self.chunks]
-        self.paint_some(missing or around, PAINT_BUDGET if missing else PAINT_BUDGET / 2)
+        # The ships first: a frame that has drawn a new ship image has spent its time, and the land waits a
+        # frame (an unpainted chunk shows the chart's painting meanwhile), but never two running.
+        drawing = ships.renders_left
+        self.draw_ships(voyage, traffic, fleet, elapsed, fx)
+        self.waited = ships.renders_left != drawing and not self.waited
+        if not self.waited:
+            self.paint_some(missing or around, PAINT_BUDGET if missing else PAINT_BUDGET / 2)
 
         art = self.art
         flicker = elapsed
@@ -580,10 +588,11 @@ class CloseView:
                     art.fill(water["surf"], (at[0] + x, at[1] + y, 2, 1))
         pygame.transform.scale(art, self.big.get_size(), self.big)
         scene.blit(self.big, (0, 0))
-        self.draw_ships(scene, voyage, traffic, fleet, elapsed, fx)
+        scene.blit(pygame.transform.scale_by(self.layer, SHIP_SCALE), (0, 0))
         self.draw_labels(scene, voyage, fonts)
 
-    def draw_ships(self, scene, voyage, traffic, fleet, elapsed, fx=None):
+    def draw_ships(self, voyage, traffic, fleet, elapsed, fx=None):
+        """The ships in view, onto the ship layer at half the scene's scale."""
         layer = self.layer
         layer.fill((0, 0, 0, 0))
         vessels = [(ship.position, ship.heading, fleet[ship.vessel.key],
@@ -600,7 +609,6 @@ class CloseView:
                     fx.draw(layer, point, art, heading, voyage.wind, elapsed, way, flag)
                 else:
                     art.draw(layer, point, heading, voyage.wind, elapsed, way, phase, flag)
-        scene.blit(pygame.transform.scale_by(layer, SHIP_SCALE), (0, 0))
 
     def draw_labels(self, scene, voyage, fonts):
         area = scene.get_rect()

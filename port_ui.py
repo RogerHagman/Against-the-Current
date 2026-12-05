@@ -7,6 +7,7 @@ then rows with up to two actions each. Up and Down choose a row, B and S take it
 from dataclasses import dataclass, field
 
 import pygame
+from pygame import Vector2
 
 import market_art
 import north_art
@@ -18,12 +19,16 @@ from sailing import BOOKKEEPER, GOSSIP_PRICE
 from trades import TRADES
 from seas import NATION_OF
 from ui import (BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
-                PARCHMENT_SHADE, PIXEL, RUBRIC, WOOD, WOOD_DARK, framed_panel, text, wrap)
+                PARCHMENT_SHADE, PIXEL, PORTRAIT_HEADING, RUBRIC, WOOD, WOOD_DARK, draw_portrait, framed_panel, text,
+                wrap)
+from ship_fx import trim_of
+from ships import FULL_SAIL
 from vessels import LUMBER_PRICE, RAFT, SAILOR_WAGE, SIGNING_FEE, trade_in
 
 SCENE_SIZE = (420, 576)
 ROWS = 8  # a market's food, water and up to six wares
 PITCH = 84  # from one row to the next
+YARD_PORTRAIT_HEIGHT = 290  # the most room the yard's picture of a ship takes
 TABS = (("market", "Market"), ("shipwright", "Shipwright"), ("inn", "Inn"), ("bank", "Counting house"),
         ("chancery", "Chancery"))
 TITLES = {"market": "The market of", "shipwright": "The shipwrights of",
@@ -519,6 +524,7 @@ class PortScreen:
                 text(canvas, font, part, (speech.x + 16, y), INK if index == 0 else INK_SOFT)
                 y += font.get_linesize() - 3
             y += 6
+        said = y
 
         left = row_rects[0].x
         text(canvas, fonts["heading"], self.title(voyage), (left + 4, panel.y + 52), RUBRIC)
@@ -564,6 +570,9 @@ class PortScreen:
             if row.yours:
                 text(canvas, fonts["bold"], row.yours, (rect.x + 1070, rect.centery), INK, "midleft")
 
+        if self.key == "shipwright":
+            self.draw_ship(canvas, voyage, focus, pygame.Rect(speech.x + 14, said + 4, speech.width - 28,
+                                                             min(YARD_PORTRAIT_HEIGHT, speech.bottom - 14 - said - 4)))
         if self.key == "chancery":
             self.draw_report(canvas, voyage, row_rects, cursor)
         y = row_rects[-1].bottom + 30
@@ -581,6 +590,21 @@ class PortScreen:
              (left + 4, panel.bottom - 110), INK_SOFT)
         text(canvas, fonts["italic"], f"Your purse holds {voyage.hold.coins:,} coins; your account stands at "
              f"{bank:,}. Hull {voyage.hull}%. {flag}", (left + 4, panel.bottom - 76), INK_SOFT)
+
+    def draw_ship(self, canvas, voyage, focus, box):
+        """Under the shipwright's words, the ship you are looking at in the yard's list, under sail on a beam
+        reach; on the other rows, your own ship as she lies at the quay."""
+        fleet = self.desk.fleet
+        if fleet is None or box.height < 100:
+            return
+        offered = voyage.shipwright()
+        if focus < len(offered):
+            vessel, trim = offered[focus], FULL_SAIL
+            flag = voyage.flag if vessel is voyage.vessel else None
+        else:
+            vessel, trim, flag = voyage.vessel, trim_of(voyage), voyage.flag
+        wind = Vector2(1, 0).rotate(PORTRAIT_HEADING + 100)  # a breeze on her quarter, sails full and drawing
+        draw_portrait(canvas, fleet[vessel.key], box, wind, trim, pygame.time.get_ticks() * 5 // 1000, flag)
 
     def draw_report(self, canvas, voyage, row_rects, cursor):
         """The chancery's report: a ledger of every realm, under the row that buys it."""
