@@ -4,6 +4,17 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.26.1 — 2026-12-05: The chandler's own shop
+
+### Playing
+
+- **The chandler has a shop of its own:** its tab showed the market's stall with casks, a coil of rope and a lantern heaped before it. Now it shows the chandler's shop: coils of rope and tackle blocks hung from the beam, lanterns and flasks of aqua vitae and vinegar on the shelves, remedies tied in linen, the chandler behind his counter in the port's colours, and a barrel of tar, casks and an anchor on the floor. The quay shows through a leaded window in the north, open shutters in the south, and a pointed arch in the Levant.
+
+### Under the hood
+
+- **`chandler_art.py`:** `chandlery(size, port, look)` paints the shop for the "north", "south" or "levant" look, from the same palettes, dithering and inked outlines as the other scenes, with the north's and the Levant's figures. `port_ui.SCENES` gives each look its chandler, and `chandler_scene()` is gone.
+- **Tests:** each look paints its own shop, not the market's, the same each time, in `tests/test_stores.py`; `tests/test_play.py` sees the chandler's scene painted. 342 tests.
+
 ## 0.26.0 — 2026-12-05: The desk
 
 ### Playing

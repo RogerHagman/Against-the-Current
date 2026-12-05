@@ -223,6 +223,18 @@ class Screens(unittest.TestCase):
         jeddah = docked_at("Jeddah")
         self.assertEqual(port.chandler_keys(jeddah), ["vinegar", "remedies"])
 
+    def test_the_chandler_has_a_shop_of_its_own_in_every_look(self):
+        from chandler_art import LOOKS, chandlery
+        from port_ui import SCENE_SIZE, SCENES
+        for look, port in (("north", "London"), ("south", "Lisbon"), ("levant", "Jeddah")):
+            self.assertIn(look, LOOKS)
+            shop = SCENES[look]["chandler"](SCENE_SIZE, port)
+            self.assertEqual(shop.get_size(), SCENE_SIZE)
+            self.assertNotEqual(pygame.image.tobytes(shop, "RGB"),
+                                pygame.image.tobytes(SCENES[look]["market"](SCENE_SIZE, port), "RGB"))
+        self.assertEqual(pygame.image.tobytes(chandlery(SCENE_SIZE, "London"), "RGB"),
+                         pygame.image.tobytes(chandlery(SCENE_SIZE, "London"), "RGB"))  # the same each time
+
     def test_the_shipyard_rigs_the_awning(self):
         voyage = in_london()
         voyage.buy_vessel(COG)
