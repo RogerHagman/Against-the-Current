@@ -10,7 +10,7 @@ from gamedata import ECONOMY, load
 # A ship is never stopped by her sails, only slowed: shorten sail by reefing, and anchor to stop.
 SAIL_SETTINGS = ("Close-reefed", "Two reefs", "One reef", "Full sail")
 SAIL_SPREAD = (0.25, 0.5, 0.75, 1.0)  # share of the full sail area each setting shows to the wind
-SAIL_HANDLING = 0.45  # share of the full sail area a full crew can reef or shake out in a second
+SAIL_HANDLING = 0.45  # share of the full sail area a full crew can reef or shake out in a game hour
 
 
 @dataclass(frozen=True)
@@ -29,7 +29,7 @@ class VesselClass:
     turn: float  # share of the raft's turning rate
     strength: int  # how hard a shore strike must be to do the same harm as to the raft (100)
     repair_lumber: int  # lumber to make good a damaged hull
-    full_way: float  # speed, in tiles per second, at which her wake is fullest
+    full_way: float  # speed, in tiles a game hour, at which her wake is fullest
     officers: int = 0  # berths for officers, such as a bookkeeper
 
     @property

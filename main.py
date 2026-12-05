@@ -21,7 +21,7 @@ from nations import NATIONS, flag_image
 from port_ui import PortScreen
 from sailing import PortTraffic, Voyage, chart_for, game_steps
 from ship_card import ShipCard, picked
-from terrain import Camera, WaterMotion, chart_point, paint_chart
+from terrain import TILE, Camera, WaterMotion, chart_point, paint_chart
 
 TITLE = "Against the Current"
 LABEL_FLAGS = {}  # each nation's flag at the size port labels show it
@@ -109,6 +109,9 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
                for index, ship in enumerate(traffic.ships)]
     vessels.append((voyage.position, voyage.heading, fleet[voyage.vessel.key],
                     voyage.speed / voyage.vessel.full_way, 0, voyage.flag))
+    if voyage.course is not None:
+        ui.draw_course(scene, camera.to_view(chart_point(voyage.position)),
+                       *(camera.to_view(chart_point(mark)) for mark in (voyage.course, *voyage.route)))
     for position, heading, art, way, phase, flag in sorted(vessels, key=lambda vessel: vessel[0].y):
         point = chart_point(position)
         if camera.visible(point, margin=120):
@@ -349,6 +352,15 @@ def main(sea=None, autopilot=None, saving=None):
     repeating = False
     fullscreen = False
 
+    def chart_spot(point):
+        """The chart position under a point on the canvas, in the view showing, or None."""
+        x, y = point[0] - desk.chart_rect.x, point[1] - desk.chart_rect.y
+        if show_close:
+            view = here.close_view(voyage.prosperity)
+            return view.position_at((x, y))
+        ox, oy = here.camera.offset
+        return Vector2((x + ox) / TILE, (y + oy) / TILE)
+
     def ship_places(ship):
         """Where a merchant ship floats on the canvas in the view showing, or None when she's out of it."""
         if show_close:
@@ -390,6 +402,14 @@ def main(sea=None, autopilot=None, saving=None):
                         ship = picked(here.traffic.ships, ship_places, point)
                         if ship is not None:
                             card.show(ship)
+                        elif (spot := chart_spot(point)) is not None and not port.open:
+                            # Steer for where you clicked; with Shift held, lay it as the route's next mark.
+                            voyage.set_course(spot, add=bool(pygame.key.get_mods() & pygame.KMOD_SHIFT))
+                busy = card.open or book.open or rations.open or hold.open or (port.open and voyage.docked)
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3 and not busy:
+                    voyage.clear_course("You let go of your mark and take the helm.")
+                if event.type == pygame.MOUSEWHEEL and not busy and voyage.vessel.sails and not voyage.failed:
+                    voyage.trim(1 if event.y > 0 else -1)  # the wheel shakes out a reef, or takes one in
                 if event.type != pygame.KEYDOWN:
                     continue
                 if event.key == pygame.K_F11:
@@ -461,6 +481,14 @@ def main(sea=None, autopilot=None, saving=None):
                     voyage.toggle_anchor()
                 elif event.key == pygame.K_c:
                     voyage.read_water()
+                elif event.key == pygame.K_w:
+                    voyage.haul_bowlines()
+                elif event.key == pygame.K_b:
+                    voyage.plot_beat()
+                elif event.key == pygame.K_q:
+                    voyage.call_all_hands()
+                elif event.key == pygame.K_k:
+                    voyage.ready_about()
                 elif event.key == pygame.K_r:
                     voyage.repair()
                 elif event.key == pygame.K_RETURN and voyage.failed:
@@ -521,6 +549,11 @@ def main(sea=None, autopilot=None, saving=None):
                 desk.draw(canvas, voyage, log, port_open, fullscreen, close_view.bounds(scene), close=True,
                           hold_open=hold.open, ledger_open=book.open, rations_open=rations.open)
                 close_view.draw(scene, voyage, here.traffic, fleet, fonts, elapsed, seconds, fx)
+                if voyage.course is not None:
+                    ship_at = close_view.screen_of(voyage.position)
+                    if ship_at is not None:
+                        ui.draw_course(scene, ship_at, *(close_view.screen_of(mark)
+                                                         for mark in (voyage.course, *voyage.route)))
             else:
                 desk.draw(canvas, voyage, log, port_open, fullscreen, here.camera.bounds(), hold_open=hold.open,
                           ledger_open=book.open, rations_open=rations.open)

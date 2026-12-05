@@ -4,6 +4,114 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.33.0 — 2026-12-05: Leadership
+
+### Playing
+
+- **Leadership:** a captain with level 5 in one skill and 15 levels in all leads the ship, and every station aboard works 1% better for each of the captain's skill levels: 15% at fifteen, up to 45% with every skill at the top. Each station's work, yours or an officer's, counts as if its level were that much higher, in every skill: the weather read further ahead, the bowlines pointing higher, all hands working harder, less harm from the shore, and so on. It lifts only someone who knows the skill, and the thresholds (trade's market books at level 1, knowing a skill well enough to give its order) still want the level itself.
+- **On screen:** the log says "You lead by example: every station aboard works 15% better." and again as it grows. The Crew page's heading reads "The captain · level 16 · leadership +15%", and a line under the skills gives the rule.
+
+### Under the hood
+
+- **`Voyage.leadership()`;** `Voyage.best(skill)` is now the doer's level lifted by it, and `Voyage.known(skill)` is the plain level, for thresholds. Foresight is capped at `FORESIGHT_HOURS` and the overstand at nothing. `leadership = { lead, total, per_level }` under `[officers]` in `data/economy.toml`.
+- **Tests:** `tests/test_leadership.py`. 449 tests.
+
+## 0.32.0 — 2026-12-05: Routes, and orders that tire
+
+### Playing
+
+- **Plot a route:** shift-click the sea to lay another mark beyond the last, up to twelve. The dotted line runs on through each, numbered, and she steers for each in turn as she reaches the one before; the navigator keeps plotting the beat (B) from mark to mark. A plain click starts a new route, and right-click or the helm keys let it all go.
+- **Every active skill tires the crew,** less the better the hand who does it: reading the water (C) 1.5, the bowlines (W) 4 to haul (8 alone) and 1 an hour close-hauled, plotting the beat (B) 1 and half a point an hour working up to the mark, all hands (Q) 4 to call and 4 an hour, a smart tack (K) 2. Each level of the best hand at the skill takes 15% off, down to a quarter at level 5. The notice says what it cost: "Fatigue +3."
+
+### Under the hood
+
+- **`Voyage.route`** (saved), `set_course(point, add)`, `next_mark()`, `MOST_MARKS`. `ui.draw_course` draws the whole route.
+- **`Voyage.skill_fatigue()` and `tire()`;** `fatigue_skill`, `read_fatigue`, `beat_call`, `beat_fatigue` and `hands_call` under `[officers.orders]`. The bowlines' and the tack's costs moved off the old seamanship and command effects onto the same rule.
+- **Tests:** routes in `tests/test_course.py`, costs in `tests/test_orders.py`. 440 tests.
+
+## 0.31.0 — 2026-12-05: The officers' orders
+
+### Playing
+
+- **Three officers' skills you call on with a key,** each needing someone aboard with a level in its skill, done better the better he knows it:
+  - **Plot the beat (B), navigation:** with a mark set to windward, the navigator works her up to it, tacking nearer the layline than a helmsman would and off the coast before she runs onto it. If someone aboard knows seamanship, his tacks are smart ones. A cog with a level-2 navigator reaches a mark twenty tiles dead to windward in about 29 hours, against 55 for the helmsman alone.
+  - **All hands (Q), command:** the watch below works her for 2 hours or more: she's handled 15% better or more, setting sail quicker, carrying more before she's overpressed, and driving harder. It costs 3 morale and tires the crew while they're up.
+  - **Ready about (K), seamanship:** she's put about smartly onto the other tack, turning fast, answering the helm with little way on, and carrying most of her way round, so she makes about half as much ground again to windward afterwards as a tack steered by hand.
+- **The helmsman overstands a little:** steering for a mark to windward, he now tacks once it lies 6 degrees past the other tack's heading, rather than on the exact layline. Plotting the beat is the way to do better.
+- **On screen:** the rail's "Orders" plate lists the keys you can use (B Q K) and shines while one is working. Badges on the ship's portrait show all hands on deck, with the hours left, and the beat plotted. The plate reads "Beating for your mark". With the extra plate, the rail leaves out Sound (V) and Full screen (F11) when it's crowded; the keys still work.
+
+### Under the hood
+
+- **`[officers.orders]`** in `data/economy.toml`, with `tack`, `beat` and `all_hands` experience. The skills' lines on the Crew page name their orders.
+- **`Voyage`:** `plot_beat`, `navigate_beat`, `beating_up`, `coast_ahead`, `overstand`, `wind_eye`, `ready_about`, `start_tack`, `tack_quickness`, `call_all_hands`, `hands_boost` and `knows`; fields `beating`, `beat_tacked`, `tack_to`, `tack_crisp`, `tack_time` and `hands_time`, all saved. `ui.orders_key` and `Desk.draw_badges`.
+- **Tests:** `tests/test_orders.py`. 430 tests.
+
+## 0.30.0 — 2026-12-05: Ships seen up and down the chart, and steering with the mouse
+
+### Playing
+
+- **Ships show which way they're going:** every ship was drawn turned most of the way to a side-on view, so one sailing north or south still looked as if she were sailing east or west. Now each is drawn at her true heading: sailing south she shows her bow, sailing north her stern.
+- **Steer with the mouse:** click the sea and the helm steers for that point, shown by a brass mark and a dotted line from your ship. A mark up into the wind is sailed for close-hauled on the tack she's on, as near the wind as makes the most ground toward it; click on the other side of the wind to tack. She lets the mark go when she reaches it, when you put into port, when you steer with the keys, or when you right-click. The raft paddles for it. Clicking a merchant ship still opens her card.
+- **The mouse wheel reefs** (down) and shakes out a reef (up).
+- **The plate reads "For your mark"** while she steers for one.
+
+### Under the hood
+
+- **`ships.PROFILE_PULL`** is 0: a ship is drawn at her heading, snapped to the 64 cached steps.
+- **`Voyage.course`** (saved), `set_course`, `clear_course`, `best_point` (the angle off the wind that makes the most ground to windward, as her rig draws now, bowlines and all), `course_heading` and `course_turn`. `CloseView.position_at` and `ui.draw_course`.
+- **Tests:** `tests/test_course.py`. 413 tests.
+
+## 0.29.0 — 2026-12-05: Hauling the bowlines
+
+### Playing
+
+- **A seaman's skill to work to windward:** press W to haul the bowlines taut. For 4 hours she points 6 degrees higher close-hauled and makes 25% less leeway; then they slacken and the log says so. Off the wind they change nothing.
+- **Seamanship makes it better:** each level of the best seaman aboard points her 2 degrees higher still and keeps the bowlines taut 0.8 hours longer. With a level-5 sailing master she makes about twice the ground to windward. You alone haul them half as well.
+- **It's work:** hauling them tires the crew a little, and working her close-hauled with them taut tires them a little more each hour. It also teaches seamanship.
+- **A badge on the ship's portrait** in the sidebar shows the bowlines taut, with the hours they still hold, and the W key on the rail shines. The sails' drawing gauge, the luffing sails and their sound all follow the angle she draws at.
+
+### Under the hood
+
+- **`bowline_*` under `[sail]` in `data/weather.toml`;** `bowline_degrees` and `bowline_hours` for seamanship under `[officers.effects]`, and `bowlines` experience.
+- **`Voyage.haul_bowlines()`,** `bowline_time` (saved), `bowline_degrees()`, `bowline_hours()`, `drawing_point()` and `drawing()`: everything that read the rig's table at her heading now reads it at the angle she draws at.
+- **Tests:** `tests/test_bowlines.py`. 405 tests.
+
+## 0.28.0 — 2026-12-05: Morale
+
+### Playing
+
+- **The crew has a heart:** morale, from 0 to 100%, in the sidebar under the ship and at the foot of the ledger's Crew page. Hands no longer walk off the moment something goes wrong.
+- **Unpaid wages cost heart, not hands:** a dawn the purse can't pay costs morale by the share left unpaid, 25 points for nothing paid at all. Unpaid officers stay aboard too, and their wages count.
+- **Long short rations wear it down:** a whole day on short rations is borne without complaint; after that the crew loses heart by the hour, faster the shorter they go, and twice as fast once the food or water runs out.
+- **Pay, food, drink and shore leave bring it back:** a day of full pay and full rations, generous rations at sea, a tot of the best drink aboard at dawn (ale, wine or aqua vitae, at its ration), and time in port.
+- **Desertion at landfall:** at half or below, some hands may desert when you put in, more the lower their heart. At a quarter or below, they take two bales of cargo and 18 coins each as they go.
+- **Mutiny:** at nothing, the crew takes the ship, cargo, stores and officers, and leaves you the raft with a few days' food and water. Your purse stays with you.
+- **Skills:** command slows the loss of heart by 8% a level; a master at arms (arms) makes desertion 15% less likely a level.
+- **The plate warns** as morale falls: "Crew discontent" at half, "Crew sullen" at a quarter, "Mutiny brewing" at 10%. At sea the wages warning now reads "Unpaid, they lose heart".
+
+### Under the hood
+
+- **`[morale]` in `data/economy.toml`**, and `cheer` for each drink under `[stores]`. The `desertion` effect now lessens the chance at a landfall; a new `morale` effect is command's.
+- **`Voyage`** gains `morale`, `short_hours`, `short_day` and `tots` (all saved), and `pay_wages`, `tot`, `mood`, `desertions`, `carry_off`, `mutiny`, `hearten`, `dishearten` and `join`.
+- **Tests:** `tests/test_morale.py` covers wages, rations, drink, shore leave, desertion, theft, mutiny, the plate and saving. 394 tests.
+
+## 0.27.1 — 2026-12-05: Wages warned, the helm restored, news easier to read
+
+### Playing
+
+- **Crews no longer vanish without a word:** sailors who desert unpaid at dawn were told in the same instant as whatever came next (a warning that she was overpressed, say), and the log kept only the last, so a crew could disappear unseen and leave you alone, close-reefed and creeping. Now every notice reaches the log, however many come at once, and the desertion says why: "Your purse couldn't pay the crew at dawn: 3 unpaid sailors deserted."
+- **A warning before the money runs out:** the plate turns yellow when your purse can't cover dawn's wages, the crew's and the officers': "Can't pay dawn's wages · Sell, or draw coin" in port, "Unpaid hands desert" at sea.
+- **The helm answers as it did:** since a day became a minute, the helm turned at the game's pace, 40% of what it was, so a ship with little way on in a light breeze took a long time to come round. The helm now turns in real time again, whatever the day's length; her speed, the sails and the weather still keep game time.
+- **The inn's words, easier to read:** under the keeper's words, what you hear has its own parts, each under a heading, newest first: tonight's talk, the house's letters at the counting house, and what you saw on the quay. The latest line of all stands out on a lighter band with a red mark. The keeper's later words give way when there's news to show, and what doesn't fit says how many more lines wait in the ledger's News.
+- **The latest entry picked out:** the newest line of the ship's log in the sidebar, and the newest entry on the ledger's Log and News pages, sit on a band with a red mark.
+- **Alone, she can still beat home:** with no crew, a ship close-reefed now draws enough to make ground slowly to windward, where before she could only sag to leeward, so a captain left alone can claw back to a port upwind. Alone and pointing too close to the wind, the plate says so: "No crew, luffing · Bear away, then tack".
+
+### Under the hood
+
+- **`Voyage.notice`** is a property: setting it also queues the words in `Voyage.said`, which `ui.ShipLog.watch` drains each frame. `Voyage.dawn_wages` sums the day's pay. The helm divides game hours back into real seconds (`GAME_SPEED`).
+- **`PortScreen.bulletins()`** gives the speech box's parts, and `draw_speech()` draws them.
+- **Tests:** two notices in one step both reach the log; the plate warns of unpaid wages at sea and in port; the helm turns the same in real time at any game speed. 370 tests.
+
 ## 0.27.0 — 2026-12-05: Officers and skills
 
 ### Playing

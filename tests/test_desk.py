@@ -1,6 +1,7 @@
 """The desk: its title bar, the plate under the compass that says how she sails or what's wrong, and a layout
 that keeps the chart between the title bar and the footer."""
 import unittest
+import unittest.mock
 from types import SimpleNamespace
 
 import pygame
@@ -11,7 +12,7 @@ from market import SUPPLIES
 from sailing import LEAK_HULL
 from tests.test_ship_detail import in_london
 from tests.test_ship_fx import under_way
-from vessels import COG, RAFT, SAIL_SPREAD
+from vessels import BALINGER, COG, RAFT, SAIL_SPREAD
 from weather import GALE, STORM
 
 
@@ -148,9 +149,29 @@ class Alone(unittest.TestCase):
         alone, tired = day_under_sail(0)
         crewed, _ = day_under_sail(COG.crew_min)
         self.assertGreater(alone, 0.2 * crewed)  # she moves, and answers
-        self.assertLess(alone, 0.5 * crewed)  # but slowly
+        self.assertLess(alone, 0.7 * crewed)  # but slowly
         self.assertLess(tired, 30.0)  # tending a close reef alone, you rest
         self.assertEqual(ui.helm_note(sailing_alone())[0], "No crew  ·  Creep to port close-reefed")
+        head_to_wind = sailing_alone()
+        head_to_wind.heading = (Vector2(1, 0).angle_to(-head_to_wind.wind) + 10) % 360  # ten degrees off the wind
+        self.assertEqual(ui.helm_note(head_to_wind)[0], "No crew, luffing  ·  Bear away, then tack")
+
+    def test_alone_she_still_beats_slowly_to_windward(self):
+        def to_windward(crew):
+            best = 0.0
+            for off in range(55, 95, 5):  # the best of her close-hauled headings, wind from the north
+                ship = under_way(BALINGER, Vector2(0, 1.0), heading=(270 + off) % 360)
+                for product in SUPPLIES:
+                    ship.hold.supplies[product] = 50
+                ship.crew, ship.sail, ship.spread = crew, 0, SAIL_SPREAD[0]
+                start = Vector2(ship.position)
+                for _ in range(120):
+                    ship.update(0.05, 0, False, False)
+                best = max(best, (start.y - ship.position.y) / 6)
+            return best
+        alone, crewed = to_windward(0), to_windward(BALINGER.crew_min)
+        self.assertGreater(alone, 0.3 * crewed)  # tacking, she gains ground against the wind
+        self.assertLess(alone, crewed)
 
     def test_short_hands_tire_only_working_more_than_a_close_reef(self):
         ship = sailing(COG, wind=Vector2(0, 0.8))
@@ -168,6 +189,36 @@ def sailing_alone():
     ship = sailing(COG)
     ship.crew = 0
     return ship
+
+
+class Wages(unittest.TestCase):
+    def test_the_plate_warns_when_the_purse_cannot_pay_dawn_s_wages(self):
+        ship = under_way(COG)
+        for product in SUPPLIES:
+            ship.hold.supplies[product] = ship.hold.supply_limit
+        ship.crew, ship.hold.coins = COG.crew_min, 10_000
+        self.assertNotIn("wages", ui.caution_note(ship))
+        ship.hold.coins = ship.dawn_wages - 1
+        self.assertEqual(ui.caution_note(ship), "Can't pay dawn's wages  ·  Unpaid, they lose heart")
+        voyage = in_london()
+        voyage.buy_vessel(COG)
+        voyage.hire(COG.crew_min)
+        for product in SUPPLIES:
+            voyage.hold.supplies[product] = voyage.hold.supply_limit
+        voyage.hold.coins = 0
+        self.assertEqual(ui.caution_note(voyage), "Can't pay dawn's wages  ·  Sell, or draw coin")
+
+
+class Helm(unittest.TestCase):
+    def test_the_helm_answers_in_real_time_whatever_the_game_speed(self):
+        import sailing
+        turned = []
+        for speed in (1.0, 0.4):
+            ship = under_way(RAFT)  # a raft always answers the helm, way on or not
+            with unittest.mock.patch.object(sailing, "GAME_SPEED", speed):
+                ship.update(speed * 0.1, 1, False, False)  # a tenth of a real second's game hours
+            turned.append(ship.heading)
+        self.assertAlmostEqual(turned[0], turned[1])
 
 
 class Clock(unittest.TestCase):
@@ -201,18 +252,21 @@ class Layout(unittest.TestCase):
         words = ["Becalmed", "Under paddle", "At anchor  ·  Space weighs it", "Alongside the quay  ·  T opens the port",
                  "Luffing  ·  Bear away", "Straining  ·  Take in a reef (Down)", "Overpressed  ·  Take in a reef (Down)",
                  "Leaking  ·  Repair her (R)", "Dismasted  ·  Make port for lumber", "Short-handed  ·  Sign on hands at an inn",
-                 "No crew  ·  Creep to port close-reefed",
+                 "No crew  ·  Creep to port close-reefed", "No crew, luffing  ·  Bear away, then tack",
                  "Crew weary  ·  Rest them in port", "No food or water aboard  ·  Buy at the market (T)",
                  "No food or water aboard  ·  Make port"]
         words += ["Stores for under a day  ·  Make port", "Stores for under a day  ·  Buy at the market (T)",
                   "Hull damaged  ·  Repair her (R)", "Hull damaged  ·  Make port", "Hull damaged  ·  Repair at the shipyard (T)",
-                  "Rig working hard  ·  Ready to reef", "Crew tiring  ·  Rest them soon"]
+                  "Rig working hard  ·  Ready to reef", "Crew tiring  ·  Rest them soon",
+                  "Can't pay dawn's wages  ·  Sell, or draw coin", "Can't pay dawn's wages  ·  Unpaid, they lose heart",
+                  "Mutiny brewing  ·  Pay them, feed them", "Crew sullen  ·  Deserters will rob you",
+                  "Crew discontent  ·  Pay and feed them well", "Crew discontent  ·  Hands may desert ashore"]
         words += [f"{what} foreseen from the {where}  ·  {advice}" for what in ("Gale", "Storm") for where in ("NW", "SE")
                   for advice in ("Close-reef in good time", "Make for an anchorage", "Bide in port")]
         words += [f"{what} from the {where}  ·  {advice}" for what in ("Gale making up", "Gale", "Storm coming", "Storm")
                   for where in ("NW", "SE") for advice in ("Close-reef (Down) or anchor (Space)",
                   "Anchor (Space) or run close-reefed", "Anchor (Space) or run before it", "Anchor (Space)")]
-        words += [f"{name}  ·  {setting}" for _, name in ui.POINTS_OF_SAIL for setting in ui.SAIL_SETTINGS]
+        words += [f"{name}  ·  {setting}" for _, name in ui.POINTS_OF_SAIL for setting in (*ui.SAIL_SETTINGS, "For your mark", "Beating for your mark")]
         for line_words in words:
             lines = ui.plate_lines(desk.fonts, line_words, room)
             self.assertLessEqual(len(lines), 2, line_words)
@@ -222,10 +276,14 @@ class Layout(unittest.TestCase):
         trouble = ["Leaking  ·  Repair her (R)", "Leaking  ·  Make port for lumber", "Dismasted  ·  Make port for lumber"]
         said = {"docked": trouble + ["No food or water aboard  ·  Buy at the market (T)", "Alongside the quay  ·  T opens the port",
                                     "Stores for under a day  ·  Buy at the market (T)", "Hull damaged  ·  Repair at the shipyard (T)",
-                                    "Storm foreseen from the NW  ·  Bide in port"],
+                                    "Storm foreseen from the NW  ·  Bide in port",
+                                    "Can't pay dawn's wages  ·  Sell, or draw coin", "Mutiny brewing  ·  Pay them, feed them",
+                                    "Crew sullen  ·  Deserters will rob you", "Crew discontent  ·  Pay and feed them well"],
                 "anchored": trouble + ["No food or water aboard  ·  Make port", "At anchor  ·  Space weighs it",
                                        "Stores for under a day  ·  Make port", "Hull damaged  ·  Repair her (R)",
-                                       "Hull damaged  ·  Make port"]}
+                                       "Hull damaged  ·  Make port", "Can't pay dawn's wages  ·  Unpaid, they lose heart",
+                                       "Mutiny brewing  ·  Pay them, feed them", "Crew sullen  ·  Deserters will rob you",
+                                       "Crew discontent  ·  Hands may desert ashore"]}
         for mark, lines_said in said.items():
             room = desk.plate_room(mark)
             for line_words in lines_said:

@@ -31,7 +31,7 @@ import ui
 from market import SUPPLIES
 from nations import NATIONS, percent
 from officers import FIGHTING, JOBS, SKILL_INFO, SKILLS, TOP
-from sailing import NEWS_TAGS
+from sailing import LEADERSHIP, MORALE, NEWS_TAGS
 from ui import (BRASS, BRASS_DARK, BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
                 PARCHMENT_SHADE, RUBRIC, WIND_BLUE, WOOD, WOOD_DARK, text)
 
@@ -319,7 +319,11 @@ class LedgerPanel:
                 pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y + 42), (R, y + 42), 2)
                 y += 54
                 last_day = day
-            text(canvas, fonts["small"], hour, (L, y + 4), INK_FAINT)
+            if index == 0:  # the latest of all, picked out on a band with a red mark
+                band = pygame.Rect(L - 16, y - 6, R - L + 24, body + 8)
+                pygame.draw.rect(canvas, PARCHMENT_SHADE, band, border_radius=3)
+                pygame.draw.rect(canvas, RUBRIC, (band.x, band.y, 6, band.height))
+            text(canvas, fonts["small"], hour, (L, y + 4), INK_SOFT if index == 0 else INK_FAINT)
             if tag:
                 text(canvas, fonts["tiny"], NEWS_TAGS[tag], (L, y + 32), TAG_COLOURS[tag])
             for row, line in enumerate(lines):
@@ -526,7 +530,10 @@ class LedgerPanel:
         L, R = page.x + PAD, page.right - PAD
         y = page.y + 56
         captain = voyage.captain
-        text(canvas, fonts["heading"], f"The captain  ·  level {captain.overall}", (L, y), RUBRIC)
+        heading = f"The captain  ·  level {captain.overall}"
+        if voyage.leadership():
+            heading += f"  ·  leadership +{round(voyage.leadership() * 100)}%"
+        text(canvas, fonts["heading"], heading, (L, y), RUBRIC)
         y += 36
         text(canvas, fonts["market_title"], "You and the ship's skills", (L - 4, y))
         y += 92
@@ -556,6 +563,9 @@ class LedgerPanel:
              (L, y), INK_SOFT)
         text(canvas, fonts["italic"], "quarter of what an officer does, and a cadet learns from all of it.",
              (L, y + 34), INK_SOFT)
+        rule = LEADERSHIP
+        text(canvas, fonts["italic"], f"Level {rule['lead']} in a skill and {rule['total']} in all make you a leader: "
+             f"every station {round(rule['per_level'] * 100)}% better a level.", (L, y + 68), INK_SOFT)
 
     def draw_officers(self, canvas, page, voyage):
         """Your officers: each one's job, level, wage and skills, and the berths still free."""
@@ -591,6 +601,34 @@ class LedgerPanel:
         if not berths:
             text(canvas, fonts["italic"], "Buy a ship at a shipwright to carry officers.", (L, y + 22), INK_FAINT,
                  "midleft")
+        self.draw_morale(canvas, page, voyage)
+
+    def draw_morale(self, canvas, page, voyage):
+        """The crew's heart, at the foot of the officers' page: how it stands, and what moves it."""
+        fonts = self.fonts
+        L, R = page.x + PAD, page.right - PAD
+        y = page.bottom - 250
+        pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
+        y += 18
+        text(canvas, fonts["market_title"], "The crew's heart", (L - 4, y))
+        if not voyage.company:
+            text(canvas, fonts["italic"], "No crew aboard to lose heart.", (L, y + 76), INK_FAINT)
+            return
+        morale = voyage.morale
+        low = morale <= MORALE["desert"]
+        text(canvas, fonts["market_title"], f"{round(morale)}%", (R, y), RUBRIC if low else INK, "topright")
+        ui.gauge(canvas, pygame.Rect(L, y + 64, (R - L) // ui.PIXEL * ui.PIXEL, 18), morale / 100,
+                 RUBRIC if low else GREEN_INK)
+        state = ("Near mutiny: pay them and feed them, or they'll take the ship." if morale <= ui.MUTINOUS
+                 else "Sullen: hands who desert at a landfall will take cargo and coins." if morale <= MORALE["steal"]
+                 else "Discontent: some may desert at the next landfall." if low
+                 else "Content enough to stay aboard.")
+        text(canvas, fonts["body"], state, (L, y + 96), RUBRIC if low else INK)
+        hint = (f"On short rations {round(voyage.short_hours)} hours. " if voyage.short_hours else "") + (
+            "Unpaid wages and long short rations wear it down; pay, generous rations, a tot of drink and shore "
+            "leave bring it back.")
+        for index, line in enumerate(ui.wrap(fonts["small"], hint, R - L)[:2]):
+            text(canvas, fonts["small"], line, (L, y + 140 + index * 32), INK_SOFT)
 
     def draw_shares(self, canvas, page, voyage):
         """Every ship you hold shares in, in any sea: one column with each ship's news while they fit, two

@@ -17,7 +17,6 @@ from random import Random
 
 import pygame
 
-from vessels import polar
 from weather import GALE, STORM
 
 AUDIO = Path(__file__).resolve().parent / "assets" / "audio"
@@ -209,7 +208,7 @@ class Soundscape:
             self.hold("strain")
         # Sails flogging when she's head to wind.
         set_sail = voyage.vessel.sails and afloat and not voyage.anchored and voyage.spread > 0 and not voyage.dismasted
-        if set_sail and polar(voyage.vessel.rig, voyage.point_of_sail()) < 0.12 and strength > 0.3:
+        if set_sail and voyage.drawing() < 0.12 and strength > 0.3:
             if self.due("luff", seconds, 3, 6):
                 cues.append("luff")
         else:

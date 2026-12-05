@@ -14,8 +14,8 @@ screen pixels, drawn as two art pixels (DETAIL), so ships stay small on the map 
 dense detail; a portrait (the sidebar's picture of your ship, the yard's of a ship for sale) draws
 more art pixels to the unit and is shown pixel for pixel.
 
-Every vessel is drawn turned partway toward a side-on view, the way ship artists draw
-them, and each rig turns as one piece toward the viewer so a sail never shows edge-on.
+Every vessel is drawn at her true heading (PROFILE_PULL can turn her partway toward a side-on view, the
+way ship artists draw them), and each rig turns as one piece toward the viewer so a sail never shows edge-on.
 Images are cached by heading and by the wind's angle to the hull.
 
 The art also shows how her rig is set (a Trim): reefed or furled, heeling to leeward as the wind
@@ -46,8 +46,9 @@ FOAM = (198, 228, 222, 130)
 SPRAY = (232, 244, 240)
 # How strongly each rig is turned toward the viewer (0 keeps true geometry).
 RIG_FACING = 0.6
-# How far each drawn heading is pulled toward the nearest side-on view.
-PROFILE_PULL = 0.42
+# How far each drawn heading is pulled toward the nearest side-on view. None: a ship heading north shows her
+# stern and one heading south her bow, so you can see her go up and down the chart.
+PROFILE_PULL = 0.0
 
 # Materials. Each is a ramp from shadow to highlight; faces pick a step by their lighting.
 RAMPS = {

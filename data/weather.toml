@@ -200,6 +200,19 @@ recovery = 3.0            # easy sailing lets the crew rest this much an hour
 anchor_recovery = 6.0     # at anchor, in anything less than a gale
 weary = 0.4               # an exhausted crew handles the ship this share worse: slower to reef,
                           # less drive, less sail carried
+alone_trim = 0.5          # with no crew, you trim her close reef this share as well as a crew would:
+                          # enough to beat slowly to windward against her leeway, not only to run
+
+# Hauling the bowlines (W): the crew hauls the weather edge of each sail taut toward the bow, and braces
+# the yards hard round, so she points higher than her rig's table ([rigs] in ships.toml) and makes
+# less leeway. It holds a few hours and is hard work while close-hauled. The best seaman aboard does it
+# better and longer (seamanship, [officers.effects] in economy.toml); you alone, half as well.
+bowline_degrees = 6       # degrees nearer the wind she draws as she would further off, close-hauled...
+bowline_from = 80         # ...from nothing at this many degrees off the wind to all of it 20 nearer
+bowline_hours = 4         # game hours the bowlines hold before they slacken
+bowline_grip = 0.25       # the keel holds this share better against leeway while they're taut
+bowline_haul = 4.0        # fatigue hauling them taut, twice that alone, less with a good seaman aboard
+bowline_fatigue = 1.0     # and an hour working her that hard, while close-hauled ([officers.orders] fatigue_skill)
 
 
 # ---------------------------------------------------------------- the harbour's lee

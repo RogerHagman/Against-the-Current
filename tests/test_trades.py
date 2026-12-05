@@ -202,7 +202,7 @@ class TheBookkeeper(unittest.TestCase):
         voyage.hire_bookkeeper()
         self.assertEqual([officer.job for officer in voyage.officers], ["bookkeeper"])  # one is enough
 
-    def test_he_is_paid_at_dawn_and_leaves_unpaid(self):
+    def test_he_is_paid_at_dawn_and_stays_unpaid(self):
         voyage = docked_at("Jeddah", coins=200000)
         voyage.buy_vessel(JALBA)
         voyage.hire_bookkeeper()
@@ -212,8 +212,8 @@ class TheBookkeeper(unittest.TestCase):
         self.assertEqual(coins - voyage.hold.coins, standard("bookkeeper").wage)
         voyage.hold.coins = 0
         voyage.new_day()
-        self.assertEqual(voyage.officers, [])
-        self.assertIn("bookkeeper", voyage.notice)
+        self.assertEqual(len(voyage.officers), 1)
+        self.assertIn("lose heart", voyage.notice)
 
     def test_he_can_be_paid_off(self):
         voyage = docked_at("Jeddah", coins=200000)
