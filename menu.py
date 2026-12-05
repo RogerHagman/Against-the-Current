@@ -44,7 +44,7 @@ class Menu:
         self.saved = saved
         self.refusal = ""
         self.confirming = None  # a sea picked while a voyage is saved, waiting for a second Enter
-        self.backdrop = ui.night_backdrop()
+        self.backdrop = ui.desk_backdrop()
         self.card = card_size(len(SEAS))
         self.card_art, _ = ui.framed_panel(self.card, 23, border=6)
         self.continue_art, _ = ui.framed_panel(CONTINUE_SIZE, 31, border=5) if saved else (None, None)

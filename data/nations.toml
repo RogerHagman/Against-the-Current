@@ -12,6 +12,10 @@
 #              Ships of its own flag pay this; foreigners pay more (economy.toml, nations.alien).
 #   treasury   coins in the crown's treasury when a voyage begins: about two months of its
 #              ports' upkeep (economy.toml, nations)
+#   loan_rate     what a loan from the counting house costs a day, under this flag, in ordinary
+#                 times: 0.015 is 1.5% a day. A crown moves it at most once a month, dearer when its
+#                 treasury runs low and cheaper when it's full (economy.toml, bank).
+#   deposit_rate  what a deposit with the house earns a day under this flag
 #   flag       the flag, as rows of pixels, ten wide and six tall, top row first. Each letter is a
 #              colour from colours below.
 #   colours    the flag's colours: { letter = [red, green, blue] }
@@ -27,6 +31,8 @@ name = "the Mamluk Sultanate"
 adjective = "Mamluk"
 tax = 0.15  # Jeddah's customs on the Karimi spice trade were notoriously heavy
 treasury = 20000
+loan_rate = 0.02  # the Karimi share comes dear under the sultan's levies
+deposit_rate = 0.006
 flag = ["YYYYYYYYYY",
         "YYYWWWYYYY",
         "YYWWYYYYYY",
@@ -40,6 +46,8 @@ name = "the Rasulid Sultanate"
 adjective = "Rasulid"
 tax = 0.12  # Aden's customs house took its tithe and its fees
 treasury = 35000
+loan_rate = 0.016
+deposit_rate = 0.006
 flag = ["RRRRRRRRRR",
         "RRRRWWRRRR",
         "RRRWYYWRRR",
@@ -53,6 +61,8 @@ name = "the Sultanate of Dahlak"
 adjective = "Dahlak"
 tax = 0.08
 treasury = 5000
+loan_rate = 0.018
+deposit_rate = 0.005
 flag = ["GGGGGGGGGG",
         "GGGGGGGGGG",
         "WWWWWWWWWW",
@@ -66,6 +76,8 @@ name = "the Hadariba of Suakin"
 adjective = "Suakin"
 tax = 0.06
 treasury = 8000
+loan_rate = 0.018
+deposit_rate = 0.005
 flag = ["WWWWWWWWWW",
         "WWWWWWWWWW",
         "KKKKKKKKKK",
@@ -82,6 +94,8 @@ name = "the Kingdom of England"
 adjective = "English"
 tax = 0.04  # tunnage and poundage; aliens paid more under the Carta Mercatoria
 treasury = 118000
+loan_rate = 0.018  # the Italian houses lend warily to a king who broke the Bardi
+deposit_rate = 0.006
 flag = ["WWWWRRWWWW",
         "WWWWRRWWWW",
         "RRRRRRRRRR",
@@ -95,6 +109,8 @@ name = "the Kingdom of France"
 adjective = "French"
 tax = 0.05  # the war's new levies on trade
 treasury = 19000
+loan_rate = 0.02  # the war eats every coin
+deposit_rate = 0.007
 flag = ["BYBBYBBYBB",
         "BBBBBBBBBB",
         "BBBYBBYBBY",
@@ -108,6 +124,8 @@ name = "the County of Flanders"
 adjective = "Flemish"
 tax = 0.03  # Brugge lived by being the cheapest place to meet
 treasury = 46000
+loan_rate = 0.01  # Brugge's money changers: the cheapest money in the north
+deposit_rate = 0.005
 flag = ["YYYYYYYYYY",
         "YYYKKYKYYY",
         "YYYKKKKYYY",
@@ -121,6 +139,8 @@ name = "the towns of the Hanse"
 adjective = "Hanseatic"
 tax = 0.02  # the Pfundzoll: a few pennies in the pound
 treasury = 44000
+loan_rate = 0.012
+deposit_rate = 0.005
 flag = ["WWWWWWWWWW",
         "WWWWWWWWWW",
         "WWWWWWWWWW",
@@ -134,6 +154,8 @@ name = "the Kingdom of Denmark"
 adjective = "Danish"
 tax = 0.06  # the king's toll on the Sound
 treasury = 5000
+loan_rate = 0.016
+deposit_rate = 0.006
 flag = ["RRRWWRRRRR",
         "RRRWWRRRRR",
         "WWWWWWWWWW",
@@ -147,6 +169,8 @@ name = "the Kingdom of Sweden"
 adjective = "Swedish"
 tax = 0.04
 treasury = 10000
+loan_rate = 0.016
+deposit_rate = 0.005
 flag = ["BBBBBBBBBB",
         "BYBYBBYBYB",
         "BYYYBBYYYB",
@@ -160,6 +184,8 @@ name = "the Teutonic Order"
 adjective = "Teutonic"
 tax = 0.03
 treasury = 10000
+loan_rate = 0.013
+deposit_rate = 0.005
 flag = ["WWWWKKWWWW",
         "WWWWKKWWWW",
         "KKKKKKKKKK",
@@ -173,6 +199,8 @@ name = "the Duchy of Brittany"
 adjective = "Breton"
 tax = 0.05  # the duke's brefs, sold to every ship along his coast
 treasury = 16000
+loan_rate = 0.018
+deposit_rate = 0.006
 flag = ["WKWWKWWKWW",
         "WWWWWWWWWW",
         "WWKWWKWWKW",
@@ -186,6 +214,8 @@ name = "the Crown of Castile"
 adjective = "Castilian"
 tax = 0.10  # the almojarifazgo, a tenth
 treasury = 64000
+loan_rate = 0.016
+deposit_rate = 0.006
 flag = ["RRRRRWWWWW",
         "RYRYRWWPWW",
         "RYYYRWPPPW",
@@ -199,6 +229,8 @@ name = "the Kingdom of Portugal"
 adjective = "Portuguese"
 tax = 0.10  # the dízima, a tenth on what came in
 treasury = 80000
+loan_rate = 0.014  # Lisbon's Genoese lend freely
+deposit_rate = 0.006
 flag = ["RRRRRRRRRR",
         "RWWWBBWWWR",
         "RWBBWWBBWR",
@@ -212,6 +244,8 @@ name = "the Emirate of Granada"
 adjective = "Nasrid"
 tax = 0.10
 treasury = 35000
+loan_rate = 0.018
+deposit_rate = 0.006
 flag = ["RRRRRRRRYY",
         "RRRRRRYYYR",
         "RRRRYYYRRR",
@@ -225,6 +259,8 @@ name = "the Marinid Sultanate"
 adjective = "Marinid"
 tax = 0.10  # a tenth from Christian merchants at Ceuta
 treasury = 61000
+loan_rate = 0.018
+deposit_rate = 0.006
 flag = ["RRRRRRRRRR",
         "RRRRYYRRRR",
         "RRRYYYYRRR",

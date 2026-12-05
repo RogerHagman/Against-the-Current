@@ -11,13 +11,15 @@ import ship_fx
 import ships
 import shipyard
 import ui
+from sky import WeatherLayer
 from close import CloseView
 from hold_ui import HoldPanel
+from rations_ui import RationsPanel
 from ledger_ui import LedgerPanel
 from menu import Menu
 from nations import NATIONS, flag_image
 from port_ui import PortScreen
-from sailing import PortTraffic, Voyage, chart_for
+from sailing import PortTraffic, Voyage, chart_for, game_steps
 from ship_card import ShipCard, picked
 from terrain import Camera, WaterMotion, chart_point, paint_chart
 
@@ -259,12 +261,14 @@ def main(sea=None, autopilot=None, saving=None):
     desk = ui.Desk()
     sound = audio.Soundboard(save.folder() if saving else None)
     fx = ship_fx.ShipFx()
+    weather = WeatherLayer()  # the sky's rain, dust, gloom and lightning, over the chart
     show_overview = False
     show_close = False
     fleet = Fleet()
     desk.fleet = fleet
     port = PortScreen(desk)
     hold = HoldPanel(desk)
+    rations = RationsPanel(desk)  # what the crew is given, opened with P
     book = LedgerPanel(desk)  # the captain's ledger
     card = ShipCard(desk)  # a merchant ship's card, opened with a click on her
     clock = pygame.time.Clock()
@@ -299,7 +303,7 @@ def main(sea=None, autopilot=None, saving=None):
         here = reach(voyage.chart)
         here.camera.follow(voyage.position)
         port.open = voyage.docked is not None
-        hold.open = book.open = False
+        hold.open = book.open = rations.open = False
         card.shut()
 
     def set_out_anew():
@@ -358,7 +362,7 @@ def main(sea=None, autopilot=None, saving=None):
 
     try:
         while True:
-            seconds = min(clock.tick(fps) / 1000, 0.05)
+            seconds = min(clock.tick(fps) / 1000, 0.05)  # real seconds: sound, effects and the view run on these
             ships.next_frame()
             events = pygame.event.get()
             if autopilot:
@@ -373,6 +377,8 @@ def main(sea=None, autopilot=None, saving=None):
                         card.handle_click(point, voyage)
                     elif book.open:
                         book.handle_click(point)
+                    elif rations.open:
+                        rations.handle_click(point, voyage)
                     elif hold.open:
                         hold.handle_click(point, voyage)
                     elif desk.hold_rect.collidepoint(point) and not voyage.failed:
@@ -390,17 +396,23 @@ def main(sea=None, autopilot=None, saving=None):
                     fullscreen = toggle_fullscreen(fullscreen)
                 elif event.key == pygame.K_h and not voyage.failed:
                     hold.open = not hold.open
-                    book.open = False
+                    book.open = rations.open = False
                     card.shut()
                 elif event.key == pygame.K_l and not voyage.failed:
                     book.toggle()
-                    hold.open = False
+                    hold.open = rations.open = False
+                    card.shut()
+                elif event.key == pygame.K_p and not voyage.failed:
+                    rations.open = not rations.open
+                    hold.open = book.open = False
                     card.shut()
                 elif event.key == pygame.K_ESCAPE:
                     if card.open:
                         card.shut()
                     elif book.open:
                         book.open = False
+                    elif rations.open:
+                        rations.open = False
                     elif hold.open:
                         hold.open = False
                     elif port.open:
@@ -437,6 +449,8 @@ def main(sea=None, autopilot=None, saving=None):
                     card.handle_key(event, here.traffic, voyage)
                 elif book.open:
                     book.handle_key(event, voyage)
+                elif rations.open:
+                    rations.handle_key(event, voyage)
                 elif hold.open:
                     hold.handle_key(event, voyage)
                 elif port.open and voyage.docked:
@@ -459,29 +473,31 @@ def main(sea=None, autopilot=None, saving=None):
                         voyage.meet(save.SEA[key])
                     set_out_anew()
                     here = reach(start)
-                    port.open = hold.open = book.open = False
+                    port.open = hold.open = book.open = rations.open = False
                     card.shut()
                     here.camera.follow(voyage.position)
                     log.clear()
 
             port_open = port.open and voyage.docked is not None
             # Holding a key in the port screen or the hold keeps trading; in the ledger, keeps turning marks.
-            trading = port_open or hold.open or book.open or card.open
+            trading = port_open or hold.open or book.open or card.open or rations.open
             if trading != repeating:
                 pygame.key.set_repeat(*((380, 90) if trading else (0, 0)))
                 repeating = trading
             keys = pygame.key.get_pressed()
             if seconds:
-                steering = not port_open and not hold.open and not book.open and not card.open
-                voyage.update(seconds, (int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT])) * steering,
-                              keys[pygame.K_UP] and steering, keys[pygame.K_DOWN] and steering)
+                steering = not (port_open or hold.open or book.open or card.open or rations.open)
+                # The game itself runs on game hours, at the game speed, in short steps.
+                for hours in game_steps(seconds):
+                    voyage.update(hours, (int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT])) * steering,
+                                  keys[pygame.K_UP] and steering, keys[pygame.K_DOWN] and steering)
+                    for traffic in traffics.values():
+                        for notice in traffic.update(hours, voyage.markets, voyage.account, voyage.crowns,
+                                                      voyage):
+                            voyage.tell("ventures", notice)
                 paddling = bool(keys[pygame.K_UP] and steering and not voyage.vessel.sails)
                 sound.update(voyage, seconds, audio.Scene(port.key if port_open else None, paddling))
                 fx.update(voyage, seconds, fleet[voyage.vessel.key])
-                for traffic in traffics.values():
-                    for notice in traffic.update(seconds, voyage.markets, voyage.account, voyage.crowns,
-                                                  voyage):
-                        voyage.tell("ventures", notice)
             log.watch(voyage)
             if voyage.chart is not here.chart:
                 # Sailed off the chart's edge into the next sea: paint it the first time, and pick up there.
@@ -503,11 +519,13 @@ def main(sea=None, autopilot=None, saving=None):
                 close_view.update_towns(voyage.prosperity)
                 close_view.follow(voyage.position, close_view.view_size(scene), seconds)
                 desk.draw(canvas, voyage, log, port_open, fullscreen, close_view.bounds(scene), close=True,
-                          hold_open=hold.open, ledger_open=book.open)
+                          hold_open=hold.open, ledger_open=book.open, rations_open=rations.open)
                 close_view.draw(scene, voyage, here.traffic, fleet, fonts, elapsed, seconds, fx)
             else:
-                desk.draw(canvas, voyage, log, port_open, fullscreen, here.camera.bounds(), hold_open=hold.open, ledger_open=book.open)
+                desk.draw(canvas, voyage, log, port_open, fullscreen, here.camera.bounds(), hold_open=hold.open,
+                          ledger_open=book.open, rations_open=rations.open)
                 draw_chart(scene, here.terrain, here.water, voyage, here.traffic, fleet, fonts, elapsed, here.camera, fx)
+            weather.draw(scene, voyage, elapsed)
             if show_overview and not port_open:
                 draw_overview(canvas, desk.chart_rect, here.overview, voyage, here.traffic, fonts, here.camera)
             if port_open:
@@ -516,6 +534,8 @@ def main(sea=None, autopilot=None, saving=None):
                 desk.draw_failed(canvas, voyage)
             if hold.open and not voyage.failed:
                 hold.draw(canvas, voyage, cursor)
+            if rations.open and not voyage.failed:
+                rations.draw(canvas, voyage, cursor)
             if book.open and not voyage.failed:
                 book.draw(canvas, voyage, cursor)
             if card.open and not voyage.failed and not port_open:

@@ -7,7 +7,10 @@ A Nation is fixed. A Crown is a nation's state on one voyage, and every nation i
 from the start, whether or not the voyage has reached its sea. Each dawn a crown takes in the head tax
 on its people and customs on its towns' own trade, pays its ports' upkeep (garrisons, harbours and
 officials), and now and then meets an outlay or a windfall. Every so often it reviews its customs:
-a treasury running low raises them, a full one lowers them. Raised customs bring in more for a while,
+a treasury running low raises them, a full one lowers them. Its other lever is what money costs under
+its flag, moved at most once a month: a crown short of coin borrows from the houses and makes money
+dear, a flush one makes it cheap, and in ordinary times the rates ease back to the realm's usual. The
+counting house lends and pays at the rates of the flag your ship flies. Raised customs bring in more for a while,
 but a heavy burden slows trade and with it what the customs take. Customs from the player and the
 merchant ships come on top, as they trade.
 """
@@ -19,6 +22,7 @@ from gamedata import ECONOMY, load
 from seas import PORTS
 
 RULES = ECONOMY["nations"]
+BANK = ECONOMY["bank"]
 ALIEN = RULES["alien"]
 FLAG_SIZE = (10, 6)
 
@@ -30,6 +34,8 @@ class Nation:
     adjective: str  # "English"
     tax: float
     treasury: int
+    loan_rate: float  # what a loan costs a day under its flag, in ordinary times
+    deposit_rate: float  # what a deposit earns a day
     flag: tuple  # rows of colour letters, top first
     colours: tuple  # (letter, (r, g, b)) pairs
 
@@ -46,7 +52,7 @@ class Nation:
 
 def read_nations():
     return {key: Nation(key, nation["name"], nation["adjective"], float(nation["tax"]), int(nation["treasury"]),
-                        tuple(nation["flag"]), tuple((letter, tuple(rgb)) for letter, rgb in nation["colours"].items()))
+                        float(nation["loan_rate"]), float(nation["deposit_rate"]), tuple(nation["flag"]), tuple((letter, tuple(rgb)) for letter, rgb in nation["colours"].items()))
             for key, nation in load("nations").items()}
 
 
@@ -89,11 +95,14 @@ class Crown:
     history: list = field(default_factory=list)  # the treasury at each of the last dawns, oldest first
     news: str = ""  # the last thing its treasury met: an outlay, a windfall, a change of customs
     days: int = 0  # dawns since it last reviewed its customs
+    loan: float = 0.0  # what a loan costs a day under its flag now
+    deposit: float = 0.0  # what a deposit earns a day
+    rate_days: int = 0  # dawns since it last moved them; it moves them at most once in BANK["rate_wait"]
 
     @classmethod
     def of(cls, nation):
         # A realm's customs are old: its trade has long borne them.
-        return cls(nation.tax, float(nation.treasury), nation.tax)
+        return cls(nation.tax, float(nation.treasury), nation.tax, loan=nation.loan_rate, deposit=nation.deposit_rate)
 
     def rate_for(self, own):
         """What a ship pays: the tax under its own flag, more as a foreigner."""
@@ -141,28 +150,67 @@ class Crown:
         if self.days >= RULES["review"]:
             self.days = 0
             news = self.review(key) or news
+        self.rate_days += 1
+        news = self.set_rates(key) or news
         self.history = (self.history + [round(self.treasury)])[-RULES["remember"]:]
         if news:
             self.news = news
         return news
 
+    def short(self, key):
+        """The treasury runs low and isn't recovering."""
+        return self.reserve(key) < RULES["low"] and self.trend() <= 0
+
+    def flush(self, key):
+        """The treasury overflows and isn't already shrinking."""
+        return self.reserve(key) > RULES["high"] and self.trend() >= 0
+
     def review(self, key):
         """Set the customs by the treasury: up a step when it runs low and isn't recovering, down a step when
         it overflows and isn't already shrinking. Minding the trend keeps a crown from cutting into a fall."""
-        reserve = self.reserve(key)
         step = RULES["step"]
-        trend = self.trend()
-        if reserve < RULES["low"] and trend <= 0 and self.rate < RULES["highest"]:
+        if self.short(key) and self.rate < RULES["highest"]:
             self.rate = min(RULES["highest"], round(self.rate + step, 4))
             return f"Raised its customs to {self.rate:.0%}: the treasury runs low."
-        if reserve > RULES["high"] and trend >= 0 and self.rate > RULES["lowest"]:
+        if self.flush(key) and self.rate > RULES["lowest"]:
             self.rate = max(RULES["lowest"], round(self.rate - step, 4))
             return f"Lowered its customs to {self.rate:.0%}: the treasury is full."
         return ""
 
+    def set_rates(self, key):
+        """The crown's other lever, pulled at most once in BANK["rate_wait"] days: what money costs under its flag.
+        Short, it borrows from the houses and money grows dear (both rates up a step); flush, money grows cheap
+        (down a step); in ordinary times it eases them a step back toward the realm's usual. Returns its news,
+        or '' when it left them be."""
+        if self.rate_days < BANK["rate_wait"]:
+            return ""
+        nation, step = NATIONS[key], BANK["rate_step"]
+        if self.short(key):
+            loan, deposit, why = self.loan + step, self.deposit + step, "the treasury runs low"
+        elif self.flush(key):
+            loan, deposit, why = self.loan - step, self.deposit - step, "the treasury is full"
+        else:
+            loan = self.loan + max(-step, min(step, nation.loan_rate - self.loan))
+            deposit = self.deposit + max(-step, min(step, nation.deposit_rate - self.deposit))
+            why = "as it was"
+        loan = round(max(BANK["loan_lowest"], min(BANK["loan_highest"], loan)), 4)
+        deposit = round(max(BANK["deposit_lowest"], min(BANK["deposit_highest"], deposit, loan)), 4)
+        if (loan, deposit) == (self.loan, self.deposit):
+            return ""
+        verb = "Raised" if loan > self.loan else "Lowered"
+        self.loan, self.deposit, self.rate_days = loan, deposit, 0
+        if why == "as it was":
+            return f"{verb} the rate on loans back toward {percent(nation.loan_rate)} a day, {why}."
+        return f"{verb} the rate on loans to {percent(loan)} a day: {why}."
+
 
 OUTLAYS = tuple((event["what"], *event["days"]) for event in RULES["outlays"])
 WINDFALLS = tuple((event["what"], *event["days"]) for event in RULES["windfalls"])
+
+
+def percent(rate):
+    """A daily rate as it is written: 0.015 is 1.5%."""
+    return f"{rate * 100:.1f}%"
 
 
 def standing(crown, key):

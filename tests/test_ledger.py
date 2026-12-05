@@ -448,6 +448,21 @@ class TheNews(unittest.TestCase):
         port.draw(pygame.Surface(ui.CANVAS_SIZE), voyage, (), (0, 0))
         port.buy_round(voyage)
         self.assertEqual(len(port.talk_tonight(voyage)), 1)  # the word from abroad is told once
+
+    def test_the_house_s_letters_are_read_at_the_counting_house_not_the_inn(self):
+        # Letters once filled the inn's speech box too, and pushed the talk you'd paid for out of it.
+        from port_ui import PortScreen
+        voyage = docked_at("Jeddah")
+        voyage.post = [f"A letter from the house's factor at Aden: letter {number}." for number in range(4)]
+        port = PortScreen(ui.Desk())
+        port.visit(voyage)
+        port.tab = [key for key, _ in port.tabs].index("inn")
+        port.buy_round(voyage)
+        heard = port.heard(voyage)
+        self.assertTrue(heard[0].startswith("A sailor from"))
+        self.assertFalse(any(line in heard for line in voyage.post))
+        port.tab = [key for key, _ in port.tabs].index("bank")
+        self.assertEqual(port.heard(voyage), voyage.post)
         port.tab = [key for key, _ in port.tabs].index("market")
         self.assertEqual(port.talk_tonight(voyage), [])
 
@@ -507,7 +522,8 @@ class TheNews(unittest.TestCase):
         self.assertFalse(any(ship.venture.name in words for _, _, words in voyage.news))
         voyage.toggle_dock()  # back in at Jeddah, which has a counting house
         self.assertEqual(voyage.letters, [])
-        letter = voyage.quay[-1]
+        self.assertEqual(voyage.quay, [])  # the letters aren't the port's news
+        letter = voyage.post[-1]
         self.assertTrue(letter.startswith("A letter from the house's factor at Aden: the " + ship.venture.name))
         self.assertEqual(voyage.news[0][1:], ("ventures", letter))
 
@@ -523,7 +539,7 @@ class TheNews(unittest.TestCase):
         voyage.toggle_dock()
         voyage.toggle_dock()
         self.assertEqual(len(voyage.letters), 1)
-        self.assertEqual(voyage.quay, [])
+        self.assertEqual(voyage.post, [])
 
     def test_a_loss_runs_ahead_of_the_letter_as_talk(self):
         voyage = docked_at("Jeddah")

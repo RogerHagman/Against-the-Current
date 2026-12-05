@@ -17,7 +17,6 @@ from dataclasses import dataclass, field
 
 import fortunes
 import trades
-from bank import DEPOSIT_RATE, LOAN_RATE
 from gamedata import ECONOMY
 from market import SUPPLIES, rare_listing
 from seas import SEAS
@@ -26,6 +25,7 @@ from vessels import SAILOR_WAGE, trade_in
 RULES = ECONOMY["ledger"]
 SEA_OF = {merchant[0]: sea for sea in SEAS for merchant in sea.merchants}  # each merchant ship's sea, by name
 BOOKKEEPER_WAGE = ECONOMY["skills"]["bookkeeper"]["wage"]
+OFFICER_WAGES = {"bookkeeper": BOOKKEEPER_WAGE, "sailing master": ECONOMY["skills"]["sailing_master"]["wage"]}
 
 
 @dataclass
@@ -147,11 +147,12 @@ def daily_costs(voyage):
     costs = []
     if voyage.crew:
         costs.append((f"Wages for {voyage.crew} sailor{'s' * (voyage.crew > 1)}", -voyage.crew * SAILOR_WAGE))
-    if "bookkeeper" in voyage.officers:
-        costs.append(("The bookkeeper", -BOOKKEEPER_WAGE))
-    if interest := round(voyage.account.debt * LOAN_RATE):
+    for officer in voyage.officers:
+        costs.append((f"The {officer}", -OFFICER_WAGES[officer]))
+    deposit_rate, loan_rate = voyage.rates()
+    if interest := round(voyage.account.debt * loan_rate):
         costs.append(("Interest on the loan", -interest))
-    if interest := round(voyage.account.deposit * DEPOSIT_RATE):
+    if interest := round(voyage.account.deposit * deposit_rate):
         costs.append(("Interest on the deposit", interest))
     return costs  # a sum too small to come to a coin a day is left out
 

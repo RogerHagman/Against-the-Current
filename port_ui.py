@@ -12,10 +12,10 @@ from pygame import Vector2
 import market_art
 import north_art
 import port_art
-from bank import DEPOSIT_RATE, LOAN_RATE
 from market import GLUTTED, WANTED, WARES
-from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image
-from sailing import BOOKKEEPER, GOSSIP_PRICE
+from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image, percent
+from sailing import AWNING, BOOKKEEPER, GOSSIP_PRICE, OFFICERS, SAILING_MASTER, STORES
+from rations_ui import easing
 from trades import TRADES
 from seas import NATION_OF
 from ui import (BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
@@ -26,15 +26,16 @@ from ships import FULL_SAIL
 from vessels import LUMBER_PRICE, RAFT, SAILOR_WAGE, SIGNING_FEE, trade_in
 
 SCENE_SIZE = (420, 576)
-ROWS = 8  # a market's food, water and up to six wares
-PITCH = 84  # from one row to the next
+ROWS = 9  # a market's food, water and up to seven wares
+PITCH = 74  # from one row to the next
 YARD_PORTRAIT_HEIGHT = 290  # the most room the yard's picture of a ship takes
-TABS = (("market", "Market"), ("shipwright", "Shipwright"), ("inn", "Inn"), ("bank", "Counting house"),
-        ("chancery", "Chancery"))
-TITLES = {"market": "The market of", "shipwright": "The shipwrights of",
+TABS = (("market", "Market"), ("chandler", "Chandler"), ("shipwright", "Shipwright"), ("inn", "Inn"),
+        ("bank", "Counting house"), ("chancery", "Chancery"))
+TITLES = {"market": "The market of", "chandler": "The ship chandler of", "shipwright": "The shipwrights of",
           "chancery": "The chancery of"}  # the inn and bank are named by the sea
 # Lot sizes: what each chip moves, per tab. None takes as much as possible.
 LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
+        "chandler": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "shipwright": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "inn": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "bank": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
@@ -104,6 +105,27 @@ def rare_word(voyage, port):
     return lines
 
 
+def chandler_scene(stall):
+    """The chandler's: the market's scene with ship's stores heaped before it, casks, a coil of rope and a
+    lantern, until the shop has a scene of its own."""
+    art = pygame.Surface((stall.get_width() // PIXEL, stall.get_height() // PIXEL), pygame.SRCALPHA)
+    ground = art.get_height() - 8
+    for x, rise in ((18, 0), (36, 0), (27, 13), (100, 0)):  # casks, three in a pile and one apart
+        body = pygame.Rect(x, ground - 16 - rise, 16, 16)
+        pygame.draw.ellipse(art, (124, 84, 48), body)
+        pygame.draw.ellipse(art, (90, 58, 32), body, 2)
+        for hoop in (body.y + 4, body.bottom - 5):
+            pygame.draw.line(art, (60, 44, 34), (body.x + 2, hoop), (body.right - 3, hoop))
+    for radius, colour in ((11, (176, 146, 92)), (8, (150, 120, 76)), (5, (196, 168, 112)), (2, (120, 92, 58))):
+        pygame.draw.circle(art, colour, (70, ground - 6), radius)  # a coil of rope
+    pygame.draw.rect(art, (60, 44, 34), (122, ground - 22, 8, 12))  # a lantern
+    pygame.draw.rect(art, (236, 196, 96), (124, ground - 20, 4, 7))
+    pygame.draw.line(art, (60, 44, 34), (126, ground - 22), (126, ground - 26))
+    image = stall.copy()
+    image.blit(pygame.transform.scale(art, stall.get_size()), (0, 0))
+    return image
+
+
 class PortScreen:
     def __init__(self, desk):
         self.desk = desk
@@ -133,7 +155,8 @@ class PortScreen:
         panel = self.rect()
         left = panel.x + 48 + SCENE_SIZE[0] + 42
         close = pygame.Rect(panel.right - 230, panel.top + 52, 160, 57)
-        tabs = [pygame.Rect(panel.x + 36 + index * 330, panel.y - 63, 312, 69) for index in range(len(self.tabs))]
+        step = min(330, (panel.width - 72) // max(1, len(self.tabs)))  # six tabs share the width
+        tabs = [pygame.Rect(panel.x + 36 + index * step, panel.y - 63, step - 18, 69) for index in range(len(self.tabs))]
         rows = [pygame.Rect(left, panel.y + 222 + row * PITCH, panel.right - 60 - left, PITCH - 12) for row in range(ROWS)]
         lots = [pygame.Rect(panel.right - 70 - (4 - index) * 112, panel.y + 128, 100, 46) for index in range(4)]
         return panel, close, tabs, rows, lots
@@ -221,7 +244,28 @@ class PortScreen:
         flying = NATIONS[voyage.flag].adjective if voyage.flag else "none"
         rows.append(Row("hull", "Registry", [(262, f"fly the {nation.adjective} flag", fonts["italic"], INK_SOFT)],
                         (button, None), "", flying))
+        price = voyage.awning_price()
+        button = (Button("Rigged", False, False) if voyage.awning else
+                  Button(f"{price:,}", voyage.vessel is not RAFT and voyage.hold.coins >= price))
+        rows.append(Row("awning", "Awning", [(262, "shade on deck against the heat", fonts["italic"], INK_SOFT)],
+                        (button, None), "", "rigged" if voyage.awning else "none"))
         return rows
+
+    def chandler_rows(self, voyage, ventures):
+        """The ship's stores the chandler sells here: drink only in Christian ports."""
+        fonts, rows = self.fonts, []
+        for key in self.chandler_keys(voyage):
+            store = STORES[key]
+            have = voyage.stores.get(key, 0)
+            room = have < voyage.hold.supply_limit
+            rows.append(Row(store["icon"], store["name"], [(262, store["about"], fonts["italic"], INK_SOFT)],
+                            (Button(str(store["price"]), room and voyage.hold.coins >= store["price"]), None),
+                            f"up to {voyage.hold.supply_limit}", str(have)))
+        return rows
+
+    @staticmethod
+    def chandler_keys(voyage):
+        return [key for key in STORES if voyage.sells_store(key)]
 
     def inn_rows(self, voyage, ventures):
         fonts = self.fonts
@@ -236,11 +280,14 @@ class PortScreen:
                  Button("Pay off", voyage.crew > 0, False)), "", crew),
             Row("water", "A round", [(262, "and the talk of other ports", fonts["italic"], INK_SOFT)],
                 (Button(str(GOSSIP_PRICE), voyage.hold.coins >= GOSSIP_PRICE), None), "", ""),
-            Row("coins", "Bookkeeper", [(262, "reads every market's books", fonts["italic"], INK_SOFT)],
-                (Button(str(BOOKKEEPER["fee"]), "bookkeeper" not in voyage.officers
-                        and len(voyage.officers) < vessel.officers and voyage.hold.coins >= BOOKKEEPER["fee"]),
-                 Button("Pay off", "bookkeeper" in voyage.officers, False)),
-                "", f"{len(voyage.officers)} / {vessel.officers} officers"),
+            *[Row(icon, officer.capitalize(), [(262, does, fonts["italic"], INK_SOFT)],
+                  (Button(str(terms["fee"]), officer not in voyage.officers
+                          and len(voyage.officers) < vessel.officers and voyage.hold.coins >= terms["fee"]),
+                   Button("Pay off", officer in voyage.officers, False)),
+                  "", f"{len(voyage.officers)} / {vessel.officers} officers" if index == 0 else
+                  ("aboard" if officer in voyage.officers else ""))
+              for index, ((officer, (terms, _, _)), icon, does) in enumerate(zip(
+                  OFFICERS.items(), ("coins", "anchored"), ("reads every market's books", "reads the sky and the water")))],
         ]
 
     def bank_rows(self, voyage, ventures):
@@ -248,11 +295,12 @@ class PortScreen:
         account = voyage.account
         limit = voyage.credit_limit()
         owed = round(account.debt)
+        deposit_rate, loan_rate = voyage.rates()
         rows = [
-            Row("coins", "Deposit", [(262, f"{DEPOSIT_RATE * 100:g}% a day", fonts["italic"], GREEN_INK)],
+            Row("coins", "Deposit", [(262, f"{percent(deposit_rate)} a day", fonts["italic"], GREEN_INK)],
                 (Button("Pay in", voyage.hold.coins > 0, False), Button("Draw", account.deposit >= 1, False)),
                 "", f"{round(account.deposit):,}"),
-            Row("coins", "Loan", [(262, f"{LOAN_RATE * 100:g}% a day", fonts["italic"], RUBRIC),
+            Row("coins", "Loan", [(262, f"{percent(loan_rate)} a day", fonts["italic"], RUBRIC),
                                   (452, f"up to {limit:,}", fonts["small"], INK_SOFT)],
                 (Button("Borrow", owed < limit, False), Button("Repay", owed > 0 and voyage.hold.coins > 0, False)),
                 "", f"-{owed:,}" if owed else "0"),
@@ -296,6 +344,7 @@ class PortScreen:
     def headers(self):
         return {"market": ((70, "Good"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"),
                            (1070, "Aboard")),
+                "chandler": ((70, "Stores"), (262, "For the crew"), (665, "Buy"), (861, "Room"), (1070, "Aboard")),
                 "shipwright": ((70, "Vessel"), (262, "Hold"), (452, "Crew"), (665, "Your cost"),
                                (1070, "Price")),
                 "inn": ((70, "Hands"), (262, "Tonight"), (665, "Hire"), (861, "Dismiss"), (1070, "Aboard")),
@@ -307,6 +356,12 @@ class PortScreen:
         port = voyage.docked.name
         if self.key == "market":
             return market_art.greeting(port, voyage.on_offer(port)) + special_hint(voyage, port) + rare_word(voyage, port)
+        if self.key == "chandler":
+            dry = voyage.sea.port(port).faith == "islam"
+            return ["Rope, tar and lanterns, and stores for your crew's mess.",
+                    "Vinegar for the heat, remedies for their hurts." if dry else
+                    "Ale, wine or aqua vitae against the cold; vinegar for the heat; remedies for their hurts.",
+                    "Set what they're given in your rations (P)."]
         if self.key == "shipwright":
             allowance = trade_in(voyage.vessel, voyage.hull)
             return [voyage.sea.yard_talk,
@@ -342,6 +397,11 @@ class PortScreen:
         port, told = self.talk
         return told if self.key == "inn" and port == voyage.docked.name else []
 
+    def heard(self, voyage):
+        """What the speech box tells under the keeper's words: in the inn, the talk over the round you stood;
+        in the counting house, the house's letters; and anywhere, what you saw on the quay as you put in."""
+        return self.talk_tonight(voyage) + voyage.quay + (voyage.post if self.key == "bank" else [])
+
     def summary(self, voyage, ventures, focus, rows):
         """The line under the table: a quote, or what the chosen row means."""
         key = self.key
@@ -358,6 +418,13 @@ class PortScreen:
                 units, gain = voyage.hold.quote(product, listing, quantity, buying=False, walk=walk, tax=tax)
                 parts.append(f"sell: {units} for {gain:,} coins" if units else "sell: nothing aboard")
             return "  ·  ".join(parts)
+        if key == "chandler":
+            store = STORES[self.chandler_keys(voyage)[focus]]
+            if store["against"] == "hurt":
+                return (f"Used at sea when the crew's health falls below {store['below']}: each restores "
+                        f"{store['heals']}. Not cargo: kept in the ship's stores.")
+            return (f"Given at sea while the {store['against']} bites, at the ration you set (P). A full ration "
+                    f"{easing(store['eases'], store['against'])}, and one lasts you alone {store['lasts']} hours.")
         if key == "shipwright":
             offered = voyage.shipwright()
             if focus < len(offered):
@@ -367,6 +434,10 @@ class PortScreen:
                 return f"Repairs at sea take {voyage.vessel.repair_lumber} lumber in a {voyage.ship_name}."
             if focus == len(offered) + 1:
                 return "The yard's price rises with the damage and the size of the ship."
+            if focus == len(offered) + 3:
+                return (f"Shade on deck {easing(AWNING['eases'], 'heat')} at sea. It goes with "
+                        "the ship when you trade her in." if voyage.vessel is not RAFT else
+                        "A raft has no deck to rig an awning over.")
             nation = NATIONS[NATION_OF[voyage.docked.name]]
             rate = voyage.crowns[nation.key].rate
             if voyage.vessel is RAFT:
@@ -382,8 +453,12 @@ class PortScreen:
                         f"Each four sailors eat and drink as much as you do.")
             if focus == 1:
                 return "A round loosens tongues: sailors tell what their home port is paying."
+            officer = list(OFFICERS)[focus - 2]
             if not voyage.vessel.officers:
-                return "A bookkeeper wants an officer's berth, and a raft has none. Buy a ship first."
+                return f"A {officer} wants an officer's berth, and a raft has none. Buy a ship first."
+            if officer == "sailing master":
+                return (f"A sailing master reads the sky {SAILING_MASTER['foresight']} hours before the weather turns, "
+                        f"and the water longer and with less strain. {SAILING_MASTER['wage']} coins a day, paid at dawn.")
             return (f"A bookkeeper reads every market's books for you: base prices, rarity, price levels and how "
                     f"each trade stands. {BOOKKEEPER['wage']} coins a day, paid at dawn.")
         if key == "chancery":
@@ -396,9 +471,10 @@ class PortScreen:
             nation = NATIONS[entry[0]]
             return f"{nation.called}: {entry[6] or 'no news of note.'}"
         if focus < 2:
-            return ("Deposits grow every dawn, wherever you are." if focus == 0 else
-                    "Debts grow every dawn. Let one run far past your limit and the house takes your deposits "
-                    "and shares.")
+            return ("Deposits grow every dawn, wherever you are, at the rate of the flag you fly. "
+                    "A crown moves its rates at most once a month." if focus == 0 else
+                    "Debts grow every dawn at your flag's rate. Let one run far past your limit and the house "
+                    "takes your deposits and shares.")
         venture = ventures[focus - 2]
         return (f"The {venture.name} belongs to {venture.owner}. A share is valued at {venture.value:.0f}; "
                 f"70% of each passage's profit is paid out.")
@@ -423,13 +499,20 @@ class PortScreen:
                 voyage.yard_repair()
             elif index == len(offered) + 2:
                 voyage.register()
+            elif index == len(offered) + 3:
+                voyage.buy_awning()
+        elif key == "chandler":
+            keys = self.chandler_keys(voyage)
+            if index < len(keys) and not which:
+                voyage.buy_store(keys[index], quantity)
         elif key == "inn":
             if index == 0:
                 (voyage.dismiss if which else voyage.hire)(quantity)
             elif index == 1 and not which:
                 self.buy_round(voyage)
-            elif index == 2:
-                (voyage.dismiss_bookkeeper if which else voyage.hire_bookkeeper)()
+            elif index >= 2:
+                officer = list(OFFICERS)[index - 2]
+                (voyage.dismiss_officer if which else voyage.hire_officer)(officer)
         elif key == "chancery":
             if index == 0 and not which:
                 voyage.buy_report()
@@ -493,7 +576,9 @@ class PortScreen:
         """The painted scene for a tab. The chancery is a counting house's room hung with the banners of the
         realms its letters come from: banners, nation keys."""
         if (key, port) not in self.scenes:
-            if key == "chancery":
+            if key == "chandler":
+                self.scenes[key, port] = chandler_scene(SCENES[style]["market"](SCENE_SIZE, port))
+            elif key == "chancery":
                 image = SCENES[style]["bank"](SCENE_SIZE, port).copy()
                 pygame.draw.rect(image, WOOD_DARK, (12, 18, SCENE_SIZE[0] - 24, 6))
                 gap = (SCENE_SIZE[0] - 24) / max(1, len(banners))
@@ -543,8 +628,8 @@ class PortScreen:
                 text(canvas, font, part, (speech.x + 16, y), INK if index == 0 else INK_SOFT)
                 y += font.get_linesize() - 3
             y += 6
-        # What you saw for yourself on the quay as you put in, and, in the inn, the talk over the round you stood.
-        for line in voyage.quay + self.talk_tonight(voyage):
+        # In the inn, the talk over the round you stood; then what you saw for yourself on the quay as you put in.
+        for line in self.heard(voyage):
             for part in wrap(fonts["italic"], line, speech.width - 32):
                 if y + fonts["italic"].get_linesize() > speech.bottom - 8:
                     break

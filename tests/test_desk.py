@@ -1,0 +1,257 @@
+"""The desk: its title bar, the plate under the compass that says how she sails or what's wrong, and a layout
+that keeps the chart between the title bar and the footer."""
+import unittest
+from types import SimpleNamespace
+
+import pygame
+from pygame import Vector2
+
+import ui
+from market import SUPPLIES
+from sailing import LEAK_HULL
+from tests.test_ship_detail import in_london
+from tests.test_ship_fx import under_way
+from vessels import COG, RAFT, SAIL_SPREAD
+from weather import GALE, STORM
+
+
+def sailing(vessel=COG, **kwargs):
+    """A ship under way with her stores full, so only what a test sets weighs on the plate."""
+    ship = under_way(vessel, **kwargs)
+    for product in SUPPLIES:
+        ship.hold.supplies[product] = ship.hold.supply_limit
+    return ship
+
+
+class HelmNote(unittest.TestCase):
+    def test_sailing_well_names_her_point_of_sail_and_canvas(self):
+        words, trouble = ui.helm_note(sailing(COG))  # the wind on her beam
+        self.assertEqual(trouble, ui.FINE)
+        self.assertIn("Beam reach", words)
+        self.assertIn("Full sail", words)
+
+    def test_head_to_wind_she_luffs_and_is_told_to_bear_away(self):
+        ship = sailing(COG, heading=270)  # straight into the wind
+        self.assertEqual(ui.helm_note(ship), ("Luffing  ·  Bear away", ui.TROUBLE))
+
+    def test_a_straining_rig_calls_for_a_reef(self):
+        ship = sailing(COG)
+        ship.strain = 40
+        self.assertEqual(ui.helm_note(ship), ("Straining  ·  Take in a reef (Down)", ui.TROUBLE))
+
+    def test_a_leak_says_whether_there_is_lumber_to_mend_it(self):
+        ship = sailing(COG)
+        ship.hull = LEAK_HULL - 5
+        ship.lumber = COG.repair_lumber
+        self.assertEqual(ui.helm_note(ship), ("Leaking  ·  Repair her (R)", ui.TROUBLE))
+        ship.lumber = 0
+        self.assertEqual(ui.helm_note(ship), ("Leaking  ·  Make port for lumber", ui.TROUBLE))
+
+    def test_empty_stores_send_her_to_port_or_to_the_market(self):
+        ship = sailing(COG)
+        food = SUPPLIES[0]
+        ship.hold.supplies[food] = 0
+        words, trouble = ui.helm_note(ship)
+        self.assertEqual(trouble, ui.TROUBLE)
+        self.assertEqual(words, f"No {food.name.lower()} aboard  ·  Make port")
+        london = in_london()
+        london.hold.supplies[food] = 0
+        self.assertEqual(ui.helm_note(london)[0], f"No {food.name.lower()} aboard  ·  Buy at the market (T)")
+
+    def test_a_gale_making_up_calls_for_a_close_reef_until_she_has_one(self):
+        ship = sailing(COG)  # a fresh wind from the north, on her beam
+        ship.wind_goal = Vector2(0, GALE + 0.2)  # the log has just named a gale
+        self.assertEqual(ui.helm_note(ship), ("Gale making up from the N  ·  Close-reef (Down) or anchor (Space)", ui.TROUBLE))
+        ship.set_wind(Vector2(0, GALE + 0.2))  # and now it blows
+        self.assertEqual(ui.helm_note(ship)[0], "Gale from the N  ·  Close-reef (Down) or anchor (Space)")
+        ship.sail = 0
+        self.assertNotIn("Gale", ui.helm_note(ship)[0])  # close-reefed, she is ready for it
+        ship.sail = 3
+        ship.anchored = True
+        self.assertEqual(ui.helm_note(ship), ("At anchor  ·  Space weighs it", ui.FINE))
+
+    def test_a_storm_is_ridden_out_at_anchor_or_run_before_close_reefed(self):
+        ship = sailing(COG, wind=Vector2(0, STORM + 0.2))  # on her beam
+        self.assertEqual(ui.helm_note(ship), ("Storm from the N  ·  Anchor (Space) or run close-reefed", ui.TROUBLE))
+        ship.sail = 0
+        self.assertEqual(ui.helm_note(ship)[0], "Storm from the N  ·  Anchor (Space) or run before it")
+        ship.heading = 90  # running before it
+        self.assertNotIn("Storm", ui.helm_note(ship)[0])
+        raft = sailing(RAFT)
+        raft.wind_goal = Vector2(0, STORM + 0.2)
+        self.assertEqual(ui.helm_note(raft)[0], "Storm coming from the N  ·  Anchor (Space)")
+
+    def test_cautions_come_in_yellow_before_the_trouble(self):
+        ship = sailing()
+        food = SUPPLIES[0]
+        ship.hold.supplies[food] = 1  # a few hours' food left
+        self.assertEqual(ui.helm_note(ship), ("Stores for under a day  ·  Make port", ui.CAUTION))
+        ship = sailing()
+        ship.hull = ui.DAMAGED - 5
+        ship.lumber = COG.repair_lumber
+        self.assertEqual(ui.helm_note(ship), ("Hull damaged  ·  Repair her (R)", ui.CAUTION))
+        ship = sailing()
+        ship.strain = ui.WORKING_STRAIN
+        self.assertEqual(ui.helm_note(ship), ("Rig working hard  ·  Ready to reef", ui.CAUTION))
+        ship = sailing(wind=Vector2(0, 0.8))  # a gentle breeze: a tired crew can still handle her canvas
+        ship.fatigue = ui.TIRING
+        self.assertEqual(ui.helm_note(ship), ("Crew tiring  ·  Rest them soon", ui.CAUTION))
+        ship.fatigue = ui.WEARY  # past tiring, it is trouble
+        self.assertEqual(ui.helm_note(ship)[1], ui.TROUBLE)
+
+    def test_in_port_a_damaged_hull_sends_you_to_the_shipyard(self):
+        london = in_london()
+        for product in SUPPLIES:
+            london.hold.supplies[product] = london.hold.supply_limit
+        london.hull = ui.DAMAGED - 5
+        self.assertEqual(ui.helm_note(london), ("Hull damaged  ·  Repair at the shipyard (T)", ui.CAUTION))
+
+    def test_at_anchor_and_moored_are_no_trouble(self):
+        ship = sailing(COG)
+        ship.anchored = True
+        self.assertEqual(ui.helm_note(ship), ("At anchor  ·  Space weighs it", ui.FINE))
+        self.assertEqual(ui.helm_note(in_london()), ("Alongside the quay  ·  T opens the port", ui.FINE))
+
+
+class Alone(unittest.TestCase):
+    """A ship that wants a crew can't be sailed without one, but a captain alone isn't helpless: close-reefed,
+    she creeps home."""
+
+    def test_alone_you_can_only_handle_her_close_reefed(self):
+        ship = sailing(COG)
+        ship.crew = 0
+        ship.sail = 0
+        ship.trim(1)
+        self.assertEqual(ship.sail, 0)
+        self.assertIn("only close-reefed", ship.notice)
+        self.assertFalse(sailing(RAFT).alone())  # a raft wants no crew
+
+    def test_canvas_set_when_the_crew_goes_is_taken_in_alone_slowly(self):
+        ship = sailing(COG)
+        ship.crew = 0
+        ship.sail, ship.spread = 3, 1.0
+        ship.update(1.0, 0, False, False)
+        self.assertEqual(ship.sail, 0)
+        self.assertGreater(ship.spread, 0.8)  # an hour on, most of it is still aloft
+        for _ in range(8):
+            ship.update(1.0, 0, False, False)
+        self.assertAlmostEqual(ship.spread, SAIL_SPREAD[0])
+
+    def test_close_reefed_she_creeps_and_you_rest(self):
+        def day_under_sail(crew):
+            ship = sailing(COG)
+            ship.crew, ship.sail, ship.spread, ship.fatigue = crew, 0, SAIL_SPREAD[0], 30.0
+            start = Vector2(ship.position)
+            for _ in range(24 * 4):
+                ship.update(0.25, 0, False, False)
+            return ship.position.distance_to(start), ship.fatigue
+        alone, tired = day_under_sail(0)
+        crewed, _ = day_under_sail(COG.crew_min)
+        self.assertGreater(alone, 0.2 * crewed)  # she moves, and answers
+        self.assertLess(alone, 0.5 * crewed)  # but slowly
+        self.assertLess(tired, 30.0)  # tending a close reef alone, you rest
+        self.assertEqual(ui.helm_note(sailing_alone())[0], "No crew  ·  Creep to port close-reefed")
+
+    def test_short_hands_tire_only_working_more_than_a_close_reef(self):
+        ship = sailing(COG, wind=Vector2(0, 0.8))
+        ship.crew = COG.crew_min // 2
+        ship.sail, ship.spread = 0, SAIL_SPREAD[0]
+        ship.fatigue = 20.0
+        ship.update(1.0, 0, False, False)
+        self.assertLess(ship.fatigue, 20.0)
+        ship.sail, ship.spread, ship.fatigue = 3, 1.0, 20.0
+        ship.update(1.0, 0, False, False)
+        self.assertGreater(ship.fatigue, 20.0)
+
+
+def sailing_alone():
+    ship = sailing(COG)
+    ship.crew = 0
+    return ship
+
+
+class Clock(unittest.TestCase):
+    def test_the_clock_shows_minutes_by_tens(self):
+        self.assertEqual(ui.clock(6.0), ("Day 1", "06:00"))
+        self.assertEqual(ui.clock(6.5), ("Day 1", "06:30"))
+        self.assertEqual(ui.clock(13.29), ("Day 1", "13:10"))  # 13:17, to the last ten minutes
+        self.assertEqual(ui.clock(24 + 23.99), ("Day 2", "23:50"))
+        self.assertEqual(ui.clock(47.9999999999), ("Day 3", "00:00"))  # not 24:00
+
+
+class Layout(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pygame.display.init()
+        pygame.font.init()
+        pygame.display.set_mode((1, 1))
+
+    def test_the_chart_sits_between_the_title_bar_and_the_footer(self):
+        desk = ui.Desk()
+        frame_top = desk.chart_rect.y - ui.FRAME
+        self.assertLess(desk.title_rect.bottom, frame_top)
+        self.assertEqual(desk.sidebar_rect.y, frame_top)
+        self.assertLess(desk.chart_rect.bottom + ui.FRAME, desk.footer_y)
+        chip = desk.fonts["small"].get_linesize() + 12
+        self.assertLessEqual(desk.footer_y + chip, ui.CANVAS_SIZE[1])
+
+    def test_every_word_on_the_plate_fits_inside_it(self):
+        desk = ui.Desk()
+        room = desk.plate_room()
+        words = ["Becalmed", "Under paddle", "At anchor  ·  Space weighs it", "Alongside the quay  ·  T opens the port",
+                 "Luffing  ·  Bear away", "Straining  ·  Take in a reef (Down)", "Overpressed  ·  Take in a reef (Down)",
+                 "Leaking  ·  Repair her (R)", "Dismasted  ·  Make port for lumber", "Short-handed  ·  Sign on hands at an inn",
+                 "No crew  ·  Creep to port close-reefed",
+                 "Crew weary  ·  Rest them in port", "No food or water aboard  ·  Buy at the market (T)",
+                 "No food or water aboard  ·  Make port"]
+        words += ["Stores for under a day  ·  Make port", "Stores for under a day  ·  Buy at the market (T)",
+                  "Hull damaged  ·  Repair her (R)", "Hull damaged  ·  Make port", "Hull damaged  ·  Repair at the shipyard (T)",
+                  "Rig working hard  ·  Ready to reef", "Crew tiring  ·  Rest them soon"]
+        words += [f"{what} foreseen from the {where}  ·  {advice}" for what in ("Gale", "Storm") for where in ("NW", "SE")
+                  for advice in ("Close-reef in good time", "Make for an anchorage", "Bide in port")]
+        words += [f"{what} from the {where}  ·  {advice}" for what in ("Gale making up", "Gale", "Storm coming", "Storm")
+                  for where in ("NW", "SE") for advice in ("Close-reef (Down) or anchor (Space)",
+                  "Anchor (Space) or run close-reefed", "Anchor (Space) or run before it", "Anchor (Space)")]
+        words += [f"{name}  ·  {setting}" for _, name in ui.POINTS_OF_SAIL for setting in ui.SAIL_SETTINGS]
+        for line_words in words:
+            lines = ui.plate_lines(desk.fonts, line_words, room)
+            self.assertLessEqual(len(lines), 2, line_words)
+            for font, line in lines:
+                self.assertLessEqual(font.size(line)[0], room, line)
+        # In port or at anchor an icon stands at the plate's left, and whatever it can say there keeps clear of it.
+        trouble = ["Leaking  ·  Repair her (R)", "Leaking  ·  Make port for lumber", "Dismasted  ·  Make port for lumber"]
+        said = {"docked": trouble + ["No food or water aboard  ·  Buy at the market (T)", "Alongside the quay  ·  T opens the port",
+                                    "Stores for under a day  ·  Buy at the market (T)", "Hull damaged  ·  Repair at the shipyard (T)",
+                                    "Storm foreseen from the NW  ·  Bide in port"],
+                "anchored": trouble + ["No food or water aboard  ·  Make port", "At anchor  ·  Space weighs it",
+                                       "Stores for under a day  ·  Make port", "Hull damaged  ·  Repair her (R)",
+                                       "Hull damaged  ·  Make port"]}
+        for mark, lines_said in said.items():
+            room = desk.plate_room(mark)
+            for line_words in lines_said:
+                lines = ui.plate_lines(desk.fonts, line_words, room)
+                self.assertLessEqual(len(lines), 2, line_words)
+                for font, line in lines:
+                    self.assertLessEqual(font.size(line)[0], room, (mark, line))
+
+    def test_the_title_bar_flies_the_flag_of_the_port_you_lie_in(self):
+        desk = ui.Desk()
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        voyage = in_london()
+        desk.draw(canvas, voyage, SimpleNamespace(entries=[]), False, False, (-6, 49, 4, 53))
+        self.assertIn(voyage.sea.port("London").nation, desk.flags)
+        at_sea = under_way(COG)
+        desk.draw_title(canvas, at_sea)  # at sea it names the sea alone, without a flag
+
+    def test_the_title_bar_keeps_the_purse_the_account_and_the_loan(self):
+        desk = ui.Desk()
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        voyage = in_london()
+        voyage.hold.coins = 123456789
+        voyage.account.debt = 98765432
+        voyage.flag = "england"
+        voyage.crowns["england"].loan = 0.021
+        self.assertEqual(ui.percent(voyage.rates()[1]), "2.1%")  # shown in brackets beside the loan
+        desk.draw_title(canvas, voyage)  # huge sums shorten to fit between the port and the day
+        figures = ui.fit_row(desk.fonts["bold"], [voyage.hold.coins, 0, 98765432], [200, 200, 200], 500)
+        self.assertNotEqual(figures, [f"{voyage.hold.coins:,}", "0", f"{98765432:,}"])

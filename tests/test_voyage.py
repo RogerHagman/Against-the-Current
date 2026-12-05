@@ -2,6 +2,7 @@
 import unittest
 from math import isclose
 from random import Random
+from unittest import mock
 
 from pygame import Vector2
 
@@ -9,6 +10,17 @@ from market import CARGO_LIMIT, FOOD, PRODUCTS, SALT, SUPPLY_LIMIT, WATER, Hold,
 from sailing import LEAK_HULL, READ_WATER_SECONDS, SKILL_RECOVERY_SECONDS, Voyage, load_chart
 
 CHART = load_chart()
+# These tests read the base rates of fatigue and stores, so they keep the air comfortable; the Red Sea's
+# heat and the north's cold are tested in tests/test_sky.py.
+COMFORTABLE = mock.patch.object(Voyage, "air", return_value=18.0)
+
+
+def setUpModule():
+    COMFORTABLE.start()
+
+
+def tearDownModule():
+    COMFORTABLE.stop()
 
 
 class Supplies(unittest.TestCase):

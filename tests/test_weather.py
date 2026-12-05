@@ -84,7 +84,8 @@ class Weather(unittest.TestCase):
             for _ in range(3000):
                 voyage.update_weather(1.0)
                 strengths.append(voyage.wind.length())
-            self.assertLess(max(strengths), 4.5, sea.name)
+            # A storm at its strongest (3.3) in a hard gust can pass 4.5 now and then; nothing runs off to hurricanes.
+            self.assertLess(max(strengths), 5.0, sea.name)
             self.assertTrue(0.7 < sorted(strengths)[len(strengths) // 2] < 1.4, sea.name)
             self.assertGreater(sum(s < GALE for s in strengths) / len(strengths), 0.8, sea.name)
 

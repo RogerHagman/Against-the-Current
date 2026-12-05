@@ -80,6 +80,7 @@ class Rigs(unittest.TestCase):
     def test_up_and_down_reef_and_shake_out(self):
         ship = docked()
         ship.buy_vessel(SUNBUQ)
+        ship.crew = SUNBUQ.crew_min  # alone, you couldn't shake a reef out again
         self.assertEqual(SAIL_SETTINGS[ship.sail], "Full sail")
         for _ in range(4):
             ship.trim(-1)
@@ -236,7 +237,7 @@ class SmallBoats(unittest.TestCase):
         from port_ui import ROWS
         for sea in SEAS:
             for port in sea.ports:
-                self.assertLessEqual(len(port.shipwright) + 3, ROWS, port.name)  # with lumber, repair and registry
+                self.assertLessEqual(len(port.shipwright) + 4, ROWS, port.name)  # with lumber, repair, registry and awning
                 if port.shipwright and sea.key in boats:
                     cheapest = min(port.shipwright, key=lambda vessel: vessel.price)
                     self.assertIs(cheapest, boats[sea.key], port.name)

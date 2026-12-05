@@ -25,7 +25,7 @@ import pygame
 import ledger
 import ui
 from market import SUPPLIES
-from nations import NATIONS
+from nations import NATIONS, percent
 from sailing import NEWS_TAGS
 from ui import (BRASS, BRASS_DARK, BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
                 PARCHMENT_SHADE, RUBRIC, WIND_BLUE, WOOD, WOOD_DARK, text)
@@ -473,10 +473,11 @@ class LedgerPanel:
             return y + (NOTED if note else ROW)
 
         y = heading(y, "At the counting house")
+        deposit_rate, loan_rate = voyage.rates()
         y = row(y, "Deposit", f"{reckoning.deposit:,}",
-                f"Earning {ledger.DEPOSIT_RATE * 100:g}% a day" if reckoning.deposit else "Nothing laid by")
+                f"Earning {percent(deposit_rate)} a day" if reckoning.deposit else "Nothing laid by")
         if reckoning.debt:
-            y = row(y, "Loan", f"−{reckoning.debt:,}", f"Growing {ledger.LOAN_RATE * 100:g}% a day", RUBRIC)
+            y = row(y, "Loan", f"−{reckoning.debt:,}", f"Growing {percent(loan_rate)} a day", RUBRIC)
         holdings = ledger.holdings(voyage)
         shares_value = sum(holding.value for holding in holdings)
         y = row(y, "Your shares", f"{shares_value:,}",

@@ -4,8 +4,16 @@
 # This file is read when the game starts. Edit it freely, then restart; tests/test_data.py checks it.
 # What each good is worth and where it is sold is in goods.toml; what each ship costs is in ships.toml.
 #
-# Time: one real second is one game hour, so a game day passes every 24 seconds. Everything
-# "per day" below happens at dawn.
+# Time: a game day lasts a real minute ([time] below), so a game hour is two and a half real seconds.
+# Everything "per day" below happens at dawn; everything "an hour" is a game hour.
+
+
+# ---------------------------------------------------------------- time
+
+[time]
+day_seconds = 60    # real seconds a game day lasts; the game speed follows: 30 plays twice as fast,
+                    # 120 half as fast. Everything keeps pace together (ships, weather, meals, wages),
+                    # so only how long the game takes in real time changes. Between 6 and 96.
 
 
 # ---------------------------------------------------------------- a new voyage
@@ -32,9 +40,9 @@ supplies = { food = 5, water = 6 }   # provisions aboard the raft, by good (good
 [market]
 depth = 12            # units in the game per lot listed in goods.toml. Deeper markets absorb
                       # more trade before the price moves.
-swing = 0.65          # how strongly scarcity and glut move the price
-cheapest = 0.65       # the floor: no glut takes the price below this share of the base price
-dearest = 1.65        # the ceiling: no shortage takes it above this share
+swing = 0.75          # how strongly scarcity and glut move the price
+cheapest = 0.50       # the floor: no glut takes the price below this share of the base price
+dearest = 2.00        # the ceiling: no shortage takes it above this share
 buy_markup = 1.08     # you pay the value times this...
 sell_markdown = 0.88  # ...and are paid the value times this. The gap is what a round trip loses.
 drift = 0.2           # share of the gap back to its ordinary stock a market closes each day,
@@ -99,9 +107,92 @@ wreck_trade_in = 0.4  # ...of which a ship with no hull left still earns this sh
                       # The counting house lends against the same figure.
 repair_per_point = 2      # coins a yard charges per point of hull damage...
 repair_price_step = 2000  # ...plus one more per point for every this many coins the ship cost
+# An awning over the deck, against the heat: it costs base coins plus share of the ship's price, takes
+# eases of the heat's bite off the crew at sea (weather.toml, [warmth]), and goes with the ship when
+# you trade her in. A raft has no deck to rig one over.
+awning = { base = 40, share = 0.02, eases = 0.3 }
 
 
 # ---------------------------------------------------------------- the crew and the inn
+
+# ---------------------------------------------------------------- rations
+#
+# The rations menu (P) sets what share of a full ration the crew gets of each provision and each of the
+# chandler's stores. Food and water stretch further on short rations, at a cost in health that grows
+# with the shortfall's square: at 80% each lasts a quarter longer and costs short_health x 0.04 x its
+# `without` (goods.toml) an hour, a twelfth of starving outright. Generous rations of either let the
+# crew rest. A store's ration scales both how fast it goes and how much good it does.
+[rations]
+provisions = [0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5]  # the steps for food and water
+extras = [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5]                # and for the stores
+short_health = 2.0     # health lost an hour on short rations: this x shortfall^2 x the provision's `without`
+generous_rest = 3.0    # fatigue eased an hour at sea for each full ration's worth above a full ration
+
+
+# ---------------------------------------------------------------- the chandler's stores
+#
+# A ship chandler (the "chandler" amenity in ports.toml) sells ship's stores: carried for the crew and
+# used up on the way, never sold back, each up to the ship's stores limit (ships.toml, stores). They
+# are not cargo: the ale you carry to sell stays in the hold.
+#
+#   name, icon  as the shop and the rations menu show it
+#   price       coins a cask, crock or chest
+#   against     "cold" or "heat": issued only while the air is that far past comfortable (weather.toml,
+#               [warmth]), as the rations menu sets; "hurt": used when the crew's health falls below
+#               `below`, restoring `heals`
+#   eases       the share of the air's bite it takes off at a full ration (combined with the others)
+#   lasts       game hours one unit lasts one person at a full ration (each mess of four sailors
+#               drinks as much again)
+#   faiths      sold only in ports of these faiths; left out, everywhere
+#   about       a line for the shop
+[stores.ale]
+name = "Ale"
+icon = "ale"
+price = 24
+against = "cold"
+eases = 0.3
+lasts = 30
+faiths = ["christian"]
+about = "small casks for the mess"
+
+[stores.wine]
+name = "Wine"
+icon = "wine"
+price = 64
+against = "cold"
+eases = 0.45
+lasts = 40
+faiths = ["christian"]
+about = "red to warm the watch"
+
+[stores.aqua_vitae]
+name = "Aqua vitae"
+icon = "aqua_vitae"
+price = 170
+against = "cold"
+eases = 0.7
+lasts = 120
+faiths = ["christian"]
+about = "the water of life, by the dram"
+
+[stores.vinegar]
+name = "Vinegar"
+icon = "vinegar"
+price = 10
+against = "heat"
+eases = 0.4
+lasts = 50
+about = "for posca, which quenches longer"
+
+[stores.remedies]
+name = "Remedies"
+icon = "remedies"
+price = 45
+against = "hurt"
+below = 60
+heals = 25
+about = "salves, herbs and bandages"
+
 
 [crew]
 wage = 6              # coins per sailor per day. Unpaid sailors desert.
@@ -117,8 +208,14 @@ inn_jitter = 3        # and up to this many more or fewer turn up, at random
 # ---------------------------------------------------------------- the counting house
 
 [bank]
-deposit_rate = 0.006  # added to your deposits each day (0.6%)
-loan_rate = 0.015     # added to your debt each day (1.5%)
+deposit_rate = 0.006  # added each day to the deposits of a ship that flies no flag (0.6%)...
+loan_rate = 0.015     # ...and to her debt (1.5%). Under a flag, the nation's rates (nations.toml).
+rate_wait = 30        # a nation moves its rates at most once in this many days...
+rate_step = 0.001     # ...by this much (0.1% a day), the loan and the deposit rate together
+loan_lowest = 0.005   # no nation lends below this...
+loan_highest = 0.04   # ...or above this
+deposit_lowest = 0.002
+deposit_highest = 0.02  # and a deposit never earns more than a loan costs
 base_credit = 1200    # what the house lends anyone with a ship and a name...
 lend_against = 0.5    # ...plus this share of your ship's trade-in value and your shares' worth
 seize_at = 1.25       # once your debt passes this share of your limit, the house takes your
@@ -331,6 +428,14 @@ bulk_per_level = 0.2  # each level takes this share off how far a big order walk
                       # one price.
 bookkeeper = { level = 1, fee = 80, wage = 12 }  # his skill in every trade, his fee to sign
                                                   # on at the inn, and his wage, paid at dawn
+
+# The sailing master (hired at the inn, like the bookkeeper, into an officer's berth) reads the sky
+# and the water. The next spell of weather is settled this many hours before it comes (foresight),
+# whoever is aboard; with him aboard you hear of it then, not only once it has begun, and the plate
+# under the compass warns in yellow of a gale or storm on its way. Reading the water (C) with him
+# lasts read_seconds game hours rather than six, and reading it again soon after tires you read_fatigue
+# rather than eight.
+sailing_master = { fee = 120, wage = 14, foresight = 8, read_seconds = 12, read_fatigue = 1 }
 
 # The captain's ledger (ledger.py, drawn by ledger_ui.py, L at sea or in port): what you own and owe, your
 # net worth day by day, and marks on that line for what moved it.
