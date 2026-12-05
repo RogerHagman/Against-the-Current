@@ -420,22 +420,87 @@ trades = { "raw materials" = 0.2, textiles = 0.1 }  # timber and cloth to rebuil
 # its rarity, what you'd pay and be paid as a share of that, and how its trade stands.
 
 [skills]
-start = 0             # every category's level on a new voyage
-see_rates_at = 1      # from this level in a good's category, the market shows its rate
+start = 0             # your level in every skill on a new voyage ([officers] below)
+see_rates_at = 1      # from this level of trade aboard, every market shows its rates
 bulk_per_level = 0.2  # each level takes this share off how far a big order walks the price unit
                       # by unit, so a skilled buyer negotiates a large lot nearer the first unit's
                       # price. Level 0 pays the full walk; five levels at 0.2 would buy it all at
                       # one price.
-bookkeeper = { level = 1, fee = 80, wage = 12 }  # his skill in every trade, his fee to sign
-                                                  # on at the inn, and his wage, paid at dawn
 
-# The sailing master (hired at the inn, like the bookkeeper, into an officer's berth) reads the sky
-# and the water. The next spell of weather is settled this many hours before it comes (foresight),
-# whoever is aboard; with him aboard you hear of it then, not only once it has begun, and the plate
-# under the compass warns in yellow of a gale or storm on its way. Reading the water (C) with him
-# lasts read_seconds game hours rather than six, and reading it again soon after tires you read_fatigue
-# rather than eight.
-sailing_master = { fee = 120, wage = 14, foresight = 8, read_seconds = 12, read_fatigue = 1 }
+# ---------------------------------------------------------------- officers and the captain
+#
+# You and every officer you sign on have the same nine skills, each from level 0 to 5, and a skill grows by
+# doing it (officers.py). Whoever aboard knows a skill best does that work, and learns from it; you learn a
+# share of what an officer does in your sight, and a cadet learns from all the work aboard. A person's level
+# is one more than the sum of their skills' levels. Each inn has a few officers seeking a berth, from the
+# port's own realm; a ship has only so many officers' berths (ships.toml, officers).
+#
+# Arms, marksmanship and tactics are for fights at sea, which are still to come: until then they are learned
+# only by drilling the crew at sea, and arms alone does anything (it keeps unpaid sailors from deserting).
+
+[officers]
+levels = [0, 60, 160, 320, 560, 900]  # experience to reach each level of a skill, from 0 to 5
+watching = 0.25     # the share of an officer's experience you learn too, watching him work
+learner = 0.5       # the share of all the work aboard a cadet learns from, in every skill
+recruits = 3        # officers seeking a berth at each inn
+recruit_days = 7    # how often an inn's officers change
+chief = [1, 1, 2, 2, 2, 3, 3, 4]  # a recruit's level in the skills his job is for, drawn from these
+lesser = [0, 0, 1, 1, 2]          # and in its lesser skills
+fee_base = 20       # coins to sign an officer on...
+fee_per_level = 30  # ...and more for each level of his skills
+wage_base = 4       # his wage, paid at dawn...
+wage_per_level = 4  # ...and more for each level he has now: as he learns, he asks more
+
+[officers.experience]  # what earns experience in each skill
+trade = 0.05        # per coin of goods bought or sold
+seamanship = 1.0    # per hour under sail, twice that from a gale up
+navigation = 0.6    # per hour under way...
+landfall = 15       # ...and on first making a port
+command = 0.8       # per hour at sea with a crew aboard
+medicine = 0.5      # per point of health restored
+carpentry = 0.3     # per point of hull mended...
+mast = 20           # ...and for stepping a new mast
+arms = 0.25         # per hour at sea with a crew aboard, drilling
+marksmanship = 0.25 # the same
+tactics = 0.15      # the same
+
+[officers.effects]  # what each level of the best hand aboard does
+handling = 0.06     # seamanship: the crew sets and takes in sail this share quicker
+reef_fatigue = 0.12 # seamanship: going aloft tires the crew this share less
+read_hours = 1.2    # seamanship: reading the water (C) lasts this many hours longer than six
+read_strain = 1.4   # seamanship: reading it again soon after tires you this much less than eight
+foresight = 2       # navigation: hours before the weather turns that it is read in the sky
+command = 0.05      # command: the crew works the ship this share better
+effort = 0.08       # command: hard work tires everyone this share less
+healing = 0.2       # medicine: health returns, and remedies heal, this share better
+short_rations = 0.08  # medicine: short rations wear health this share less
+hull_harm = 0.06    # carpentry: a blow does the hull this share less harm
+repair_lumber = 0.1 # carpentry: a repair at sea takes this share less lumber, at least one
+desertion = 0.15    # arms: unpaid sailors desert this share less
+
+# Each job: the icon the inn shows, the skills it is chiefly hired for, and its lesser skills. A cadet is a
+# learner, hired for nothing yet, with his own fee and wage.
+[officers.jobs]
+"first mate" = { icon = "hull", chief = ["command"], lesser = ["seamanship", "navigation", "tactics"] }
+"sailing master" = { icon = "anchored", chief = ["seamanship"], lesser = ["navigation"] }
+"chief navigator" = { icon = "sun", chief = ["navigation"], lesser = ["seamanship"] }
+boatswain = { icon = "cloth", chief = ["seamanship"], lesser = ["command", "carpentry"] }
+bookkeeper = { icon = "ledger", chief = ["trade"], lesser = [] }
+"barber-surgeon" = { icon = "remedies", chief = ["medicine"], lesser = [] }
+carpenter = { icon = "lumber", chief = ["carpentry"], lesser = ["seamanship"] }
+"master at arms" = { icon = "iron", chief = ["arms"], lesser = ["marksmanship", "tactics", "command"] }
+cadet = { icon = "health", chief = [], lesser = [], fee = 10, wage = 2 }
+
+[officers.skills]  # each skill's name and what it does, for the Crew page
+trade = { name = "Trade", does = "reads market rates; bargains on big lots" }
+seamanship = { name = "Seamanship", does = "sail handling; reading the water" }
+navigation = { name = "Navigation", does = "reads the weather in the sky" }
+command = { name = "Command", does = "the crew works better, tires less" }
+medicine = { name = "Medicine", does = "health returns; short rations hurt less" }
+carpentry = { name = "Carpentry", does = "less hull damage; cheaper repairs" }
+arms = { name = "Arms", does = "boarding; keeps unpaid hands aboard" }
+marksmanship = { name = "Marksmanship", does = "bows and crossbows, for fights to come" }
+tactics = { name = "Tactics", does = "closing or running, for fights to come" }
 
 # The captain's ledger (ledger.py, drawn by ledger_ui.py, L at sea or in port): what you own and owe, your
 # net worth day by day, and marks on that line for what moved it.

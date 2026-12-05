@@ -33,7 +33,8 @@ from __version__ import __version__
 from bank import Account, Venture
 from market import PRODUCTS, Hold, Listing, base_price, rarity
 from nations import NATIONS, Crown
-from sailing import HOURS_PER_DAY, OFFICERS, PortTraffic, Voyage, chart_for
+import officers
+from sailing import HOURS_PER_DAY, PortTraffic, Voyage, chart_for
 from seas import SEAS
 from vessels import VESSELS
 
@@ -193,8 +194,13 @@ CODECS = {
     "account": (account, to_account),
     "opened": (sorted, set),
     "crowns": (crowns, to_crowns),
-    "inns": (dict, dict), "sold": (dict, dict), "skills": (dict, dict), "prosperity": (dict, dict),
-    "population": (dict, dict), "ledgers": (dict, dict), "officers": (list, list),
+    "inns": (dict, dict), "sold": (dict, dict), "prosperity": (dict, dict),
+    "population": (dict, dict), "ledgers": (dict, dict),
+    "captain": (lambda person: person.saved(), officers.Person.restored),
+    "officers": (lambda aboard: [person.saved() for person in aboard], lambda saved: [
+        officers.Person.restored(entry) if isinstance(entry, dict) else officers.standard(entry)
+        for entry in saved if isinstance(entry, dict) or entry in officers.JOBS]),
+    "engaged": (list, list),
     "worth_days": (lambda days: [list(entry) for entry in days], lambda days: [tuple(entry) for entry in days]),
     "ledger_marks": (lambda marks: [dict(entry) for entry in marks], lambda marks: [dict(entry) for entry in marks]),
     "news": (lambda news: [list(entry) for entry in news], lambda news: [tuple(entry) for entry in news]),
@@ -208,7 +214,8 @@ CODECS = {
     **{name: (same, same) for name in (
         "heading", "wind_time", "gust", "steady", "strain", "dismasted", "press_warned", "anchored", "hull",
         "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time",
-        "skill_recovery", "hours", "crew", "sail", "spread", "flag", "home", "report", "last_market", "awning")},
+        "skill_recovery", "hours", "crew", "sail", "spread", "flag", "home", "report", "last_market", "awning",
+        "recruit_seed", "foretold")},
 }
 SPECIAL = {"chart", "visited", "docked", "ventures"}
 
@@ -246,7 +253,11 @@ def to_voyage(data):
         for trade in trades.TRADES:
             restored.trades.setdefault(name, trades.fresh())
             restored.trades[name].setdefault(trade, 1.0)
-    restored.officers = [officer for officer in restored.officers if officer in OFFICERS][:restored.vessel.officers]
+    # A save from before the officers had names: each became an officer of his job at its usual level, and
+    # your merchant skill in the trades became your skill in trade.
+    restored.officers = restored.officers[:restored.vessel.officers]
+    if "captain" not in data and data.get("skills"):
+        restored.captain.set_level("trade", max(data["skills"].values()))
     restored.day = data.get("day", int(restored.hours // HOURS_PER_DAY))
     restored.docked = find_port(data["docked"])
     restored.visited = {find_port(ref) for ref in data["visited"]}

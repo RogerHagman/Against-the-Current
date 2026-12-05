@@ -211,15 +211,15 @@ class SpecialGoods(unittest.TestCase):
 
 
 class SkillPlumbing(unittest.TestCase):
-    """Skills are not earned yet, but the market already answers to them."""
+    """The market answers to the best skill in trade aboard: yours, or a bookkeeper's."""
 
     def test_a_new_voyage_reads_only_the_markets_mood(self):
         voyage = docked_at("Jeddah")
         self.assertFalse(any(voyage.reads_rates(good) for good in GOODS.values()))
         self.assertEqual(voyage.price_walk(SALT), 1.0)
-        voyage.skills["foodstuffs"] = ECONOMY["skills"]["see_rates_at"]
+        voyage.captain.set_level("trade", ECONOMY["skills"]["see_rates_at"])
         self.assertTrue(voyage.reads_rates(SALT))
-        self.assertFalse(voyage.reads_rates(SPICES))
+        self.assertTrue(voyage.reads_rates(SPICES))  # one skill serves every trade
 
     def test_the_market_rate_is_the_value_before_the_merchants_markup(self):
         listing = Listing(5, 10)
@@ -238,7 +238,7 @@ class SkillPlumbing(unittest.TestCase):
         self.assertGreater(costs[1], costs[2])
         self.assertEqual(costs[2], 60 * first)
         voyage = docked_at("Jeddah")
-        voyage.skills["foodstuffs"] = 5
+        voyage.captain.set_level("trade", 5)
         self.assertEqual(voyage.price_walk(SALT), 0.0)
 
 

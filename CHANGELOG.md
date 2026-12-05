@@ -4,6 +4,37 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.27.0 — 2026-12-05: Officers and skills
+
+### Playing
+
+- **Nine skills, for you and your officers:** trade, seamanship, navigation, command, medicine, carpentry, arms, marksmanship and tactics, each from level 0 to 5. Your level, or an officer's, is one more than the sum of the skills'.
+- **Skills grow by doing:** trading teaches trade; hours under sail teach seamanship (twice as fast from a gale up); hours under way and each port made for the first time teach navigation; a crew aboard teaches command, and drilling them at sea teaches arms, marksmanship and tactics; health restored teaches medicine; mending the hull and stepping a mast teach carpentry. A skill that reaches a new level is told in the log.
+- **Whoever knows a skill best does the work:** you, unless an officer knows it better. You learn a quarter of what an officer does in your sight, so a good officer teaches you his trade.
+- **What the skills do,** at each level of the best hand aboard:
+  - **Trade:** from level 1, every market's books are open: its rates, rarity and trade levels. Each level takes a fifth off how far a big order walks the price. One skill now serves every trade, not one for each kind of goods.
+  - **Seamanship:** the crew sets and takes in sail 6% quicker and tires 12% less going aloft. Reading the water (C) lasts 1.2 hours longer, and reading it again soon after tires you 1.4 less.
+  - **Navigation:** the coming weather is read in the sky two hours ahead, so a level-5 navigator foresees a gale ten hours out. With no navigator aboard, and none of the skill yourself, the gale comes unheralded.
+  - **Command:** the crew works the ship 5% better, and hard work tires everyone 8% less.
+  - **Medicine:** health returns, and remedies heal, 20% better; short rations wear health 8% less.
+  - **Carpentry:** a blow on the shore does the hull 6% less harm, and a repair at sea takes 10% less lumber, at least one.
+  - **Arms:** for boarding, when fights at sea come. For now, unpaid sailors desert 15% less.
+  - **Marksmanship and tactics:** bows and crossbows, and closing or running in a fight. They wait for the fights to come and do nothing yet.
+- **Officers with names:** each inn has three officers seeking a berth, each in a different job, named in the tongue of the port's realm: Arabic in the Levant and the Maghreb, English, French, Flemish, German, Danish and Swedish, Castilian and Portuguese. They change every week. The innkeeper names them, the inn lists them under the sailors with each one's level, fee and wage, and the line beneath gives his skills. Your own officers are listed above them, to pay off.
+- **Nine jobs,** each hired for its chief skills and bringing some lesser ones: first mate (command; seamanship, navigation, tactics), sailing master (seamanship; navigation), chief navigator (navigation; seamanship), boatswain (seamanship; command, carpentry), bookkeeper (trade), barber-surgeon (medicine), carpenter (carpentry; seamanship), master at arms (arms; marksmanship, tactics, command) and cadet. A cadet knows nothing yet and costs little (10 coins, 2 a day), but learns half of all the work done aboard, in every skill. You keep one officer of each job, apart from cadets.
+- **Officers ask more as they learn:** a fee of 20 coins and 30 more for each level of his skills, and a wage of 4 a day and 4 more for each level. As he learns, his wage rises from the next dawn.
+- **More officers' berths:** jalba, balinger and cog 2, markab and caravel 3, hulk and nef 4. The sunbuq keeps one, and small boats have none.
+- **The Crew page in the ledger (L):** on the left, your level in each of the nine skills as five squares, the next one filling as you learn, with who aboard knows it best and what it does. On the right, each officer with his job, level, wage and skills, and the berths still free.
+- **The sailing master no longer reads the sky by himself:** the weather is now read by navigation, which he knows a little and a chief navigator knows best. His seamanship still reads the water longer and with less strain.
+
+### Under the hood
+
+- **`officers.py`:** `Person` (name, job, experience by skill) with its levels, fee, wage and saving; `recruits(seed, port, realm, period)` draws an inn's officers, the same for a week; `standard(job)` is an officer at his job's usual level, which old saves and tests sign on by name.
+- **`data/economy.toml` `[officers]`:** the experience for each level, what earns it, each level's effect, the jobs, the recruits, and the fees and wages. `bookkeeper` and `sailing_master` under `[skills]` are gone. **`data/people.toml`:** given and family names by tongue, and each realm's tongue.
+- **`Voyage`:** `captain` and `officers` (people, saved whole) replace the `skills` per kind of goods and the officers by job. `doer()`, `best()` and `practise()` find the best hand and teach the work; `drill()` teaches an hour at sea; `recruits()`, `hire_officer()` and `dismiss_officer()` work the inn. `recruit_seed` and `engaged` keep each inn's officers and those you've signed on. `FORESIGHT_HOURS` replaces the sailing master's foresight.
+- **Old saves:** officers saved by job become officers of that job at its usual level, and your best merchant skill becomes your trade.
+- **Tests:** `tests/test_officers.py` replaces `tests/test_sailing_master.py`: levels, learning, recruits and berths, wages, what each skill does, saving, the inn's rows and the Crew page. 367 tests.
+
 ## 0.26.1 — 2026-12-05: The chandler's own shop
 
 ### Playing

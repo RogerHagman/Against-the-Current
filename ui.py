@@ -495,7 +495,7 @@ def trouble_note(voyage):
     """Trouble to act on now, as the plate's words, or ''."""
     vessel = voyage.vessel
     if voyage.leaking or voyage.dismasted:
-        need = vessel.repair_lumber if voyage.hull < MAX_HULL else voyage.mast_lumber
+        need = voyage.repair_lumber if voyage.hull < MAX_HULL else voyage.mast_lumber
         what = "Leaking" if voyage.leaking else "Dismasted"
         return f"{what}  ·  {'Repair her (R)' if voyage.lumber >= need else 'Make port for lumber'}"
     empty = [product.name.lower() for product in SUPPLIES if not voyage.hold.owned(product)]
@@ -523,7 +523,7 @@ def trouble_note(voyage):
 
 def caution_note(voyage):
     """What is coming, or wearing on her, before it is trouble, as the plate's words, or ''. A gale or storm
-    shows here only when your sailing master has read it in the sky, hours before it comes."""
+    shows here only once a navigator aboard (or you) has read it in the sky, hours before it comes."""
     from ledger import stores_hours  # the ledger reckons the stores; it draws on nothing of the desk's
     vessel = voyage.vessel
     coming = voyage.foreseen()
@@ -539,7 +539,7 @@ def caution_note(voyage):
     if voyage.hull < DAMAGED:
         if voyage.docked:
             return "Hull damaged  ·  Repair at the shipyard (T)"
-        return f"Hull damaged  ·  {'Repair her (R)' if voyage.lumber >= vessel.repair_lumber else 'Make port'}"
+        return f"Hull damaged  ·  {'Repair her (R)' if voyage.lumber >= voyage.repair_lumber else 'Make port'}"
     if voyage.docked or voyage.anchored:
         return ""
     if vessel.sails and (voyage.strain >= WORKING_STRAIN or voyage.pressure() > NEAR_PRESS):

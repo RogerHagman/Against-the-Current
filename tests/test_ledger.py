@@ -82,7 +82,8 @@ class Reckoning(unittest.TestCase):
         voyage.borrow(1000)
         costs = dict(ledger.daily_costs(voyage))
         self.assertEqual(costs["Wages for 10 sailors"], -60)
-        self.assertEqual(costs["The bookkeeper"], -ledger.BOOKKEEPER_WAGE)
+        bookkeeper = voyage.officer("bookkeeper")
+        self.assertEqual(costs[f"{bookkeeper.name}, bookkeeper"], -bookkeeper.wage)
         self.assertLess(costs["Interest on the loan"], 0)
 
     def test_interest_too_small_to_make_a_coin_is_left_out(self):
