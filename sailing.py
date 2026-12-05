@@ -54,6 +54,7 @@ GOSSIP_PRICE = ECONOMY["crew"]["round_of_drinks"]
 NEWS_TAGS = {"news": "News", "ventures": "Ventures", "rumour": "Rumour", "secret": "Trade secret"}
 MOST_NEWS = 400
 MOST_UNHEARD = 24  # what has befallen the towns, kept until someone tells you of it
+MOST_LETTERS = 40  # the house's letters on your ventures, waiting for you at a counting house
 HEARSAY_DAYS = 10  # how many days old such word may be and still be told
 HAIL_RANGE = 3.0  # tiles within which you can hail a merchant ship
 HAIL_HOURS = 12.0  # and a master tells you nothing new more often than this
@@ -222,7 +223,8 @@ class Voyage:
     population: dict[str, float] = None  # every port's people, by name (fortunes.py)
     news: list = field(default_factory=list)  # (hours, tag, words), newest first: see NEWS_TAGS
     unheard: list = field(default_factory=list)  # (day, words, port), newest first: news nobody has told you yet
-    quay: list = field(default_factory=list)  # what you saw for yourself on docking: news of the port itself
+    quay: list = field(default_factory=list)  # what you learned on putting in: the port's news, the house's letters
+    letters: list = field(default_factory=list)  # (day, words, port), oldest first: the factors' letters, uncollected
     hailed: dict = field(default_factory=dict)  # each merchant ship's name: the hour you last hailed her
 
     def __post_init__(self):
@@ -845,14 +847,26 @@ class Voyage:
         return ""
 
     def see_ashore(self, port):
-        """Put in at a town, and see for yourself what has befallen it: its unheard news, filed and kept in
-        quay for the port screen to show."""
+        """Put in at a town, and see for yourself what has befallen it: its unheard news. Where it has a
+        counting house, collect the house's letters on your ventures. Both are filed, and kept in quay for the
+        port screen to show."""
         self.quay = []
         for entry in [entry for entry in self.unheard if len(entry) > 2 and entry[2] == port]:
             self.unheard.remove(entry)
             seen = f"On the quay at {port}: {entry[1]}"
             self.tell("news", seen, show=False)
             self.quay.append(seen)
+        if "bank" in self.sea.port(port).amenities:
+            for _, words, written in self.letters:
+                letter = f"A letter from the house's factor at {written}: {words}"
+                self.tell("ventures", letter, show=False)
+                self.quay.append(letter)
+            self.letters = []
+
+    def write_letter(self, port, words):
+        """The house's factor at port writes to you of a venture: the letter waits at a counting house."""
+        self.letters.append((self.day, words, port))
+        del self.letters[:-MOST_LETTERS]
 
     def hail(self, ship):
         """Speak a passing merchant ship: her master tells what she carries and what it fetches where she's
@@ -1387,20 +1401,37 @@ class PortTraffic:
             fortunes.voyage_made(towns, ship.home, profit, bool(mishap))
         venture.last = (f"{mishap.capitalize()} off {ship.port.name}" if mishap else
                         f"In {ship.port.name}, {'+' if profit >= 0 else '-'}{abs(profit):,} coins")
+        # News of her travels as news did: you see it if you lie in the port she comes into. Otherwise the
+        # house's factor there writes to you, and the letter waits at a counting house; and bad news runs ahead
+        # of the letter, as talk on the waterfront, for a sailor at the inn or a passing ship to tell.
+        watching = towns is not None and towns.docked is not None and towns.docked.name == ship.port.name
+        if mishap and towns is not None and not watching:
+            towns.happened(ship.port.name, f"The {venture.name} {mishap} off {ship.port.name}.")
         held = account.held(venture) if account is not None else 0
         if not held:
             return ""
         if dividend:
             paid = round(dividend * held)
             account.deposit += paid
-            return f"The {venture.name} reached {ship.port.name}: {paid:,} coins paid into your account."
-        if mishap:
+            if watching:
+                return f"You watch the {venture.name} come in and unload: {paid:,} coins paid into your account."
+            words = f"the {venture.name} came in, and {paid:,} coins are paid into your account."
+        elif mishap:
             if towns is not None:
                 change = round((venture.prices()[1] - share_before) * held)
                 ledger.mark(towns, "wreck", "A venture miscarried", f"The {venture.name} {mishap}",
                             f"Off {ship.port.name}  ·  your {held} shares: {change:+,}")
-            return f"Bad news from {ship.port.name}: the {venture.name} {mishap}. Her shares fell."
-        return f"The {venture.name} reached {ship.port.name} with nothing to show. No dividend."
+            if watching:
+                return f"You watch the {venture.name} limp in: she {mishap}. Her shares fell."
+            words = f"the {venture.name} {mishap} off the port. Her shares fell."
+        else:
+            if watching:
+                return f"You watch the {venture.name} come in with nothing to show. No dividend."
+            words = f"the {venture.name} came in with nothing to show. No dividend."
+        if towns is None:
+            return f"From {ship.port.name}: {words}"
+        towns.write_letter(ship.port.name, words)
+        return ""
 
     def update(self, seconds, markets=None, account=None, crowns=None, towns=None):
         """Move the ships. Returns notices for the player about ventures they hold shares in. crowns: the
