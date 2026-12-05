@@ -26,7 +26,7 @@ Docking opens the port: up to four places along the quay, as tabs (click them, o
 - **Rare wares.** Every ware in your hold has a value in every port, even where the market doesn't list it: the port buys it as a rarity. Luxuries such as silk and furs fetch a premium for the first bales; bulk goods such as timber and grain fetch little far from home; and few buyers want either, so the price falls fast as you sell. A port's faith matters too: no Muslim port will buy wine. Sell rare wares from the hold; the merchant mentions the ones he would take.
 - **Special goods.** Some ports keep their best ware back for merchants they know: Aden's frankincense, Massawa's ivory, London's wool, Bordeaux's wine, Bilbao's and Stockholm's iron, Visby's furs, Riga's wax and Málaga's silk. Sell enough there and the merchant brings it out; until then he hints at what it would take.
 - **Shipwright.** Buy a bigger ship, with your old one taken in part exchange at a price that falls with the state of her hull. Beside the shipwright's words, a picture shows the ship under the cursor or chosen in the list under full sail, or your own as she lies. Buy lumber, or pay the yard to make the hull good. Each port builds what its yards know. Register your ship here to fly the flag of the nation that holds the port (see Nations below).
-- **Inn** (the funduq, the merchants' inn of the period's ports). Sign on sailors from the day's pool for a fee, or pay them off. Buy a round to hear what another port is paying. Hire a bookkeeper to read the markets' books (see Prices and trades below).
+- **Inn** (the funduq, the merchants' inn of the period's ports). Sign on sailors from the day's pool for a fee, or pay them off. Buy a round to hear what another port is paying, and now and then word of a disaster in another sea's town. Hire a bookkeeper to read the markets' books (see Prices and trades below).
 - **Counting house.** The Karimi house keeps your account in every port. Deposits earn 0.6% a day. It lends up to a limit set by your ship and your shares, at 1.5% a day; let a debt run far past the limit and the house takes your deposits and then your shares. You can also buy shares in the ventures of the sea's six merchant ships, which set out from its ports in turn. When a ship comes in, she sells her cargo in the real market, and 70% of the profit is paid to the shareholders' accounts; a reef, pirates or spoiled bales cut the value of her shares.
 
 Medieval Islamic law frowned on interest, so the period's houses usually framed their returns as a share of the profit of a partnership (a *qirad*). The game simply pays it daily.
@@ -127,6 +127,10 @@ What the cargo is worth depends on what you can read. With a bookkeeper aboard, 
 The right-hand page draws your net worth day by day, written each dawn. Marks on the line show what moved it: a ship bought, a bookkeeper signed on or gone ashore, a sale that made or lost 300 coins or more on what the ware cost (one ware's sales in one port on one day count together), and a venture you hold shares in that miscarried. Hover over a mark, or step through the marks with Up and Down, to read it in the strip under the line. Below that is what a day at sea costs (wages, the bookkeeper, the loan's interest, less the deposit's) and how many days your purse keeps the ship without a sale. The rules are under `[ledger]` in `data/economy.toml`.
 
 Tab, Left or Right, or a click on its tab, turns to the Investments page. Its left page has the counting house's books (deposit, loan and the value of your shares) and, for each sea you have reached, how many of its ships you hold shares in and what they're worth. The right page lists every ship you hold shares in, in any sea, with your shares, her sea, her latest news and her share price. A crowded Assets page sums the rest of your shares in one line; the Investments page always lists each one.
+
+The third page, Log, keeps the ship's log across both pages, newest first, under a heading for each day: what befell your own ship, the last 400 entries, saved with the voyage. The sidebar shows its newest entry in full and the ones before it a line each.
+
+The fourth page, News, keeps everything else that reaches you, each line tagged: **News** of towns and trades (a plague, a fire, a boom or a slump), **Ventures** (the ships you hold shares in coming in or coming to grief), **Rumours** (what a sailor tells you over a round at the inn), and **Trade secrets** (a port's merchants bringing out their special good to you). The keys 1 to 5, or a click on its name, show one tag or all. On both pages Up and Down step back and forward an entry at a time, Page Up and Page Down a spread, and Home goes back to the latest.
 
 ## Ships and crew
 
@@ -248,7 +252,7 @@ If a run shows slow frames at a steady beat, for instance once a second whatever
 | T | Open or close the port while docked |
 | Z | The close view: the water round the ship four times nearer, with towns drawn in full |
 | M | The whole chart, with every port and ship |
-| L | The captain's ledger: what you own and owe, and your worth day by day. Up / Down steps through its marks; Tab turns to the Investments page |
+| L | The captain's ledger: what you own and owe, and your worth day by day. Up / Down steps through its marks; Tab turns to the Investments, Log and News pages |
 | Left / Right or Tab in port | Market, shipwright, inn, counting house |
 | Up / Down in port | Choose a row |
 | 1–4 in port | Lot size |

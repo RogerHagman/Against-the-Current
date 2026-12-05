@@ -502,17 +502,41 @@ def gauge(surface, rect, ratio, fill, empty=(206, 184, 140)):
 
 # ---------------------------------------------------------------- the ship's log
 
+LOG_SIZE = 400  # entries the log keeps, newest first: the sidebar shows the latest, the ledger them all
+
+
+def clipped(font, words, width):
+    """Words cut short with an ellipsis to fit a width, on one line."""
+    if font.size(words)[0] <= width:
+        return words
+    low, high = 0, len(words)  # the longest start that fits with its ellipsis, found by halving
+    while low < high:
+        middle = (low + high + 1) // 2
+        if font.size(words[:middle].rstrip(" ,.;:") + "…")[0] <= width:
+            low = middle
+        else:
+            high = middle - 1
+    return words[:low].rstrip(" ,.;:") + "…"
+
+
 class ShipLog:
-    def __init__(self, size=6):
+    def __init__(self, size=LOG_SIZE):
         self.entries = []
         self.size = size
         self.last = None
 
     def watch(self, voyage):
+        """Write down a new notice: only what concerns your own ship. News of the world, your ventures,
+        rumours and trade secrets (voyage.news) are left out, even when they share a notice with it."""
         if voyage.notice != self.last:
             self.last = voyage.notice
-            self.entries.insert(0, (voyage.hours, voyage.notice))
-            del self.entries[self.size:]
+            words = voyage.notice
+            for _, _, news in getattr(voyage, "news", ())[:12]:
+                words = words.replace(news, "")
+            words = " ".join(words.split())
+            if words:
+                self.entries.insert(0, (voyage.hours, words))
+                del self.entries[self.size:]
 
     def clear(self):
         self.entries.clear()
@@ -665,15 +689,23 @@ class Desk:
                  voyage.health / MAX_HEALTH < 0.36),
                 ("fatigue", "Fatigue", voyage.fatigue / MAX_FATIGUE, f"{round(voyage.fatigue)}%", (70, 80, 132),
                  "weary" if voyage.fatigue >= 55 else "", voyage.fatigue >= 55))
-        for index, (icon, name, ratio, value, color, note, warn) in enumerate(bars):
-            row = y + index * 50
-            canvas.blit(self.icons[icon], (x, row + 4))
-            text(canvas, fonts["body"], name, (x + 48, row), INK)
-            if note:
-                text(canvas, fonts["italic"], note, (x + 160, row + 3), RUBRIC)
-            text(canvas, fonts["bold"], value, (right, row), RUBRIC if warn else INK, "topright")
-            gauge(canvas, pygame.Rect(x + 48, row + 38, (right - x - 48) // PIXEL * PIXEL, 12), ratio, color)
-        y += 154
+        # The hull across the page; health and fatigue side by side beneath it, where a note ("weary")
+        # stands in for the name.
+        half = (right - x - 20) // 2
+        places = ((x, y, right), (x, y + 50, x + half), (x + half + 20, y + 50, right))
+        for (left, row, end), (icon, name, ratio, value, color, note, warn) in zip(places, bars):
+            canvas.blit(self.icons[icon], (left, row + 4))
+            if row == y:  # the hull, across the page
+                named = text(canvas, fonts["body"], name, (left + 48, row), INK)
+                if note:
+                    text(canvas, fonts["italic"], note, (named.right + 14, row + 3), RUBRIC)
+            elif note:
+                text(canvas, fonts["italic"], note.capitalize(), (left + 44, row + 3), RUBRIC)
+            else:
+                text(canvas, fonts["small"], name, (left + 44, row + 5), INK)
+            text(canvas, fonts["bold"], value, (end, row), RUBRIC if warn else INK, "topright")
+            gauge(canvas, pygame.Rect(left + 48, row + 38, (end - left - 48) // PIXEL * PIXEL, 12), ratio, color)
+        y += 104
 
         # Provisions
         y = self.section(canvas, y, "Provisions", f"up to {voyage.hold.supply_limit} each")
@@ -766,21 +798,24 @@ class Desk:
                 text(canvas, fonts["body"], line, (column, y - 2 + index * 34), INK_SOFT)
         y = box.bottom + 14
 
-        # Ship's log
-        y = self.section(canvas, y, "Ship's log")
-        width = right - x
+        # Ship's log: the newest entry in full, the ones before a line each. The ledger (L) keeps it all.
+        y = self.section(canvas, y, "Ship's log", "L  the whole log")
+        width = right - x - 92
         for index, (hours, entry) in enumerate(log.entries):
             day, hour = clock(hours)
             stamp = f"D{day[4:]} {hour}"
             color = INK if index == 0 else INK_SOFT if index < 3 else INK_FAINT
             font = fonts["small"] if index else fonts["body"]
+            lines = wrap(font, entry, width) if index == 0 else [clipped(font, entry, width)]
+            if y + font.get_linesize() > self.paper.bottom - 24:
+                return
             text(canvas, fonts["tiny"], stamp, (x, y + (5 if index else 8)), INK_FAINT)
-            for line in wrap(font, entry, width - 92):
-                if y > self.paper.bottom - 40:
+            for line in lines:
+                if y + font.get_linesize() > self.paper.bottom - 24:
                     return
                 text(canvas, font, line, (x + 92, y), color)
                 y += font.get_linesize() - 4
-            y += 6
+            y += 4
 
     def draw_portrait(self, canvas, voyage, box):
         """Your ship as she is now, in a frame of sea: her sails set, reefed or furled as they stand, heeling as

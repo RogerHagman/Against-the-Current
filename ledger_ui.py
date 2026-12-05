@@ -12,7 +12,11 @@ the line for each thing that moved it (ledger.mark). Point at a mark, or step th
 to read it in the strip under the line. Below that: what a day at sea costs, and how long the purse lasts.
 
 Tab, Left or Right, or a click on its tab, turns to the Investments page: the counting house's books and
-your shares sea by sea on the left, and every ship you hold shares in, in any sea, on the right.
+your shares sea by sea on the left, and every ship you hold shares in, in any sea, on the right. The Log
+page keeps the ship's log across both pages, newest first, day by day: what befell your own ship. The News
+page keeps the rest, each line tagged (news of towns and trades, your ventures, rumours, trade secrets),
+with a filter for each tag on the keys 1 to 5 or a click. On both, Up and Down step back and forward an
+entry, Page Up and Page Down a spread, Home back to the latest.
 """
 import re
 
@@ -22,15 +26,19 @@ import ledger
 import ui
 from market import SUPPLIES
 from nations import NATIONS
+from sailing import NEWS_TAGS
 from ui import (BRASS, BRASS_DARK, BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
-                PARCHMENT_SHADE, RUBRIC, WOOD, WOOD_DARK, text)
+                PARCHMENT_SHADE, RUBRIC, WIND_BLUE, WOOD, WOOD_DARK, text)
 
 SIZE = (2040, 1220)
 PAD = 70  # a page's margin
 MOST_WARES, MOST_SHARES = 5, 3  # rows of each before the rest are summed in one, room allowing
 FEWEST_WARES = 2  # a crowded page sums the wares down to this many rows before it sums the shares
 ROW, NOTED, WARE_ROW = 52, 78, 44  # heights: a row, a row with a note under it, a ware's row
-PAGES = ("Assets", "Investments")  # the ledger's tabs, in order
+PAGES = ("Assets", "Investments", "Log", "News")  # the ledger's tabs, in order
+FILTERS = (None, "news", "ventures", "rumour", "secret")  # the News page's filters, on keys 1 to 5
+FILTER_NAMES = {None: "All", "news": "News", "ventures": "Ventures", "rumour": "Rumours", "secret": "Trade secrets"}
+TAG_COLOURS = {"news": INK, "ventures": GREEN_INK, "rumour": WIND_BLUE, "secret": RUBRIC}
 SHARE_ROW, COLUMN_ROW = 70, 62  # a ship on the Investments page: in one column with her news, or in two
 MEDALLION = 26
 ICONS = {"coins": "coins", "ship": "hull", "ledger": "ledger", "wreck": "wreck"}
@@ -120,6 +128,11 @@ class LedgerPanel:
         self.spots = []  # (centre, index) of each mark drawn, for the mouse
         self.icons = {kind: desk.icons[name] if name in desk.icons else ui.make_icon(name)
                       for kind, name in ICONS.items()}
+        self.log = None  # the ship's log (ui.ShipLog), for the Log page; main.py sets it
+        self.tops = {"Log": 0, "News": 0}  # the newest entry each page shows, counting back from the latest
+        self.spans = {"Log": 1, "News": 1}  # how many entries each spread last held, for paging
+        self.filter = None  # the News page's tag, or None for all
+        self.chips = []  # (rect, tag) of each filter drawn, for the mouse
 
     # --- layout
     def rect(self):
@@ -145,12 +158,33 @@ class LedgerPanel:
         if event.key in (pygame.K_TAB, pygame.K_RIGHT, pygame.K_LEFT):
             self.turn(-1 if event.key == pygame.K_LEFT else 1)
             return
+        if self.page in self.tops:
+            filters = {pygame.K_1 + index: tag for index, tag in enumerate(FILTERS)}
+            if self.page == "News" and event.key in filters:
+                self.filter, self.tops["News"] = filters[event.key], 0
+            else:
+                self.scroll(event.key, len(self.entries(voyage)))
+            return
         marks = ledger.shown(voyage)
         if self.page != "Assets" or not marks or event.key not in (pygame.K_UP, pygame.K_DOWN):
             return
         current = len(marks) - 1 if self.chosen is None else min(self.chosen, len(marks) - 1)
         step = -1 if event.key == pygame.K_UP else 1
         self.chosen = max(0, min(len(marks) - 1, current + step))
+
+    def entries(self, voyage):
+        """The open page's entries as (hours, tag, words), newest first: the log's have no tag."""
+        if self.page == "Log":
+            return [(hours, None, words) for hours, words in (self.log.entries if self.log else [])]
+        return [entry for entry in voyage.news if self.filter in (None, entry[1])]
+
+    def scroll(self, key, count):
+        span = self.spans[self.page]
+        step = {pygame.K_UP: -1, pygame.K_DOWN: 1, pygame.K_PAGEUP: -span, pygame.K_PAGEDOWN: span}.get(key)
+        if key == pygame.K_HOME:
+            self.tops[self.page] = 0
+        elif step:
+            self.tops[self.page] = max(0, min(count - 1, self.tops[self.page] + step))
 
     def handle_click(self, position):
         """A click on a tab turns to its page, and on a mark chooses it; a click outside the book shuts it."""
@@ -161,6 +195,11 @@ class LedgerPanel:
         if not self.rect().collidepoint(position):
             self.open = False
             return
+        if self.page == "News":
+            for chip, tag in self.chips:
+                if chip.collidepoint(position):
+                    self.filter, self.tops["News"] = tag, 0
+                    return
         for centre, index in self.spots:
             if pygame.Vector2(centre).distance_to(position) <= MEDALLION + 4:
                 self.chosen = index
@@ -201,12 +240,85 @@ class LedgerPanel:
             self.draw_assets(canvas, left, voyage, reckoning)
             self.draw_worth(canvas, right, voyage, reckoning, cursor)
             hint = "Up / Down choose a mark   ·   Tab turns the page   ·   L or Esc closes the ledger"
-        else:
+        elif self.page == "Investments":
             self.spots = []
             self.draw_investments(canvas, left, voyage, reckoning)
             self.draw_shares(canvas, right, voyage)
             hint = "Tab turns the page   ·   L or Esc closes the ledger"
+        else:
+            self.spots = []
+            self.draw_entries(canvas, left, right, voyage)
+            hint = ("Up / Down older and newer   ·   Page Up / Down a spread   ·   Home the latest   ·   "
+                    + ("1-5 choose what to read   ·   " if self.page == "News" else "")
+                    + "Tab turns the page   ·   L or Esc closes the ledger")
         text(canvas, self.fonts["small"], hint, (book.centerx, book.bottom - 2), BRASS_LIGHT, "midtop")
+
+    def draw_entries(self, canvas, left, right, voyage):
+        """The Log or News page: entries across the spread, newest first under a heading for each day. News
+        lines carry their tag under the hour, and filters for each tag head the page."""
+        fonts, page_name = self.fonts, self.page
+        news = page_name == "News"
+        entries = self.entries(voyage)
+        top = self.tops[page_name] = max(0, min(self.tops[page_name], len(entries) - 1))
+        L = left.x + PAD
+        y = left.y + 56
+        where = f"in {voyage.docked.name}" if voyage.docked else "at sea"
+        day, _ = ui.clock(voyage.hours)
+        text(canvas, fonts["heading"], f"{day}  ·  {where}", (L, y), RUBRIC)
+        text(canvas, fonts["market_title"], "News and rumour" if news else "The ship's log", (L - 4, y + 36))
+        y += 128
+        self.chips = []
+        if news:
+            x = L
+            for number, tag in enumerate(FILTERS, 1):
+                label = f"{number}  {FILTER_NAMES[tag]}"
+                chip = pygame.Rect(x, y, fonts["small"].size(label)[0] + 28, 42)
+                chosen = tag == self.filter
+                pygame.draw.rect(canvas, PARCHMENT_SHADE if chosen else PARCHMENT, chip, border_radius=3)
+                pygame.draw.rect(canvas, INK if chosen else PARCHMENT_EDGE, chip, 2, border_radius=3)
+                text(canvas, fonts["small"], label, chip.center, TAG_COLOURS.get(tag, INK) if chosen else INK_SOFT,
+                     "center")
+                self.chips.append((chip, tag))
+                x = chip.right + 10
+            y += 66
+        if not entries:
+            empty = ("Nothing heard yet." if self.filter is None else f"No {FILTER_NAMES[self.filter].lower()} yet."
+                     ) if news else "Nothing written yet."
+            text(canvas, fonts["italic"], empty, (L, y), INK_SOFT)
+            return
+        pages = [(left, y), (right, right.y + 56)]
+        page, y = pages.pop(0)
+        shown, last_day = 0, None
+        line_height = fonts["body"].get_linesize() - 2
+        for index in range(top, len(entries)):
+            hours, tag, words = entries[index]
+            day, hour = ui.clock(hours)
+            L, R = page.x + PAD, page.right - PAD
+            lines = ui.wrap(fonts["body"], words, R - L - 130)
+            body = max(len(lines) * line_height, 56 if tag else 0)
+            height = (64 if day != last_day else 0) + body + 12
+            if y + height > page.bottom - 70:
+                if not pages:
+                    break
+                page, y = pages.pop(0)
+                last_day = None  # a new page names its day again
+                L, R = page.x + PAD, page.right - PAD
+            if day != last_day:
+                y += 10 if last_day else 0  # a little air before each new day
+                text(canvas, fonts["heading"], day, (L, y), INK_SOFT)
+                pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y + 42), (R, y + 42), 2)
+                y += 54
+                last_day = day
+            text(canvas, fonts["small"], hour, (L, y + 4), INK_FAINT)
+            if tag:
+                text(canvas, fonts["tiny"], NEWS_TAGS[tag], (L, y + 32), TAG_COLOURS[tag])
+            for row, line in enumerate(lines):
+                text(canvas, fonts["body"], line, (L + 130, y + row * line_height), INK if index == 0 else INK_SOFT)
+            y += body + 12
+            shown += 1
+        self.spans[page_name] = max(1, shown)
+        text(canvas, fonts["small"], f"Entries {top + 1}–{top + shown} of {len(entries)}",
+             (right.right - PAD, right.bottom - 60), INK_SOFT, "topright")
 
     def draw_tabs(self, canvas, book):
         """The tabs along the top of the book: the open page's red, the others brown."""

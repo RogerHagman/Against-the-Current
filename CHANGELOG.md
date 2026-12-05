@@ -4,6 +4,20 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.23.0 — 2026-12-05: The ship's log in the ledger, and the news
+
+### Playing
+
+- **The ship's log in the ledger:** a third page, Log, keeps the last 400 entries, saved with the voyage, day by day across the spread; Up, Down, Page Up, Page Down and Home page through it. The sidebar shows the newest entry in full and older ones a line each, and Health and Fatigue now share a row, so the log has room for five or six entries again.
+- **The log keeps to your ship:** only what befalls her goes in it. Everything else that reaches you goes to a fourth page, **News**, each line tagged: **News** of towns and trades (a plague, a fire, a boom or a slump), **Ventures** (the ships you hold shares in coming in or coming to grief), **Rumours** (what a sailor tells you over a round at the inn) and **Trade secrets** (a port's merchants bringing out their special good to you). The keys 1 to 5, or a click on a tag's name, show one tag or all. A rumour names the port it was heard in ("18 more than it costs in Jeddah"), not "here", so it still reads true in the ledger days later.
+- **Word from abroad:** a round at the inn now and then brings word of a disaster in another sea's town, a fire or a plague of the last ten days, told once.
+
+### Under the hood
+
+- **The log:** `ui.ShipLog` keeps `LOG_SIZE` (400) entries and leaves out anything filed as news; `ui.clipped()` cuts a line short with an ellipsis. `LedgerPanel` has Log and News pages, drawn by one `draw_entries()` with paging and the News page's filters, and is handed the log by `main.py`.
+- **`sailing.py`:** `Voyage.tell(tag, words)` files a line under one of `NEWS_TAGS` in `Voyage.news` (the last 400). Each dawn's news of this sea's towns and trades is filed as news; news of other seas' towns waits in `Voyage.abroad` for `hearsay()` to tell. The merchant traffic's notices are told as ventures, the inn's gossip as rumours, and a port's special good as a trade secret. `save.py` keeps `news` and `abroad`.
+- **Tests:** the log and the news in `tests/test_ledger.py`. 252 tests.
+
 ## 0.22.0 — 2026-12-05: A harbour's lee, and sails that split less readily
 
 ### Playing

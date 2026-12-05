@@ -49,6 +49,12 @@ HOURS_PER_DAY = 24
 AMENITY_NAMES = {"market": "market", "shipwright": "shipyard", "inn": "inn", "bank": "counting house",
                  "chancery": "chancery"}
 GOSSIP_PRICE = ECONOMY["crew"]["round_of_drinks"]
+# What reaches you of the world beyond your own ship, kept apart from the ship's log, each line tagged: the
+# news of towns and trades, your ventures' fortunes, rumours heard at the inn, and merchants' trade secrets.
+NEWS_TAGS = {"news": "News", "ventures": "Ventures", "rumour": "Rumour", "secret": "Trade secret"}
+MOST_NEWS = 400
+MOST_ABROAD = 12  # disasters in other seas' towns kept for the inns and passing ships to tell of
+HEARSAY_DAYS = 10  # how many days old such word may be and still be told
 TRADE_RULES = trades.RULES
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
 RAFT_WINDAGE = 0.45  # how hard the wind shoves the raft bodily
@@ -212,6 +218,8 @@ class Voyage:
     ledger_marks: list = field(default_factory=list)
     last_market: str | None = None
     population: dict[str, float] = None  # every port's people, by name (fortunes.py)
+    news: list = field(default_factory=list)  # (hours, tag, words), newest first: see NEWS_TAGS
+    abroad: list = field(default_factory=list)  # (day, words), newest first: disasters beyond this sea
 
     def __post_init__(self):
         self.position = Vector2(self.chart.spawn)
@@ -670,10 +678,13 @@ class Voyage:
         product, gap = best_ware(here, self.on_offer(other))
         if product is not None and gap > 0:
             _, sell = self.markets[other][product].prices(product)
-            self.notice = (f"A sailor from {other} says {product.name.lower()} sells there for {sell}, "
-                           f"{gap} more than it costs here.")
+            self.tell("rumour", f"A sailor from {other} says {product.name.lower()} sells there for {sell}, "
+                                f"{gap} more than it costs in {port}.")
         else:
-            self.notice = f"A sailor from {other} grumbles that nothing from {port} pays there this week."
+            self.tell("rumour", f"A sailor from {other} grumbles that nothing from {port} pays there this week.")
+        heard = self.hearsay("A sailor at the inn")
+        if heard:
+            self.notice = f"{self.notice} {heard}"
 
     def deposit(self, quantity):
         if self.ashore("bank") is None:
@@ -760,19 +771,22 @@ class Voyage:
         for key, crown in self.crowns.items():
             crown.new_day(key, self.random, self.thriving(key), self.people(key))
         # The towns' day after the crowns', so a plague is the news its realm is left with.
-        notices = []
+        notices, world = [], []  # what befalls your ship, and the news of this sea's towns and trades
         here = set(self.sea.port_names.values())
         for port, news, _, disaster in fortunes.new_day(self.prosperity, self.population, self.day, self.random):
             self.crown(port).news = news
             for trade, change in disaster.get("trades", {}).items():
                 trades.move_trade(self.trades[port], self.listings(port), trade, change)
             if port in here:
-                notices.append(news)
+                world.append(news)
+            else:
+                self.abroad.insert(0, (self.day, news))
+                del self.abroad[MOST_ABROAD:]
         for port, levels in self.trades.items():
             listings = self.listings(port)
             moved = trades.boom(levels, listings, self.random)
             if moved and port in here:
-                notices.append(trades.news(*moved, port))
+                world.append(trades.news(*moved, port))
             crown = self.crown(port)
             trades.settle(levels, listings, self.level(port), crown.squeeze if crown else 0.0)
         for port, listings in (*self.markets.items(), *self.rare.items()):
@@ -802,13 +816,33 @@ class Voyage:
         seized = self.account.seize(self.credit_limit(), self.ventures)
         if seized:
             notices.append(seized)
-        if notices:
-            self.notice = " ".join(notices)
+        for words in world:
+            self.tell("news", words, show=False)
+        if notices or world:
+            self.notice = " ".join(world + notices)
         ledger.record_day(self)
 
     def stop(self):
         self.velocity.update(0, 0)
         self.speed = 0
+
+    def hearsay(self, teller):
+        """Word of a disaster beyond this sea that you haven't heard yet, told by teller ("A sailor"), filed
+        as news; returns the words told, or ''."""
+        heard = {words for _, _, words in self.news}
+        for day, words in self.abroad:
+            told = f"{teller} brings word: {words}"
+            if self.day - day <= HEARSAY_DAYS and not any(words in line for line in heard):
+                self.tell("news", told, show=False)
+                return told
+        return ""
+
+    def tell(self, tag, words, show=True):
+        """File a line of news under a tag of NEWS_TAGS; with show, it is also the notice of the moment."""
+        self.news.insert(0, (self.hours, tag, words))
+        del self.news[MOST_NEWS:]
+        if show:
+            self.notice = words
 
     def finish(self, notice):
         self.notice = notice
@@ -977,7 +1011,9 @@ class Voyage:
             return
         self.opened.add(port)
         good = SPECIALS[port][0]
-        self.notice = f"{self.notice} The merchants of {port} now offer you their {good.called}.".strip()
+        secret = f"The merchants of {port} now offer you their {good.called}."
+        self.tell("secret", secret, show=False)
+        self.notice = f"{self.notice} {secret}".strip()
 
     def consume_supplies(self, seconds):
         if not self.begun:

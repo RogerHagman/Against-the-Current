@@ -267,6 +267,7 @@ def main(sea=None, autopilot=None, saving=None):
     book = LedgerPanel(desk)  # the captain's ledger
     clock = pygame.time.Clock()
     log = ui.ShipLog()
+    book.log = log
     views = {}  # each sea's painted chart, by key, once the voyage reaches it
     traffics = {}  # and its merchant traffic, which keeps sailing whichever sea you're in
     home = sea  # where a fresh voyage sets out, after a wreck
@@ -453,8 +454,7 @@ def main(sea=None, autopilot=None, saving=None):
                 for traffic in traffics.values():
                     for notice in traffic.update(seconds, voyage.markets, voyage.account, voyage.crowns,
                                                   voyage):
-                        voyage.notice = notice
-                        log.watch(voyage)
+                        voyage.tell("ventures", notice)
             log.watch(voyage)
             if voyage.chart is not here.chart:
                 # Sailed off the chart's edge into the next sea: paint it the first time, and pick up there.
