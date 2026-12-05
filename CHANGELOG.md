@@ -4,6 +4,17 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.24.1 — 2026-12-05: The inn tells you what a round bought
+
+### Playing
+
+- **A round at the inn shows what you heard:** since 0.23.0 the talk was filed in the ledger's News, which the ship's log leaves out, so a round took your coins and showed nothing. The innkeeper's box now shows the last round's rumour, and any word from abroad, for as long as you're in that port.
+
+### Under the hood
+
+- **`port_ui.py`:** `PortScreen.buy_round()` keeps what the round filed as news, and `talk_tonight()` gives it back to the inn's speech box in that port.
+- **Tests:** the inn shows what a round brought, in `tests/test_ledger.py`. 256 tests.
+
 ## 0.24.0 — 2026-12-05: Ships' cards, and hailing a ship
 
 ### Playing

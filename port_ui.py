@@ -117,6 +117,7 @@ class PortScreen:
         self.lot = 0
         self.flags = {}  # each nation's flag, drawn once
         self.ledger_focus = None  # the realm under the cursor in the chancery's report
+        self.talk = (None, [])  # the port, and what the last round you bought there brought you to hear
 
     # --- layout, shared by drawing and the mouse
     def rect(self):
@@ -323,6 +324,24 @@ class PortScreen:
         return ["The house keeps your account in every port of the sea.",
                 f"Shares pay out when a ship comes in. The house will lend you up to {voyage.credit_limit():,}."]
 
+    def buy_round(self, voyage):
+        """Stand a round, and keep what it was told to show in the inn: the talk is filed in the ledger's
+        news, which the ship's log leaves out."""
+        before = voyage.news[0] if voyage.news else None
+        voyage.gossip()
+        told = []
+        for entry in voyage.news:
+            if entry is before:
+                break
+            told.append(entry[2])
+        if told:
+            self.talk = (voyage.docked.name, told[::-1])
+
+    def talk_tonight(self, voyage):
+        """What the last round in this port brought you to hear, or nothing if you've bought none here."""
+        port, told = self.talk
+        return told if self.key == "inn" and port == voyage.docked.name else []
+
     def summary(self, voyage, ventures, focus, rows):
         """The line under the table: a quote, or what the chosen row means."""
         key = self.key
@@ -408,7 +427,7 @@ class PortScreen:
             if index == 0:
                 (voyage.dismiss if which else voyage.hire)(quantity)
             elif index == 1 and not which:
-                voyage.gossip()
+                self.buy_round(voyage)
             elif index == 2:
                 (voyage.dismiss_bookkeeper if which else voyage.hire_bookkeeper)()
         elif key == "chancery":
@@ -523,6 +542,13 @@ class PortScreen:
                     break
                 text(canvas, font, part, (speech.x + 16, y), INK if index == 0 else INK_SOFT)
                 y += font.get_linesize() - 3
+            y += 6
+        for line in self.talk_tonight(voyage):  # over the round you stood, in the inn
+            for part in wrap(fonts["italic"], line, speech.width - 32):
+                if y + fonts["italic"].get_linesize() > speech.bottom - 8:
+                    break
+                text(canvas, fonts["italic"], part, (speech.x + 16, y), INK)
+                y += fonts["italic"].get_linesize() - 3
             y += 6
         said = y
 

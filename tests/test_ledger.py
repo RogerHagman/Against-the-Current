@@ -428,6 +428,29 @@ class TheNews(unittest.TestCase):
         voyage.gossip()
         self.assertEqual([tag for _, tag, _ in voyage.news], ["rumour", "news", "rumour"])
 
+    def test_the_inn_shows_what_a_round_brought(self):
+        # The talk is news, which the ship's log leaves out, so the inn itself must show it, or the round
+        # takes your coins for nothing you can see.
+        from port_ui import PortScreen
+        voyage = docked_at("Jeddah")
+        voyage.abroad = [(voyage.day, "Fire swept through Visby, and 300 died.")]
+        port = PortScreen(ui.Desk())
+        port.visit(voyage)
+        port.tab = [key for key, _ in port.tabs].index("inn")
+        self.assertEqual(port.talk_tonight(voyage), [])
+        coins = voyage.hold.coins
+        port.buy_round(voyage)
+        self.assertLess(voyage.hold.coins, coins)
+        talk = port.talk_tonight(voyage)
+        self.assertEqual(len(talk), 2)
+        self.assertTrue(talk[0].startswith("A sailor from"))
+        self.assertIn("Visby", talk[1])
+        port.draw(pygame.Surface(ui.CANVAS_SIZE), voyage, (), (0, 0))
+        port.buy_round(voyage)
+        self.assertEqual(len(port.talk_tonight(voyage)), 1)  # the word from abroad is told once
+        port.tab = [key for key, _ in port.tabs].index("market")
+        self.assertEqual(port.talk_tonight(voyage), [])
+
     def test_the_news_is_saved_with_the_voyage(self):
         voyage = docked_at("Jeddah")
         voyage.tell("secret", "The merchants of Aden now offer you their frankincense.", show=False)
