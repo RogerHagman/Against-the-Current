@@ -6,7 +6,8 @@ house and yours, and her latest news. Tab steps to the next ship of the sea; Esc
 Shares are bought and sold at any counting house of her sea, as before.
 
 Within hail (sailing.HAIL_RANGE), Hail or Enter speaks her: her master tells what she carries and what it
-fetches where she's bound, and her crew any word from abroad, filed in the ledger's News.
+fetches where she's bound, and her crew any word of the towns you haven't heard, filed in the ledger's News
+and shown on her card.
 """
 import pygame
 from pygame import Vector2
@@ -55,6 +56,7 @@ class ShipCard:
         self.ship = None  # the MerchantShip shown, or None when shut
         self.art, _ = framed_panel(SIZE, 37, border=6)
         self.flags = {}
+        self.talk = (None, [])  # the ship last hailed, and what her master and crew called across
 
     @property
     def open(self):
@@ -91,18 +93,31 @@ class ShipCard:
     # --- input
     def handle_click(self, position, voyage=None):
         if voyage is not None and self.hail_rect().collidepoint(position) and self.in_hail(self.ship, voyage):
-            voyage.hail(self.ship)
+            self.hail(voyage)
         elif self.close_rect().collidepoint(position) or not self.rect().collidepoint(position):
             self.shut()
 
     def handle_key(self, event, traffic, voyage=None):
         """Tab (or Right / Left) steps to the next (or last) ship of the sea; Enter hails her."""
         if event.key == pygame.K_RETURN and voyage is not None and self.in_hail(self.ship, voyage):
-            voyage.hail(self.ship)
+            self.hail(voyage)
         elif event.key in (pygame.K_TAB, pygame.K_RIGHT, pygame.K_LEFT) and self.ship in traffic.ships:
             step = -1 if event.key == pygame.K_LEFT else 1
             ships = traffic.ships
             self.ship = ships[(ships.index(self.ship) + step) % len(ships)]
+
+    def hail(self, voyage):
+        """Hail her, and keep what was called across to show on her card: it is filed in the ledger's news,
+        which the ship's log leaves out."""
+        before = voyage.news[0] if voyage.news else None
+        voyage.hail(self.ship)
+        told = []
+        for entry in voyage.news:
+            if entry is before:
+                break
+            told.append(entry[2])
+        if told:
+            self.talk = (self.ship, told[::-1])
 
     def flag(self, key):
         if key not in self.flags:
@@ -174,8 +189,18 @@ class ShipCard:
         # Her latest news, across the foot of the card.
         y = box.bottom + 70
         pygame.draw.line(canvas, PARCHMENT_EDGE, (left, y), (right, y), 2)
-        text(canvas, fonts["small"], "Latest news", (left, y + 14), INK_SOFT)
-        text(canvas, fonts["bold"], venture.last if venture else "None", (left, y + 42), INK)
+        hailed, told = self.talk
+        if hailed is ship and told:  # what her master and crew called across when you hailed her
+            text(canvas, fonts["small"], "Hailed", (left, y + 14), INK_SOFT)
+            y += 40
+            for line in (part for words in told for part in wrap(fonts["italic"], words, right - left)):
+                if y + fonts["italic"].get_linesize() > panel.bottom - 30:
+                    break
+                text(canvas, fonts["italic"], line, (left, y), INK)
+                y += fonts["italic"].get_linesize() - 3
+        else:
+            text(canvas, fonts["small"], "Latest news", (left, y + 14), INK_SOFT)
+            text(canvas, fonts["bold"], venture.last if venture else "None", (left, y + 42), INK)
         hint = ("Enter hails her   ·   " if self.in_hail(ship, voyage) else "") + (
             "Tab or Right: the next ship   ·   Left: the one before   ·   Esc or a click outside closes")
         text(canvas, fonts["small"], hint, (panel.centerx, panel.bottom + 6), BRASS_LIGHT, "midtop")

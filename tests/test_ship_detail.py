@@ -261,7 +261,7 @@ class ShipCards(unittest.TestCase):
         voyage.toggle_dock()
         ship = traffic.ships[0]
         traffic.depart(ship, voyage.markets)
-        voyage.abroad = [(voyage.day, "Fire swept through Visby, and 300 died.")]
+        voyage.unheard = [(voyage.day, "Fire swept through Visby, and 300 died.", "Visby")]
         card = ShipCard(ui.Desk())
         card.show(ship)
         voyage.position = ship.position + Vector2(HAIL_RANGE + 2, 0)
@@ -273,6 +273,10 @@ class ShipCards(unittest.TestCase):
         self.assertEqual(tags, ["news", "rumour"])
         self.assertIn(ship.destination.name, voyage.news[1][2])
         self.assertIn("Visby", voyage.notice)
+        hailed, told = card.talk  # the card shows what was called across: the ship's log leaves it out
+        self.assertIs(hailed, ship)
+        self.assertEqual(len(told), 2)
+        card.draw(pygame.Surface(ui.CANVAS_SIZE), voyage, __import__("main").Fleet(), (0, 0))
         card.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN), traffic, voyage)
         self.assertEqual(len(voyage.news), 2)  # nothing new so soon, nor the same word twice
         self.assertIn("told you all", voyage.notice)

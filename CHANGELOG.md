@@ -4,6 +4,31 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.24.2 — 2026-12-05: News comes by word of mouth
+
+### Playing
+
+- **Someone has to bring you the news:** since 0.23.0 the news of this sea's towns, a fire, a plague, a boom or a slump, was filed in the ledger the dawn it happened, as if by magic. Now it waits, unheard, until someone tells you: a sailor at the inn when you stand a round, the crew of a ship you hail, or your own eyes when you put in at the town itself. Each word is told once, freshest first, and nobody bothers with word more than ten days old.
+- **What you see on the quay:** putting in at a town that has met a disaster, you see it for yourself; the port screen shows it under the keeper's words while you stay.
+- **A hailed ship's card shows what she called across:** her master's words and her crew's news fill the foot of her card. Like the inn's talk, they were filed in News, which the ship's log leaves out, so hailing seemed to do nothing.
+
+### Under the hood
+
+- **`sailing.py`:** `Voyage.unheard` (day, words, port), newest first, the last 24, replaces `abroad`; `happened()` files a town's news there and `hearsay()` tells the freshest and takes it off. `see_ashore()` tells a port's own news on docking and keeps it in `Voyage.quay`, cleared on casting off. The dawn's notice is only what befalls your ship. `save.py` keeps `unheard` and `quay`; an older save's word from abroad is dropped.
+- **`ship_card.py`:** `ShipCard.hail()` keeps what the hail filed, and the card shows it for that ship. **`port_ui.py`:** the speech box shows `voyage.quay`.
+- **Tests:** a town's news waits to be told, the inn tells it once, the quay shows a port's own news, and a hailed ship's card shows the talk; the tests of plagues and booms now look for the news unheard. 258 tests.
+
+## 0.24.1 — 2026-12-05: The inn tells you what a round bought
+
+### Playing
+
+- **A round at the inn shows what you heard:** since 0.23.0 the talk was filed in the ledger's News, which the ship's log leaves out, so a round took your coins and showed nothing. The innkeeper's box now shows the last round's rumour, and any word from abroad, for as long as you're in that port.
+
+### Under the hood
+
+- **`port_ui.py`:** `PortScreen.buy_round()` keeps what the round filed as news, and `talk_tonight()` gives it back to the inn's speech box in that port.
+- **Tests:** the inn shows what a round brought, in `tests/test_ledger.py`. 256 tests.
+
 ## 0.24.0 — 2026-12-05: Ships' cards, and hailing a ship
 
 ### Playing

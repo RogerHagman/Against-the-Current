@@ -53,7 +53,7 @@ GOSSIP_PRICE = ECONOMY["crew"]["round_of_drinks"]
 # news of towns and trades, your ventures' fortunes, rumours heard at the inn, and merchants' trade secrets.
 NEWS_TAGS = {"news": "News", "ventures": "Ventures", "rumour": "Rumour", "secret": "Trade secret"}
 MOST_NEWS = 400
-MOST_ABROAD = 12  # disasters in other seas' towns kept for the inns and passing ships to tell of
+MOST_UNHEARD = 24  # what has befallen the towns, kept until someone tells you of it
 HEARSAY_DAYS = 10  # how many days old such word may be and still be told
 HAIL_RANGE = 3.0  # tiles within which you can hail a merchant ship
 HAIL_HOURS = 12.0  # and a master tells you nothing new more often than this
@@ -221,7 +221,8 @@ class Voyage:
     last_market: str | None = None
     population: dict[str, float] = None  # every port's people, by name (fortunes.py)
     news: list = field(default_factory=list)  # (hours, tag, words), newest first: see NEWS_TAGS
-    abroad: list = field(default_factory=list)  # (day, words), newest first: disasters beyond this sea
+    unheard: list = field(default_factory=list)  # (day, words, port), newest first: news nobody has told you yet
+    quay: list = field(default_factory=list)  # what you saw for yourself on docking: news of the port itself
     hailed: dict = field(default_factory=dict)  # each merchant ship's name: the hour you last hailed her
 
     def __post_init__(self):
@@ -325,6 +326,7 @@ class Voyage:
         if self.docked:
             self.notice = f"Cast off from {self.docked.name}."
             self.docked = None
+            self.quay = []
             self.begun = True
             return
 
@@ -337,6 +339,7 @@ class Voyage:
         self.anchored = False
         self.docked = port
         self.visited.add(port)
+        self.see_ashore(port.name)
         if "market" in self.sea.port(port.name).amenities:
             self.last_market = port.name
         if all(other in self.visited for other in self.chart.ports):
@@ -774,22 +777,20 @@ class Voyage:
         for key, crown in self.crowns.items():
             crown.new_day(key, self.random, self.thriving(key), self.people(key))
         # The towns' day after the crowns', so a plague is the news its realm is left with.
-        notices, world = [], []  # what befalls your ship, and the news of this sea's towns and trades
+        # What befalls your ship is the dawn's notice. What befalls the towns waits, unheard, until someone tells
+        # you: a sailor at the inn, a ship you hail, or your own eyes when you put in at the town.
+        notices = []
         here = set(self.sea.port_names.values())
         for port, news, _, disaster in fortunes.new_day(self.prosperity, self.population, self.day, self.random):
             self.crown(port).news = news
             for trade, change in disaster.get("trades", {}).items():
                 trades.move_trade(self.trades[port], self.listings(port), trade, change)
-            if port in here:
-                world.append(news)
-            else:
-                self.abroad.insert(0, (self.day, news))
-                del self.abroad[MOST_ABROAD:]
+            self.happened(port, news)
         for port, levels in self.trades.items():
             listings = self.listings(port)
             moved = trades.boom(levels, listings, self.random)
             if moved and port in here:
-                world.append(trades.news(*moved, port))
+                self.happened(port, trades.news(*moved, port))
             crown = self.crown(port)
             trades.settle(levels, listings, self.level(port), crown.squeeze if crown else 0.0)
         for port, listings in (*self.markets.items(), *self.rare.items()):
@@ -819,26 +820,39 @@ class Voyage:
         seized = self.account.seize(self.credit_limit(), self.ventures)
         if seized:
             notices.append(seized)
-        for words in world:
-            self.tell("news", words, show=False)
-        if notices or world:
-            self.notice = " ".join(world + notices)
+        if notices:
+            self.notice = " ".join(notices)
         ledger.record_day(self)
 
     def stop(self):
         self.velocity.update(0, 0)
         self.speed = 0
 
+    def happened(self, port, words):
+        """News of a town, kept unheard until someone tells you."""
+        self.unheard.insert(0, (self.day, words, port))
+        del self.unheard[MOST_UNHEARD:]
+
     def hearsay(self, teller):
-        """Word of a disaster beyond this sea that you haven't heard yet, told by teller ("A sailor"), filed
-        as news; returns the words told, or ''."""
-        heard = {words for _, _, words in self.news}
-        for day, words in self.abroad:
-            told = f"{teller} brings word: {words}"
-            if self.day - day <= HEARSAY_DAYS and not any(words in line for line in heard):
+        """The freshest news you haven't heard, from any sea, told by teller ("A sailor at the inn") and filed
+        as news; returns the words told, or ''. Word older than HEARSAY_DAYS is stale, and nobody tells it."""
+        for entry in self.unheard:
+            if self.day - entry[0] <= HEARSAY_DAYS:
+                self.unheard.remove(entry)
+                told = f"{teller} brings word: {entry[1]}"
                 self.tell("news", told, show=False)
                 return told
         return ""
+
+    def see_ashore(self, port):
+        """Put in at a town, and see for yourself what has befallen it: its unheard news, filed and kept in
+        quay for the port screen to show."""
+        self.quay = []
+        for entry in [entry for entry in self.unheard if len(entry) > 2 and entry[2] == port]:
+            self.unheard.remove(entry)
+            seen = f"On the quay at {port}: {entry[1]}"
+            self.tell("news", seen, show=False)
+            self.quay.append(seen)
 
     def hail(self, ship):
         """Speak a passing merchant ship: her master tells what she carries and what it fetches where she's

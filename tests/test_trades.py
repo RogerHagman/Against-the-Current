@@ -134,19 +134,19 @@ class WhatMovesTrades(unittest.TestCase):
         before = dict(voyage.trades["Aden"])
         voyage.random = Quiet(roll=0.0)
         voyage.new_day()
-        self.assertIn("plague", voyage.notice)
+        self.assertTrue(any("plague" in words for _, words, _ in voyage.unheard))
         # The plague's fall in every trade, then a boom (every roll strikes) lifts the first trade back.
         levels = voyage.trades["Aden"]
         for trade in list(trades.TRADES)[1:]:
             self.assertLess(levels[trade], before[trade], trade)
 
-    def test_booms_and_slumps_come_and_are_told_in_this_sea(self):
+    def test_booms_and_slumps_come_and_wait_to_be_told_in_this_sea(self):
         voyage = docked_at("Jeddah")
         voyage.random = Random(5)
         told = 0
         for _ in range(400):
             voyage.new_day()
-            told += " boom in " in voyage.notice or " slumps in " in voyage.notice
+            told += any(" boom in " in words or " slumps in " in words for _, words, _ in voyage.unheard[:3])
         self.assertGreater(told, 0)
         moved = [level for levels in voyage.trades.values() for level in levels.values() if abs(level - 1) > 0.02]
         self.assertTrue(moved)

@@ -82,11 +82,12 @@ class People(unittest.TestCase):
             rich += len(fortunes.new_day(prosperity, {}, day, random))
         self.assertGreater(poor, rich * 3)
 
-    def test_a_plague_in_this_sea_is_told_and_reaches_the_report(self):
+    def test_a_plague_in_this_sea_waits_to_be_told_and_reaches_the_report(self):
         voyage = docked_at("Jeddah")
         voyage.random = Quiet(roll=0.0)
         voyage.new_day()
-        self.assertIn("plague", voyage.notice)
+        self.assertNotIn("plague", voyage.notice)  # nobody has told you yet
+        self.assertTrue(any("plague" in words for _, words, _ in voyage.unheard))
         self.assertIn("plague", voyage.crown("Aden").news)
         self.assertLess(voyage.people("rasulids"), PLACES["Aden"].population)
 
