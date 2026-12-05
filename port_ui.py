@@ -543,7 +543,8 @@ class PortScreen:
                 text(canvas, font, part, (speech.x + 16, y), INK if index == 0 else INK_SOFT)
                 y += font.get_linesize() - 3
             y += 6
-        for line in self.talk_tonight(voyage):  # over the round you stood, in the inn
+        # What you saw for yourself on the quay as you put in, and, in the inn, the talk over the round you stood.
+        for line in voyage.quay + self.talk_tonight(voyage):
             for part in wrap(fonts["italic"], line, speech.width - 32):
                 if y + fonts["italic"].get_linesize() > speech.bottom - 8:
                     break

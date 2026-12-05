@@ -420,8 +420,8 @@ class TheNews(unittest.TestCase):
 
     def test_the_inn_has_word_from_abroad_once(self):
         voyage = docked_at("Jeddah")
-        voyage.abroad = [(voyage.day, "Fire swept through Visby, and 300 died."),
-                         (voyage.day - 30, "Famine in Riga: 900 dead of hunger.")]  # too stale to tell
+        voyage.unheard = [(voyage.day, "Fire swept through Visby, and 300 died.", "Visby"),
+                         (voyage.day - 30, "Famine in Riga: 900 dead of hunger.", "Riga")]  # too stale to tell
         voyage.gossip()
         self.assertEqual([tag for _, tag, _ in voyage.news], ["news", "rumour"])
         self.assertIn("Visby", voyage.notice)
@@ -433,7 +433,7 @@ class TheNews(unittest.TestCase):
         # takes your coins for nothing you can see.
         from port_ui import PortScreen
         voyage = docked_at("Jeddah")
-        voyage.abroad = [(voyage.day, "Fire swept through Visby, and 300 died.")]
+        voyage.unheard = [(voyage.day, "Fire swept through Visby, and 300 died.", "Visby")]
         port = PortScreen(ui.Desk())
         port.visit(voyage)
         port.tab = [key for key, _ in port.tabs].index("inn")
@@ -450,6 +450,39 @@ class TheNews(unittest.TestCase):
         self.assertEqual(len(port.talk_tonight(voyage)), 1)  # the word from abroad is told once
         port.tab = [key for key, _ in port.tabs].index("market")
         self.assertEqual(port.talk_tonight(voyage), [])
+
+    def test_a_town_s_news_waits_until_someone_tells_you(self):
+        voyage = docked_at("Jeddah")
+        voyage.random = Quiet(roll=0.0)  # a plague in every town
+        voyage.new_day()
+        self.assertNotIn("plague", voyage.notice)
+        self.assertFalse(any("plague" in words for _, _, words in voyage.news))
+        voyage.random = Random(1)
+        voyage.hold.coins = 5000
+        heard = ""
+        for _ in range(20):  # a sailor at the inn tells the freshest word first
+            voyage.gossip()
+            heard += voyage.notice
+        self.assertIn("A sailor at the inn brings word", heard)
+        self.assertIn("plague", heard)
+        told = [words for _, tag, words in voyage.news if tag == "news"]
+        self.assertEqual(len(told), len(set(told)))  # no word of a town told twice
+
+    def test_you_see_a_town_s_news_for_yourself_when_you_put_in(self):
+        voyage = docked_at("Jeddah")
+        voyage.unheard = [(voyage.day, "Fire swept through Jeddah's souk.", "Jeddah"),
+                          (voyage.day, "Plague in Aden.", "Aden")]
+        voyage.toggle_dock()
+        voyage.toggle_dock()
+        self.assertEqual(voyage.quay, ["On the quay at Jeddah: Fire swept through Jeddah's souk."])
+        self.assertEqual([words for _, words, _ in voyage.unheard], ["Plague in Aden."])
+        self.assertEqual(voyage.news[0][1:], ("news", voyage.quay[0]))
+        from port_ui import PortScreen
+        port = PortScreen(ui.Desk())
+        port.visit(voyage)
+        port.draw(pygame.Surface(ui.CANVAS_SIZE), voyage, (), (0, 0))
+        voyage.toggle_dock()
+        self.assertEqual(voyage.quay, [])
 
     def test_the_news_is_saved_with_the_voyage(self):
         voyage = docked_at("Jeddah")
