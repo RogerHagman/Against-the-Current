@@ -36,7 +36,7 @@ def well_under_way():
     voyage.deposit(2000)
     voyage.buy_shares(traffics[NARROW_SEAS.key].ships[1].venture, 2)
     voyage.rare.setdefault("London", {})
-    voyage.skills["textiles"] = 1
+    voyage.captain.set_level("trade", 1)
     voyage.toggle_dock()
     voyage.anchored = False
     for _ in range(240):

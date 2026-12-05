@@ -24,8 +24,6 @@ from vessels import SAILOR_WAGE, trade_in
 
 RULES = ECONOMY["ledger"]
 SEA_OF = {merchant[0]: sea for sea in SEAS for merchant in sea.merchants}  # each merchant ship's sea, by name
-BOOKKEEPER_WAGE = ECONOMY["skills"]["bookkeeper"]["wage"]
-OFFICER_WAGES = {"bookkeeper": BOOKKEEPER_WAGE, "sailing master": ECONOMY["skills"]["sailing_master"]["wage"]}
 
 
 @dataclass
@@ -148,7 +146,7 @@ def daily_costs(voyage):
     if voyage.crew:
         costs.append((f"Wages for {voyage.crew} sailor{'s' * (voyage.crew > 1)}", -voyage.crew * SAILOR_WAGE))
     for officer in voyage.officers:
-        costs.append((f"The {officer}", -OFFICER_WAGES[officer]))
+        costs.append((f"{officer.name}, {officer.job}", -officer.wage))
     deposit_rate, loan_rate = voyage.rates()
     if interest := round(voyage.account.debt * loan_rate):
         costs.append(("Interest on the loan", -interest))

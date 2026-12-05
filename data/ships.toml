@@ -20,7 +20,7 @@
 #   stores         units of each provision she carries
 #   crew           [needed, most]: sailors to work her fully, and room aboard. Short-handed she is
 #                  slow; a full crew makes her a little quicker.
-#   officers       berths for officers, such as a bookkeeper hired at the inn. The raft has none.
+#   officers       berths for officers (a first mate, a bookkeeper...) hired at the inn. Small boats have none.
 #   rig            a key of [rigs], or "paddle" for the raft
 #   drive          sail force per unit of wind at full sail on her best point of sailing
 #   carries        the wind she bears at full sail on a beam reach, with a full and rested crew,
@@ -108,7 +108,7 @@ price = 9000
 cargo = 60
 stores = 48
 crew = [8, 20]
-officers = 1
+officers = 2
 rig = "square"
 drive = 8.4
 carries = 1.2
@@ -124,7 +124,7 @@ price = 20000
 cargo = 120
 stores = 80
 crew = [18, 40]
-officers = 2
+officers = 3
 rig = "square"
 drive = 8.0
 carries = 1.35
@@ -140,7 +140,7 @@ price = 3000
 cargo = 32
 stores = 30
 crew = [3, 8]
-officers = 1
+officers = 2
 rig = "square"
 drive = 7.8
 carries = 1.1
@@ -156,7 +156,7 @@ price = 9000
 cargo = 64
 stores = 48
 crew = [8, 20]
-officers = 1
+officers = 2
 rig = "square"
 drive = 8.2
 carries = 1.25
@@ -172,7 +172,7 @@ price = 20000
 cargo = 130
 stores = 80
 crew = [18, 40]
-officers = 2
+officers = 4
 rig = "square"
 drive = 7.8
 carries = 1.4
@@ -188,7 +188,7 @@ price = 4500
 cargo = 40
 stores = 34
 crew = [4, 10]
-officers = 1
+officers = 3
 rig = "lateen"
 drive = 8.0
 carries = 1.1
@@ -204,7 +204,7 @@ price = 15000
 cargo = 100
 stores = 70
 crew = [14, 34]
-officers = 2
+officers = 4
 rig = "lateen"
 drive = 7.6
 carries = 1.3

@@ -1,0 +1,69 @@
+# The names of the officers who seek a berth at the inns (officers.py), by the tongue of the port's realm.
+#
+#   [tongues.<key>]   given      first names
+#                     family     family names or bynames, joined to a first name with a space
+#                     joined     optional: a word set between them instead, such as "ibn"
+#   [realms]          each realm (nations.toml) and the tongue its ports' officers speak
+#
+# Keep names short: the inn's rows show a whole name in one line.
+
+[tongues.arabic]
+given = ["Yusuf", "Ali", "Hasan", "Umar", "Khalil", "Ibrahim", "Musa", "Idris", "Salih", "Tariq", "Nasir",
+         "Hamid", "Rashid", "Faris", "Sulayman", "Jamal"]
+family = ["Ahmad", "Ali", "Hasan", "Yusuf", "Said", "Khalid", "Umar", "Ismail", "Bakr", "Mahmud", "Rashid",
+          "Hamza"]
+joined = "ibn"
+
+[tongues.english]
+given = ["John", "William", "Thomas", "Richard", "Robert", "Walter", "Henry", "Hugh", "Roger", "Geoffrey",
+         "Ralph", "Simon", "Adam", "Nicholas"]
+family = ["Cooke", "Fletcher", "Baker", "Thatcher", "Mercer", "Webbe", "Hawkyn", "Pole", "Gybbes", "Taylor",
+          "Bowyer", "Shipman", "Lovell", "Cobbe"]
+
+[tongues.french]
+given = ["Jehan", "Guillaume", "Pierre", "Jacques", "Robin", "Thibaut", "Colin", "Gautier", "Perrin", "Yves",
+         "Hervé", "Alain", "Mathieu", "Denis"]
+family = ["Lefèvre", "Morel", "Leroux", "Marchand", "Barbier", "Le Goff", "Mercier", "Fournier", "Chevalier",
+          "Garnier", "Le Bihan", "Roussel"]
+
+[tongues.dutch]
+given = ["Jan", "Pieter", "Willem", "Claes", "Gillis", "Joos", "Lieven", "Boudewijn", "Arnoud", "Wouter",
+         "Hendrik", "Gheeraert"]
+family = ["de Smet", "Vos", "Claeys", "de Wilde", "Maes", "Peeters", "van Dam", "de Clerck", "Baert", "Coppens",
+          "de Backer", "Wouters"]
+
+[tongues.german]
+given = ["Hans", "Hinrik", "Claus", "Johann", "Albrecht", "Konrad", "Dietrich", "Gerd", "Lambert", "Tidemann",
+         "Hermann", "Bertram", "Godeke", "Volkmar"]
+family = ["Kock", "Vischer", "Schröder", "Wulf", "Brun", "Hagen", "Stoltenberg", "Pape", "Rike", "Witte",
+          "Moller", "Kruse", "Swarte", "Lange"]
+
+[tongues.norse]
+given = ["Olof", "Nils", "Erik", "Peder", "Knut", "Sten", "Bengt", "Magnus", "Holger", "Anders", "Jens",
+         "Ragnvald"]
+family = ["Jensen", "Olsson", "Eriksson", "Persson", "Bonde", "Brahe", "Nilsson", "Skak", "Galt", "Ulf",
+          "Knutsson", "Krabbe"]
+
+[tongues.iberian]
+given = ["Juan", "Pedro", "Diego", "Rodrigo", "Gonzalo", "Alfonso", "Fernão", "João", "Álvaro", "Martín",
+         "Lope", "Gil", "Vasco", "Nuno"]
+family = ["Díaz", "Pérez", "Gomes", "de Lugo", "Pinto", "Álvarez", "Coelho", "Ruiz", "de Sousa", "Vaz",
+          "Ortiz", "Cabral", "Medina", "Lopes"]
+
+[realms]
+mamluks = "arabic"
+rasulids = "arabic"
+dahlak = "arabic"
+suakin = "arabic"
+granada = "arabic"
+marinids = "arabic"
+england = "english"
+france = "french"
+brittany = "french"
+flanders = "dutch"
+hanse = "german"
+teutonic = "german"
+denmark = "norse"
+sweden = "norse"
+castile = "iberian"
+portugal = "iberian"

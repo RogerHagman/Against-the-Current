@@ -16,7 +16,8 @@ import north_art
 import port_art
 from market import GLUTTED, WANTED, WARES
 from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image, percent
-from sailing import AWNING, BOOKKEEPER, GOSSIP_PRICE, OFFICERS, SAILING_MASTER, STORES
+from officers import JOBS, SKILL_INFO
+from sailing import AWNING, GOSSIP_PRICE, STORES
 from rations_ui import easing
 from trades import TRADES
 from seas import NATION_OF
@@ -212,7 +213,7 @@ class PortScreen:
                             (button, None), f"{vessel.rig} rig", f"{vessel.price:,}"))
         rows.append(Row("lumber", "Lumber", [(262, "for repairs at sea", fonts["italic"], INK_SOFT)],
                         (Button(str(LUMBER_PRICE), voyage.hold.coins >= LUMBER_PRICE), None),
-                        f"{voyage.vessel.repair_lumber} per repair", str(voyage.lumber)))
+                        f"{voyage.repair_lumber} per repair", str(voyage.lumber)))
         cost = voyage.yard_repair_cost()
         rows.append(Row("hull", "Repair", [(262, "the yard makes her good", fonts["italic"], INK_SOFT)],
                         (Button(f"{cost:,}" if cost else "Sound", bool(cost) and voyage.hold.coins >= cost,
@@ -262,15 +263,29 @@ class PortScreen:
                  Button("Pay off", voyage.crew > 0, False)), "", crew),
             Row("water", "A round", [(262, "and the talk of other ports", fonts["italic"], INK_SOFT)],
                 (Button(str(GOSSIP_PRICE), voyage.hold.coins >= GOSSIP_PRICE), None), "", ""),
-            *[Row(icon, officer.capitalize(), [(262, does, fonts["italic"], INK_SOFT)],
-                  (Button(str(terms["fee"]), officer not in voyage.officers
-                          and len(voyage.officers) < vessel.officers and voyage.hold.coins >= terms["fee"]),
-                   Button("Pay off", officer in voyage.officers, False)),
-                  "", f"{len(voyage.officers)} / {vessel.officers} officers" if index == 0 else
-                  ("aboard" if officer in voyage.officers else ""))
-              for index, ((officer, (terms, _, _)), icon, does) in enumerate(zip(
-                  OFFICERS.items(), ("coins", "anchored"), ("reads every market's books", "reads the sky and the water")))],
+            *[self.officer_row(voyage, kind, person) for kind, person, _ in self.inn_people(voyage)],
         ]
+
+    @staticmethod
+    def inn_people(voyage):
+        """The inn's rows after the sailors and the round: your officers aboard, then those seeking a berth here,
+        as (kind, person, index among the inn's recruits), as many as the rows hold."""
+        aboard = [("aboard", officer, None) for officer in voyage.officers]
+        waiting = [("waiting", person, index) for index, person in voyage.recruits()]
+        return (aboard + waiting)[:ROWS - 2]
+
+    def officer_row(self, voyage, kind, person):
+        fonts = self.fonts
+        cells = [(262, f"{person.name}, level {person.overall}", fonts["italic"], INK if kind == "aboard" else INK_SOFT)]
+        job = person.job.capitalize()
+        if kind == "aboard":
+            return Row(JOBS[person.job]["icon"], job, cells, (None, Button("Pay off", True, False)),
+                       "", f"{person.wage} a day")
+        free = len(voyage.officers) < voyage.vessel.officers
+        taken = person.job != "cadet" and voyage.officer(person.job) is not None
+        return Row(JOBS[person.job]["icon"], job, cells,
+                   (Button(str(person.fee), free and not taken and voyage.hold.coins >= person.fee), None),
+                   f"then {person.wage} a day", "")
 
     def bank_rows(self, voyage, ventures):
         fonts = self.fonts
@@ -329,7 +344,7 @@ class PortScreen:
                 "chandler": ((70, "Stores"), (262, "For the crew"), (665, "Buy"), (861, "Room"), (1070, "Aboard")),
                 "shipwright": ((70, "Vessel"), (262, "Hold"), (452, "Crew"), (665, "Your cost"),
                                (1070, "Price")),
-                "inn": ((70, "Hands"), (262, "Tonight"), (665, "Hire"), (861, "Dismiss"), (1070, "Aboard")),
+                "inn": ((70, "Hands and officers"), (262, "Tonight"), (665, "Hire"), (861, "Dismiss"), (1070, "Aboard")),
                 "bank": ((70, "Account"), (262, "Terms, or news of the ship"), (665, "In / Buy"),
                          (861, "Out / Sell"), (1070, "Yours")),
                 "chancery": ((70, "Letters"), (262, "Covering"), (665, "Buy"), (1070, "Yours"))}[self.key]
@@ -353,13 +368,23 @@ class PortScreen:
             waiting = voyage.inns.get(port, 0)
             return [f"Sit, eat. {waiting} sailors are looking for a berth tonight." if waiting
                     else "The yard's quiet tonight; every sailor in town has found a berth.",
-                    f"Each signs for {SIGNING_FEE} coins and wants {SAILOR_WAGE} a day, paid at dawn."]
+                    f"Each signs for {SIGNING_FEE} coins and wants {SAILOR_WAGE} a day, paid at dawn.",
+                    self.officers_word(voyage)]
         if self.key == "chancery":
             return ["The clerks copy every letter that comes in from the courts of the world.",
                     f"For {NATION_RULES['report_price']} coins they'll read you how every realm's treasury "
                     "stands, what its customs take, and the latest news of it."]
         return ["The house keeps your account in every port of the sea.",
                 f"Shares pay out when a ship comes in. The house will lend you up to {voyage.credit_limit():,}."]
+
+    @staticmethod
+    def officers_word(voyage):
+        """What the innkeeper says of the officers seeking a berth."""
+        jobs = [person.job for _, person in voyage.recruits()]
+        if not jobs:
+            return "No officer seeks a berth here this week."
+        listed = ", ".join(f"a {job}" for job in jobs[:-1]) + (" and " if len(jobs) > 1 else "") + f"a {jobs[-1]}"
+        return f"Over by the fire, {listed} {'want' if len(jobs) > 1 else 'wants'} an officer's berth."
 
     def buy_round(self, voyage):
         """Stand a round, and keep what it was told to show in the inn: the talk is filed in the ledger's
@@ -413,7 +438,7 @@ class PortScreen:
                 vessel = offered[focus]
                 return f"{vessel.name}: {vessel.blurb} Stores for {vessel.stores} of each provision."
             if focus == len(offered):
-                return f"Repairs at sea take {voyage.vessel.repair_lumber} lumber in a {voyage.ship_name}."
+                return f"Repairs at sea take {voyage.repair_lumber} lumber in a {voyage.ship_name}."
             if focus == len(offered) + 1:
                 return "The yard's price rises with the damage and the size of the ship."
             if focus == len(offered) + 3:
@@ -435,14 +460,19 @@ class PortScreen:
                         f"Each four sailors eat and drink as much as you do.")
             if focus == 1:
                 return "A round loosens tongues: sailors tell what their home port is paying."
-            officer = list(OFFICERS)[focus - 2]
+            people = self.inn_people(voyage)
+            if focus - 2 >= len(people):
+                return ""
+            kind, person, _ = people[focus - 2]
+            skills = ", ".join(f"{SKILL_INFO[skill]['name']} {level}" for skill, level in person.strongest())
+            knows = f"{skills}." if skills else "No skill yet: a learner, who learns from all the work aboard."
+            if kind == "aboard":
+                return f"{person.name}, your {person.job}: {knows} Paid {person.wage} coins at dawn."
             if not voyage.vessel.officers:
-                return f"A {officer} wants an officer's berth, and a raft has none. Buy a ship first."
-            if officer == "sailing master":
-                return (f"A sailing master reads the sky {SAILING_MASTER['foresight']} hours before the weather turns, "
-                        f"and the water longer and with less strain. {SAILING_MASTER['wage']} coins a day, paid at dawn.")
-            return (f"A bookkeeper reads every market's books for you: base prices, rarity, price levels and how "
-                    f"each trade stands. {BOOKKEEPER['wage']} coins a day, paid at dawn.")
+                return f"{person.name} wants an officer's berth, and a raft has none. Buy a ship first."
+            if len(voyage.officers) >= voyage.vessel.officers:
+                return f"{person.name}, {person.job}: {knows} Your {voyage.ship_name} has no officer's berth free."
+            return f"{person.name}, {person.job}: {knows} Whoever knows a skill best aboard does that work."
         if key == "chancery":
             report = voyage.report
             if report is None:
@@ -493,8 +523,13 @@ class PortScreen:
             elif index == 1 and not which:
                 self.buy_round(voyage)
             elif index >= 2:
-                officer = list(OFFICERS)[index - 2]
-                (voyage.dismiss_officer if which else voyage.hire_officer)(officer)
+                people = self.inn_people(voyage)
+                if index - 2 < len(people):
+                    kind, person, recruit = people[index - 2]
+                    if kind == "aboard" and which:
+                        voyage.dismiss_officer(person)
+                    elif kind == "waiting" and not which:
+                        voyage.hire_officer(recruit)
         elif key == "chancery":
             if index == 0 and not which:
                 voyage.buy_report()
@@ -650,7 +685,7 @@ class PortScreen:
             pygame.draw.line(canvas, PARCHMENT_EDGE, (rect.x, rect.bottom + 5), (rect.right, rect.bottom + 5), 2)
             if row.icon:
                 canvas.blit(desk.icons[row.icon], desk.icons[row.icon].get_rect(midleft=(rect.x + 18, rect.centery)))
-            name_font = fonts["bold"] if fonts["bold"].size(row.name)[0] < 186 else fonts["small"]
+            name_font = fonts["bold"] if fonts["bold"].size(row.name)[0] < 172 else fonts["small"]
             text(canvas, name_font, row.name, (rect.x + 70, rect.centery), INK, "midleft")
             for offset, value, font, colour in row.cells:
                 text(canvas, font, value, (rect.x + offset, rect.centery), colour, "midleft")

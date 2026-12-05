@@ -8,7 +8,8 @@ import fortunes
 import save
 import trades
 from market import GOODS, RARITY, SPECIAL_KEYS, TERMS, WHERE_SOLD, Listing, base_price, rarity, sea_ports
-from sailing import BOOKKEEPER, Voyage, load_chart
+from officers import standard
+from sailing import Voyage, load_chart
 from tests.test_data import docked_at
 from tests.test_nations import Quiet
 from trades import RULES
@@ -179,7 +180,7 @@ class TheBookkeeper(unittest.TestCase):
         voyage = docked_at("Jeddah")
         self.assertIs(voyage.vessel, RAFT)
         voyage.hire_bookkeeper()
-        self.assertNotIn("bookkeeper", voyage.officers)
+        self.assertEqual(voyage.officers, [])
         self.assertIn("raft has none", voyage.notice)
 
     def test_a_bookkeeper_opens_every_market_s_books(self):
@@ -187,8 +188,8 @@ class TheBookkeeper(unittest.TestCase):
         voyage.buy_vessel(JALBA)
         coins = voyage.hold.coins
         voyage.hire_bookkeeper()
-        self.assertEqual(voyage.officers, ["bookkeeper"])
-        self.assertEqual(coins - voyage.hold.coins, BOOKKEEPER["fee"])
+        self.assertEqual([officer.job for officer in voyage.officers], ["bookkeeper"])
+        self.assertEqual(coins - voyage.hold.coins, standard("bookkeeper").fee)
         listing = voyage.markets["Jeddah"][SALT]
         book = voyage.reading("Jeddah", SALT, listing)
         self.assertEqual(book["base"], SALT.base_price)
@@ -199,7 +200,7 @@ class TheBookkeeper(unittest.TestCase):
         self.assertGreater(book["buy"], book["sell"])
         self.assertIsNone(voyage.reading("Jeddah", GOODS["food"], voyage.markets["Jeddah"][GOODS["food"]])["sell"])
         voyage.hire_bookkeeper()
-        self.assertEqual(voyage.officers, ["bookkeeper"])  # one is enough
+        self.assertEqual([officer.job for officer in voyage.officers], ["bookkeeper"])  # one is enough
 
     def test_he_is_paid_at_dawn_and_leaves_unpaid(self):
         voyage = docked_at("Jeddah", coins=200000)
@@ -208,7 +209,7 @@ class TheBookkeeper(unittest.TestCase):
         voyage.random = Quiet()
         coins = voyage.hold.coins
         voyage.new_day()
-        self.assertEqual(coins - voyage.hold.coins, BOOKKEEPER["wage"])
+        self.assertEqual(coins - voyage.hold.coins, standard("bookkeeper").wage)
         voyage.hold.coins = 0
         voyage.new_day()
         self.assertEqual(voyage.officers, [])
@@ -230,7 +231,7 @@ class Saved(unittest.TestCase):
         trades.move_trade(voyage.trades["Jeddah"], voyage.listings("Jeddah"), "foodstuffs", 0.3)
         voyage.buyer("Jeddah", SILK)  # a rare buyer
         restored = save.to_voyage(save.voyage(voyage))
-        self.assertEqual(restored.officers, ["bookkeeper"])
+        self.assertEqual(restored.officers, voyage.officers)
         self.assertEqual(restored.trades, voyage.trades)
         for product, listing in voyage.markets["Jeddah"].items():
             again = restored.markets["Jeddah"][product]

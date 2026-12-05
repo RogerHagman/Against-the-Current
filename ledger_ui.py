@@ -17,6 +17,10 @@ page keeps the ship's log across both pages, newest first, day by day: what befe
 page keeps the rest, each line tagged (news of towns and trades, your ventures, rumours, trade secrets),
 with a filter for each tag on the keys 1 to 5 or a click. On both, Up and Down step back and forward an
 entry, Page Up and Page Down a spread, Home back to the latest.
+
+The Crew page shows you and your officers (officers.py): on the left, each of the nine skills with your level
+and how near the next, and who aboard knows it best and so does that work; on the right, each officer with his
+job, level, wage and skills, and the berths still free.
 """
 import re
 
@@ -26,6 +30,7 @@ import ledger
 import ui
 from market import SUPPLIES
 from nations import NATIONS, percent
+from officers import FIGHTING, JOBS, SKILL_INFO, SKILLS, TOP
 from sailing import NEWS_TAGS
 from ui import (BRASS, BRASS_DARK, BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE,
                 PARCHMENT_SHADE, RUBRIC, WIND_BLUE, WOOD, WOOD_DARK, text)
@@ -35,7 +40,7 @@ PAD = 70  # a page's margin
 MOST_WARES, MOST_SHARES = 5, 3  # rows of each before the rest are summed in one, room allowing
 FEWEST_WARES = 2  # a crowded page sums the wares down to this many rows before it sums the shares
 ROW, NOTED, WARE_ROW = 52, 78, 44  # heights: a row, a row with a note under it, a ware's row
-PAGES = ("Assets", "Investments", "Log", "News")  # the ledger's tabs, in order
+PAGES = ("Assets", "Investments", "Crew", "Log", "News")  # the ledger's tabs, in order
 FILTERS = (None, "news", "ventures", "rumour", "secret")  # the News page's filters, on keys 1 to 5
 FILTER_NAMES = {None: "All", "news": "News", "ventures": "Ventures", "rumour": "Rumours", "secret": "Trade secrets"}
 TAG_COLOURS = {"news": INK, "ventures": GREEN_INK, "rumour": WIND_BLUE, "secret": RUBRIC}
@@ -244,6 +249,11 @@ class LedgerPanel:
             self.spots = []
             self.draw_investments(canvas, left, voyage, reckoning)
             self.draw_shares(canvas, right, voyage)
+            hint = "Tab turns the page   ·   L or Esc closes the ledger"
+        elif self.page == "Crew":
+            self.spots = []
+            self.draw_skills(canvas, left, voyage)
+            self.draw_officers(canvas, right, voyage)
             hint = "Tab turns the page   ·   L or Esc closes the ledger"
         else:
             self.spots = []
@@ -497,6 +507,90 @@ class LedgerPanel:
         text(canvas, fonts["market_title"], "In all", (L - 4, y))
         text(canvas, fonts["market_title"], f"{invested:,}", (R, y), GREEN_INK if invested >= 0 else RUBRIC,
              "topright")
+
+    def pips(self, canvas, x, centre, level, progress):
+        """A skill's level as TOP squares, those reached filled, the next one filled as far as it's come."""
+        size, gap = 26, 8
+        for step in range(TOP):
+            box = pygame.Rect(x + step * (size + gap), centre - size // 2, size, size)
+            if step < level:
+                pygame.draw.rect(canvas, INK, box)
+            elif step == level and progress > 0:
+                pygame.draw.rect(canvas, INK_FAINT, (box.x, box.y, round(size * progress), size))
+            pygame.draw.rect(canvas, INK if step < level else INK_SOFT, box, 2)
+        return x + TOP * (size + gap)
+
+    def draw_skills(self, canvas, page, voyage):
+        """You and the ship's skills: your level in each, and who aboard does that work."""
+        fonts = self.fonts
+        L, R = page.x + PAD, page.right - PAD
+        y = page.y + 56
+        captain = voyage.captain
+        text(canvas, fonts["heading"], f"The captain  ·  level {captain.overall}", (L, y), RUBRIC)
+        y += 36
+        text(canvas, fonts["market_title"], "You and the ship's skills", (L - 4, y))
+        y += 92
+        text(canvas, fonts["small"], "Skill", (L, y), INK_SOFT)
+        text(canvas, fonts["small"], "Yours", (L + 290, y), INK_SOFT)
+        text(canvas, fonts["small"], "Done by", (R, y), INK_SOFT, "topright")
+        y += 40
+        pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
+        y += 14
+        for skill in SKILLS:
+            info = SKILL_INFO[skill]
+            level = captain.level(skill)
+            middle = y + 18
+            text(canvas, fonts["bold"], info["name"], (L, middle), INK, "midleft")
+            self.pips(canvas, L + 290, middle, level, captain.progress(skill))
+            doer = voyage.doer(skill)
+            best = doer.level(skill)
+            if doer.captain:
+                who, colour = ("you" if best else "no one yet"), INK if best else INK_FAINT
+            else:
+                who, colour = f"{doer.name}, {best}", GREEN_INK
+            text(canvas, fonts["body"], who, (R, middle), colour, "midright")
+            text(canvas, fonts["small"], info["does"], (L, y + 40), INK_FAINT if skill in FIGHTING else INK_SOFT)
+            y += NOTED + 4
+        y += 6
+        text(canvas, fonts["italic"], "Skills grow by doing. Whoever knows one best does that work; you learn a",
+             (L, y), INK_SOFT)
+        text(canvas, fonts["italic"], "quarter of what an officer does, and a cadet learns from all of it.",
+             (L, y + 34), INK_SOFT)
+
+    def draw_officers(self, canvas, page, voyage):
+        """Your officers: each one's job, level, wage and skills, and the berths still free."""
+        fonts = self.fonts
+        L, R = page.x + PAD, page.right - PAD
+        y = page.y + 56
+        berths = voyage.vessel.officers
+        text(canvas, fonts["heading"], f"{len(voyage.officers)} of {berths} officers' berths filled" if berths
+             else f"A {voyage.ship_name} has no officers' berths", (L, y), RUBRIC)
+        y += 36
+        text(canvas, fonts["market_title"], "Your officers", (L - 4, y))
+        y += 92
+        pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
+        y += 18
+        for officer in voyage.officers:
+            icon = self.desk.icons[JOBS[officer.job]["icon"]]
+            canvas.blit(icon, icon.get_rect(midleft=(L, y + 22)))
+            text(canvas, fonts["bold"], officer.name, (L + 64, y + 22), INK, "midleft")
+            text(canvas, fonts["body"], f"Level {officer.overall}", (R, y + 22), INK, "midright")
+            text(canvas, fonts["italic"], f"Your {officer.job}, paid {officer.wage} a day", (L + 64, y + 62),
+                 INK_SOFT, "midleft")
+            held = officer.strongest()
+            words = "  ·  ".join(f"{SKILL_INFO[skill]['name']} {level}" for skill, level in held) or \
+                "No skill yet: he learns from all the work aboard"
+            text(canvas, fonts["small"], words, (L + 64, y + 100), INK if held else INK_FAINT, "midleft")
+            y += 140
+            pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
+            y += 18
+        for _ in range(berths - len(voyage.officers)):
+            text(canvas, fonts["italic"], "A berth free: sign on an officer at an inn.", (L, y + 22), INK_FAINT,
+                 "midleft")
+            y += 70
+        if not berths:
+            text(canvas, fonts["italic"], "Buy a ship at a shipwright to carry officers.", (L, y + 22), INK_FAINT,
+                 "midleft")
 
     def draw_shares(self, canvas, page, voyage):
         """Every ship you hold shares in, in any sea: one column with each ship's news while they fit, two
