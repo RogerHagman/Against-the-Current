@@ -7,6 +7,7 @@ from pygame import Vector2
 
 import audio
 import save
+import ship_fx
 import ships
 import shipyard
 import ui
@@ -95,7 +96,7 @@ class SeaView:
         return self.close
 
 
-def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, camera):
+def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, camera, fx=None):
     offset = camera.offset
     scene.blit(terrain, (0, 0), (offset, scene.get_size()))
     water.draw(scene, elapsed, voyage.position, voyage.water_read_time, offset)
@@ -108,8 +109,16 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
     for position, heading, art, way, phase, flag in sorted(vessels, key=lambda vessel: vessel[0].y):
         point = chart_point(position)
         if camera.visible(point, margin=120):
-            art.draw(scene, camera.to_view(point), heading, voyage.wind, elapsed, way, phase, flag)
+            draw_vessel(scene, camera.to_view(point), art, heading, voyage.wind, elapsed, way, phase, flag, fx)
     draw_port_labels(scene, voyage, fonts, camera)
+
+
+def draw_vessel(surface, point, art, heading, wind, elapsed, way, phase, flag, fx):
+    """One vessel; yours (phase 0) through ShipFx, with her trim and what is happening to her rig."""
+    if phase == 0 and fx is not None:
+        fx.draw(surface, point, art, heading, wind, elapsed, way, flag)
+    else:
+        art.draw(surface, point, heading, wind, elapsed, way, phase, flag)
 
 
 def draw_overview(canvas, rect, overview, voyage, traffic, fonts, camera):
@@ -248,6 +257,7 @@ def main(sea=None, autopilot=None, saving=None):
             resumed, sea = sea, sea.home
     desk = ui.Desk()
     sound = audio.Soundboard(save.folder() if saving else None)
+    fx = ship_fx.ShipFx()
     show_overview = False
     show_close = False
     fleet = Fleet()
@@ -438,6 +448,7 @@ def main(sea=None, autopilot=None, saving=None):
                               keys[pygame.K_UP] and steering, keys[pygame.K_DOWN] and steering)
                 paddling = bool(keys[pygame.K_UP] and steering and not voyage.vessel.sails)
                 sound.update(voyage, seconds, audio.Scene(port.key if port_open else None, paddling))
+                fx.update(voyage, seconds, fleet[voyage.vessel.key])
                 for traffic in traffics.values():
                     for notice in traffic.update(seconds, voyage.markets, voyage.account, voyage.crowns,
                                                   voyage):
@@ -465,10 +476,10 @@ def main(sea=None, autopilot=None, saving=None):
                 close_view.follow(voyage.position, close_view.view_size(scene), seconds)
                 desk.draw(canvas, voyage, log, port_open, fullscreen, close_view.bounds(scene), close=True,
                           hold_open=hold.open, ledger_open=book.open)
-                close_view.draw(scene, voyage, here.traffic, fleet, fonts, elapsed, seconds)
+                close_view.draw(scene, voyage, here.traffic, fleet, fonts, elapsed, seconds, fx)
             else:
                 desk.draw(canvas, voyage, log, port_open, fullscreen, here.camera.bounds(), hold_open=hold.open, ledger_open=book.open)
-                draw_chart(scene, here.terrain, here.water, voyage, here.traffic, fleet, fonts, elapsed, here.camera)
+                draw_chart(scene, here.terrain, here.water, voyage, here.traffic, fleet, fonts, elapsed, here.camera, fx)
             if show_overview and not port_open:
                 draw_overview(canvas, desk.chart_rect, here.overview, voyage, here.traffic, fonts, here.camera)
             if port_open:

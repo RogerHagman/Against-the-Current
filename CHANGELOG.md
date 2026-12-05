@@ -4,6 +4,26 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.19.0 — 2026-12-05: A living rig
+
+### Playing
+
+- **Your sails show their trim:** they shorten as the crew takes in each reef (a square sail's foot gathered up to the yard, a lateen's bundled toward it, a junk's battens lowered), and are furled on the yards at anchor and in port. A topsail is the first taken in.
+- **She heels:** the harder the wind presses her, the further she leans to leeward, up to 18 degrees, easing over as a gust builds.
+- **Straining and luffing:** overpressed and straining, her sail bellies hard and trembles, and she shudders. Pointed too close to the wind to draw, her sails shiver.
+- **A split sail** whirls away downwind in shreds.
+- **The mast going by the board:** the rig hangs a moment, then topples to leeward, toward you or away behind the hull, and strikes the water with a splash, leaving spars and torn cloth drifting astern.
+- **A dismasted ship looks it:** a splintered stump with a scrap of sail on a jury yard, until a new mast is stepped.
+- **Spray, splinters and the anchor:** pressed hard and moving well, she throws spray over her bow. A shore strike jolts her and throws splinters, and the anchor goes down with a splash.
+- Every other ship sails at full sail, as before.
+
+### Under the hood
+
+- **`ships.py`:** a `Trim` (spread, dismasted, strained, luffing, heel) that the rig builders read through `trimmed()`, so every vessel shows it without a recipe of its own; `furl()` and `jury_rig()`; masts are recorded on the model. `render()` takes a heel and a fall, and can draw the rig alone for the falling mast. `ShipArt` caches by trim too, keeps at most 400 images in other trims, and draws falling rigs with `falling()`.
+- **New `ship_fx.py`:** `trim_of()` reads the trim from the voyage; `ShipFx` watches the voyage frame by frame for a split, a lost mast, a shore strike and the anchor, and plays them.
+- **The chart and the close view** draw your ship through `ShipFx`.
+- **Tests:** new `tests/test_ship_fx.py`. 223 tests.
+
 ## 0.18.1 — 2026-12-05: A sail gives before the mast
 
 ### Playing

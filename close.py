@@ -538,7 +538,7 @@ class CloseView:
             if perf_counter() - start >= budget:
                 return
 
-    def draw(self, scene, voyage, traffic, fleet, fonts, elapsed, seconds=None):
+    def draw(self, scene, voyage, traffic, fleet, fonts, elapsed, seconds=None, fx=None):
         view = self.view_size(scene)
         if self.art is None or self.art.get_size() != view:
             self.art = pygame.Surface(view)
@@ -580,10 +580,10 @@ class CloseView:
                     art.fill(water["surf"], (at[0] + x, at[1] + y, 2, 1))
         pygame.transform.scale(art, self.big.get_size(), self.big)
         scene.blit(self.big, (0, 0))
-        self.draw_ships(scene, voyage, traffic, fleet, elapsed)
+        self.draw_ships(scene, voyage, traffic, fleet, elapsed, fx)
         self.draw_labels(scene, voyage, fonts)
 
-    def draw_ships(self, scene, voyage, traffic, fleet, elapsed):
+    def draw_ships(self, scene, voyage, traffic, fleet, elapsed, fx=None):
         layer = self.layer
         layer.fill((0, 0, 0, 0))
         vessels = [(ship.position, ship.heading, fleet[ship.vessel.key],
@@ -596,7 +596,10 @@ class CloseView:
             x, y = self.to_screen(Vector2(position) * CELL)
             point = (x / SHIP_SCALE, y / SHIP_SCALE)
             if bounds.collidepoint(point):
-                art.draw(layer, point, heading, voyage.wind, elapsed, way, phase, flag)
+                if phase == 0 and fx is not None:  # yours, with her trim and what is happening to her rig
+                    fx.draw(layer, point, art, heading, voyage.wind, elapsed, way, flag)
+                else:
+                    art.draw(layer, point, heading, voyage.wind, elapsed, way, phase, flag)
         scene.blit(pygame.transform.scale_by(layer, SHIP_SCALE), (0, 0))
 
     def draw_labels(self, scene, voyage, fonts):

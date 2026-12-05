@@ -14,7 +14,15 @@ enlarges it with nearest-neighbour scaling. Ships use a finer grid than the char
 Every vessel is drawn turned partway toward a side-on view, the way ship artists draw
 them, and each rig turns as one piece toward the viewer so a sail never shows edge-on.
 Images are cached by heading and by the wind's angle to the hull.
+
+The art also shows how her rig is set (a Trim): reefed or furled, heeling to leeward as the wind
+presses her, a sail bellying under strain or shivering head to wind, or a stump where the mast went
+by the board. The rig builders read the trim being drawn (trimmed()), so every vessel shows it
+without a recipe of its own. ship_fx.py keeps the player's trim and what happens to the rig.
 """
+from collections import deque
+from contextlib import contextmanager
+from dataclasses import dataclass
 from math import atan2, cos, degrees, pi, radians, sin
 
 import pygame
@@ -96,6 +104,43 @@ HAIR = (44, 30, 24)
 STANDING_LAYERS = ("floor", "cargo", "crew", "mast", "detail")
 
 
+# ---------------------------------------------------------------- the trim
+
+@dataclass(frozen=True)
+class Trim:
+    """How a vessel's rig is set, as her art shows it."""
+    spread: float = 1.0  # share of her sail set; 0 is furled on the yards
+    dismasted: bool = False  # a stump, with a scrap of sail on a jury yard
+    strained: bool = False  # overpressed and straining: the sail bellies hard and trembles
+    luffing: bool = False  # too near the wind to draw: the sail shivers
+    heel: int = 0  # degrees she leans to leeward
+
+
+FULL_SAIL = Trim()
+FURLED = Trim(spread=0.0)
+_drawing = [FULL_SAIL, 0]  # the trim and flutter frame the rig builders are drawing
+
+
+@contextmanager
+def trimmed(trim, frame=0):
+    """Build a model's rig as this trim sets it."""
+    before = _drawing[:]
+    _drawing[:] = [trim, frame]
+    try:
+        yield
+    finally:
+        _drawing[:] = before
+
+
+def roll(point, angle, axis_z=0.0):
+    """A point turned about the fore-and-aft line at height axis_z: positive angles lay her over to starboard."""
+    if not angle:
+        return point
+    turn = radians(angle)
+    y, z = point.y, point.z - axis_z
+    return Vector3(point.x, y * cos(turn) + z * sin(turn), axis_z - y * sin(turn) + z * cos(turn))
+
+
 # ---------------------------------------------------------------- the model
 
 class Rig:
@@ -121,6 +166,8 @@ class Model:
         self.rig = None
         # Hand-pixelled people: (foot point, pose, clothing ramp, headgear ramp or None).
         self.figures = []
+        # Each mast as (foot, head), in the order they were stepped.
+        self.masts = []
 
     def face(self, points, ramp, layer):
         rig = self.rig if layer in RIG_LAYERS else None
@@ -306,15 +353,27 @@ def bowsprit(model, root, length, lift=0.25):
 
 # ---------------------------------------------------------------- rigs
 
+def sail_fill(trim, frame):
+    """How full the cloth stands at each point of the sail, against its ordinary belly: a strained sail
+    bellies hard and trembles from frame to frame; a luffing one shivers in waves running aft."""
+    phase = 2 * pi * frame / FLUTTER_FRAMES
+    if trim.luffing:
+        return lambda u, v: 0.25 + 0.75 * sin(2 * pi * (u * 1.5 + v * 0.4) + phase)
+    if trim.strained:
+        return lambda u, v: 1.5 + 0.18 * sin(phase + v * 2)
+    return lambda u, v: 1.0
+
+
 def sail_grid(model, top_start, top_end, bottom_start, bottom_end, belly, cloth, columns=6, rows=7,
               strips="rows", battens=False):
     grid = [[None] * (columns + 1) for _ in range(rows + 1)]
+    fill = sail_fill(*_drawing)
     for row in range(rows + 1):
         v = row / rows
         for column in range(columns + 1):
             u = column / columns
             point = top_start.lerp(top_end, u).lerp(bottom_start.lerp(bottom_end, u), v)
-            grid[row][column] = point + belly * (4 * u * (1 - u)) * (0.35 + v * (1.3 - v))
+            grid[row][column] = point + belly * (4 * u * (1 - u)) * (0.35 + v * (1.3 - v)) * fill(u, v)
     for row in range(rows):
         for column in range(columns):
             # Alternate panels read as sewn cloths or woven strips of matting.
@@ -363,7 +422,41 @@ def swing_for(wind_angle):
 def mast(model, x, deck, height, rake=0.0, width=0.9):
     head = Vector3(x + height * rake, 0, height)
     model.face(((x, 0, deck), head, head + (width, 0, 0), (x + width, 0, deck)), "spar", "mast")
+    model.masts.append((Vector3(x, 0, deck), head))
     return head
+
+
+def furl(model, a, b, cloth, drop=1.6):
+    """Sail gathered up and lashed along a yard from a to b: a fat roll of cloth under the spar."""
+    down = Vector3(0, 0, drop)
+    model.face((a, b, b - down, a - down), f"{cloth}_seam", "yard")
+    # Gaskets: the ties that hold the roll, every few feet along it.
+    for step in range(1, 5):
+        tie = a.lerp(b, step / 5)
+        model.trims.append(((tie + Vector3(0, 0, 0.2), tie - down), RAMPS["rope"][0], model.rig))
+
+
+def jury_rig(model, x, deck, height, wind_angle, cloth):
+    """What is left when the mast has gone by the board: a splintered stump, and a scrap of sail on a
+    spar lashed to it. Returns (head, clew a, clew b, rig), as square_rig does."""
+    stump = deck + (height - deck) * 0.34
+    head = mast(model, x, deck, stump)
+    # The break: a jagged spike of the mast left standing.
+    model.face(((x, 0, stump), (x + 0.35, 0, stump + 2.2), (x + 0.6, 0, stump + 0.6), (x + 0.9, 0, stump)),
+               "spar", "mast")
+    brace = radians(brace_for(wind_angle))
+    across = Vector3(-sin(brace), cos(brace), 0)
+    facing = Vector3(cos(brace), sin(brace), 0)
+    model.rig = Rig((x, 0, deck), across)
+    half = max(2.0, (height - deck) * 0.13)
+    yard = Vector3(x + 0.6, 0, stump - 0.6)
+    foot = Vector3(x + 0.6, 0, deck + (stump - deck) * 0.3)
+    yard_a, yard_b = yard - across * half, yard + across * half
+    foot_a, foot_b = foot - across * half * 1.1, foot + across * half * 1.1
+    sail_grid(model, yard_a, yard_b, foot_a, foot_b, facing * half * 0.3, cloth, columns=3, rows=2)
+    model.face((yard_a, yard_b, yard_b + (0, 0, 0.7), yard_a + (0, 0, 0.7)), "spar", "yard")
+    rig, model.rig = model.rig, None
+    return head, foot_a, foot_b, rig
 
 
 def emblem_cross(model, centre, across, size, color=(176, 40, 30)):
@@ -384,18 +477,31 @@ def square_rig(model, x, deck, height, yard_z, foot_z, yard_half, foot_half, win
     topsail is (yard_z, foot_z, yard_half, foot_half) for a second, smaller sail above, set over a top
     (the fighting platform at the masthead). cross paints a red cross on the course.
     """
+    trim = _drawing[0]
+    if trim.dismasted:
+        return jury_rig(model, x, deck, height, wind_angle, cloth)
     brace = radians(brace_for(wind_angle))
     across = Vector3(-sin(brace), cos(brace), 0)  # along the yard
     facing = Vector3(cos(brace), sin(brace), 0)  # the way the wind pushes the sail
     model.rig = Rig((x, 0, deck), across)
     head = mast(model, x, deck, height)
     yard = Vector3(x + 0.6, 0, yard_z)
-    foot = Vector3(x + 0.6, 0, foot_z)
     yard_a, yard_b = yard - across * yard_half, yard + across * yard_half
+    # Reefed, the foot of the sail is gathered up toward the yard and tied in; furled, all of it.
+    spread = trim.spread
+    full_rows = rows or max(3, round((yard_z - foot_z) / 3))
+    foot_z = yard_z - (yard_z - foot_z) * max(spread, 0.08)
+    foot_half = yard_half + (foot_half - yard_half) * spread
+    foot = Vector3(x + 0.6, 0, foot_z)
     foot_a, foot_b = foot - across * foot_half, foot + across * foot_half
-    sail_grid(model, yard_a, yard_b, foot_a, foot_b, facing * foot_half * 0.3, cloth,
-              rows=rows or max(3, round((yard_z - foot_z) / 3)))
-    if cross:
+    if spread > 0:
+        sail_grid(model, yard_a, yard_b, foot_a, foot_b, facing * foot_half * 0.3, cloth,
+                  rows=max(2, round(full_rows * spread)))
+        if spread < 1:
+            furl(model, yard_a, yard_b, cloth, drop=1.0)
+    else:
+        furl(model, yard_a, yard_b, cloth)
+    if cross and spread >= 0.75:
         emblem_cross(model, yard.lerp(foot, 0.48) + facing * foot_half * 0.25, across, (yard_z - foot_z) * 0.26)
 
     def yard_spar(a, b, half):
@@ -408,9 +514,12 @@ def square_rig(model, x, deck, height, yard_z, foot_z, yard_half, foot_half, win
         top_yard, top_foot, top_half, top_foot_half = topsail
         model.box((x + 0.4, 0, top_foot - 2.2), (3.4, 3.4, 2.2), "spar", "mast")
         upper, lower = Vector3(x + 0.6, 0, top_yard), Vector3(x + 0.6, 0, top_foot)
-        sail_grid(model, upper - across * top_half, upper + across * top_half, lower - across * top_foot_half,
-                  lower + across * top_foot_half, facing * top_foot_half * 0.3, cloth, columns=4,
-                  rows=max(2, round((top_yard - top_foot) / 3)))
+        if spread > 0.5:  # the topsail is the first taken in
+            sail_grid(model, upper - across * top_half, upper + across * top_half, lower - across * top_foot_half,
+                      lower + across * top_foot_half, facing * top_foot_half * 0.3, cloth, columns=4,
+                      rows=max(2, round((top_yard - top_foot) / 3)))
+        else:
+            furl(model, upper - across * top_half, upper + across * top_half, cloth, drop=1.2)
         yard_spar(upper - across * top_half, upper + across * top_half, top_half)
     if flag:
         pennant(model, head, wind_angle, yard_half * 0.7)
@@ -421,7 +530,11 @@ def square_rig(model, x, deck, height, yard_z, foot_z, yard_half, foot_half, win
 def lateen_rig(model, x, deck, height, yard_length, wind_angle, cloth, rake=0.12, tack_drop=0.1, flag=True,
                cross=False):
     """A Mediterranean lateen: a long raked yard with a triangular sail, its tack down by the bow."""
+    trim = _drawing[0]
     swing = radians(swing_for(wind_angle))
+    if trim.dismasted:
+        head, _, clew, rig = jury_rig(model, x, deck, height, wind_angle, cloth)
+        return head, clew, 1 if swing >= 0 else -1, rig
     aft = Vector3(-cos(swing), sin(swing), 0)
     pitch = radians(30)
     head = mast(model, x, deck, height, rake)
@@ -436,9 +549,18 @@ def lateen_rig(model, x, deck, height, yard_length, wind_angle, cloth, rake=0.12
     leeward = 1 if swing >= 0 else -1
     normal = (peak - tack).cross(clew - tack).normalize()
     belly = normal * (1 if normal.y * leeward > 0 else -1) * yard_length * 0.07
-    # The yard is the sail's head; the foot runs from the tack aft to the clew.
-    sail_grid(model, tack, peak, tack, clew, belly, cloth, columns=7, rows=5, strips="columns")
-    if cross:
+    # The yard is the sail's head; the foot runs from the tack aft to the clew. Reefed, the foot is
+    # bundled up toward the yard; furled, the whole sail is lashed along it.
+    if trim.spread > 0:
+        clew = clew.lerp(tack.lerp(peak, 0.5), (1 - trim.spread) * 0.95)
+        sail_grid(model, tack, peak, tack, clew, belly, cloth, columns=7, rows=max(2, round(5 * trim.spread)),
+                  strips="columns")
+        if trim.spread < 1:
+            furl(model, tack, peak, cloth, drop=1.0)
+    else:
+        clew = tack.lerp(peak, 0.5) - Vector3(0, 0, 1.6)
+        furl(model, tack, peak, cloth)
+    if cross and trim.spread >= 0.75:
         centre = (tack + peak + clew) / 3 + belly * 0.8
         emblem_cross(model, centre, aft, (peak.z - clew.z) * 0.14)
     model.face((tack, peak, peak + (0, 0, 0.9), tack + (0, 0, 0.9)), "spar", "yard")
@@ -451,7 +573,11 @@ def lateen_rig(model, x, deck, height, yard_length, wind_angle, cloth, rake=0.12
 
 def lug_rig(model, x, deck, height, width, foot_z, wind_angle, cloth, battens=6, flag=True):
     """A Chinese battened lug sail: matting stiffened by bamboo battens, most of it abaft the mast."""
+    trim = _drawing[0]
     swing = radians(swing_for(wind_angle) * 0.8)
+    if trim.dismasted:
+        head, _, clew, rig = jury_rig(model, x, deck, height, wind_angle, cloth)
+        return head, clew, 1 if swing >= 0 else -1, rig
     aft = Vector3(-cos(swing), sin(swing), 0)
     head = mast(model, x, deck, height)
     model.rig = Rig((x, 0, deck), aft)
@@ -462,7 +588,16 @@ def lug_rig(model, x, deck, height, width, foot_z, wind_angle, cloth, battens=6,
     foot_aft = Vector3(x, 0, foot_z + 0.6) + aft * (after * 1.04)
     leeward = 1 if swing >= 0 else -1
     belly = Vector3(-aft.y, aft.x, 0) * leeward * width * 0.03
-    sail_grid(model, top_fore, top_aft, foot_fore, foot_aft, belly, cloth, columns=5, rows=battens, battens=True)
+    # A junk reefs by lowering her yard: the battened panels fold down on one another at the foot.
+    lowered = Vector3(0, 0, (top_fore.z - foot_fore.z) * (1 - max(trim.spread, 0.12)))
+    top_fore, top_aft = top_fore - lowered, top_aft - lowered
+    panels = max(1, round(battens * trim.spread)) if trim.spread > 0 else 0
+    folded = battens - panels
+    if panels:
+        sail_grid(model, top_fore, top_aft, foot_fore, foot_aft, belly, cloth, columns=5, rows=panels, battens=True)
+    for fold in range(folded):  # the stack of lowered battens
+        lift = Vector3(0, 0, 0.5 * fold)
+        model.trims.append(((foot_fore + lift, foot_aft + lift), RAMPS["spar"][0], model.rig))
     model.face((top_fore, top_aft, top_aft + (0, 0, 0.8), top_fore + (0, 0, 0.8)), "spar", "yard")
     if flag:
         pennant(model, head, wind_angle, width * 0.35)
@@ -567,15 +702,28 @@ def draw_figure(surfaces, foot, pose, body, headgear, mirror, hidden=None):
                     surface.set_at(spot, palette[key])
 
 
-def render(model, heading, frame=0):
+def render(model, heading, frame=0, heel=0.0, fall=0.0, rig_only=False):
+    """The model's image at this heading, and where its origin falls in it.
+
+    heel lays her over (degrees, positive to starboard). fall lays the masts and rig over further, about
+    the deck, as when the mast goes by the board; with rig_only, only the masts and rig are drawn, in an
+    image the same size as the whole ship's, to be laid over a dismasted hull."""
     turns = {}
 
     def turn_for(rig):
-        if rig is None:
+        if rig is None or fall:
             return None
         if rig not in turns:
             turns[rig] = rig_turn(rig, heading)
         return turns[rig]
+
+    deck = model.masts[0][0].z if model.masts else 0.0
+
+    def place(point, rigged=False, turn=None):
+        # The rig is laid over (falling) in her own frame, turned toward the viewer about its mast, and
+        # then the whole ship heels, so a turned rig stays on its mast.
+        world = face_viewer(to_world(roll(point, fall, deck) if rigged else point, heading), turn)
+        return to_world(roll(to_world(world, -heading), heel), heading) if heel else world
 
     axis = to_world(Vector3(1, 0, 0), heading)
     # The pennant's free end lifts and falls through a few frames, so flags flutter on the chart.
@@ -585,17 +733,16 @@ def render(model, heading, frame=0):
         turn = turn_for(rig)
         if layer == "pennant":
             points = [point + Vector3(0, 0, lift) for point, lift in zip(points, wave)]
-        faces.append(([face_viewer(to_world(point, heading), turn) for point in points], ramp, layer))
-    lines = [(face_viewer(to_world(start, heading), turn_for(rig)), to_world(end, heading))
-             for start, end, rig in model.lines]
+        rigged = layer in RIG_LAYERS or layer == "mast"
+        faces.append(([place(point, rigged, turn) for point in points], ramp, layer))
+    lines = [(place(start, turn=turn_for(rig)), place(end)) for start, end, rig in model.lines]
     facing = cos(radians(heading))  # how squarely the starboard side faces the viewer
-    marks = [([to_world(point, heading) for point in points], color)
+    marks = [([place(point) for point in points], color)
              for points, side, color in model.marks if side == 0 or side * facing > 0.15]
-    trims = [([face_viewer(to_world(point, heading), turn_for(rig)) for point in points], color)
-             for points, color, rig in model.trims]
+    trims = [([place(point, True, turn_for(rig)) for point in points], color) for points, color, rig in model.trims]
 
     every = [project(point) for points, _, _ in faces for point in points]
-    every += [project(to_world(foot, heading)) + Vector2(0, -10) for foot, *_ in model.figures]
+    every += [project(place(foot)) + Vector2(0, -10) for foot, *_ in model.figures]
     left = min(point.x for point in every) - 4
     top = min(point.y for point in every) - 4
     width = int(max(point.x for point in every) - left) + 6
@@ -617,6 +764,16 @@ def render(model, heading, frame=0):
             else:
                 pygame.draw.lines(surface, color, False, [project(point) + offset for point in points])
 
+    if rig_only:
+        for points, ramp, layer in sorted((face for face in faces if face[2] in RIG_LAYERS or face[2] == "mast"),
+                                          key=lambda face: depth(face[0])):
+            fill(points, shade(points, ramp, dither=layer == "sail"))
+        for points, color in trims:
+            stroke(points, color)
+        image = pygame.Surface((width, height), pygame.SRCALPHA)
+        image.blit(outlined(body, alternate, width, height), (0, 0))
+        return pygame.transform.scale(image, (width * PIXEL, height * PIXEL)), offset * PIXEL
+
     hull_faces = sorted((face for face in faces if face[2] == "hull"), key=lambda face: depth(face[0]))
     # Outboard fittings on the far side hide behind the hull; those on the near side hang in front of it.
     outboard = sorted((face for face in faces if face[2] == "outboard"), key=lambda face: depth(face[0]))
@@ -635,7 +792,7 @@ def render(model, heading, frame=0):
     # after the rig, in front of it, but still hidden where the near side of the hull covers them.
     in_front = []
     for foot, pose, clothing, headgear in model.figures:
-        world = to_world(foot, heading)
+        world = place(foot)
         if world.y > -1.0:
             in_front.append((depth([world]), world, pose, clothing, headgear))
         else:
@@ -668,14 +825,6 @@ def render(model, heading, frame=0):
     for _, world, pose, clothing, headgear in sorted(in_front, key=lambda entry: entry[0]):
         draw_figure((body, alternate), project(world) + offset, pose, clothing, headgear, mirror, hull_cover)
 
-    alternate.blit(checkerboard((width, height)), (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-    body.blit(alternate, (0, 0))
-
-    mask = pygame.mask.from_surface(body, 60)
-    ring = pygame.Mask((width, height))
-    for step in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        ring.draw(mask, step)
-    ring.erase(mask, (0, 0))
     sprite = pygame.Surface((width, height), pygame.SRCALPHA)
     if model.waterline:
         outline = [Vector3(p.x * 1.08, p.y * 1.25 + (0.6 if p.y else 0), 0) for p in model.waterline]
@@ -687,9 +836,22 @@ def render(model, heading, frame=0):
             spray = [project(to_world(Vector3(bow.x + 1.5 - step * 2.2, side * (0.8 + step * 1.3), 0), heading))
                      + offset for step in range(4)]
             pygame.draw.lines(sprite, SPRAY, False, spray)
-    sprite.blit(ring.to_surface(setcolor=OUTLINE, unsetcolor=(0, 0, 0, 0)), (0, 0))
-    sprite.blit(body, (0, 0))
+    sprite.blit(outlined(body, alternate, width, height), (0, 0))
     return pygame.transform.scale(sprite, (width * PIXEL, height * PIXEL)), offset * PIXEL
+
+
+def outlined(body, alternate, width, height):
+    """The two dithered paintings merged through a checkerboard, ringed with a dark outline (art pixels)."""
+    alternate.blit(checkerboard((width, height)), (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    body.blit(alternate, (0, 0))
+    mask = pygame.mask.from_surface(body, 60)
+    ring = pygame.Mask((width, height))
+    for step in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        ring.draw(mask, step)
+    ring.erase(mask, (0, 0))
+    image = ring.to_surface(setcolor=OUTLINE, unsetcolor=(0, 0, 0, 0))
+    image.blit(body, (0, 0))
+    return image
 
 
 def profile_heading(heading):
@@ -698,6 +860,23 @@ def profile_heading(heading):
     target = 0.0 if cos(radians(heading)) >= 0 else 180.0
     offset = (heading - target + 180) % 360 - 180
     return target + offset * (1 - PROFILE_PULL)
+
+
+def drawn_heading(heading):
+    """The heading a ship is actually drawn at: pulled toward profile, then snapped to a cached step."""
+    return round(profile_heading(heading) / 360 * HEADING_STEPS) % HEADING_STEPS * 360 / HEADING_STEPS
+
+
+def leeward(heading, wind):
+    """Which side is to leeward as the ship is drawn: 1 starboard, -1 port."""
+    if not wind.length_squared():
+        return 1
+    return 1 if sin(radians(degrees(atan2(wind.y, wind.x)) - drawn_heading(heading))) >= 0 else -1
+
+
+def screen_offset(point, heading):
+    """Where a point in a ship's own frame falls on screen, from where her origin is drawn."""
+    return project(to_world(Vector3(point), drawn_heading(heading))) * PIXEL
 
 
 WAKE_DOT = {}
@@ -720,6 +899,11 @@ RENDERS_PER_FRAME = 1
 renders_left = RENDERS_PER_FRAME
 
 
+# Your ship's images in trims other than full sail (reefed, heeling and so on) are kept up to this many,
+# the oldest let go first, so a long voyage through every trim doesn't fill memory. Falling rigs likewise.
+MOST_TRIMMED = 400
+MOST_FALLS = 48
+
 # The nearby images that may stand in for a missing one, nearest first.
 STAND_IN_STEPS = sorted(((dh, dw) for dh in range(-3, 4) for dw in range(-3, 4)), key=lambda d: abs(d[0]) + abs(d[1]))
 
@@ -738,33 +922,85 @@ class ShipArt:
         self.builder = builder
         self.cache = {}
         self.flown = {}  # images recoloured to a nation's pennant, by (plain image's id, nation key)
+        self.falls = {}  # the rig going by the board, by (heading, wind, trim, angle) steps
+        self.trims = {FULL_SAIL}  # every trim drawn so far, for stand-ins
+        self.trimmed = deque()  # the cache keys of images in other trims than full sail, oldest first
         shape = builder(0.0)
         self.stern = -min(point.x for point in shape.waterline) if shape.waterline else 8.0
         self.beam = max(abs(point.y) for point in shape.waterline) if shape.waterline else 4.0
+        self.bow = max(point.x for point in shape.waterline) if shape.waterline else 8.0
+        # Her tallest mast: where it is stepped, and how high it stands above the deck.
+        foot, head = max(shape.masts, key=lambda mast: mast[1].z) if shape.masts else (Vector3(), Vector3(0, 0, 12))
+        self.mast, self.mast_height = foot, head.z - foot.z
+        self.cloth = next((ramp for _, ramp, layer, _ in shape.faces if layer == "sail"), "sail").removesuffix("_seam")
 
-    def sprite(self, heading, wind, frame=0, flag=None):
-        """flag: a nation's key, to fly its colours at the masthead instead of the plain red pennant."""
+    def steps(self, heading, wind):
+        """The cached heading step, the heading drawn, and the wind's step off the bow."""
+        heading_step = round(profile_heading(heading) / 360 * HEADING_STEPS) % HEADING_STEPS
+        snapped = heading_step * 360 / HEADING_STEPS
+        relative = (degrees(atan2(wind.y, wind.x)) - snapped) if wind.length_squared() else 180.0
+        return heading_step, snapped, round(relative / 360 * WIND_STEPS) % WIND_STEPS
+
+    def build(self, wind_step, trim, frame):
+        with trimmed(trim, frame):
+            return self.builder(wind_step * 360 / WIND_STEPS)
+
+    @staticmethod
+    def heel(trim, wind_step):
+        """Her heel in degrees, to leeward of the wind's step off the bow."""
+        return trim.heel * (1 if sin(2 * pi * wind_step / WIND_STEPS) >= 0 else -1)
+
+    def sprite(self, heading, wind, frame=0, flag=None, trim=FULL_SAIL):
+        """flag: a nation's key, to fly its colours at the masthead instead of the plain red pennant.
+        trim: how her rig is set (FULL_SAIL for every ship but yours)."""
         if flag:
-            image, anchor = self.sprite(heading, wind, frame)
+            image, anchor = self.sprite(heading, wind, frame, trim=trim)
             key = id(image), flag
             if key not in self.flown:
                 self.flown[key] = self.colours(image, flag)
             return self.flown[key], anchor
-        heading = profile_heading(heading)
-        heading_step = round(heading / 360 * HEADING_STEPS) % HEADING_STEPS
-        snapped = heading_step * 360 / HEADING_STEPS
-        relative = (degrees(atan2(wind.y, wind.x)) - snapped) if wind.length_squared() else 180.0
-        wind_step = round(relative / 360 * WIND_STEPS) % WIND_STEPS
-        key = heading_step, wind_step, frame % FLUTTER_FRAMES
+        heading_step, snapped, wind_step = self.steps(heading, wind)
+        key = heading_step, wind_step, frame % FLUTTER_FRAMES, trim
         image = self.cache.get(key)
         if image is None:
             image = self.stand_in(key)
         if image is None:
             global renders_left
             renders_left -= 1
-            image = self.cache[key] = render(self.builder(wind_step * 360 / WIND_STEPS), snapped,
-                                             frame % FLUTTER_FRAMES)
+            self.trims.add(trim)
+            image = self.cache[key] = render(self.build(wind_step, trim, frame % FLUTTER_FRAMES), snapped,
+                                             frame % FLUTTER_FRAMES, heel=self.heel(trim, wind_step))
+            if trim != FULL_SAIL:
+                self.trimmed.append(key)
+                while len(self.trimmed) > MOST_TRIMMED:
+                    self.forget(self.trimmed.popleft())
         return image
+
+    def forget(self, key):
+        """Let a cached image go, with its recolourings (keyed by the image's id, which may be reused)."""
+        image = self.cache.pop(key, None)
+        if image is not None:
+            for flown in [flown for flown in self.flown if flown[0] == id(image[0])]:
+                del self.flown[flown]
+
+    def falling(self, heading, wind, trim, angle):
+        """Her masts and rig alone, laid over angle degrees to leeward about the deck, as the mast goes by
+        the board: drawn at once whatever the frame's budget, since it is wanted only for a moment."""
+        heading_step, snapped, wind_step = self.steps(heading, wind)
+        key = heading_step, wind_step, trim, angle
+        if key not in self.falls:
+            if len(self.falls) >= MOST_FALLS:
+                self.falls.clear()
+            lean = self.heel(trim, wind_step)
+            side = 1 if lean > 0 or (not lean and sin(2 * pi * wind_step / WIND_STEPS) >= 0) else -1
+            self.falls[key] = render(self.build(wind_step, trim, 0), snapped, heel=lean, fall=angle * side,
+                                     rig_only=True)
+        return self.falls[key]
+
+    @staticmethod
+    def bob(elapsed, phase):
+        """The rise and fall on the swell, in whole art pixels so the hull stays crisp."""
+        return round(sin(elapsed * 1.7 + phase * 2.3)) * PIXEL
 
     @staticmethod
     def colours(image, flag):
@@ -784,13 +1020,15 @@ class ShipArt:
         budget left, or nothing near enough."""
         if renders_left > 0:
             return None
-        heading_step, wind_step, frame = key
-        # Turning moves both steps at once, since the wind is reckoned from the bow.
-        for dh, dw in STAND_IN_STEPS:
-            near = (heading_step + dh) % HEADING_STEPS, (wind_step + dw) % WIND_STEPS
-            for other in range(FLUTTER_FRAMES):
-                if (*near, other) in self.cache:
-                    return self.cache[(*near, other)]
+        heading_step, wind_step, frame, trim = key
+        # The same trim first, then any other drawn: a sail being reefed may show its last setting a moment.
+        for shown in [trim] + [other for other in self.trims if other != trim]:
+            # Turning moves both steps at once, since the wind is reckoned from the bow.
+            for dh, dw in STAND_IN_STEPS:
+                near = (heading_step + dh) % HEADING_STEPS, (wind_step + dw) % WIND_STEPS
+                for other in range(FLUTTER_FRAMES):
+                    if (*near, other, shown) in self.cache:
+                        return self.cache[(*near, other, shown)]
         return None
 
     def draw_wake(self, surface, point, heading, way, elapsed):
@@ -820,13 +1058,15 @@ class ShipArt:
             if (step + int(elapsed * 8)) % 3:
                 dab(Vector2(point) + (back * distance + across * ((step * 7) % 3 - 1)) * PIXEL, int(alpha * 0.7))
 
-    def draw(self, surface, point, heading, wind, elapsed=0.0, way=0.0, phase=0.0, flag=None):
+    def draw(self, surface, point, heading, wind, elapsed=0.0, way=0.0, phase=0.0, flag=None, trim=FULL_SAIL,
+             shake=0):
         """way is how hard the vessel is moving, 0 at rest to 1 at a good clip; phase keeps ships out of step;
-        flag, a nation's key, colours the pennant."""
+        flag, a nation's key, colours the pennant; trim, how her rig is set; shake, screen pixels she is
+        jolted sideways this frame."""
         if way > 0.04:
             self.draw_wake(surface, point, heading, min(1.0, way), elapsed)
-        frame = int(elapsed * 5 + phase * 7) % FLUTTER_FRAMES
-        image, anchor = self.sprite(heading, wind, frame, flag)
-        # A slow rise and fall on the swell, in whole art pixels so the hull stays crisp.
-        bob = round(sin(elapsed * 1.7 + phase * 2.3)) * PIXEL
-        surface.blit(image, (round(point[0] - anchor.x), round(point[1] - anchor.y) + bob))
+        # A shivering or straining sail flaps quicker than a pennant streams.
+        rate = 11 if trim.luffing or trim.strained else 5
+        frame = int(elapsed * rate + phase * 7) % FLUTTER_FRAMES
+        image, anchor = self.sprite(heading, wind, frame, flag, trim)
+        surface.blit(image, (round(point[0] - anchor.x) + shake, round(point[1] - anchor.y) + self.bob(elapsed, phase)))
