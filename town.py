@@ -28,7 +28,7 @@ SHADOW = (0, 0, 0, 70)
 
 # What a player sees named over each building in the close view.
 AMENITY_LABELS = {"market": "Market", "chandler": "Chandler", "shipwright": "Shipyard", "bank": "Counting house",
-                  "inn": "Inn", "chancery": "Chancery"}
+                  "inn": "Inn", "chancery": "Chancery", "guildhall": "Guildhall"}
 STYLES = {
     # Ground, paving, stone, plaster, timber, roof tiles, awnings, and the colour of the town's signs.
     "levant": {"ground": (214, 194, 152), "paving": (226, 212, 178), "stone": (232, 224, 204),
@@ -107,6 +107,7 @@ ICONS = {
     "ship": ("..#..", "..##.", "..#..", "#####", ".###."),
     "key": (".##..", "#..#.", ".##..", "..#..", "..###"),
     "anchor": ("..#..", ".###.", "..#..", "#.#.#", ".###."),
+    "scroll": ("####.", "#ooo#", "#####", "#ooo#", ".####"),
 }
 
 
@@ -381,6 +382,69 @@ def inn(surface, b, ox, oy):
     for bx in (x + 5, x + 8):
         pygame.draw.ellipse(surface, (118, 82, 48), (bx, y - 3, 3, 4))
     sign(surface, x - 9 if b.style == "north" else x - 10, y - 9, "tankard", style["sign"], side=-1)
+
+
+def notice_board(surface, x, y):
+    """A board of posted jobs on two posts by a door, papers pinned to it."""
+    pygame.draw.line(surface, INK, (x, y - 1), (x, y - 7))
+    pygame.draw.line(surface, INK, (x + 6, y - 1), (x + 6, y - 7))
+    outline_rect(surface, (110, 74, 46), (x - 1, y - 9, 9, 6))
+    for px, py in ((x, y - 8), (x + 3, y - 8), (x + 5, y - 7)):
+        surface.fill((240, 228, 196), (px, py, 2, 3))
+
+
+def guildhall(surface, b, ox, oy):
+    """The guildhall, where merchants, guilds and the crown post their jobs. In the north, a timbered hall over
+    an open stone arcade with a bell turret on its ridge; in the Levant, the wakala, a merchants' block with a
+    great arched gate and a latticed balcony over it; in Iberia, a whitewashed hall over an arcade with a
+    bell-cote. Each has a board of notices by its door and a scroll on its sign."""
+    x, y = round(b.x - ox), round(b.y - oy)
+    style = STYLES[b.style]
+    dark = (54, 38, 30)
+    ground_shadow(surface, x, y, 24)
+    if b.style == "north":
+        left, w = x - 11, 22
+        outline_rect(surface, style["stone"], (left, y - 6, w, 7))  # the arcade, open on the street
+        for ax in range(left + 2, left + w - 3, 5):
+            pygame.draw.ellipse(surface, dark, (ax, y - 5, 4, 5))
+            surface.fill(dark, (ax, y - 2, 4, 2))
+        outline_rect(surface, (214, 200, 168), (left - 1, y - 13, w + 2, 7))  # the jettied hall above
+        for tx in range(left + 1, left + w + 1, 3):
+            pygame.draw.line(surface, style["timber"], (tx, y - 12), (tx, y - 8))
+        pygame.draw.line(surface, style["timber"], (left, y - 10), (left + w, y - 10))
+        window_row(surface, left + 2, left + w - 1, y - 12, (230, 190, 100), step=6)
+        poly(surface, style["roof"], ((left - 2, y - 13), (left + w + 1, y - 13), (left + w - 4, y - 22),
+                                      (left + 3, y - 22)))
+        outline_rect(surface, (214, 200, 168), (x - 2, y - 26, 4, 5))  # the bell turret
+        poly(surface, style["roof"], ((x - 3, y - 26), (x + 2, y - 26), (x, y - 30)))
+        surface.fill(dark, (x - 1, y - 25, 2, 2))
+    elif b.style == "levant":
+        left, w, h = x - 12, 24, 15
+        outline_rect(surface, style["stone"], (left, y - h, w, h + 1))
+        for row in range(y - h + 4, y, 4):
+            pygame.draw.line(surface, shade(style["stone"], -0.08), (left + 1, row), (left + w - 2, row))
+        pygame.draw.ellipse(surface, dark, (x - 3, y - 9, 7, 8))  # the great gate
+        surface.fill(dark, (x - 3, y - 4, 7, 4))
+        outline_rect(surface, style["timber"], (x - 4, y - 14, 9, 4))  # the latticed balcony over it
+        for lx in range(x - 3, x + 4, 2):
+            surface.set_at((lx, y - 12), shade(style["timber"], 0.4))
+        for wx in (left + 3, left + 7, left + w - 9, left + w - 5):  # small arched windows
+            pygame.draw.ellipse(surface, dark, (wx, y - h + 3, 2, 3))
+        for cx in range(left, left + w, 3):  # the parapet
+            surface.fill(style["stone"], (cx, y - h - 2, 2, 2))
+    else:
+        left, w = x - 11, 22
+        outline_rect(surface, style["stone"], (left, y - 12, w, 13))
+        for ax in range(left + 2, left + w - 3, 5):  # the arcade
+            pygame.draw.ellipse(surface, dark, (ax, y - 6, 4, 6))
+            surface.fill(dark, (ax, y - 3, 4, 3))
+        window_row(surface, left + 3, left + w - 2, y - 10, step=5)
+        outline_rect(surface, style["roof"], (left - 1, y - 15, w + 2, 4))
+        outline_rect(surface, style["stone"], (x - 3, y - 21, 6, 6))  # the bell-cote
+        pygame.draw.ellipse(surface, dark, (x - 1, y - 20, 3, 4))
+        surface.fill((200, 160, 70), (x - 1, y - 18, 2, 2))
+    notice_board(surface, left + w + 2, y)
+    sign(surface, left, y - 10 if b.style != "levant" else y - 12, "scroll", style["sign"], side=-1)
 
 
 # ---------------------------------------------------------------- landmarks
@@ -663,7 +727,7 @@ def fishery(surface, b, ox, oy):
 BUILDINGS = {
     "lot": (lot, 18), "pier": (pier, 120), "house": (house, 12),
     "market": (market, 18), "shipyard": (shipyard, 34), "bank": (counting_house, 14), "inn": (inn, 16),
-    "chancery": (chancery, 24), "chandler": (chandler, 16),
+    "chancery": (chancery, 24), "chandler": (chandler, 16), "guildhall": (guildhall, 30),
     "church": (church, 22), "mosque": (mosque, 22), "crane": (crane, 22), "castle": (castle, 22),
     "windmill": (windmill, 18), "sheepfold": (sheepfold, 16), "salt_pans": (salt_pans, 16),
     "lumber_camp": (lumber_camp, 16), "mine": (mine, 16), "quarry": (quarry, 16), "vineyard": (vineyard, 16),
@@ -796,6 +860,10 @@ def lay_out(chart, sea, port, prosperity=None, invested=()):
         tile = take() or None
         if tile:
             place("inn", tile, "Funduq" if style == "levant" else AMENITY_LABELS["inn"])
+    if "market" in info.amenities:  # every port with a market has a guildhall, the wakala in the Levant
+        tile = take(coast=False) or take()
+        if tile:
+            place("guildhall", tile, "Wakala" if style == "levant" else AMENITY_LABELS["guildhall"])
     if "chancery" in info.amenities:
         from nations import NATIONS
         tile = take(coast=False) or take()
