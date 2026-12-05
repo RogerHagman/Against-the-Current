@@ -1116,10 +1116,11 @@ class Voyage:
             self.notice = "The rig groans and the yard bends. Shorten sail, or something will give!"
         if self.strain < 100:
             return
+        # Below a gale the sail is the weak link, and gives before the mast does, however hard she's pressed.
         self.strain = 0.0
-        if strength >= GALE or pressure >= SAIL["breaking_press"]:
+        self.sail, self.spread = 0, min(self.spread, SAIL_SPREAD[0])  # what's left aloft, or the spare, close-reefed
+        if strength >= GALE:
             self.dismasted = True
-            self.sail, self.spread = 0, min(self.spread, SAIL_SPREAD[0])
             self.hull = max(0, self.hull - SAIL["mast_hull"])
             if self.failed:
                 self.finish(f"The {self.ship_name}'s mast went by the board and tore her open.")
@@ -1127,7 +1128,6 @@ class Voyage:
             self.notice = (f"The mast goes by the board! You rig a scrap of sail on the stump. R steps a new mast "
                            f"({self.mast_lumber} lumber), or any shipwright fits one.")
         else:
-            self.sail = 0
             self.fatigue = min(MAX_FATIGUE, self.fatigue + SAIL["split_fatigue"])
             self.notice = "A sail splits with a crack like a gun! The crew bends on a spare, close-reefed."
 

@@ -115,8 +115,8 @@ storms = 0.02
 #
 # Below a press of 1 all is well. Above it she is overpressed: she heels, sags off to leeward and
 # goes slower than she would reefed, and fighting her tires the crew. Past strain_from the rig is
-# straining, and when the strain fills, something gives: in a gale or worse, or far overpressed, the
-# mast; otherwise a sail splits.
+# straining, and when the strain fills, something gives: in a gale or worse, the mast; below a gale,
+# however hard she's pressed, a sail splits, and the crew bends on a spare close-reefed at once.
 #
 # With the defaults and a full crew, a cog (carries 1.25) is happy at full sail close-hauled up to a
 # moderate breeze; wants a reef in a fresh breeze, two in a strong one, close-reefed in a gale; and
@@ -128,7 +128,6 @@ strain_from = 1.25        # the rig strains above this press...
 strain_rate = 40.0        # ...gaining this much strain an hour per point of press above it. At 100,
                           # something gives.
 strain_ease = 15.0        # strain eases this much an hour once she is no longer overpressed
-breaking_press = 2.5      # this far overpressed, the mast goes whatever the weather
 warn_hours = 12          # the log warns of too much sail at most once in this many hours
 split_fatigue = 10        # fatigue from bending on a fresh sail after one splits
 mast_hull = 15            # hull damage when the mast goes by the board
