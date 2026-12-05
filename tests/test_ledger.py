@@ -259,6 +259,70 @@ class TheBook(unittest.TestCase):
         self.assertEqual(len(drawn), 4)  # frames 4 to 7: open until Esc
 
 
+def in_every_sea():
+    """Docked at Jeddah with the merchant ships of every sea to buy into, as after reaching them all."""
+    from sailing import chart_for
+    from seas import SEAS
+    voyage = docked_at("Jeddah", coins=200000)
+    voyage.ventures[:] = [ship.venture for sea in SEAS for ship in PortTraffic(chart_for(sea), Random(1)).ships]
+    return voyage
+
+
+class Investments(unittest.TestCase):
+    def setUp(self):
+        pygame.font.init()
+
+    def test_holdings_go_sea_by_sea_the_most_valuable_first(self):
+        voyage = in_every_sea()
+        baltic = [venture for venture in voyage.ventures if ledger.SEA_OF[venture.name].key == "baltic"]
+        red = [venture for venture in voyage.ventures if ledger.SEA_OF[venture.name].key == "red_sea"]
+        voyage.account.shares.update({baltic[0].name: 2, baltic[1].name: 5, red[2].name: 1})
+        names = [holding.venture.name for holding in ledger.holdings(voyage)]
+        self.assertEqual(names, [red[2].name, baltic[1].name, baltic[0].name])
+        seas = {sea.key: (ships, held) for sea, ships, held, _ in ledger.by_sea(voyage)}
+        self.assertEqual(seas["baltic"], (6, 2))
+        self.assertEqual(seas["iberia"], (6, 0))
+
+    def test_tab_turns_the_page_and_a_tab_s_click_opens_it(self):
+        voyage = with_cargo(skilled=True)
+        book = LedgerPanel(ui.Desk())
+        book.toggle()
+        book.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB), voyage)
+        self.assertEqual(book.page, "Investments")
+        book.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_UP), voyage)
+        self.assertIsNone(book.chosen)  # the marks are on the Assets page
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        book.draw(canvas, voyage, (0, 0))
+        assets = next(tab for tab, page in book.tabs if page == "Assets")
+        book.handle_click(assets.center)  # above the book, but a tab: it stays open
+        self.assertTrue(book.open)
+        self.assertEqual(book.page, "Assets")
+
+    def test_every_share_held_in_the_world_is_listed(self):
+        voyage = in_every_sea()
+        for venture in voyage.ventures:
+            voyage.account.shares[venture.name] = 1
+        book = LedgerPanel(ui.Desk())
+        book.page = "Investments"
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        drawn = []
+        real = ui.text
+
+        def spy(surface, font, value, *rest, **named):
+            drawn.append(value)
+            return real(surface, font, value, *rest, **named)
+
+        import ledger_ui
+        ledger_ui.text = spy
+        try:
+            book.draw(canvas, voyage, (0, 0))
+        finally:
+            ledger_ui.text = real
+        self.assertEqual(len(ledger.holdings(voyage)), 30)
+        for venture in voyage.ventures:
+            self.assertIn(venture.name, drawn)
+
+
 class TheFooterFits(unittest.TestCase):
     def test_crowded_keys_go_short_one_word_at_a_time(self):
         pygame.font.init()

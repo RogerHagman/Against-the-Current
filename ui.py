@@ -745,7 +745,7 @@ class Desk:
         if voyage.failed:
             keys = (("Enter", "Set out again"), ("F9", "Last save"), ("Esc", "Quit"))
         elif ledger_open:
-            keys = (("Up / Down", "Choose a mark"), ("L / Esc", "Close"))
+            keys = (("Up / Down", "Choose a mark"), ("Tab", "Turn the page"), ("L / Esc", "Close"))
         elif hold_open:
             keys = (("Up / Down", "Choose"), ("S", "Sell one"), ("Shift S", "Sell all"), ("H / Esc", "Close"))
             if not voyage.docked:

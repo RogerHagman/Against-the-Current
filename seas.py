@@ -57,7 +57,8 @@ class Sea:
     bounds: tuple  # west, south, east and north edges of the chart, in degrees
     ports: tuple
     currents: tuple  # centre, direction, length, width and peak speed of each local flow, in tiles
-    merchants: tuple  # name, owner, vessel, speed and bales lifted of each trading ship
+    merchants: tuple  # name, owner, vessel, speed and bales lifted of each trading ship; each sets out
+    # from the sea's ports in turn (the first from the first port), so six ships in five ports share one
     opening: str  # the first notice of a voyage
     labels: tuple  # longitude, latitude, text and style of each name written on the chart
     water: dict  # the painted sea: deep bands, shoal flats, flat detail, surf and beach colours
@@ -156,6 +157,9 @@ RED_SEA = Sea(
         ("Mubaraka", "a Jeddah pilgrim broker", JALBA, 2.7, 14),
         ("Fath al-Khayr", "the Karimi house of Ibn Kuwayk", MARKAB, 2.4, 24),
         ("Nasim", "a Suakin fishing family", SUNBUQ, 3.1, 8),
+        ("Salama", "a Quseir grain merchant", JALBA, 2.8, 12),
+        ("Fayruz", "an Aden pepper broker", SUNBUQ, 3.0, 10),
+        ("Yaqut", "the Karimi house of al-Kharrubi", MARKAB, 2.5, 22),
     ),
     opening="Raise anchor with Space. Jeddah is to the east.",
     labels=(
@@ -216,6 +220,9 @@ NARROW_SEAS = Sea(
         ("Sankt Jürgen", "a Lübeck Hanse merchant", COG, 2.6, 14),
         ("Christopher", "the London wool staplers", HULK, 2.3, 24),
         ("La Nicolas", "a Harfleur salt dealer", BALINGER, 3.0, 8),
+        ("Margaret", "a Calais Staple merchant", COG, 2.5, 16),
+        ("Saint-Jacques", "a Rouen wine merchant", COG, 2.6, 13),
+        ("Sankt Marien", "a Bremen grain shipper", HULK, 2.3, 22),
     ),
     opening="Raise anchor with Space. London lies up the Thames to the west.",
     labels=(
@@ -279,6 +286,9 @@ BALTIC = Sea(
         ("Marienknecht", "a Danzig grain shipper", COG, 2.6, 14),
         ("Sankt Peter", "the Gotland company at Visby", HULK, 2.3, 24),
         ("Snäckan", "a Stockholm iron dealer", BALINGER, 3.0, 8),
+        ("Sankt Georg", "the Teutonic Order's trading office", COG, 2.5, 16),
+        ("Sankt Nikolaus", "a Riga fur and wax trader", COG, 2.6, 14),
+        ("Sankt Erik", "a Stockholm butter and hide merchant", BALINGER, 2.9, 9),
     ),
     opening="Raise anchor with Space. Lübeck lies up the Trave to the south-west.",
     labels=(
@@ -336,6 +346,9 @@ BISCAY = Sea(
         ("La Margarete", "the Bordeaux wine fleet", COG, 2.6, 14),
         ("Sainte-Anne", "a Nantes salt dealer", BALINGER, 3.0, 8),
         ("San Juan", "a Bilbao iron shipper", COG, 2.5, 16),
+        ("Sainte-Marie", "a Bayonne shipowner", COG, 2.6, 15),
+        ("Santa María", "a Bermeo fishing family", BALINGER, 3.0, 8),
+        ("Santiago", "a Coruña pilgrim shipper", COG, 2.5, 14),
     ),
     opening="Raise anchor with Space. Nantes is up the Loire to the east.",
     labels=(
@@ -387,6 +400,9 @@ IBERIA = Sea(
         ("Santa Clara", "a Genoese house at Seville", NEF, 2.3, 22),
         ("São Vicente", "a Lisbon shipper", CARAVEL, 3.1, 9),
         ("al-Mubāraka", "a Málaga silk merchant", CARAVEL, 3.0, 9),
+        ("al-Zahra", "a Ceuta coral merchant", CARAVEL, 3.0, 9),
+        ("Santa Eulàlia", "a Barcelona cloth house", NEF, 2.4, 20),
+        ("San Ginés", "a Murcian wool merchant", CARAVEL, 3.1, 10),
     ),
     opening="Raise anchor with Space. Lagos is just to the north-west.",
     labels=(

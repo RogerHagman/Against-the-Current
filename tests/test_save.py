@@ -72,6 +72,16 @@ class Codecs(unittest.TestCase):
         for venture, ship_venture in zip(saved.voyage.ventures, ships):
             self.assertIs(venture, ship_venture)  # a dividend paid to the ship reaches your account
 
+    def test_a_save_from_before_the_new_ships_sets_them_sailing(self):
+        voyage, traffics = well_under_way()
+        data = save.snapshot(voyage, NARROW_SEAS, traffics)
+        for state in data["traffic"].values():
+            del state["ships"][3:]  # as saved when each sea had three ships
+        saved = save.restore(data)
+        for traffic in saved.traffics.values():
+            self.assertEqual(len(traffic.ships), 6)
+        self.assertEqual(len(saved.voyage.ventures), 6 * len(saved.traffics))
+
     def test_a_loaded_voyage_sails_on_as_the_original_would_have(self):
         voyage, traffics = well_under_way()
         saved = save.restore(json.loads(json.dumps(save.snapshot(voyage, NARROW_SEAS, traffics))))

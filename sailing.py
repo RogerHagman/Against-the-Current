@@ -1226,11 +1226,10 @@ class PortTraffic:
             route = port_route(chart, origin, destination)
             self.routes[origin, destination] = route[1:]
             self.routes[destination, origin] = route[-2::-1]
-        self.ships = [
-            MerchantShip(port, speed, index * 2.5 + self.random.uniform(0.5, 2.4), Venture(name, owner), vessel,
-                         capacity)
-            for index, (port, (name, owner, vessel, speed, capacity))
-            in enumerate(zip(self.ports, chart.sea.merchants))
+        self.ships = [  # each sets out from the next port in turn, the sea's first port again after its last
+            MerchantShip(self.ports[index % len(self.ports)], speed, index * 2.5 + self.random.uniform(0.5, 2.4),
+                         Venture(name, owner), vessel, capacity)
+            for index, (name, owner, vessel, speed, capacity) in enumerate(chart.sea.merchants)
         ]
 
     @property

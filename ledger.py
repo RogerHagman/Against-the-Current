@@ -20,9 +20,11 @@ import trades
 from bank import DEPOSIT_RATE, LOAN_RATE
 from gamedata import ECONOMY
 from market import SUPPLIES, rare_listing
+from seas import SEAS
 from vessels import SAILOR_WAGE, trade_in
 
 RULES = ECONOMY["ledger"]
+SEA_OF = {merchant[0]: sea for sea in SEAS for merchant in sea.merchants}  # each merchant ship's sea, by name
 BOOKKEEPER_WAGE = ECONOMY["skills"]["bookkeeper"]["wage"]
 
 
@@ -106,6 +108,38 @@ def reckon(voyage):
               for venture in voyage.ventures if (held := account.held(venture))]
     return Reckoning(hold.coins, wares, market, trade_in(voyage.vessel, voyage.hull), round(account.deposit),
                      shares, round(account.debt))
+
+
+@dataclass
+class Holding:
+    """Your shares in one merchant ship's venture."""
+    venture: object
+    sea: object
+    held: int
+    value: int  # what the house would pay for them now
+
+
+def holdings(voyage):
+    """Every venture you hold shares in, in any sea: sea by sea in the order of the sea menu, the most
+    valuable first within each."""
+    order = {sea.key: index for index, sea in enumerate(SEAS)}
+    owned = [Holding(venture, SEA_OF.get(venture.name), held, round(held * venture.prices()[1]))
+             for venture in voyage.ventures if (held := voyage.account.held(venture))]
+    return sorted(owned, key=lambda holding: (order.get(holding.sea.key, len(order)) if holding.sea else len(order),
+                                              -holding.value))
+
+
+def by_sea(voyage):
+    """For each sea whose ships you can buy into (every sea reached): (sea, ships, ships you hold shares in,
+    their value), in the order of the sea menu."""
+    seas = []
+    for sea in SEAS:
+        ventures = [venture for venture in voyage.ventures if SEA_OF.get(venture.name) is sea]
+        if ventures:
+            held = [venture for venture in ventures if voyage.account.held(venture)]
+            value = sum(round(voyage.account.held(venture) * venture.prices()[1]) for venture in held)
+            seas.append((sea, len(ventures), len(held), value))
+    return seas
 
 
 def daily_costs(voyage):

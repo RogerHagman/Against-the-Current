@@ -18,6 +18,22 @@ def docked(coins=5000):
     return voyage, traffic
 
 
+class MerchantShips(unittest.TestCase):
+    def test_every_sea_has_six_ships_named_once_in_the_world(self):
+        from seas import SEAS
+        names = [merchant[0] for sea in SEAS for merchant in sea.merchants]
+        self.assertTrue(all(len(sea.merchants) == 6 for sea in SEAS))
+        self.assertEqual(len(names), len(set(names)))  # shares are kept by the ship's name
+
+    def test_ships_set_out_from_the_ports_in_turn(self):
+        from sailing import chart_for
+        from seas import RED_SEA
+        chart = chart_for(RED_SEA)  # five ports for six ships: the sixth sets out from the first again
+        traffic = PortTraffic(chart, Random(1))
+        self.assertEqual([ship.home for ship in traffic.ships],
+                         [port.name for port in chart.ports] + [chart.ports[0].name])
+
+
 class Deposits(unittest.TestCase):
     def test_deposits_grow_and_come_back(self):
         voyage, _ = docked()
