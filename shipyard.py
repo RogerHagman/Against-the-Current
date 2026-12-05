@@ -71,6 +71,72 @@ def raft(wind_angle):
     return model
 
 
+@ship_type("faering", "Færing", "Norway, the North Sea and the Baltic", "9th-15th century")
+def faering(wind_angle):
+    """The Norse four-oared boat: the smallest of the clinker boats that worked every northern shore.
+
+    After the færing found with the Gokstad ship (about 900), a light double-ended clinker boat of about
+    six and a half metres rowed with two pairs of oars, and the Norwegian færings that kept its lines for
+    centuries after: high curving stem and stern, a steering oar on the starboard quarter, and a small
+    square sail on a mast stepped amidships when the wind served.
+    """
+    model = Model()
+    length, beam, freeboard = 26, 8, 3.8
+    bands = ((0.0, 0.34, "oak"), (0.34, 0.66, "oak_b"), (0.66, 0.88, "oak"), (0.88, 1.0, "rail"))
+    shape = hull(model, length, beam, freeboard, bands, sheer=0.42, stern_sheer=0.42, bilge=0.86,
+                 seams=((0.34, "lap"), (0.66, "lap")))
+    # Stem and stern sweep up alike: she is double-ended, and either end could meet a sea.
+    stem_top = shape.bow + (2.2, 0, 3.0)
+    stern_top = shape.stern + (-2.2, 0, 3.0)
+    post(model, shape.waterline[-1] + (-0.4, 0, 0), stem_top, 0.9, "oak_b")
+    post(model, shape.waterline[0] + (0.4, 0, 0), stern_top, 0.9, "oak_b")
+    quarter = shape.at(-9.5)
+    steering_oar(model, Vector3(quarter.x, quarter.y, quarter.z), 1, 9)
+    oars(model, shape, 2, -4.0, 5.0, 5.0, rowers=False)
+
+    model.box((5.5, 0, 1.6), (2.6, 3.2, 1.6), "rope", "cargo")  # a coil of line and the nets
+    model.person(-8.5, -0.6, 1.8, headcloth=None, body="tunic", pose="steer")
+    model.person(6.5, 1.0, 1.8, headcloth="madder", body="tunic", pose="haul")
+
+    head, foot_a, foot_b, rig = square_rig(model, 0.5, 1.6, 24, 21.0, freeboard + 2.0, 6.5, 7.5, wind_angle,
+                                           "sail", rows=4, bonnet=False)
+    model.lines += [(head, stem_top, None), (head, stern_top, None),
+                    (foot_a, Vector3(-6, -beam * 0.45, freeboard), rig),
+                    (foot_b, Vector3(-6, beam * 0.45, freeboard), rig)]
+    return model
+
+
+@ship_type("pescareza", "Caravela pescareza", "Portugal and Andalusia", "13th-15th century")
+def pescareza(wind_angle):
+    """The little fishing caravel of the Portuguese and Andalusian coast, the boat the exploring caravel grew from.
+
+    Portuguese charters name caravelas from the middle 1200s as small fishing and coasting boats, long
+    before the Henrican voyages. No period image of one survives; this follows the later caravel at a
+    fisherman's scale: an open carvel hull with a small square stern, a stern rudder and tiller, and a
+    single lateen on a mast stepped well forward.
+    """
+    model = Model()
+    length, beam, freeboard = 28, 9, 4.2
+    bands = ((0.0, 0.2, "pitch"), (0.2, 0.56, "oak"), (0.56, 0.64, "pitch_b"), (0.64, 0.88, "oak_b"),
+             (0.88, 1.0, "rail"))
+    shape = hull(model, length, beam, freeboard, bands, sheer=0.30, stern=0.34, stern_sheer=0.18)
+    stem_top = shape.bow + (1.6, 0, 2.2)
+    post(model, shape.waterline[-1] + (-0.4, 0, 0), stem_top, 0.9, "oak_b")
+    tiller = stern_rudder(model, shape.waterline[0] + (-0.3, 0, 0), freeboard * 1.2, 2.8, "oak")
+    model.lines.append((tiller, Vector3(-9.5, 0, freeboard * 1.05), None))
+
+    model.box((-2.5, 0, 1.8), (3.6, 4.0, 1.4), "rope", "cargo")  # the nets
+    model.box((2.5, 1.6, 2.0), (2.0, 2.0, 1.8), "bale", "cargo", top_ramp="thatch")  # a fish basket
+    model.person(-10.0, 0.4, 2.2, headcloth="madder", body="tunic", pose="steer")
+    model.person(-1.0, -2.2, 2.2, headcloth=None, body="tunic", pose="haul")
+
+    head, clew, lee, rig = lateen_rig(model, 5.0, 2.0, 24, 30, wind_angle, "sail", rake=0.12)
+    model.lines += [(head, stem_top, None), (head, Vector3(-3, beam * 0.46, freeboard), None),
+                    (head, Vector3(-3, -beam * 0.46, freeboard), None),
+                    (clew, Vector3(-8, lee * beam * 0.42, freeboard * 1.1), rig)]
+    return model
+
+
 @ship_type("jalba", "Jalba", "Red Sea", "12th-14th century")
 def jalba(wind_angle):
     """The Red Sea's sewn-plank cargo and pilgrim ship.

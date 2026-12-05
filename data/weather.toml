@@ -124,10 +124,12 @@ storms = 0.02
 
 [sail]
 overpressed_drive = 2.0   # overpressed, drive falls by press to this power: 1.25 overpressed gives 64%
-strain_from = 1.25        # the rig strains above this press...
-strain_rate = 40.0        # ...gaining this much strain an hour per point of press above it. At 100,
-                          # something gives.
-strain_ease = 15.0        # strain eases this much an hour once she is no longer overpressed
+strain_from = 1.4         # the rig strains above this press...
+strain_rate = 22.0        # ...gaining this much strain an hour per point of press above it. At 100,
+                          # something gives: a cog at full sail in a fresh breeze holds about 19 hours,
+                          # in a strong breeze about 5.
+strain_ease = 20.0        # strain eases this much an hour whenever the press is below strain_from, so
+                          # the odd gust past it does no lasting harm
 warn_hours = 12          # the log warns of too much sail at most once in this many hours
 split_fatigue = 10        # fatigue from bending on a fresh sail after one splits
 mast_hull = 15            # hull damage when the mast goes by the board
@@ -153,3 +155,16 @@ recovery = 3.0            # easy sailing lets the crew rest this much an hour
 anchor_recovery = 6.0     # at anchor, in anything less than a gale
 weary = 0.4               # an exhausted crew handles the ship this share worse: slower to reef,
                           # less drive, less sail carried
+
+
+# ---------------------------------------------------------------- the harbour's lee
+#
+# Close to a port the land, the moles and the harbour's boats take the worst off the wind: the
+# shelter is full at the pier and fades to nothing at range. Her sails drive her as hard as ever, so
+# a ship can work her way out against an onshore wind that would pin her in open water. Each share
+# is what is taken off at the pier.
+
+[harbour]
+range = 6.0               # tiles from the pier the shelter reaches
+lull = 0.3                # the wind presses her rig this much less, its gusts broken by the land
+shove = 0.7               # and its bodily shove on hull and rigging this much less

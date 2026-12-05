@@ -53,6 +53,38 @@ strength = 100
 repair_lumber = 1
 full_way = 4.5
 
+[faering]
+name = "Færing"
+blurb = "A Norse four-oared boat with a small square sail. Cheap, handy and wet; a first step up from the raft."
+price = 1500
+cargo = 22
+stores = 22
+crew = [2, 4]
+officers = 0
+rig = "square"
+drive = 7.2
+carries = 1.0
+turn = 0.95
+strength = 120
+repair_lumber = 1
+full_way = 4.6
+
+[pescareza]
+name = "Fishing caravel"
+blurb = "The small lateen boat of the Portuguese and Andalusian fishermen, the caravel's forebear. Points high, carries little."
+price = 1600
+cargo = 22
+stores = 22
+crew = [2, 4]
+officers = 0
+rig = "lateen"
+drive = 7.2
+carries = 1.0
+turn = 0.9
+strength = 125
+repair_lumber = 1
+full_way = 4.7
+
 [sunbuq]
 name = "Sunbuq"
 blurb = "A small sewn boat with one lateen. Points high, carries little."

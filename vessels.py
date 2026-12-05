@@ -55,6 +55,7 @@ def read_ships():
 POLARS, VESSELS = read_ships()
 # The ships the code names; data/ships.toml may add more, and ports.toml says who builds them.
 RAFT, SUNBUQ, JALBA, MARKAB = VESSELS["raft"], VESSELS["sunbuq"], VESSELS["jalba"], VESSELS["markab"]
+FAERING, PESCAREZA = VESSELS["faering"], VESSELS["pescareza"]
 BALINGER, COG, HULK = VESSELS["balinger"], VESSELS["cog"], VESSELS["hulk"]
 CARAVEL, NEF = VESSELS["caravel"], VESSELS["nef"]
 

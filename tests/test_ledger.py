@@ -1,5 +1,6 @@
 """The captain's ledger: what you're worth, reckoned only as well as you can read the markets; the worth
 written each dawn; the marks of what moved it; and the book itself, opened with L."""
+import json
 import unittest
 from random import Random
 
@@ -334,6 +335,124 @@ class TheFooterFits(unittest.TestCase):
         shorter = (keys[0], keys[1], ("F11", "Full"), ("M", "Chart"))
         room = sum(font.size(key)[0] + 62 + font.size(action)[0] for key, action in shorter)
         self.assertEqual(ui.fit_footer(font, keys, room), shorter)  # the reef's words go last
+
+
+
+class TheLog(unittest.TestCase):
+    def setUp(self):
+        pygame.font.init()
+        pygame.display.init()
+        pygame.display.set_mode((1, 1))
+
+    def written(self, entries=60):
+        voyage = with_cargo(skilled=False)
+        log = ui.ShipLog()
+        for index in range(entries):
+            voyage.hours = 6 + index * 1.7
+            voyage.notice = f"Entry {index}: " + "a long notice that runs on and on " * (index % 3)
+            log.watch(voyage)
+        return voyage, log
+
+    def test_the_log_keeps_the_voyage_and_the_sidebar_its_latest(self):
+        voyage, log = self.written(ui.LOG_SIZE + 20)
+        self.assertEqual(len(log.entries), ui.LOG_SIZE)
+        self.assertTrue(log.entries[0][1].startswith(f"Entry {ui.LOG_SIZE + 19}"))
+        font = ui.Desk().fonts["small"]
+        line = ui.clipped(font, log.entries[1][1], 300)
+        self.assertLessEqual(font.size(line)[0], 300)
+        self.assertTrue(line.endswith("…"))
+        self.assertEqual(ui.clipped(font, "One reef.", 300), "One reef.")
+
+    def test_the_ledger_pages_back_through_the_log(self):
+        voyage, log = self.written()
+        book = LedgerPanel(ui.Desk())
+        book.log, book.page = log, "Log"
+        book.toggle()
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        book.draw(canvas, voyage, (0, 0))
+        spread = book.spans["Log"]
+        self.assertTrue(10 < spread < 60)
+
+        def press(key):
+            book.handle_key(pygame.event.Event(pygame.KEYDOWN, key=key), voyage)
+
+        press(pygame.K_DOWN)
+        self.assertEqual(book.tops["Log"], 1)
+        press(pygame.K_PAGEDOWN)
+        self.assertEqual(book.tops["Log"], 1 + spread)
+        for _ in range(10):
+            press(pygame.K_PAGEDOWN)
+        self.assertEqual(book.tops["Log"], 59)  # no further back than the first entry
+        book.draw(canvas, voyage, (0, 0))
+        press(pygame.K_HOME)
+        self.assertEqual(book.tops["Log"], 0)
+        book.log = ui.ShipLog()  # an empty log draws its page all the same
+        book.draw(canvas, voyage, (0, 0))
+
+
+
+class TheNews(unittest.TestCase):
+    def setUp(self):
+        pygame.font.init()
+        pygame.display.init()
+        pygame.display.set_mode((1, 1))
+
+    def test_the_log_keeps_to_your_ship_and_the_news_keeps_the_rest(self):
+        voyage = with_cargo(skilled=False)
+        log = ui.ShipLog()
+        voyage.notice = "Anchor raised."
+        log.watch(voyage)
+        voyage.tell("ventures", "The Mubaraka reached Aden: 40 coins paid into your account.")
+        log.watch(voyage)
+        self.assertEqual(voyage.notice, "The Mubaraka reached Aden: 40 coins paid into your account.")
+        voyage.hours += 1
+        voyage.tell("news", "Plague in Suakin.", show=False)
+        voyage.notice = "Plague in Suakin. 2 unpaid sailors deserted."  # a dawn's notice, news and ship together
+        log.watch(voyage)
+        self.assertEqual([words for _, words in log.entries], ["2 unpaid sailors deserted.", "Anchor raised."])
+        self.assertEqual([tag for _, tag, _ in voyage.news], ["news", "ventures"])
+
+    def test_rumours_and_trade_secrets_are_filed_as_news(self):
+        voyage = docked_at("Jeddah")
+        voyage.gossip()
+        self.assertEqual(voyage.news[0][1], "rumour")
+        self.assertEqual(voyage.news[0][2], voyage.notice)
+
+    def test_the_inn_has_word_from_abroad_once(self):
+        voyage = docked_at("Jeddah")
+        voyage.abroad = [(voyage.day, "Fire swept through Visby, and 300 died."),
+                         (voyage.day - 30, "Famine in Riga: 900 dead of hunger.")]  # too stale to tell
+        voyage.gossip()
+        self.assertEqual([tag for _, tag, _ in voyage.news], ["news", "rumour"])
+        self.assertIn("Visby", voyage.notice)
+        voyage.gossip()
+        self.assertEqual([tag for _, tag, _ in voyage.news], ["rumour", "news", "rumour"])
+
+    def test_the_news_is_saved_with_the_voyage(self):
+        voyage = docked_at("Jeddah")
+        voyage.tell("secret", "The merchants of Aden now offer you their frankincense.", show=False)
+        restored = save.to_voyage(json.loads(json.dumps(save.voyage(voyage))))
+        self.assertEqual(restored.news, voyage.news)
+
+    def test_the_news_page_filters_by_tag(self):
+        voyage = with_cargo(skilled=False)
+        for index in range(30):
+            voyage.hours += 2
+            voyage.tell(("news", "ventures", "rumour", "secret")[index % 4], f"Item {index}.", show=False)
+        book = LedgerPanel(ui.Desk())
+        book.page = "News"
+        book.toggle()
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        book.draw(canvas, voyage, (0, 0))
+        self.assertEqual(len(book.entries(voyage)), 30)
+        book.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_4), voyage)  # rumours
+        self.assertEqual({tag for _, tag, _ in book.entries(voyage)}, {"rumour"})
+        book.draw(canvas, voyage, (0, 0))
+        chip, tag = book.chips[-1]
+        book.handle_click(chip.center)
+        self.assertEqual(book.filter, "secret")
+        book.handle_click(book.chips[0][0].center)
+        self.assertIsNone(book.filter)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,91 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.24.0 — 2026-12-05: Ships' cards, and hailing a ship
+
+### Playing
+
+- **A card for every merchant ship:** click one on the chart or in the close view to see her picture, name and flag, owner and home port, where she lies or is bound and with what, what she lifts, her shares' prices and how many you hold, and her latest news. Tab, Left and Right step through the sea's ships.
+- **Hailing:** under way within three tiles of a merchant ship of your sea, Hail on her card (or Enter) speaks her. Her master calls across what she carries and what he reckons it fetches where she's bound, or that she lies waiting to load, and her crew passes on any word from other seas that hasn't reached you yet. What they tell is filed in the ledger's News, as a rumour and as news. A master has nothing new to tell for twelve hours after.
+
+### Under the hood
+
+- **New `ship_card.py`:** `ShipCard` and `picked()`, which finds the ship drawn nearest a click; `CloseView.screen_of()`. While a card is open the helm waits, as it does for the hold and the ledger.
+- **`sailing.py`:** `Voyage.hail()`, within `HAIL_RANGE` and once in `HAIL_HOURS` a ship; `Voyage.hailed`, saved with the voyage.
+- **Tests:** the ship cards and hailing in `tests/test_ship_detail.py`. 255 tests.
+
+## 0.23.0 — 2026-12-05: The ship's log in the ledger, and the news
+
+### Playing
+
+- **The ship's log in the ledger:** a third page, Log, keeps the last 400 entries, saved with the voyage, day by day across the spread; Up, Down, Page Up, Page Down and Home page through it. The sidebar shows the newest entry in full and older ones a line each, and Health and Fatigue now share a row, so the log has room for five or six entries again.
+- **The log keeps to your ship:** only what befalls her goes in it. Everything else that reaches you goes to a fourth page, **News**, each line tagged: **News** of towns and trades (a plague, a fire, a boom or a slump), **Ventures** (the ships you hold shares in coming in or coming to grief), **Rumours** (what a sailor tells you over a round at the inn) and **Trade secrets** (a port's merchants bringing out their special good to you). The keys 1 to 5, or a click on a tag's name, show one tag or all. A rumour names the port it was heard in ("18 more than it costs in Jeddah"), not "here", so it still reads true in the ledger days later.
+- **Word from abroad:** a round at the inn now and then brings word of a disaster in another sea's town, a fire or a plague of the last ten days, told once.
+
+### Under the hood
+
+- **The log:** `ui.ShipLog` keeps `LOG_SIZE` (400) entries and leaves out anything filed as news; `ui.clipped()` cuts a line short with an ellipsis. `LedgerPanel` has Log and News pages, drawn by one `draw_entries()` with paging and the News page's filters, and is handed the log by `main.py`.
+- **`sailing.py`:** `Voyage.tell(tag, words)` files a line under one of `NEWS_TAGS` in `Voyage.news` (the last 400). Each dawn's news of this sea's towns and trades is filed as news; news of other seas' towns waits in `Voyage.abroad` for `hearsay()` to tell. The merchant traffic's notices are told as ventures, the inn's gossip as rumours, and a port's special good as a trade secret. `save.py` keeps `news` and `abroad`.
+- **Tests:** the log and the news in `tests/test_ledger.py`. 252 tests.
+
+## 0.22.0 — 2026-12-05: A harbour's lee, and sails that split less readily
+
+### Playing
+
+- **A harbour's lee:** close to a port the wind presses her rig 30% less and shoves her bodily 70% less, fading to nothing six tiles out, while her sails drive as hard as ever. Working out of port against an onshore wind is no longer a trap. On a fixed heading, a cog that could not get clear of port in 39 of 168 strong-breeze cases now fails in 17; the rest are river mouths that need tacking.
+- **Sails split less readily:** the rig strains only past a press of 140% (was 125%), strains about half as fast, and eases whenever the press drops below that, so the odd gust does no lasting harm. A cog at full sail in a fresh breeze holds about 19 hours, where she held 6; in a strong breeze about 5, where she held 2.4.
+
+### Under the hood
+
+- **`sailing.py`:** `Voyage.shelter()` and `felt_wind()`; the press, and the wind's shove on ship and raft, ease in a harbour's lee (`[harbour]` in `data/weather.toml`). `strain_rig` eases strain whenever the press is below `strain_from`; `strain_from` 1.4, `strain_rate` 22, `strain_ease` 20.
+- **Tests:** the harbour's lee and the easier strain in `tests/test_weather.py`, whose ships under sail now sail in open water as its helper always said. 245 tests.
+
+## 0.21.0 — 2026-12-05: Finer ships, and your ship in the sidebar
+
+### Playing
+
+- **Finer ships, the same size:** ships on the chart are drawn with twice the pixels and keep their size. Hulls are planked strake by strake, each plank its own shade: clinker laps are riveted, carvel seams caulked, and decks laid in boards. Linen sails are sewn from cloths, with a bonnet laced on at full sail. The crew are drawn finer, and the outline takes a darker shade of what it borders instead of black.
+- **Your ship in the sidebar:** a larger picture of her heads the ship section, drawn as fine as she fits: her sails set, reefed or furled as they stand, heeling, shaking or straining, under her colours. The ship's log has a little less room.
+- **The yard shows its ships:** below the shipwright's words, a picture of the ship under the cursor or chosen in the list, under full sail.
+
+### Under the hood
+
+- **`ships.py`, finer art:** `DETAIL` art pixels a unit (2, one art pixel to a screen pixel at `PIXEL` 2); `render()` takes a `detail` and caches each face's outline on screen. `hull()` lays strakes and planks in `~n` shades of each material (`plank_tone()`, `inside_of()`), with rivets, stitching, caulking and deck boards. `sail_grid()` sews linen from cloths, with a bonnet; `FINE_FIGURES` for the crew. The outline is built with whole-surface blits. A chart image takes 2.5–5 ms to draw, against 1.6–3.3 before.
+- **Portraits:** `ShipArt.portrait()` picks the finest of `PORTRAIT_DETAILS` that fits the room, keeps 24, and shares the frame's drawing budget. `ui.draw_portrait()` frames one on a dithered sea; the sidebar shows your ship turned bow to the right, following the wind in 16 steps, and animated only while her sails shake or strain. `PortScreen.draw_ship()` shows the yard's.
+- **The close view** draws its ships first, and skips that frame's land painting when they drew a new image (never two frames running), so its frames stay within budget.
+- **Tests:** new `tests/test_ship_detail.py`. 242 tests.
+
+## 0.20.0 — 2026-12-05: Two small boats
+
+### Playing
+
+- **Two small boats between the raft and a ship:** the **færing**, a Norse four-oared boat with a small square sail, in every yard of the Narrow Seas and the Baltic, and the **fishing caravel** (caravela pescareza), the one-lateen boat the caravel grew from, in every yard of Biscay and Iberia. Each costs 1,500–1,600 coins, a run or two of trade from the raft, holds 22 bales and 22 stores, and needs two hands (room for four). She sails at about nine-tenths of a balinger's or a caravel's speed and needs a reef sooner, and has no berth for an officer.
+
+### Under the hood
+
+- **Ships:** `faering` and `pescareza` in `data/ships.toml`, `shipyard.py` and the `shipwright` lists in `data/ports.toml`; `FAERING` and `PESCAREZA` in `vessels.py`.
+- **Tests:** the small boats in `tests/test_ships.py`. 226 tests.
+
+## 0.19.0 — 2026-12-05: A living rig
+
+### Playing
+
+- **Your sails show their trim:** they shorten as the crew takes in each reef (a square sail's foot gathered up to the yard, a lateen's bundled toward it, a junk's battens lowered), and are furled on the yards at anchor and in port. A topsail is the first taken in.
+- **She heels:** the harder the wind presses her, the further she leans to leeward, up to 18 degrees, easing over as a gust builds.
+- **Straining and luffing:** overpressed and straining, her sail bellies hard and trembles, and she shudders. Pointed too close to the wind to draw, her sails shiver.
+- **A split sail** whirls away downwind in shreds.
+- **The mast going by the board:** the rig hangs a moment, then topples to leeward, toward you or away behind the hull, and strikes the water with a splash, leaving spars and torn cloth drifting astern.
+- **A dismasted ship looks it:** a splintered stump with a scrap of sail on a jury yard, until a new mast is stepped.
+- **Spray, splinters and the anchor:** pressed hard and moving well, she throws spray over her bow. A shore strike jolts her and throws splinters, and the anchor goes down with a splash.
+- Every other ship sails at full sail, as before.
+
+### Under the hood
+
+- **`ships.py`:** a `Trim` (spread, dismasted, strained, luffing, heel) that the rig builders read through `trimmed()`, so every vessel shows it without a recipe of its own; `furl()` and `jury_rig()`; masts are recorded on the model. `render()` takes a heel and a fall, and can draw the rig alone for the falling mast. `ShipArt` caches by trim too, keeps at most 400 images in other trims, and draws falling rigs with `falling()`.
+- **New `ship_fx.py`:** `trim_of()` reads the trim from the voyage; `ShipFx` watches the voyage frame by frame for a split, a lost mast, a shore strike and the anchor, and plays them.
+- **The chart and the close view** draw your ship through `ShipFx`.
+- **Tests:** new `tests/test_ship_fx.py`. 223 tests.
+
 ## 0.18.1 — 2026-12-05: A sail gives before the mast
 
 ### Playing
