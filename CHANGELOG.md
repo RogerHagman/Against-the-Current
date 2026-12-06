@@ -16,14 +16,15 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - **Pay:** fees grow with the distance along the sea route, the goods' value, and how tight the days are. No job pays less than 50 coins and 1.2 a tile, trade aboard adds 4% a level, and a captain new to the guildhalls is paid a quarter more for his first jobs, falling away over the first eight kept. A quarter of the fee is paid when you take a job, the rest when it's done.
 - **Late and broken:** each day late costs a quarter of the fee. Four days late, lost with the ship, or given up, a job is broken: you owe the advance back and a forfeit, for freight the goods' worth too (the bales left aboard are yours). What the purse can't pay goes on your account.
 - **Your name with each realm,** from shunned to honoured: kept jobs raise it, broken ones lower it twice as far, and it eases back each dawn. A good name shows you more jobs and pays 6% more a point; a shunned captain is posted nothing. A raft is shown raft work first, and from level 2 in trade you're shown one job more.
+- **On the quay:** the close view shows each port's guildhall: in the north a timbered hall over a stone arcade with a bell turret, in the Levant the wakala with its great arched gate and latticed balcony, in Iberia a whitewashed hall over an arcade with a bell-cote, each with a board of notices by the door.
 - **The ledger's Jobs page:** the jobs in hand with the days left, what each pays now and what breaking it costs; facing it, each realm's kept and broken jobs and your name with it. Jobs done and broken are marks on the Assets page's line.
 
 ### Under the hood
 
 - **`contracts.py`:** `Job` (saved whole), `offers(seed, sea, port, period, hold)` draws a port's jobs, the same all period; `priced()` sets the fee, advance and forfeit; `route()` and `distance()` measure the sea route, cached. `[contracts]` in `data/economy.toml`.
 - **`Voyage`:** `jobs`, `jobs_taken`, `names` and `job_record`, all saved; `job_offers`, `take_job`, `deliver`, `deliver_jobs` (on docking), `give_up_job`, `break_job`, `overdue_jobs` (at dawn), `lose_jobs` (mutiny), `take_off_survivors`, `wrecks`, `passengers` (they eat), `novice`, `job_factor`, `jobs_shown`. `Hold.freight` and `Hold.reserved`, set by `Voyage.sync_hold()`. Deserters no longer try to carry off what isn't yours.
-- **`port_ui`:** the guildhall's rows, words and scene; `ledger_ui`: the Jobs page; `ui.draw_wreck`.
-- **Tests:** `tests/test_contracts.py`. 478 tests.
+- **`port_ui`:** the guildhall's rows, words and scene; `ledger_ui`: the Jobs page; `ui.draw_wreck`; `town.guildhall` on the quay.
+- **Tests:** `tests/test_contracts.py`. 479 tests.
 
 ## 0.33.0 — 2026-12-05: Leadership
 

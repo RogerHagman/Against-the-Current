@@ -140,7 +140,7 @@ The News page keeps everything else that reaches you, each line tagged: **News**
 
 ## Jobs at the guildhall
 
-Every port with a market has a guildhall, the last tab in port (in the Red Sea it is the wakala, the merchants' agency house). Its board posts jobs, drawn afresh every week, each with where it ends, the days it allows from the day you take it, and its fee:
+Every port with a market has a guildhall, the last tab in port (in the Red Sea it is the wakala, the merchants' agency house). Up close it stands on the quay: a timbered hall with a bell turret in the north, the wakala's great arched gate in the Levant, a whitewashed arcade in Iberia, each with a board of notices by the door. Its board posts jobs, drawn afresh every week, each with where it ends, the days it allows from the day you take it, and its fee:
 
 | Job | Posted by | What you do |
 |---|---|---|

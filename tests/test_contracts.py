@@ -344,6 +344,20 @@ class Screens(unittest.TestCase):
         self.assertEqual(voyage.jobs, [])
         self.assertIn(NATION_OF["Jeddah"], voyage.job_record)
 
+    def test_every_port_with_a_market_has_a_guildhall_on_its_quay(self):
+        import town
+        from sailing import chart_for
+        from seas import SEAS
+        for sea in SEAS:
+            chart = chart_for(sea)
+            for port in chart.ports:
+                laid = town.lay_out(chart, sea, port)
+                labels = [label for _, label, kind in laid.labels if kind == "amenity"]
+                self.assertIn("Wakala" if sea.look(port.name) == "levant" else "Guildhall", labels, port.name)
+        canvas = pygame.Surface((200, 200))
+        for style in town.STYLES:
+            town.guildhall(canvas, town.Building("guildhall", 100, 120, style), 0, 0)
+
     def test_the_ledger_has_a_jobs_page(self):
         from ledger_ui import PAGES, LedgerPanel
         self.assertIn("Jobs", PAGES)
