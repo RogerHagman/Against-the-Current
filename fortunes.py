@@ -48,9 +48,9 @@ def voyage_made(towns, port, profit, lost=False):
     prosper(towns.prosperity, port, points - (TOWNS["lost_cargo"] if lost else 0))
 
 
-def new_day(prosperity, population, day, random):
-    """A day in every town of the world: people grow or dwindle, prosperity settles toward the ordinary,
-    and disasters strike. Returns (port, news, dead, disaster) for each disaster, the last its [[towns.disasters]]
+def new_day(prosperity, population, day, random, raised=None):
+    """A day in every town of the world: people grow or dwindle, prosperity settles toward the ordinary (raised
+    by the industries you helped build there: raised, points by port), and disasters strike. Returns (port, news, dead, disaster) for each disaster, the last its [[towns.disasters]]
     table: what it does to the town's trades is the voyage's to apply (trades.py)."""
     struck = []
     for name, place in PLACES.items():
@@ -60,8 +60,9 @@ def new_day(prosperity, population, day, random):
         # Kept as a fraction, so a slow growth adds up; shown and taxed whole.
         population[name] = max(1.0, min(place.population * TOWNS["crowded"],
                                         population[name] * (1 + TOWNS["growth"][rank])))
-        if day % TOWNS["settle"] == 0 and prosperity[name] != place.sailors:
-            prosperity[name] += 1 if prosperity[name] < place.sailors else -1
+        ordinary = place.sailors + (raised or {}).get(name, 0)
+        if day % TOWNS["settle"] == 0 and prosperity[name] != ordinary:
+            prosperity[name] += 1 if prosperity[name] < ordinary else -1
         for disaster in DISASTERS:
             if random.random() < disaster["chance"] * TOWNS["risk"][rank]:
                 dead = round(population[name] * random.uniform(*disaster["people"]))

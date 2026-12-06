@@ -745,22 +745,24 @@ class Industry:
     styles: tuple = ("north", "levant", "south")
     coastal: bool = False  # needs the shore
     seas: tuple = ()  # the only seas it grows in, if it has any (frankincense is Arabian)
+    goods: tuple = ()  # the market goods (goods.toml) it adds to, the first a port deals in; none can't be funded
 
 
 # What each kind of ground can be put to. Investing in industry, and towns growing on their own, place these.
 INDUSTRIES = (
-    Industry("windmill", "Windmill", "flour", "FD", ("north",)),
-    Industry("sheepfold", "Sheepfold", "wool", "DHFB,S"),
-    Industry("salt_pans", "Salt pans", "salt", "f.:", coastal=True),
-    Industry("lumber_camp", "Timber and charcoal", "lumber", "TP"),
-    Industry("mine", "Mine", "tin and lead", "HA^"),
+    Industry("windmill", "Windmill", "flour", "FD", ("north",), goods=("grain", "food")),
+    Industry("sheepfold", "Sheepfold", "wool", "DHFB,S", goods=("wool",)),
+    Industry("salt_pans", "Salt pans", "salt", "f.:", coastal=True, goods=("salt",)),
+    Industry("lumber_camp", "Timber and charcoal", "lumber", "TP", goods=("timber",)),
+    Industry("mine", "Mine", "iron, tin and lead", "HA^", goods=("iron",)),
     Industry("quarry", "Quarry", "stone", "D^A"),
-    Industry("vineyard", "Vineyard", "wine", "FB,", ("north", "south")),
-    Industry("tenter_yard", "Cloth yard", "cloth", "BF", ("north", "south")),
-    Industry("palm_grove", "Date grove", "dates", '"', ("levant", "south")),
-    Industry("incense_grove", "Incense grove", "frankincense", ",S^", ("levant",), seas=("red_sea",)),
+    Industry("vineyard", "Vineyard", "wine", "FB,", ("north", "south"), goods=("wine",)),
+    Industry("tenter_yard", "Cloth yard", "cloth", "BF", ("north", "south"), goods=("cloth",)),
+    Industry("palm_grove", "Date grove", "dates", '"', ("levant", "south"), goods=("dates",)),
+    Industry("incense_grove", "Incense grove", "frankincense", ",S^", ("levant",), seas=("red_sea",),
+             goods=("frankincense",)),
     Industry("kiln", "Potter's kiln", "pottery", ",.F", ("levant", "south")),
-    Industry("fishery", "Fishery", "fish", ".fFBD\",", coastal=True),
+    Industry("fishery", "Fishery", "fish", ".fFBD\",", coastal=True, goods=("herring", "food")),
 )
 INDUSTRY = {industry.key: industry for industry in INDUSTRIES}
 

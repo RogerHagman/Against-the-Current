@@ -505,6 +505,13 @@ class LedgerPanel:
                 f"{sum(holding.held for holding in holdings)} shares in {len(holdings)} "
                 f"ship{'s' * (len(holdings) != 1)}, at what the house would pay now" if holdings
                 else "You hold no shares yet")
+        funded = [entry for entries in voyage.projects.values() for entry in entries if entry[3]]
+        towns = sum(any(entry[3] for entry in entries) for entries in voyage.projects.values())
+        put = sum(entry[3] for entry in funded)
+        y = row(y, "Industries you helped raise", f"{put:,}" if funded else "—",
+                f"Put toward {len(funded)} in {towns} town{'s' * (towns != 1)}: the realms', for their favour and "
+                "a discount" if funded else "None yet: any counting house can begin one for its realm",
+                INK_SOFT)
         y += 18
         y = heading(y, "Sea by sea")
         for sea, ships, held, value in ledger.by_sea(voyage):

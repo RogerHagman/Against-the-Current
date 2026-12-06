@@ -23,6 +23,7 @@ SEA = ((44, 72, 82), (60, 90, 98), (112, 136, 138))
 HILLS = ((78, 98, 70), (104, 124, 86))
 DAUB = ((196, 182, 150), (222, 210, 180), (162, 148, 118))  # lime-washed wattle and daub: lit, light, shade
 OAK = ((50, 34, 24), (80, 56, 38), (114, 82, 54), (150, 112, 76))
+PITCH = (32, 24, 20)  # the tarred oakum in a carvel seam
 ROOF = ((128, 56, 40), (156, 76, 52), (96, 42, 32))  # red clay tiles
 SLATE = ((66, 70, 80), (94, 98, 108), (122, 126, 134))
 STONE = ((132, 128, 118), (162, 158, 146), (104, 100, 92))
@@ -414,8 +415,10 @@ def shipyard(size, port, south=False):
         pygame.draw.line(art, ground[2] if random.random() < 0.6 else (176, 150, 96), (x, y), (x + 2, y))
 
     work = pygame.Surface((width, height), pygame.SRCALPHA)
-    # A cog on the stocks: a flat keel on blocks, straight raked posts, and clinker strakes, each
-    # lapped over the one below and riveted through, rising high at the ends; bare frames above.
+    # In the north, a cog on the stocks: a flat keel on blocks, straight raked posts, and clinker strakes,
+    # each lapped over the one below and riveted through, rising high at the ends; bare frames above. In
+    # Iberia, a caravel built frame first, the southern way: her ribs stand up whole from the keel before
+    # any plank goes on, and the lower strakes are laid edge to edge, flush and caulked, with a curved stem.
     keel_y = int(height * 0.62)
     left, right = 20, width - 22
     span = right - left
@@ -426,23 +429,32 @@ def shipyard(size, port, south=False):
     def rise(t):
         return int(7 * (2 * t - 1) ** 2)
 
-    planked, strake_h = 5, 5
+    planked, strake_h = (3, 5) if south else (5, 5)
+    frames = 9 + 2 * planked * strake_h // 3 if south else 9  # a carvel's frames stand to the sheer
     for strake in range(planked):
         top = [(x, keel_y - 2 - (strake + 1) * strake_h - rise((x - left) / span) * strake // planked)
                for x in range(left, right + 1, 2)]
         bottom = [(x, y + strake_h + 1) for x, y in reversed(top)]
         pygame.draw.polygon(work, OAK[2 + strake % 2], top + bottom)
-        pygame.draw.lines(work, OAK[0], False, [(x, y + strake_h + 1) for x, y in top], 1)  # the lap's shadow
-        for x, y in top[2:-2:3]:
-            work.set_at((x, y + strake_h - 1), IRON[2])
+        if south:
+            pygame.draw.lines(work, PITCH, False, [(x, y + strake_h) for x, y in top], 1)  # a caulked seam
+        else:
+            pygame.draw.lines(work, OAK[0], False, [(x, y + strake_h + 1) for x, y in top], 1)  # the lap's shadow
+            for x, y in top[2:-2:3]:
+                work.set_at((x, y + strake_h - 1), IRON[2])
     for index, x in enumerate(range(left + 6, right - 4, 6)):
         t = (x - left) / span
         base = keel_y - 2 - planked * strake_h - rise(t) * (planked - 1) // planked + 1
-        pygame.draw.line(work, OAK[1] if index % 2 else OAK[2], (x, base), (x, base - 9 - rise(t)), 2)
-    sheer = [(x, keel_y - 2 - planked * strake_h - 9 - rise((x - left) / span) * 2) for x in range(left + 6, right - 3, 3)]
+        pygame.draw.line(work, OAK[1] if index % 2 else OAK[2], (x, base), (x, base - frames - rise(t)), 2)
+    sheer = [(x, keel_y - 2 - planked * strake_h - frames - rise((x - left) / span) * 2)
+             for x in range(left + 6, right - 3, 3)]
     pygame.draw.lines(work, OAK[3], False, sheer, 2)
     pygame.draw.line(work, OAK[0], (left + 1, keel_y + 1), (left - 8, keel_y - 46), 4)  # sternpost
-    pygame.draw.line(work, OAK[0], (right - 1, keel_y + 1), (right + 9, keel_y - 48), 4)  # stem
+    if south:  # the caravel's stem sweeps up in a curve
+        stem = [(right - 1 + round(10 * (1 - (1 - k / 8) ** 2)), keel_y + 1 - round(48 * k / 8)) for k in range(9)]
+        pygame.draw.lines(work, OAK[0], False, stem, 4)
+    else:
+        pygame.draw.line(work, OAK[0], (right - 1, keel_y + 1), (right + 9, keel_y - 48), 4)  # stem
     pygame.draw.line(work, OAK[0], (left, keel_y + 1), (right, keel_y + 1), 3)
     for x in (width // 2 + 26, left + 22):
         pygame.draw.line(work, OAK[1], (x, keel_y - 14), (x + 10, keel_y + 8), 2)  # shores

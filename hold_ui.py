@@ -115,7 +115,7 @@ class HoldPanel:
             self.open = False
             return
         rows = self.lines(voyage)
-        for index, row in enumerate(self.row_rects(len(rows))):
+        for index, row in enumerate(self.row_rects(len(rows) + sum(job.kind == "freight" for job in voyage.jobs))[:len(rows)]):
             if row.collidepoint(position):
                 self.selected = index
                 for which, button in enumerate(self.sell_rects(row)):
@@ -153,11 +153,25 @@ class HoldPanel:
         y += 40
         pygame.draw.line(canvas, PARCHMENT_EDGE, (left, y), (right, y), 2)
         rows = self.lines(voyage)
-        if not rows:
+        freight = [job for job in voyage.jobs if job.kind == "freight"]
+        if not rows and not freight:
             text(canvas, fonts["italic"], "The hold is empty. Wares bought at a market are stowed here.",
                  (left + 4, y + 20), INK_SOFT)
+        rects = self.row_rects(len(rows) + len(freight))
+        # Freight carried for others, under your own wares: it takes room, but isn't yours to sell.
+        for job, rect in zip(freight, rects[len(rows):]):
+            middle = rect.centery
+            icon = desk.icons[job.product.icon]
+            canvas.blit(icon, icon.get_rect(midleft=(left + 12, middle)))
+            text(canvas, fonts["bold"], job.product.name, (left + COLUMNS[0][1], middle), INK_SOFT, "midleft")
+            text(canvas, fonts["body"], str(job.bales), (left + COLUMNS[1][1], middle), INK_SOFT, "midleft")
+            left_days = job.days_left(voyage.day)
+            due = f"{job.late(voyage.day)} days late" if job.late(voyage.day) else f"{left_days} day{'s' * (left_days != 1)} left"
+            text(canvas, fonts["italic"], f"Freight for {job.destination}, not yours to sell  ·  {due}",
+                 (left + COLUMNS[2][1], middle), RUBRIC, "midleft")
+            pygame.draw.line(canvas, PARCHMENT_EDGE, (left, rect.bottom), (right, rect.bottom), 2)
         self.selected = min(self.selected, max(0, len(rows) - 1))
-        for index, (line, rect) in enumerate(zip(rows, self.row_rects(len(rows)))):
+        for index, (line, rect) in enumerate(zip(rows, rects)):
             product, sell, gain = line.product, line.sell, line.gain
             middle = rect.centery
             if index == self.selected and port:

@@ -98,6 +98,12 @@ class Crown:
     loan: float = 0.0  # what a loan costs a day under its flag now
     deposit: float = 0.0  # what a deposit earns a day
     rate_days: int = 0  # dawns since it last moved them; it moves them at most once in BANK["rate_wait"]
+    levy: float = 0.0  # what its wars and crises add to its customs while they last (wars.py); set each dawn
+
+    @property
+    def customs(self):
+        """The customs it takes now: what its treasury sets, and any levy for its wars and crises."""
+        return self.rate + self.levy
 
     @classmethod
     def of(cls, nation):
@@ -106,7 +112,7 @@ class Crown:
 
     def rate_for(self, own):
         """What a ship pays: the tax under its own flag, more as a foreigner."""
-        return self.rate if own else self.rate * ALIEN
+        return self.customs if own else self.customs * ALIEN
 
     def collect(self, coins):
         self.treasury += coins
@@ -129,11 +135,12 @@ class Crown:
         """How the treasury has gone over the days remembered: its change, in coins."""
         return self.treasury - self.history[0] if self.history else 0.0
 
-    def new_day(self, key, random, thriving=1.0, people=None):
-        """A day of the realm's budget. Returns its news when something happened, else ''."""
-        self.burden += (self.rate - self.burden) / RULES["memory"]
+    def new_day(self, key, random, thriving=1.0, people=None, spend=0.0):
+        """A day of the realm's budget. spend: what its wars cost it besides, as a share of its upkeep.
+        Returns its news when something happened, else ''."""
+        self.burden += (self.customs - self.burden) / RULES["memory"]
         upkeep = UPKEEP[key]
-        self.treasury += income(key, self.rate, self.burden, thriving, people) - upkeep
+        self.treasury += income(key, self.customs, self.burden, thriving, people) - upkeep * (1 + spend)
         news = ""
         roll = random.random()
         if roll < RULES["outlay_chance"]:

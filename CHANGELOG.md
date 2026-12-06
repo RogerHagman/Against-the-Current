@@ -4,6 +4,28 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.35.0 — 2026-12-06: Finishing the economy
+
+### Playing
+
+- **The counting house in sections:** Account, Industry and Shares, chosen with chips under the title or [ and ], so nothing overflows its rows. Any tab can take sections the same way.
+- **Funding industry:** the counting house's Industry section lists the town's projects and every industry its ground can take on a free site, making a good its market deals in: a windmill, sheepfold, vineyard, cloth yard, timber camp, mine, salt pans, date grove, fishery, or in the Red Sea an incense grove. Each costs 1,000 to 3,500 coins, at most three projects in a port. The industry belongs to the realm. Begin a project with a lot of your coins and the port's merchants put in theirs every day, so it is funded over months; add more to hurry it. Once paid for it takes 26 to 41 days to build. Every 1,000 coins you put in raises your name with the realm half a point. Once it stands, the port sells you its good up to 20% cheaper for good, by your share of its price; it adds a quarter to the market's ordinary stock of its good, lifts the town two points of prosperity, stands round the town in the close view and counts toward the realm's industries.
+- **Wars and crises:** rivals of the game's centuries (England and France, Denmark and the Hanse, Castile and Granada, the Mamluks and the Rasulids, and more) go to war for two to five months, and any realm may meet a failed harvest, a disputed succession or a revolt of its lords. A realm at war adds 2% to its customs and spends 80% of its upkeep again each day, so a long war empties its treasury. Its ports pay more for raw materials and provisions and less for luxuries; a crisis moves its own trades. A ship under an enemy's flag can't trade in the realm's markets or take its jobs. The news comes at once when it touches your flag or your sea, and the chancery's report marks who is at war or troubled.
+- **Garrisons and power:** every port has a garrison, by its people and how martial its realm is, and a realm's power is a point for every 100 soldiers in them (warships will add to it later). At war a crown musters them to half again their size and loses men to the fighting, the weaker side faster; a crown short of coin or in a crisis keeps fewer. When a war ends, the realm with less power pays the stronger fifteen days of its upkeep. The chancery's report shows each realm's power, and for 30 days after you buy one, every port screen's header shows the port's garrison and population.
+- **Charts load at once:** each sea's painted chart is kept on disk, so entering a sea you've painted before takes about 25 ms instead of one to two seconds.
+- **Fixes:** the Iberian yard (Lisbon, Seville) now builds a carvel caravel, frame first, with flush caulked strakes and a curved stem, not a northern clinker hull. Sailing into the world's outer edge, where no chart lies beyond, stops the ship without a shore strike or any harm to the hull. Freight you carry is now plain to see: the hold lists it under your wares (whose it is, where it goes, the days left), and the guildhall's row and terms say it is aboard.
+
+### Under the hood
+
+- **`wars.py`:** `RIVALS`, `CRISES`, `new_day()`, `at_war`, `enemies`, `levy`, `cost`, `lift`, `outbreak`, `outlay`; garrisons: `usual_garrison`, `garrisons()`, `soldiers`, `power`, `wanted`, `muster()`, `terms`. `[wars]` and `[garrisons]` in `data/economy.toml`; `report_fresh` under `[nations]`.
+- **`Voyage.garrisons`** (saved), `power(realm)`, `soldiers(realm)`, `make_peace(a, b)`, `port_report(port)`; the chancery's report adds each realm's power and soldiers, and every port's garrison and population.
+- **`Voyage`:** `wars`, `crises` and `projects` (each `[industry, good, raised, yours, ready day]`), all saved; `strife()` at dawn, `set_levies()`, `banned(port)`, `strife_words()`; `investable`, `invest`, `add_to_industry`, `work_projects()` at dawn, `standing`, `funded`, `funded_towns`, `discount(port, product)`, `raised()`, `realm_industries(realm)`, `build_days`. `fortunes.new_day` takes `raised`; `Hold.trade` and `quote` take a `discount`. `[industry]` in `data/economy.toml`; `town.Industry.goods`.
+- **`Crown.levy`** and **`Crown.customs`** (the rate plus the levy), used for every ship's customs, the crown's income and its burden; `Crown.new_day(..., spend)`. `trades.resting` and `settle` take a `lift`. The chancery's report adds each realm's wars and crisis.
+- **`port_ui.SECTIONS`:** a tab's sections; `PortScreen.section`, `view` ("bank:shares"), `lot_sizes`, `switch_section()`, `section_rects()`. Rows, headers, lots and the chosen row follow the view.
+- **`terrain.paint_chart(chart, fonts, cache=True)`** reads and writes the painting through `cache_dir()`, `chart_key()`, `load_painting()` and `save_painting()`; `paint_art()` paints. `Chart.is_land` and `is_navigable` take `edge`.
+- **`CloseView`** and **`town.lay_out`** stand the funded industries round their towns.
+- **Tests:** `tests/test_economy.py`. 506 tests.
+
 ## 0.34.0 — 2026-12-06: Jobs at the guildhall
 
 ### Playing

@@ -2,6 +2,7 @@
 the trades that pull on their goods and the goods on their trades, what moves them, and the bookkeeper
 whose skill opens a market's books."""
 import unittest
+from unittest import mock
 from random import Random
 
 import fortunes
@@ -134,7 +135,8 @@ class WhatMovesTrades(unittest.TestCase):
         voyage = docked_at("Jeddah")
         before = dict(voyage.trades["Aden"])
         voyage.random = Quiet(roll=0.0)
-        voyage.new_day()
+        with mock.patch("wars.new_day", return_value=[]):  # no war breaks out to lift its trades
+            voyage.new_day()
         self.assertTrue(any("plague" in words for _, words, _ in voyage.unheard))
         # The plague's fall in every trade, then a boom (every roll strikes) lifts the first trade back.
         levels = voyage.trades["Aden"]
