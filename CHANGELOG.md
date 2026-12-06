@@ -8,7 +8,7 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 
 ### Playing
 
-- **The guildhall, painted:** every guildhall now shows a painting of its hall in place of the counting room with a notice board. There is one painting for each sea style (a brick and timber hall in the north, a whitewashed arcade in Iberia, an arched hall with lattice screens in the Red Sea) at three standings. A ruined or poor town's hall has one clerk and a single bale, a steady town's has more on the shelves and bales on the floor, and a thriving or rich town's is busy with porters, carts and a queue at the counter.
+- **The guildhall, painted:** every guildhall now shows a painting of its hall in place of the counting room with a notice board. There is one painting for each sea style (a brick and timber hall in the north, a whitewashed arcade in Iberia, an arched hall with lattice screens in the Red Sea) at three standings. A ruined or poor town's hall has one clerk and a single bale, a steady town's has more on the shelves and bales on the floor, and a thriving or rich town's is busy with porters, carts and a queue at the counter. The northern porter is drawn a third taller than in the painting, so he reads as a grown man.
 
 ### Under the hood
 
