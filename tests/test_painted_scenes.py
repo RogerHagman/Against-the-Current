@@ -35,6 +35,17 @@ class PaintedScenes(unittest.TestCase):
         self.assertNotEqual(pygame.image.tobytes(poor, "RGB"), pygame.image.tobytes(steady, "RGB"))
         self.assertIs(screen.scene("market", "Lisbon", "south", level="ruined"), poor)  # one image, kept once
 
+    def test_every_guildhall_is_painted_for_its_sea_and_standing(self):
+        screen = PortScreen(ui.Desk())
+        for style, port in (("north", "Brugge"), ("south", "Lisbon"), ("levant", "Aden")):
+            poor, steady, rich = (screen.scene("guildhall", port, style, level=level)
+                                  for level in ("poor", "steady", "rich"))
+            pictures = {pygame.image.tobytes(scene, "RGB") for scene in (poor, steady, rich)}
+            self.assertEqual(len(pictures), 3, style)
+            self.assertEqual(poor.get_size(), SCENE_SIZE)
+            self.assertIs(screen.scene("guildhall", port, style, level="ruined"), poor)
+            self.assertIs(screen.scene("guildhall", port, style, level="thriving"), rich)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -40,7 +40,11 @@ YARD_PORTRAIT_HEIGHT = 290  # the most room the yard's picture of a ship takes
 # They take the drawn scene's place; where there is none, the scene is drawn.
 PAINTINGS = Path(__file__).resolve().parent / "assets" / "scenes"
 PAINTED = {("shipwright", "north"): "shipyard-north.png",
-           ("market", "south", "ruined"): "market-south-poor.png", ("market", "south", "poor"): "market-south-poor.png"}
+           ("market", "south", "ruined"): "market-south-poor.png", ("market", "south", "poor"): "market-south-poor.png",
+           # the guildhall in every sea, at three standings: poor, steady and prosperous
+           **{("guildhall", style, level): f"guildhall-{style}-{painting}.png" for style in ("north", "south", "levant")
+              for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
+                                      ("thriving", "prosperous"), ("rich", "prosperous"))}}
 TABS = (("market", "Market"), ("chandler", "Chandler"), ("shipwright", "Shipwright"), ("inn", "Inn"),
         ("bank", "Counting house"), ("chancery", "Chancery"), ("guildhall", "Guildhall"))
 TITLES = {"market": "The market of", "chandler": "The ship chandler of", "shipwright": "The shipwrights of",

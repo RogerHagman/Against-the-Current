@@ -4,6 +4,17 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.36.1 — 2026-12-07: Painted guildhalls
+
+### Playing
+
+- **The guildhall, painted:** every guildhall now shows a painting of its hall in place of the counting room with a notice board. There is one painting for each sea style (a brick and timber hall in the north, a whitewashed arcade in Iberia, an arched hall with lattice screens in the Red Sea) at three standings. A ruined or poor town's hall has one clerk and a single bale, a steady town's has more on the shelves and bales on the floor, and a thriving or rich town's is busy with porters, carts and a queue at the counter.
+
+### Under the hood
+
+- **`port_ui.PAINTED`** maps the guildhall, each sea style and each of the five prosperity levels to one of nine paintings in `assets/scenes`, kept at the scene's full size (420 × 576) with their own colours.
+- **Tests:** each sea's guildhall differs at each standing, and the levels that share a painting share one image. 510 tests.
+
 ## 0.36.0 — 2026-12-06: The port screens in sections
 
 ### Playing
