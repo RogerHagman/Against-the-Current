@@ -88,7 +88,7 @@ The rules are under `[wars]` and `[garrisons]` in `data/economy.toml`.
 
 ### Investing in industry
 
-The counting house is split into three sections, chosen with the chips under its title or with [ and ]: Account (deposit and loan), Industry, and Shares (each ship's venture). Industry lists the town's projects, then each new industry the town's ground can take on a site still free, making a good its market deals in: a windmill for grain, a sheepfold for wool, a vineyard, a cloth yard, a timber camp, a mine for iron, salt pans, a date grove, a fishery, or in the Red Sea an incense grove. Each costs 1,000 to 3,500 coins to raise, and a port takes at most three projects, under way or standing.
+The counting house is split into three sections, chosen with the pills under its title or with [ and ]: Account (deposit and loan), Industry, and Shares (each ship's venture). Industry lists the town's projects, then each new industry the town's ground can take on a site still free, making a good its market deals in: a windmill for grain, a sheepfold for wool, a vineyard, a cloth yard, a timber camp, a mine for iron, salt pans, a date grove, a fishery, or in the Red Sea an incense grove. Each costs 1,000 to 3,500 coins to raise, and a port takes at most three projects, under way or standing.
 
 An industry belongs to the realm, not to you. You fund its creation, and it is slow work:
 
@@ -149,6 +149,14 @@ Every level settles back day by day: a trade toward its rest, and a good toward 
 - its own price level and its trade's.
 
 Trading teaches you the skill yourself, and a bookkeeper aboard teaches you a quarter of what he does.
+
+**Sections.** Each port tab with more than one kind of row splits them into sections, chosen with the pills under its title or with [ and ]: the market's **Wares** and **Provisions**, the shipwright's **Ships** and **The yard** (lumber, repairs, registry and the awning), the inn's **Crew** and **Officers**, the counting house's **Account**, **Industry** and **Shares**, and the guildhall's **Posted** jobs and **Yours**. The Lot chips show only where a lot applies, and the foot of the screen keeps one quiet line: the town's standing and the flag you fly (your purse and account are in the title bar).
+
+**Painted scenes.** In the northern seas the shipwright's scene is a detailed painting of a Brugge yard put onto the game's 3-pixel grid in 256 colours, at the size of the drawn scenes; elsewhere the yard is drawn. A ruined or poor town in Iberia has its own painted market, a poor stall under a patched awning. Other paintings go in `assets/scenes`, made with `tools/paint_scene.py` (it needs Pillow, which the game itself does not):
+
+    python tools/paint_scene.py painting.png assets/scenes/shipyard-north.png 140 192
+
+and are named for their tab and sea style in `port_ui.PAINTED`, with the town's prosperity level as a third part of the key for a painting made for towns of that standing.
 
 Trade in lots of 1, 5, 10, or All (in the counting house, 100, 500, or 1,000 coins, or 1, 5, or 10 shares). Pick a lot with the chips or keys 1 to 4, then press B or S for a row's two actions, or click them. Hold Shift for All. Holding B or S keeps going. Below the table is a quote for your lot, or what the chosen row means.
 
@@ -395,7 +403,7 @@ If a run shows slow frames at a steady beat, for instance once a second whatever
 | L | The captain's ledger: what you own and owe, and your worth day by day. Up / Down steps through its marks; Tab turns to the Investments, Crew, Log and News pages |
 | P | The rations: Up / Down choose, Left / Right give less or more |
 | Left / Right or Tab in port | Market, chandler, shipwright, inn, counting house, chancery |
-| [ / ] in port | The counting house's sections: Account, Industry, Shares |
+| [ / ] in port | The open tab's sections (its pills): Wares and Provisions, Ships and The yard, Crew and Officers, Account, Industry and Shares, Posted and Yours |
 | Up / Down in port | Choose a row |
 | 1–4 in port | Lot size |
 | B / S in port | A row's first or second action (buy / sell, hire / pay off, deposit / draw, borrow / repay), or click it. Hold to repeat |
@@ -465,7 +473,7 @@ The wind shifts with the weather (see above), and local currents move the raft t
 
 ## Art and the chart
 
-The look takes its cue from 16-bit seafaring games: a dense pixel-art chart, ships that read at a glance, and a navigator's desk of wood, brass, and parchment around it. Everything is drawn by code. The chart and its props are painted at one third of screen resolution and enlarged 3×, so every pixel is a 3 × 3 block.
+The look takes its cue from 16-bit seafaring games: a dense pixel-art chart, ships that read at a glance, and a navigator's desk of wood, brass, and parchment around it. Everything is drawn by code, apart from the painted port scenes in `assets/scenes`. The chart and its props are painted at one third of screen resolution and enlarged 3×, so every pixel is a 3 × 3 block.
 
 - `ships.py` is the ship kit: materials, hull, rig and fitting builders, and the renderer. Hulls take bands of planking and seam styles (sewn stitching, clinker laps), pointed or transom ends, and posts, castles, rudders or steering oars. Rigs cover square sails, lateens and Chinese battened lugs. On the chart each model is drawn at two art pixels a unit, one art pixel to each screen pixel, so ships stay small on the map but carry dense detail. Hulls are laid strake by strake, each plank in its own shade, with staggered butt joints: clinker laps catch the light above a dark lap line and are riveted, carvel seams are caulked, sewn seams are stitched, and decks are laid in boards. Linen sails are sewn from cloths, with a bonnet laced to the foot at full sail; matting and junk sails keep their strips. Shading is dithered between tones, with hemmed sails, a glint along the rail and a curl of spray at the bow, and the outline takes a darker shade of the colour it borders instead of one black line. `ShipArt.portrait()` draws a ship larger and finer, up to five art pixels a unit, as fine as she fits the room: the sidebar's picture of your ship and the yard's of a ship for sale. A new portrait shares the frame's one new ship image with the chart, so the last one stands in for a frame when the chart has just drawn one. The camera sits low and each ship is drawn at her true heading, so one sailing north shows her stern and one sailing south her bow, and each rig turns as one piece toward the viewer so a sail never shows edge-on. Crew are hand-pixelled figures, drawn on a grid twice as fine as the hull's units, that stand, haul, steer, row or sit, and the ones on the near side stand in front of the sails. Each model is also built as its rig is set (a `Trim`): reefed or furled, heeling, a sail bellying under strain or shivering head to wind, or dismasted with a stump and a jury sail; the rig builders read the trim being drawn, so every vessel shows it without a recipe of its own. The renderer can also draw the rig alone, laid over about the deck, for a mast going by the board. Images are cached by heading, wind, pennant frame and trim, with at most 400 images in trims other than full sail. At draw time each vessel bobs on the swell by whole pixels and, under way, trails a foamy V wake on the chart's own grid.
 - `shipyard.py` holds the vessel types, each a short recipe built from the kit with a note on the evidence behind it. The Red Sea uses four: the castaway's raft; the sunbuq, a small sewn coaster with one raked yard (Ibn Battuta sailed in them; the rig is inferred from later craft); the jalba, the sewn-plank pilgrim and cargo ship with a black oiled hull limed below the waterline, coir stitching, square palm-mat sails on two masts and a stern rudder; and the markab, the Karimi merchants' great sewn ship with a roofed deckhouse aft. The European seas add the færing, the Norse four-oared boat of the Gokstad find and the Norwegian coast, and the caravela pescareza, the small fishing caravel of 13th-century Portuguese charters, the two small boats a castaway can trade up to. The yard also holds, ready for later voyages:

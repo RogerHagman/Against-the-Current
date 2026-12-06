@@ -475,8 +475,11 @@ class Fixes(unittest.TestCase):
         pygame.display.init()
         pygame.font.init()
         pygame.display.set_mode((1, 1))
-        voyage = docked("Brugge")
-        job = next(job for job in voyage.job_offers() if job.kind == "freight")
+        for port in ("Brugge", "London", "Bremen", "Calais", "Southampton"):  # wherever freight is posted
+            voyage = docked(port)
+            job = next((job for job in voyage.job_offers() if job.kind == "freight"), None)
+            if job:
+                break
         self.assertNotIn("aboard", job.brief())
         voyage.take_job(job)
         self.assertIn("aboard", job.brief(True))
@@ -488,6 +491,7 @@ class Fixes(unittest.TestCase):
         port = PortScreen(ui.Desk())
         port.visit(voyage)
         port.tab = [key for key, _ in port.tabs].index("guildhall")
+        port.switch_section(1)  # Yours
         row = port.rows(voyage, ())[0]
         self.assertIn("aboard", row.cells[0][1])
 

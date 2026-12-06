@@ -76,7 +76,7 @@ class Play(unittest.TestCase):
     def test_a_day_in_port(self):
         steps = {
             5: [key(pygame.K_e)],  # dock: the port screen opens on the market
-            10: [key(pygame.K_DOWN), key(pygame.K_DOWN), key(pygame.K_2)],  # salt, lots of 5
+            10: [key(pygame.K_2)],  # the Wares section: salt, its first row, in lots of 5
             12: [key(pygame.K_b)],
             16: [key(pygame.K_s, pygame.KMOD_SHIFT)],  # sell it all back
             20: [key(pygame.K_RIGHT), key(pygame.K_RIGHT)],  # past the chandler to the shipwright: the sunbuq is the first row
@@ -166,7 +166,8 @@ class Play(unittest.TestCase):
                 game.main(NARROW_SEAS)
         finally:
             port_ui.SCENES["north"].update(real)
-        self.assertEqual(painted, [(tab, "London") for tab in ("market", "chandler", "shipwright", "inn", "bank")])
+        # The northern shipwright is a painting (assets/scenes), not drawn.
+        self.assertEqual(painted, [(tab, "London") for tab in ("market", "chandler", "inn", "bank")])
 
     def test_the_desk_follows_the_ship_into_the_next_sea(self):
         from seas import BISCAY

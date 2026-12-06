@@ -201,7 +201,7 @@ class SidebarAndYard(unittest.TestCase):
         port.tab = [key for key, _ in port.tabs].index("shipwright")
         canvas = pygame.Surface(ui.CANVAS_SIZE)
         for row, key in enumerate(vessel.key for vessel in voyage.shipwright()):
-            port.selected["shipwright"] = row
+            port.selected[port.view] = row  # the Ships section
             ships.next_frame()
             port.draw(canvas, voyage, (), (0, 0))
             self.assertTrue(desk.fleet[key].portraits, key)
