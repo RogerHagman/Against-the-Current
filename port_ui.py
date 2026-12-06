@@ -34,18 +34,10 @@ SCENE_SIZE = (420, 576)
 ROWS = 9  # a market's food, water and up to seven wares
 PITCH = 74  # from one row to the next
 YARD_PORTRAIT_HEIGHT = 290  # the most room the yard's picture of a ship takes
-# Wide tabs: a scene twice as wide with the keeper's word as a caption bar under it, and compact rows beside it.
-WIDE = {"shipwright"}
-CAPTION = 96  # the caption bar's height
-WIDE_SCENE = (900, 420 + PITCH * ROWS - 96 - CAPTION)  # fills the panel's height inside its margins
-WIDE_PITCH = 96  # from one compact row to the next
-WIDE_BUTTON = (170, 52)
-NOTE_HEIGHT = 300  # the wide tab's note under its rows, beside the ship it is about
-# Detailed paintings, put onto the game's 3-pixel grid by tools/paint_scene.py, for a wide scene by the sea's style.
-# Where there is none, the drawn scene is painted at the wide size.
+# Detailed paintings, put onto the game's 3-pixel grid by tools/paint_scene.py at a third of the scene's size, by
+# tab and sea style. They take the drawn scene's place; where there is none, the scene is drawn.
 PAINTINGS = Path(__file__).resolve().parent / "assets" / "scenes"
 PAINTED = {("shipwright", "north"): "shipyard-north.png"}
-NOTE_TITLES = {"shipwright": "The yard's word"}  # the heading over a wide tab's note
 TABS = (("market", "Market"), ("chandler", "Chandler"), ("shipwright", "Shipwright"), ("inn", "Inn"),
         ("bank", "Counting house"), ("chancery", "Chancery"), ("guildhall", "Guildhall"))
 TITLES = {"market": "The market of", "chandler": "The ship chandler of", "shipwright": "The shipwrights of",
@@ -172,8 +164,6 @@ class PortScreen:
         """Panel, Leave button, tab rects, row rects and lot chips."""
         panel = self.rect()
         left = panel.x + 48 + SCENE_SIZE[0] + 42
-        if self.wide:
-            left = panel.x + 48 + WIDE_SCENE[0] + 48
         close = pygame.Rect(panel.right - 230, panel.top + 52, 160, 57)
         step = min(330, (panel.width - 72) // max(1, len(self.tabs)))  # six tabs share the width
         tabs = [pygame.Rect(panel.x + 36 + index * step, panel.y - 63, step - 18, 69) for index in range(len(self.tabs))]
@@ -182,10 +172,6 @@ class PortScreen:
         top, pitch = panel.y + 222 + (16 if sectioned else 0), PITCH - (2 if sectioned else 0)
         rows = [pygame.Rect(left, top + row * pitch, panel.right - 60 - left, pitch - 12) for row in range(ROWS)]
         lots = [pygame.Rect(panel.right - 70 - (4 - index) * 112, panel.y + 128, 100, 46) for index in range(4)]
-        if self.wide:  # lots on a line of their own under the section chips, then the compact rows
-            rows = [pygame.Rect(left, panel.y + 272 + row * WIDE_PITCH, panel.right - 56 - left, WIDE_PITCH - 12)
-                    for row in range(ROWS)]
-            lots = [pygame.Rect(left + 64 + index * 104, panel.y + 206, 96, 46) for index in range(4)]
         return panel, close, tabs, rows, lots
 
     def section_rects(self):
@@ -195,24 +181,13 @@ class PortScreen:
         return [pygame.Rect(rows[0].x + index * (width + 12), self.rect().y + 146, width, height)
                 for index in range(len(SECTIONS.get(self.key, ())))]
 
-    def buttons(self, row, single=False):
-        """The two buttons' rects in a row's rect. On a wide tab they sit at the right, before the last column,
-        a row's single button (single) in the second's place, leaving room for what the row is."""
-        if self.wide:
-            width, height = WIDE_BUTTON
-            x = row.right - 190 - 2 * width - 16 + (width + 16 if single else 0)
-            return [pygame.Rect(x + index * (width + 16), row.centery - height // 2, width, height)
-                    for index in range(2)]
+    @staticmethod
+    def buttons(row):
         return [pygame.Rect(row.x + offset, row.centery - 28, 170, 57) for offset in BUTTON_X]
 
     @property
     def key(self):
         return self.tabs[self.tab][0]
-
-    @property
-    def wide(self):
-        """Whether the open tab is drawn wide: a painting with a caption, and compact rows."""
-        return self.key in WIDE
 
     @property
     def section(self):
@@ -975,10 +950,10 @@ class PortScreen:
             if chip.collidepoint(position):
                 self.lot = index
                 return
-        for index, (row, shown) in enumerate(zip(rows, self.rows(voyage, ventures))):
+        for index, (row, _) in enumerate(zip(rows, self.rows(voyage, ventures))):
             if row.collidepoint(position):
                 self.selected[self.view] = index
-                for which, button in enumerate(self.buttons(row, shown.buttons[1] is None)):
+                for which, button in enumerate(self.buttons(row)):
                     if button.collidepoint(position):
                         self.act(voyage, ventures, index, which, every)
 
@@ -987,7 +962,10 @@ class PortScreen:
         """The painted scene for a tab. The chancery is a counting house's room hung with the banners of the
         realms its letters come from: banners, nation keys."""
         if (key, port) not in self.scenes:
-            if key == "chancery":
+            painting = PAINTINGS / PAINTED.get((key, style), "-")
+            if painting.is_file():  # drawn three times larger with no smoothing, so it keeps the game's grid
+                self.scenes[key, port] = pygame.transform.scale(pygame.image.load(painting), SCENE_SIZE)
+            elif key == "chancery":
                 image = SCENES[style]["bank"](SCENE_SIZE, port).copy()
                 pygame.draw.rect(image, WOOD_DARK, (12, 18, SCENE_SIZE[0] - 24, 6))
                 gap = (SCENE_SIZE[0] - 24) / max(1, len(banners))
@@ -1041,18 +1019,13 @@ class PortScreen:
         open_tab = tabs[self.tab].inflate(-12, 0)
         pygame.draw.rect(canvas, PARCHMENT, (open_tab.x, panel.y, open_tab.width, 21))
 
-        if self.wide:
-            scene = pygame.Rect((panel.x + 48, panel.y + 48), WIDE_SCENE)
-            canvas.blit(self.wide_scene(self.key, port, voyage.sea.look(port)), scene)
-            self.draw_caption(canvas, scene, voyage, ventures)
-        else:
-            scene = pygame.Rect((panel.x + 48, panel.y + 48), SCENE_SIZE)
-            banners = tuple(dict.fromkeys(place.nation for place in voyage.sea.ports))
-            canvas.blit(self.scene(self.key, port, voyage.sea.look(port), banners), scene)
-            speech = pygame.Rect(scene.x, scene.bottom + 12, scene.width, panel.bottom - 48 - scene.bottom - 12)
-            pygame.draw.rect(canvas, PARCHMENT_SHADE, speech, border_radius=3)
-            pygame.draw.rect(canvas, INK, speech, 3, border_radius=3)
-            said = self.draw_speech(canvas, speech, voyage, ventures)
+        scene = pygame.Rect((panel.x + 48, panel.y + 48), SCENE_SIZE)
+        banners = tuple(dict.fromkeys(place.nation for place in voyage.sea.ports))
+        canvas.blit(self.scene(self.key, port, voyage.sea.look(port), banners), scene)
+        speech = pygame.Rect(scene.x, scene.bottom + 12, scene.width, panel.bottom - 48 - scene.bottom - 12)
+        pygame.draw.rect(canvas, PARCHMENT_SHADE, speech, border_radius=3)
+        pygame.draw.rect(canvas, INK, speech, 3, border_radius=3)
+        said = self.draw_speech(canvas, speech, voyage, ventures)
 
         left = row_rects[0].x
         text(canvas, fonts["heading"], self.title(voyage), (left + 4, panel.y + 52), RUBRIC)
@@ -1078,13 +1051,8 @@ class PortScreen:
             pygame.draw.rect(canvas, INK, chip, 3, border_radius=chip.height // 2)
             text(canvas, fonts["bold"] if chosen else fonts["body"], label, chip.center,
                  PARCHMENT if chosen else INK, "center")
-        if self.wide:  # a rule under the chips and lots; the rows say what they are
-            pygame.draw.line(canvas, INK, (left, row_rects[0].y - 14), (row_rects[0].right, row_rects[0].y - 14), 3)
-            text(canvas, fonts["small"], self.headers()[-1][1], (row_rects[0].right - 8, row_rects[0].y - 34),
-                 INK_SOFT, "midright")
-        else:
-            for offset, title in self.headers():
-                text(canvas, fonts["small"], title, (left + offset, row_rects[0].y - 38), INK_SOFT)
+        for offset, title in self.headers():
+            text(canvas, fonts["small"], title, (left + offset, row_rects[0].y - 38), INK_SOFT)
         rows = self.rows(voyage, ventures)
         selected = min(self.selected[self.view], len(rows) - 1)
         self.selected[self.view] = selected
@@ -1096,9 +1064,6 @@ class PortScreen:
                 pygame.draw.rect(canvas, PARCHMENT_SHADE, rect, border_radius=3)
                 pygame.draw.rect(canvas, RUBRIC, (rect.x - 18, rect.y + 15, 9, rect.height - 30))
             pygame.draw.line(canvas, PARCHMENT_EDGE, (rect.x, rect.bottom + 5), (rect.right, rect.bottom + 5), 2)
-            if self.wide:
-                self.draw_compact(canvas, row, rect, cursor)
-                continue
             if row.icon:
                 canvas.blit(desk.icons[row.icon], desk.icons[row.icon].get_rect(midleft=(rect.x + 18, rect.centery)))
             name_font = fonts["bold"] if fonts["bold"].size(row.name)[0] < 172 else fonts["small"]
@@ -1113,9 +1078,6 @@ class PortScreen:
             if row.yours:
                 text(canvas, fonts["bold"], row.yours, (rect.x + 1070, rect.centery), INK, "midleft")
 
-        if self.wide:
-            self.draw_note(canvas, voyage, ventures, focus, rows, row_rects[0])
-            return
         if self.key == "shipwright":
             self.draw_ship(canvas, voyage, self.whole_index(voyage, ventures, focus), pygame.Rect(speech.x + 14, said + 4, speech.width - 28,
                                                              min(YARD_PORTRAIT_HEIGHT, speech.bottom - 14 - said - 4)))
@@ -1131,76 +1093,6 @@ class PortScreen:
         flag = f"You fly the {NATIONS[voyage.flag].adjective} flag." if voyage.flag else "You fly no flag."
         text(canvas, fonts["italic"], f"{port} is a {voyage.level(port)} town.  {flag}",
              (left + 4, panel.bottom - 76), INK_SOFT)
-
-    def wide_scene(self, key, port, style):
-        """A wide tab's scene: its painting where there is one, drawn three times larger with no smoothing so it
-        keeps the game's grid; otherwise the drawn scene, painted at the wide size."""
-        if (key, port, "wide") not in self.scenes:
-            name = PAINTED.get((key, style))
-            if name and (PAINTINGS / name).exists():
-                painting = pygame.image.load(PAINTINGS / name)
-                image = pygame.transform.scale(painting, WIDE_SCENE)
-            else:
-                image = SCENES[style][key](WIDE_SCENE, port)
-            self.scenes[key, port, "wide"] = image
-        return self.scenes[key, port, "wide"]
-
-    def draw_caption(self, canvas, scene, voyage, ventures):
-        """The keeper's word, as a caption bar under the wide scene, the scene and bar framed together."""
-        fonts = self.fonts
-        caption = pygame.Rect(scene.x, scene.bottom, scene.width, CAPTION)
-        pygame.draw.rect(canvas, PARCHMENT_SHADE, caption)
-        font, step = fonts["body"], fonts["body"].get_linesize() - 2
-        lines = []
-        for said in self.greeting(voyage, ventures):  # as much of what they say as two lines hold
-            parts = wrap(font, said, caption.width - 48)
-            if len(lines) + len(parts) > 2:
-                break
-            lines += parts
-        y = caption.centery - len(lines) * step // 2
-        for line in lines:
-            text(canvas, font, line, (caption.centerx, y + step // 2), INK, "center")
-            y += step
-        frame = scene.union(caption)
-        pygame.draw.rect(canvas, WOOD, frame, 6)
-        pygame.draw.line(canvas, WOOD, caption.topleft, caption.topright, 4)
-
-    def draw_compact(self, canvas, row, rect, cursor):
-        """A wide tab's row: the name over a line of what it is, the buttons at the right, then the last column."""
-        fonts = self.fonts
-        if row.icon:
-            icon = self.desk.icons[row.icon]
-            canvas.blit(icon, icon.get_rect(midleft=(rect.x + 10, rect.centery)))
-        about = "  ·  ".join([value for _, value, _, _ in row.cells] + ([row.note] if row.note else []))
-        buttons = self.buttons(rect, row.buttons[1] is None)
-        room = buttons[0].x - rect.x - 64 - 12
-        name_font = fonts["bold"] if fonts["bold"].size(row.name)[0] < room else fonts["small"]
-        text(canvas, name_font, row.name, (rect.x + 64, rect.centery - (15 if about else 0)), INK, "midleft")
-        if about:
-            text(canvas, fonts["small"], self.fitted(about, "", fonts["small"], room), (rect.x + 64, rect.centery + 17),
-                 INK_SOFT, "midleft")
-        for button, area in zip(row.buttons, buttons):
-            if button is not None:
-                self.button(canvas, area, button, cursor)
-        if row.yours:
-            text(canvas, fonts["bold"], self.fitted(row.yours, "", fonts["bold"], 180),
-                 (rect.right - 8, rect.centery), INK, "midright")
-
-    def draw_note(self, canvas, voyage, ventures, focus, rows, first_row):
-        """A wide tab's foot: what the chosen row means, under a rule, beside the ship it is about."""
-        fonts = self.fonts
-        panel = self.rect()
-        note = pygame.Rect(first_row.x, panel.bottom - NOTE_HEIGHT, first_row.width, NOTE_HEIGHT - 48)
-        pygame.draw.line(canvas, INK, note.topleft, note.topright, 2)
-        portrait = pygame.Rect(note.right - 330, note.y + 14, 330, note.height - 14)
-        if self.key == "shipwright":
-            self.draw_ship(canvas, voyage, self.whole_index(voyage, ventures, focus), portrait)
-        text(canvas, fonts["bold"], NOTE_TITLES.get(self.key, "Note"), (note.x + 4, note.y + 14), INK)
-        y = note.y + 54
-        width = portrait.x - note.x - 24 if self.key == "shipwright" else note.width - 8
-        for line in wrap(fonts["italic"], self.summary(voyage, ventures, focus, rows), width)[:7]:
-            text(canvas, fonts["italic"], line, (note.x + 4, y), INK_SOFT)
-            y += fonts["italic"].get_linesize() - 2
 
     def draw_ship(self, canvas, voyage, focus, box):
         """Under the shipwright's words, the ship you are looking at in the yard's list, under sail on a beam

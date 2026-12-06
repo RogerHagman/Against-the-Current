@@ -10,14 +10,14 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 
 - **Pills on every tab:** the port tabs split their rows into sections, chosen with rounded pills under the title or with [ and ]: Market (Wares, Provisions), Shipwright (Ships, The yard), Inn (Crew, Officers), Counting house (Account, Industry, Shares) and Guildhall (Posted, Yours). Each section has its own column headings and summary.
 - **Less clutter:** the Lot chips show only where a lot applies (not for ships, officers or jobs); provisions no longer carry a "for the voyage" note; the foot of the screen drops the purse, account and hull line, which the title bar and sidebar already show, and keeps one line with the town's standing and your flag.
-- **The shipwright, painted:** the shipwright's tab is wide. A scene twice as wide fills the left, with the shipwright's word as a caption bar under it, and the rows beside it are compact: the name over a line of what it is, the button at the right, then the last column. Under the rows, the yard's word on the chosen row sits beside the ship it is about, under sail. In the northern seas the scene is a detailed painting of a yard in Brugge, put onto the game's 3-pixel grid in 256 colours of its own; elsewhere it is the drawn yard, painted wide. The news you hear is in the other tabs and the ledger.
+- **The shipwright, painted:** in the northern seas the shipwright's scene is a detailed painting of a yard in Brugge, put onto the game's 3-pixel grid in 256 colours of its own, at the size of the drawn scenes. Elsewhere the yard is drawn as before.
 
 ### Under the hood
 
 - **`port_ui.SECTIONS`** covers five tabs; **`SPLIT`** marks the tabs whose sections are views of one list of rows. `PortScreen.members()` picks a section's rows and `whole_index()` maps a row back to the tab's whole list for `act`, `summary`, `books` and the shipyard's portrait. `EMPTY` names the one row of an empty section. Headers and lots are per view (`"shipwright:ships"`, `"inn:officers"`).
-- **Wide tabs:** `port_ui.WIDE` names the tabs drawn wide (the shipwright); `layout()`, `buttons()` (a row's single button takes the second's place) and `draw()` follow it, with `wide_scene()`, `draw_caption()`, `draw_compact()` and `draw_note()`. `PAINTED` maps a tab and a sea's style to a painting in `assets/scenes`, at a third of the scene's size, drawn three times larger without smoothing.
+- **Painted scenes:** `port_ui.PAINTED` maps a tab and a sea's style to a painting in `assets/scenes`, a third of the scene's size, drawn three times larger without smoothing in the drawn scene's place.
 - **`tools/paint_scene.py`** puts a detailed painting onto the grid: cropped to the scene's shape, shrunk with Lanczos, a light unsharp mask and contrast, and 256 colours by median cut without dithering. It needs Pillow; the game doesn't.
-- **Tests:** play-throughs and screen tests pick sections; the painting's size and grid, and buying from a wide row by click. 509 tests.
+- **Tests:** play-throughs and screen tests pick sections; the painting's size and grid. 508 tests.
 
 ## 0.35.0 — 2026-12-06: Finishing the economy
 
