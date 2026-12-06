@@ -18,7 +18,7 @@ from market import GLUTTED, WANTED, WARES
 from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image, percent
 from officers import JOBS, SKILL_INFO
 import contracts
-from sailing import AWNING, GOSSIP_PRICE, STORES
+from sailing import AWNING, GOSSIP_PRICE, INDUSTRY_RULES, STORES
 from rations_ui import easing
 from trades import TRADES
 from seas import NATION_OF
@@ -126,6 +126,7 @@ class PortScreen:
         self.flags = {}  # each nation's flag, drawn once
         self.ledger_focus = None  # the realm under the cursor in the chancery's report
         self.talk = (None, [])  # the port, and what the last round you bought there brought you to hear
+        self.industry_pick = 0  # which of the industries you could fund the counting house shows
 
     # --- layout, shared by drawing and the mouse
     def rect(self):
@@ -307,6 +308,7 @@ class PortScreen:
                                   (452, f"up to {limit:,}", fonts["small"], INK_SOFT)],
                 (Button("Borrow", owed < limit, False), Button("Repay", owed > 0 and voyage.hold.coins > 0, False)),
                 "", f"-{owed:,}" if owed else "0"),
+            self.industry_row(voyage),
         ]
         for venture in ventures[:ROWS - len(rows)]:
             buy, sell = venture.prices()
@@ -318,6 +320,34 @@ class PortScreen:
                             (Button(str(buy), held < venture.shares and voyage.hold.coins >= buy),
                              Button(str(sell), held > 0)), "", f"{held} / {venture.shares}"))
         return rows
+
+    def industry_choice(self, voyage):
+        """The industry the counting house shows you to fund, as (industry, product), or None; and how many
+        there are to choose from."""
+        offered = voyage.investable(voyage.docked.name)
+        if not offered:
+            return None, 0
+        return offered[self.industry_pick % len(offered)], len(offered)
+
+    def industry_row(self, voyage):
+        """Fund an industry in this town: the one shown, its price, and Other to see the next."""
+        fonts = self.fonts
+        port = voyage.docked.name
+        owned = len(voyage.invested.get(port, []))
+        most = INDUSTRY_RULES["most"]
+        choice, count = self.industry_choice(voyage)
+        if choice is None:
+            why = ("you have funded all this town can take" if owned >= most else
+                   "no free ground here makes what this market sells")
+            return Row("coins", "Industry", [(262, why, fonts["italic"], INK_SOFT)], (None, None), "",
+                       f"{owned} / {most}")
+        industry, product = choice
+        price = voyage.industry_price(industry)
+        daily = voyage.industry_yield(port, industry.key, price, product.key)
+        return Row(product.icon, industry.name, [(262, f"{product.called}, about {daily} a day", fonts["italic"],
+                                                 INK_SOFT)],
+                   (Button(f"{price:,}", voyage.hold.coins >= price), Button("Other", count > 1, False)), "",
+                   f"{owned} / {most}")
 
     @staticmethod
     def guildhall_jobs(voyage):
@@ -407,6 +437,8 @@ class PortScreen:
 
     def greeting(self, voyage, ventures):
         port = voyage.docked.name
+        if self.key in ("market", "guildhall") and voyage.banned(port):
+            return [voyage.banned(port), "Fly another flag, or wait for the peace."]
         if self.key == "market":
             return market_art.greeting(port, voyage.on_offer(port)) + special_hint(voyage, port) + rare_word(voyage, port)
         if self.key == "chandler":
@@ -433,7 +465,8 @@ class PortScreen:
                     f"For {NATION_RULES['report_price']} coins they'll read you how every realm's treasury "
                     "stands, what its customs take, and the latest news of it."]
         return ["The house keeps your account in every port of the sea.",
-                f"Shares pay out when a ship comes in. The house will lend you up to {voyage.credit_limit():,}."]
+                f"Shares pay out when a ship comes in. The house will lend you up to {voyage.credit_limit():,}.",
+                "Or put your silver into the town itself: a mill, a vineyard, a fishery, paying you every dawn."]
 
     @staticmethod
     def guildhall_word(voyage):
@@ -588,7 +621,7 @@ class PortScreen:
                         "the ship when you trade her in." if voyage.vessel is not RAFT else
                         "A raft has no deck to rig an awning over.")
             nation = NATIONS[NATION_OF[voyage.docked.name]]
-            rate = voyage.crowns[nation.key].rate
+            rate = voyage.crowns[nation.key].customs
             if voyage.vessel is RAFT:
                 return "Only a ship can be registered. Under a flag, that nation's ports charge you its own customs."
             return (f"Under the {nation.adjective} flag, {nation.adjective} ports take {rate:.0%} of your trade, "
@@ -637,13 +670,23 @@ class PortScreen:
             if entry is None:
                 return f"The report as it stood on day {report['day'] + 1}, bought in {report['port']}. Point at a realm for its news."
             nation = NATIONS[entry[0]]
-            return f"{nation.called}: {entry[6] or 'no news of note.'}"
+            strife = entry[7] if len(entry) > 7 else ""
+            news = entry[6] or "no news of note."
+            return f"{nation.called}, {strife}: {news}" if strife else f"{nation.called}: {news}"
+        if focus == 2:
+            choice, _ = self.industry_choice(voyage)
+            if choice is None:
+                return ("Fund an industry where the town's ground can take one that makes a good its market sells. "
+                        f"You can fund {INDUSTRY_RULES['most']} in any port.")
+            industry, product = choice
+            return (f"A {industry.name.lower()} adds {INDUSTRY_RULES['stock']:.0%} to the market's stock of "
+                    f"{product.called} and pays you every dawn, more when it sells dear. It can't be sold.")
         if focus < 2:
             return ("Deposits grow every dawn, wherever you are, at the rate of the flag you fly. "
                     "A crown moves its rates at most once a month." if focus == 0 else
                     "Debts grow every dawn at your flag's rate. Let one run far past your limit and the house "
                     "takes your deposits and shares.")
-        venture = ventures[focus - 2]
+        venture = ventures[focus - 3]
         return (f"The {venture.name} belongs to {venture.owner}. A share is valued at {venture.value:.0f}; "
                 f"70% of each passage's profit is paid out.")
 
@@ -704,8 +747,14 @@ class PortScreen:
                 (voyage.withdraw if which else voyage.deposit)(quantity)
             elif index == 1:
                 (voyage.repay if which else voyage.borrow)(quantity)
-            elif index - 2 < len(ventures):
-                venture = ventures[index - 2]
+            elif index == 2:
+                choice, _ = self.industry_choice(voyage)
+                if which:
+                    self.industry_pick += 1
+                elif choice is not None:
+                    voyage.invest(choice[0])
+            elif index - 3 < len(ventures):
+                venture = ventures[index - 3]
                 (voyage.sell_shares if which else voyage.buy_shares)(venture, quantity)
 
     def switch(self, step):
@@ -915,7 +964,10 @@ class PortScreen:
         for offset, title in columns:
             text(canvas, fonts["small"], title, (left + offset, top), INK_SOFT)
         y = top + LEDGER_PITCH
-        for key, treasury, trend, rate, squeeze, purse, _ in report["nations"]:
+        for key, treasury, trend, rate, squeeze, purse, *rest in report["nations"]:
+            strife = rest[1] if len(rest) > 1 else ""  # a report from before the wars has none
+            if strife:
+                purse = "at war" if strife.startswith("at war") else "troubled"
             line = pygame.Rect(left, y - 4, right - left, LEDGER_PITCH)
             if line.collidepoint(cursor):
                 self.ledger_focus = key
@@ -928,7 +980,7 @@ class PortScreen:
             cells = ((60, nation.called, INK), (420, f"{treasury:,}", RUBRIC if treasury < 0 else INK),
                      (580, f"{'+' if trend >= 0 else '-'}{abs(trend):,}", GREEN_INK if trend >= 0 else RUBRIC),
                      (760, f"{rate:.0%}", INK), (900, trade, RUBRIC if squeeze >= 1 else INK_SOFT),
-                     (1060, purse, RUBRIC if purse in ("in debt", "straitened") else INK_SOFT))
+                     (1060, purse, RUBRIC if purse in ("in debt", "straitened", "at war", "troubled") else INK_SOFT))
             for offset, value, colour in cells:
                 text(canvas, fonts["small"], value, (left + offset, y), colour)
             y += LEDGER_PITCH

@@ -9,6 +9,10 @@ banded depths with ordered dithering, hill shading lit from the north-west,
 and pixel props such as peaks, acacias, palms, pines, hedgerows and port towns.
 Each sea (seas.py) brings its own water colours, chart names and town styles.
 """
+import hashlib
+import os
+import sys
+import zlib
 from dataclasses import dataclass
 from math import cos, sin
 from pathlib import Path
@@ -164,7 +168,82 @@ class Painted:
     size: tuple
 
 
-def paint_chart(chart, fonts=None):
+def cache_dir():
+    """Where painted charts are kept between runs: AGAINST_THE_CURRENT_CACHE if set, else the user's cache
+    folder (~/.cache on Linux, %LOCALAPPDATA% on Windows, ~/Library/Caches on a Mac)."""
+    if os.environ.get("AGAINST_THE_CURRENT_CACHE"):
+        return Path(os.environ["AGAINST_THE_CURRENT_CACHE"])
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Caches"
+    else:
+        base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    return base / "against-the-current" / "charts"
+
+
+def chart_key(chart):
+    """A digest of everything a chart's painting depends on: its tiles, its sea's colours and towns, and the
+    painter's own code. Change any of them and the cached painting is no longer used."""
+    sea = chart.sea
+    digest = hashlib.sha1()
+    for part in ("\n".join(chart.rows), sea.key, repr(sorted(sea.water.items())), sea.warm,
+                 repr([(port.name, port.x, port.y, sea.port(port.name).town) for port in chart.ports]),
+                 Path(__file__).read_bytes()):
+        digest.update(part if isinstance(part, bytes) else str(part).encode())
+        digest.update(b"\0")
+    return f"{sea.key}-{digest.hexdigest()[:16]}"
+
+
+def load_painting(chart):
+    """The chart's painting at art scale, with its kinds and water bands, from the cache; None if it isn't there
+    or can't be read."""
+    folder, key = cache_dir(), chart_key(chart)
+    try:
+        paint = pygame.image.load(str(folder / f"{key}.png"))
+        data = zlib.decompress((folder / f"{key}.bin").read_bytes())
+    except (OSError, pygame.error, zlib.error):
+        return None
+    size = paint.get_size()
+    count = size[0] * size[1]
+    if len(data) != 2 * count:
+        return None
+    return paint, bytearray(data[:count]), bytearray(data[count:])
+
+
+def save_painting(chart, paint, kinds, water_band):
+    """Keep a chart's painting for the next run. A cache that can't be written is only slower, never an error."""
+    folder, key = cache_dir(), chart_key(chart)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.glob(f"{chart.sea.key}-*"):  # an older painting of this sea is stale now
+            if not old.name.startswith(key):
+                old.unlink()
+        pygame.image.save(paint, str(folder / f"{key}.png"))
+        (folder / f"{key}.bin").write_bytes(zlib.compress(bytes(kinds) + bytes(water_band), 6))
+    except (OSError, pygame.error):
+        pass
+
+
+def paint_chart(chart, fonts=None, cache=True):
+    """The chart painted, at screen scale, with its labels. The painting is kept on disk (cache_dir), so a sea
+    painted once comes up at once on later runs; cache=False paints it afresh and leaves the cache alone."""
+    cached = load_painting(chart) if cache else None
+    if cached:
+        paint, kinds, water_band = cached
+    else:
+        paint, kinds, water_band = paint_art(chart)
+        if cache:
+            save_painting(chart, paint, kinds, water_band)
+    width, height = paint.get_size()
+    surface = pygame.transform.scale(paint, (width * PAINT_PIXEL, height * PAINT_PIXEL))
+    if fonts:
+        draw_labels(surface, fonts, chart.sea.labels, chart.sea.bounds)
+    return Painted(surface, kinds, water_band, (width, height))
+
+
+def paint_art(chart):
+    """Paint a chart at art scale: (the painting, each pixel's kind, each water pixel's band)."""
     sea = chart.sea
     deep, flat, detail, surf, beach = (sea.water[key] for key in ("deep", "flat", "detail", "surf", "beach"))
     rows = chart.rows
@@ -254,10 +333,7 @@ def paint_chart(chart, fonts=None):
     paint_props(paint, kinds, landness, elevation, size, random, sea.warm)
     for port in chart.ports:
         paint_town(paint, landness, size, port, sea.port(port.name).town, sea.warm, random)
-    surface = pygame.transform.scale(paint, (width * PAINT_PIXEL, height * PAINT_PIXEL))
-    if fonts:
-        draw_labels(surface, fonts, sea.labels, sea.bounds)
-    return Painted(surface, kinds, water_band, size)
+    return paint, kinds, water_band
 
 
 def texture(name, x, y, i, fine, medium, warp):

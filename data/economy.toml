@@ -656,3 +656,82 @@ textiles = "the drapers' guild"
 "raw materials" = "the smiths' guild"
 luxuries = "the mercers' guild"
 islam = "the Karimi merchants"
+
+
+# ---------------------------------------------------------------- investing in industry
+#
+# At a port's counting house you can fund an industry the town's ground can take (town.py, INDUSTRIES),
+# so long as its market deals in the good it makes. It is built at once, stands round the town in the close
+# view, and is yours: the market's ordinary stock of its good grows by `stock` of what it was (so the good
+# comes cheaper there and comes back sooner when bought out), the town gains `prosperity` points, and each
+# dawn your share of its yield, `yield` of what you paid for it a day, is paid into your account. The yield
+# follows the good's price level in that market (trades.py): a boom pays more, a slump less.
+# An industry can't be sold, but the ledger counts it at `worth` of its price.
+
+[industry]
+most = 3          # industries you can fund in any one port
+stock = 0.25      # each raises its good's ordinary stock in the port by this share
+prosperity = 2    # and the town's prosperity by this many points
+yield = 0.012     # what it pays you each dawn, as a share of its price, at the good's ordinary price level
+worth = 0.5       # what the ledger counts it at, as a share of its price
+# What each costs to found, by its key in town.py.
+prices = { windmill = 1500, sheepfold = 1200, salt_pans = 1400, lumber_camp = 1000, mine = 3000, vineyard = 2500, tenter_yard = 3000, palm_grove = 1200, incense_grove = 3500, fishery = 1200 }
+
+
+# ---------------------------------------------------------------- wars and crises
+#
+# Rival realms go to war now and then, and any realm may meet a crisis. While it lasts, a realm raises its
+# customs by `levy` (on top of what its treasury sets) and spends `cost` of its upkeep again each day. At the
+# outbreak, its ports' trades jump by `trades`, and while it lasts they rest higher (or lower) by `rest`
+# (trades.py). A ship flying an enemy's flag may not trade in a realm's markets or take its jobs while the
+# war lasts. The chancery's report says who is at war, and the news travels as all news does.
+
+[wars]
+chance = 0.0012           # the chance each day that two rivals at peace go to war
+days = [60, 150]          # how long a war lasts
+levy = 0.02
+cost = 0.8
+trades = { "raw materials" = 0.25, provisions = 0.2, luxuries = -0.15 }   # timber, iron and victuals for the fleets
+rest = { "raw materials" = 0.15, provisions = 0.1, luxuries = -0.1 }
+crisis_chance = 0.0008    # the chance each day that a realm not already in one meets a crisis
+# The rivals: realms that fought each other in the game's centuries.
+rivals = [
+    ["mamluks", "rasulids"],   # the sultan sent his army into Yemen in the 1320s
+    ["mamluks", "suakin"],     # Mamluk expeditions against Suakin, 1317
+    ["england", "france"],     # the Hundred Years' War, from 1337
+    ["france", "flanders"],    # the Flemish revolts: Cassel 1328, Roosebeke 1382
+    ["france", "brittany"],    # the Breton War of Succession, 1341-1364
+    ["england", "castile"],    # Les Espagnols sur Mer, 1350; La Rochelle, 1372
+    ["denmark", "hanse"],      # Valdemar IV against the Hanseatic towns, 1361-1370
+    ["denmark", "sweden"],     # Valdemar takes Scania and Gotland, 1360-1361
+    ["castile", "portugal"],   # the Fernandine wars, 1369-1382
+    ["castile", "granada"],    # the Reconquista's long border war
+    ["castile", "marinids"],   # the Battle of Río Salado, 1340
+    ["portugal", "marinids"],  # Portugal fought at Río Salado too
+]
+
+# A crisis: what the news says befell the realm, how long it lasts, its levy, a one-off outlay in days of
+# the realm's upkeep (a range), and what it does to the trades of the realm's ports, as for a war.
+[[wars.crises]]
+what = "the harvest has failed, and grain is dear"
+days = [30, 75]
+levy = 0.0
+outlay = [10, 25]
+trades = { foodstuffs = 0.3, provisions = 0.3 }
+rest = { foodstuffs = 0.2, provisions = 0.2 }
+
+[[wars.crises]]
+what = "its ruler is dead and the succession is disputed"
+days = [30, 90]
+levy = 0.03
+outlay = [15, 30]
+trades = { luxuries = -0.15 }
+rest = { luxuries = -0.1 }
+
+[[wars.crises]]
+what = "the great lords are in revolt"
+days = [30, 90]
+levy = 0.02
+outlay = [10, 30]
+trades = { "raw materials" = 0.15, provisions = 0.1 }
+rest = { "raw materials" = 0.1, provisions = 0.05 }

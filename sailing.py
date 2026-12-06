@@ -22,13 +22,14 @@ ORDERS = ECONOMY["officers"]["orders"]  # the officers' active skills
 AWNING = ECONOMY["shipyard"]["awning"]
 from market import (DRIFT, RARITY, SPECIALS, SUPPLIES, WARES, Hold, Product, best_ware, new_markets,
                     rare_listing, with_customs)
-from nations import NATIONS, RULES as NATION_RULES, Crown, percent, standing
+from nations import NATIONS, RULES as NATION_RULES, UPKEEP, Crown, percent, standing
 import officers as people
 from officers import EFFECTS, EXPERIENCE, FIGHTING, JOBS, SKILL_INFO, TOP, Person
 import contracts
 import fortunes
 import ledger
 import trades
+import wars
 from seas import NATION_OF, RED_SEA, SEAS, Sea, neighbour
 from weather import (CLIMATES, GALE, HARBOUR, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
                      WARMTH, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
@@ -87,6 +88,7 @@ HEARSAY_DAYS = 10  # how many days old such word may be and still be told
 HAIL_RANGE = 3.0  # tiles within which you can hail a merchant ship
 HAIL_HOURS = 12.0  # and a master tells you nothing new more often than this
 TRADE_RULES = trades.RULES
+INDUSTRY_RULES = ECONOMY["industry"]
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
 RAFT_WINDAGE = 0.45  # how hard the wind shoves the raft bodily
 # A ship steers by the water flowing past her rudder: with little way on she barely answers the helm.
@@ -116,15 +118,18 @@ class Chart:
     def size(self):
         return len(self.rows[0]), len(self.rows)
 
-    def is_land(self, x, y):
+    def is_land(self, x, y, edge=True):
+        """Whether a tile is land. Beyond the chart's edge counts as land too, unless edge is False."""
         width, height = self.size
-        return not (0 <= x < width and 0 <= y < height) or self.rows[y][x] in LAND_TILES
+        if not (0 <= x < width and 0 <= y < height):
+            return edge
+        return self.rows[y][x] in LAND_TILES
 
-    def is_navigable(self, position):
-        # Check the raft's whole footprint against nearby coast tiles.
+    def is_navigable(self, position, edge=True):
+        """Whether the raft's whole footprint is clear of the coast; edge=False lets the chart's edge be open."""
         for y in range(floor(position.y - RAFT_RADIUS), floor(position.y + RAFT_RADIUS) + 1):
             for x in range(floor(position.x - RAFT_RADIUS), floor(position.x + RAFT_RADIUS) + 1):
-                if self.is_land(x, y):
+                if self.is_land(x, y, edge):
                     closest_x = min(max(position.x, x), x + 1)
                     closest_y = min(max(position.y, y), y + 1)
                     if (position.x - closest_x) ** 2 + (position.y - closest_y) ** 2 < RAFT_RADIUS ** 2:
@@ -273,8 +278,8 @@ class Voyage:
     awning: bool = False  # an awning rigged over her deck against the heat
     # Every port's price level in each trade (trades.py), by port name, for every town in the world.
     trades: dict[str, dict[str, float]] = None
-    # How well each port is doing. It sets how many industries stand round the town; trade and investment
-    # are to raise it.
+    # How well each port is doing. It sets how many industries stand round the town; trade and the industries
+    # you fund raise it.
     prosperity: dict[str, int] = None
     ventures: list[Venture] = field(default_factory=list)  # the merchant ships' ventures, shared with traffic
     # The nations (nations.py): each one's crown, by nation key, for every sea the voyage has reached; and
@@ -304,6 +309,11 @@ class Voyage:
     jobs_taken: list = field(default_factory=list)
     names: dict = field(default_factory=dict)
     job_record: dict = field(default_factory=dict)
+    # The realms' wars, as [realm, realm, days left], and their crises, {realm: [crisis, days left]} (wars.py).
+    wars: list = field(default_factory=list)
+    crises: dict = field(default_factory=dict)
+    # The industries you have funded (investing, below), by port: [industry key, what it cost, the good's key].
+    invested: dict = field(default_factory=dict)
 
     @property
     def notice(self):
@@ -761,8 +771,8 @@ class Voyage:
         self.hold.coins -= price
         self.crown(port).collect(price)
         self.report = {"day": self.day, "port": port, "nations": [
-            [key, round(crown.treasury), round(crown.trend()), crown.rate, round(crown.squeeze, 2),
-             standing(crown, key), crown.news]
+            [key, round(crown.treasury), round(crown.trend()), crown.customs, round(crown.squeeze, 2),
+             standing(crown, key), crown.news, self.strife_words(key)]
             for key, crown in sorted(self.crowns.items(), key=lambda item: -item[1].treasury)]}
         self.notice = f"The chancery of {port} sells you its report on every realm, for {price} coins."
 
@@ -805,7 +815,7 @@ class Voyage:
             self.hold.coins -= fee
             self.crowns[nation.key].collect(fee)
             self.flag, self.home = nation.key, port
-            rate = self.crowns[nation.key].rate
+            rate = self.crowns[nation.key].customs
             self.notice = (f"Registered in {port} for {fee:,} coins: your {self.ship_name} flies the "
                            f"{nation.adjective} flag. {nation.adjective} ports take {rate:.0%} of your trade; "
                            f"elsewhere you pay as a foreigner.")
@@ -1182,8 +1192,9 @@ class Voyage:
     def new_day(self):
         """Wages, interest, the markets' drift and fresh faces at the inns. A nation whose taxes have weighed
         on trade a long while has slow markets: what is bought out comes back late."""
+        self.strife()
         for key, crown in self.crowns.items():
-            crown.new_day(key, self.random, self.thriving(key), self.people(key))
+            crown.new_day(key, self.random, self.thriving(key), self.people(key), wars.cost(self.wars, key))
         # The towns' day after the crowns', so a plague is the news its realm is left with.
         # What befalls your ship is the dawn's notice. What befalls the towns waits, unheard, until someone tells
         # you: a sailor at the inn, a ship you hail, or your own eyes when you put in at the town.
@@ -1200,7 +1211,8 @@ class Voyage:
             if moved and port in here:
                 self.happened(port, trades.news(*moved, port))
             crown = self.crown(port)
-            trades.settle(levels, listings, self.level(port), crown.squeeze if crown else 0.0)
+            trades.settle(levels, listings, self.level(port), crown.squeeze if crown else 0.0,
+                          wars.lift(self.wars, self.crises, NATION_OF.get(port)))
         for port, listings in (*self.markets.items(), *self.rare.items()):
             crown = self.crown(port)
             for listing in listings.values():
@@ -1211,6 +1223,7 @@ class Voyage:
             self.inns[port.name] = max(0, round(self.inns.get(port.name, 0) * (1 - back) + usual * back
                                                 + self.random.randint(-jitter, jitter)))
         self.account.accrue(self.rates())
+        self.account.deposit += self.industry_income()  # your industries' yield, paid into your account
         self.pay_wages(notices)
         self.overdue_jobs(notices)
         seized = self.account.seize(self.credit_limit(), self.ventures)
@@ -1219,6 +1232,63 @@ class Voyage:
         if notices:
             self.notice = " ".join(notices)
         ledger.record_day(self)
+
+    # --- wars and crises (wars.py)
+    def strife(self):
+        """The dawn's wars and crises: those that end, and those that break out, with their news; then each
+        crown's levy for them. A war or crisis touching your flag or this sea is the dawn's news at once;
+        word of the rest waits to be told, like any news of a town."""
+        here = {NATION_OF[port.name] for port in self.sea.ports}
+        for kind, realms, index in wars.new_day(self.wars, self.crises, self.random, list(self.crowns)):
+            names = [NATIONS[key].name for key in realms]
+            if kind == "war":
+                words = f"War: {names[0]} and {names[1]} are at war."
+            elif kind == "peace":
+                words = f"Peace between {names[0]} and {names[1]}."
+            elif kind == "crisis":
+                words = f"{NATIONS[realms[0]].called}: {wars.CRISES[index]['what']}."
+                crown = self.crowns[realms[0]]
+                crown.treasury -= round(UPKEEP[realms[0]] * wars.outlay(index, self.random))
+            else:
+                words = f"{NATIONS[realms[0]].called} is past its troubles: {wars.CRISES[index]['what']} no longer."
+            if kind in ("war", "crisis"):
+                jump = wars.outbreak(kind, index)
+                for port, nation in NATION_OF.items():
+                    if nation in realms and port in self.trades:
+                        for trade, change in jump.items():
+                            trades.move_trade(self.trades[port], self.listings(port), trade, change)
+            for key in realms:
+                self.crowns[key].news = words
+            if self.flag in realms or here & set(realms):
+                self.tell("news", words, show=False)
+            else:
+                port = next((port for port, nation in NATION_OF.items() if nation == realms[0]), None)
+                if port:
+                    self.happened(port, words)
+        self.set_levies()
+
+    def set_levies(self):
+        """Each crown's levy on its customs for its wars and crisis, as they stand."""
+        for key, crown in self.crowns.items():
+            crown.levy = wars.levy(self.wars, self.crises, key)
+
+    def banned(self, port):
+        """Why a port's market and guildhall won't deal with you, or '': your flag is its realm's enemy."""
+        realm = NATION_OF.get(port)
+        if self.flag and realm and wars.at_war(self.wars, self.flag, realm):
+            return (f"{NATIONS[realm].called} is at war with {NATIONS[self.flag].name}: no one here will deal "
+                    f"with a ship under the {NATIONS[self.flag].adjective} flag.")
+        return ""
+
+    def strife_words(self, key):
+        """A realm's wars and crisis, in a few words: "at war with England; its lords in revolt", or ''."""
+        parts = []
+        foes = wars.enemies(self.wars, key)
+        if foes:
+            parts.append("at war with " + " and ".join(NATIONS[foe].name for foe in foes))
+        if key in self.crises:
+            parts.append(wars.crisis_words(self.crises, key))
+        return "; ".join(parts)
 
     def stop(self):
         self.velocity.update(0, 0)
@@ -1371,6 +1441,9 @@ class Voyage:
         if self.ashore("market") is None:
             return
         port = self.docked.name
+        if self.banned(port):
+            self.notice = self.banned(port)
+            return
         listing = self.on_offer(port).get(product) if buying else self.buyer(port, product)
         if listing is None:
             self.notice = f"No one in {port} deals in {product.called}."
@@ -1673,6 +1746,8 @@ class Voyage:
 
     def job_blocker(self, job):
         """Why you can't take a job now, or ''."""
+        if self.docked is not None and self.banned(self.docked.name):
+            return "The guildhall won't deal with a ship under an enemy's flag."
         if len(self.jobs) >= JOBS_RULES["most_in_hand"]:
             return f"You already have {len(self.jobs)} jobs in hand."
         if contracts.needs_ship(job) and self.vessel is RAFT:
@@ -1841,8 +1916,95 @@ class Voyage:
         where = next((place for place in self.chart.ports if place.name == port), None)
         if where is None:
             return set()
-        laid = town.lay_out(self.chart, self.sea, where, prosperity=self.prosperity.get(port))
+        laid = town.lay_out(self.chart, self.sea, where, prosperity=self.prosperity.get(port),
+                            invested=self.funded(port))
         return {building.kind for building in laid.buildings if building.kind in town.INDUSTRY}
+
+    # --- investing in industry, at the counting house ([industry] in data/economy.toml)
+    def funded(self, port):
+        """The industry keys you have funded in a port, in the order you funded them."""
+        return [entry[0] for entry in self.invested.get(port, [])]
+
+    def funded_towns(self):
+        """The industry keys you have funded, by port."""
+        return {port: self.funded(port) for port in self.invested}
+
+    def investable(self, port):
+        """The industries you could fund in a port of this chart's sea, as (industry, product): those its ground
+        can take, on a site still free, making a good its market deals in, while you have funded fewer than
+        the most there."""
+        import town
+        where = next((place for place in self.chart.ports if place.name == port), None)
+        if where is None or port not in self.markets or len(self.invested.get(port, [])) >= INDUSTRY_RULES["most"]:
+            return []
+        funded = self.funded(port)
+        laid = town.lay_out(self.chart, self.sea, where, prosperity=self.prosperity.get(port), invested=funded)
+        standing = [building.kind for building in laid.buildings if building.kind in town.INDUSTRY]
+        listed = {product.key: product for product in self.markets[port]}
+        offered = []
+        for industry in town.INDUSTRIES:
+            product = next((listed[key] for key in industry.goods if key in listed), None)
+            if product is None or industry.key not in INDUSTRY_RULES["prices"]:
+                continue
+            style = self.sea.look(port)
+            if style not in industry.styles or (industry.seas and self.sea.key not in industry.seas):
+                continue
+            trial = town.lay_out(self.chart, self.sea, where, prosperity=self.prosperity.get(port),
+                                 invested=funded + [industry.key])
+            if sum(building.kind in town.INDUSTRY for building in trial.buildings) > len(standing):
+                offered.append((industry, product))
+        return offered
+
+    @staticmethod
+    def industry_price(industry):
+        return INDUSTRY_RULES["prices"][industry.key]
+
+    def industry_yield(self, port, key, price, product_key):
+        """What one of your industries pays you a day: its share of its price, as its good's price level stands
+        in that market (trades.py): more in a boom, less in a slump."""
+        listing = next((listing for product, listing in self.markets.get(port, {}).items()
+                        if product.key == product_key), None)
+        if listing is None:
+            return 0
+        selling = listing.level * listing.worth  # the good's price level there: a boom pays more, a slump less
+        return round(price * INDUSTRY_RULES["yield"] * max(0.25, min(2.0, selling)))
+
+    def industry_income(self):
+        """What all your industries pay you a day."""
+        return sum(self.industry_yield(port, *entry) for port, entries in self.invested.items() for entry in entries)
+
+    def industry_worth(self):
+        """What the ledger counts your industries at."""
+        return round(sum(entry[1] for entries in self.invested.values() for entry in entries)
+                     * INDUSTRY_RULES["worth"])
+
+    def invest(self, industry):
+        """Fund an industry in the port where you lie, at its counting house: it is built at once, its good's
+        ordinary stock in the market grows, the town prospers a little, and it pays you every dawn."""
+        port = self.ashore("bank")
+        if port is None:
+            return
+        offered = dict((choice.key, product) for choice, product in self.investable(port))
+        if industry.key not in offered:
+            self.notice = f"There's no ground for a {industry.name.lower()} at {port} that you could fund."
+            return
+        price = self.industry_price(industry)
+        if self.hold.coins < price:
+            self.notice = f"A {industry.name.lower()} costs {price:,} coins to found. You're short."
+            return
+        product = offered[industry.key]
+        self.hold.coins -= price
+        self.invested.setdefault(port, []).append([industry.key, price, product.key])
+        listing = self.markets[port][product]
+        more = max(1, round(listing.usual * INDUSTRY_RULES["stock"]))
+        listing.usual += more
+        listing.stock += more
+        fortunes.prosper(self.prosperity, port, INDUSTRY_RULES["prosperity"])
+        daily = self.industry_yield(port, industry.key, price, product.key)
+        self.notice = (f"You fund a {industry.name.lower()} at {port} for {price:,} coins. It adds {more} "
+                       f"{product.called} to the market's stock, and pays you about {daily} a day.")
+        ledger.mark(self, "coins", f"Funded a {industry.name.lower()}", f"At {port}, for its {product.called}",
+                    f"-{price:,}")
 
     def flourishing(self, port):
         """Whether a town is prosperous enough that its merchants bring out their special good for anyone."""
@@ -2344,7 +2506,8 @@ class Voyage:
             self.notice = "A sail splits with a crack like a gun! The crew bends on a spare, close-reefed."
 
     def move(self, displacement, motion):
-        # Resolve axes separately so a glancing strike can slide along the coast.
+        # Resolve axes separately so a glancing strike can slide along the coast. The world's outer edge,
+        # where no chart lies beyond, stops her like a wall of fog, not a shore: no strike, no harm.
         impact = 0.0
         for axis in (0, 1):
             proposed = self.position.copy()
@@ -2352,7 +2515,8 @@ class Voyage:
             if self.chart.is_navigable(proposed):
                 self.position = proposed
             else:
-                impact = max(impact, abs(motion[axis]))
+                if not self.chart.is_navigable(proposed, edge=False):
+                    impact = max(impact, abs(motion[axis]))
                 self.velocity[axis] = 0
         return impact
 

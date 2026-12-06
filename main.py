@@ -93,9 +93,9 @@ class SeaView:
         self.traffic = traffic
         self.close = None
 
-    def close_view(self, prosperity):
+    def close_view(self, prosperity, invested=None):
         if self.close is None:
-            self.close = CloseView(self.chart, self.painted, prosperity)
+            self.close = CloseView(self.chart, self.painted, prosperity, invested)
         return self.close
 
 
@@ -358,7 +358,7 @@ def main(sea=None, autopilot=None, saving=None):
         """The chart position under a point on the canvas, in the view showing, or None."""
         x, y = point[0] - desk.chart_rect.x, point[1] - desk.chart_rect.y
         if show_close:
-            view = here.close_view(voyage.prosperity)
+            view = here.close_view(voyage.prosperity, voyage.funded_towns())
             return view.position_at((x, y))
         ox, oy = here.camera.offset
         return Vector2((x + ox) / TILE, (y + oy) / TILE)
@@ -366,7 +366,7 @@ def main(sea=None, autopilot=None, saving=None):
     def ship_places(ship):
         """Where a merchant ship floats on the canvas in the view showing, or None when she's out of it."""
         if show_close:
-            place = here.close_view(voyage.prosperity).screen_of(ship.position)
+            place = here.close_view(voyage.prosperity, voyage.funded_towns()).screen_of(ship.position)
             if place is not None:
                 place = (place[0], place[1] - 18)  # drawn twice the chart's size, so her middle stands higher
         else:
@@ -466,7 +466,7 @@ def main(sea=None, autopilot=None, saving=None):
                     # The close view: the water round the ship four times nearer, ports drawn in full.
                     show_close = not show_close
                     if show_close:
-                        here.close_view(voyage.prosperity).origin = None
+                        here.close_view(voyage.prosperity, voyage.funded_towns()).origin = None
                 elif card.open:
                     card.handle_key(event, here.traffic, voyage)
                 elif book.open:
@@ -539,14 +539,14 @@ def main(sea=None, autopilot=None, saving=None):
                 clock.tick()
                 here.camera.follow(voyage.position)
                 if show_close:
-                    here.close_view(voyage.prosperity).origin = None
+                    here.close_view(voyage.prosperity, voyage.funded_towns()).origin = None
             here.camera.follow(voyage.position, seconds)
             cursor = pygame.mouse.get_pos()
             scene = canvas.subsurface(desk.chart_rect)
             elapsed = pygame.time.get_ticks() / 1000
             if show_close:
-                close_view = here.close_view(voyage.prosperity)
-                close_view.update_towns(voyage.prosperity)
+                close_view = here.close_view(voyage.prosperity, voyage.funded_towns())
+                close_view.update_towns(voyage.prosperity, voyage.funded_towns())
                 close_view.follow(voyage.position, close_view.view_size(scene), seconds)
                 desk.draw(canvas, voyage, log, port_open, fullscreen, close_view.bounds(scene), close=True,
                           hold_open=hold.open, ledger_open=book.open, rations_open=rations.open)

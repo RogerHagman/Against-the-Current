@@ -65,10 +65,34 @@ Every port belongs to a realm of its sea's era, and flies its flag on the chart 
   - its treasury, and how it moved over the last month;
   - its customs;
   - whether its trade is brisk, slowed or strangled;
-  - how its purse stands: flush, sound, straitened or in debt;
-  - its latest news, shown when you point at the realm.
+  - how its purse stands: flush, sound, straitened or in debt, or at war, or troubled by a crisis;
+  - its latest news, and its wars and crisis, shown when you point at the realm.
 
   The report is dated: it shows the world as it stood when you bought it.
+
+### Wars and crises
+
+Realms that fought each other in the game's centuries go to war now and then: England and France, France and Flanders, France and Brittany, England and Castile, Denmark and the Hanse, Denmark and Sweden, Castile and Portugal, Castile and Granada, Castile or Portugal and the Marinids, and in the Red Sea the Mamluks against the Rasulids or Suakin. A war lasts two to five months. Any realm may also meet a crisis for one to three months: a failed harvest, a disputed succession, or its great lords in revolt.
+
+- **Customs:** a realm at war adds 2% to its customs while it lasts, on top of what its treasury sets; a disputed succession adds 3%, a revolt 2%.
+- **Its treasury:** a war costs a realm 80% of its upkeep again every day, more than the levy brings in, so a long war empties the treasury and the crown raises its customs further. A crisis costs a one-off outlay.
+- **Prices:** at the outbreak of a war the realm's ports pay more for raw materials and provisions (timber, iron and victuals for the fleets) and less for luxuries, and while it lasts their trades rest there. A failed harvest raises foodstuffs and provisions; a disputed succession lowers luxuries; a revolt raises raw materials.
+- **Enemy flags:** while two realms are at war, a ship flying one's flag can't trade in the other's markets or take jobs at its guildhalls. Fly another flag, or wait for the peace.
+- **News:** a war or crisis that touches your flag or the sea you're in is the dawn's news at once; word of the rest waits to be told at the inn or by a ship you hail. The chancery's report always has it.
+
+The rules are under `[wars]` in `data/economy.toml`.
+
+### Investing in industry
+
+At a port's counting house, the third row offers an industry the town's ground can take, on a site still free, making a good its market deals in: a windmill for grain, a sheepfold for wool, a vineyard, a cloth yard, a timber camp, a mine for iron, salt pans, a date grove, a fishery, or in the Red Sea an incense grove. Other shows the next one the town could take. Each costs 1,000 to 3,500 coins, and you can fund three in any port.
+
+- **It stands round the town** in the close view, and counts toward the town's industries, so it can open a port's special good that wants one.
+- **Its good:** the market's ordinary stock of it grows by a quarter, so it comes cheaper there and comes back sooner when bought out.
+- **The town** gains two points of prosperity.
+- **Your yield:** every dawn it pays 1.2% of what it cost into your deposit at the counting house, more when its good's price level is up in that market and less in a slump.
+- **In the ledger:** it can't be sold, but the Assets and Investments pages count it at half its cost, with what your industries pay a day.
+
+The rules are under `[industry]` in `data/economy.toml`.
 
 ### Towns' fortunes
 
@@ -443,10 +467,10 @@ The look takes its cue from 16-bit seafaring games: a dense pixel-art chart, shi
   - a Venetian galea sottile with oar banks, a spur, and a stern awning (14th–16th century).
 
   Add a type with `@ship_type`.
-- `market_art.py` paints the merchant's stall beside each market: an awning in the port's colours, the harbour behind, the merchant at his counter, and goods piled in front. It also writes his greeting from the day's prices. `port_art.py` paints the other three scenes in the same style: a sewn hull on the stocks with the shipwright's adze raised, the funduq's arcaded courtyard at dusk, and the money-changer on his carpet with his balance, coin, ledgers and strongbox. `north_art.py` paints the Narrow Seas' own four under a grey sky: a market stall under a shingled pentice with woolpacks, wine casks, a herring barrel and a steelyard; a clinker cog on the stocks beside a pit-saw and a pitch pot; an alehouse with a hearth, ale casks and a trestle table; and the Italian bankers' room with its chequered counting cloth, jettons and leaded window. Iberia's Christian ports use the same four under a hot sky: whitewashed houses, a blue sea, dry hills, and a lateener in the harbour. `chandler_art.py` paints the chandler's shop in each of the three looks: rope and tackle blocks hung from the beam, lanterns and flasks on the shelves, the chandler at his counter, and tar, casks and an anchor on the floor, with the quay through a leaded window, open shutters or a pointed arch. The port screen picks the set by the port's look: each sea has a style ("levant", "north" or "south"), and a port can override it, as Ceuta, Málaga and Salé do.
+- `market_art.py` paints the merchant's stall beside each market: an awning in the port's colours, the harbour behind, the merchant at his counter, and goods piled in front. It also writes his greeting from the day's prices. `port_art.py` paints the other three scenes in the same style: a sewn hull on the stocks with the shipwright's adze raised, the funduq's arcaded courtyard at dusk, and the money-changer on his carpet with his balance, coin, ledgers and strongbox. `north_art.py` paints the Narrow Seas' own four under a grey sky: a market stall under a shingled pentice with woolpacks, wine casks, a herring barrel and a steelyard; a clinker cog on the stocks beside a pit-saw and a pitch pot; an alehouse with a hearth, ale casks and a trestle table; and the Italian bankers' room with its chequered counting cloth, jettons and leaded window. Iberia's Christian ports use the same four under a hot sky: whitewashed houses, a blue sea, dry hills, and a lateener in the harbour; their yard builds a caravel the southern way, frame first, her ribs standing whole above three flush, caulked strakes and a curved stem. `chandler_art.py` paints the chandler's shop in each of the three looks: rope and tackle blocks hung from the beam, lanterns and flasks on the shelves, the chandler at his counter, and tar, casks and an anchor on the floor, with the quay through a leaded window, open shutters or a pointed arch. The port screen picks the set by the port's look: each sea has a style ("levant", "north" or "south"), and a port can override it, as Ceuta, Málaga and Salé do.
 - `seas.py` holds each sea as data: its chart, bounds, ports (read from `data/ports.toml`), currents, merchant ships, chart names, water colours, and the style its towns are built in. A new sea is a new `Sea` and a chart.
 - `ship_fx.py` draws your ship in motion: `trim_of()` reads her trim from the voyage, and `ShipFx` watches the voyage frame by frame, as the sound does, for a sail splitting, the mast going, a shore strike and the anchor, playing each with flying cloth, a toppling rig, splinters, splashes, wreckage and spray. The chart and the close view draw your ship through it; every other ship sails at full sail.
-- `terrain.py` paints the chart from its tiles: coasts, banded depths, fringing reefs in warm seas and sand flats in cold ones, field strips and hedgerows, relief shading lit from the north-west, peaks, trees, and port towns with minarets or spires. Its `Camera` picks the part of the chart in view, easing after the ship and snapping to the 3× pixel grid.
+- `terrain.py` paints the chart from its tiles, and keeps each sea's painting in a cache on disk, so a sea painted once comes up in a few hundredths of a second on later runs instead of one to two seconds. The cache lives in the user's cache folder (`~/.cache/against-the-current` on Linux, `%LOCALAPPDATA%` on Windows, `~/Library/Caches` on a Mac), or wherever `AGAINST_THE_CURRENT_CACHE` points. A painting is used only while the chart, its sea's colours and towns, and the painter's code are the same as when it was made. It paints coasts, banded depths, fringing reefs in warm seas and sand flats in cold ones, field strips and hedgerows, relief shading lit from the north-west, peaks, trees, and port towns with minarets or spires. Its `Camera` picks the part of the chart in view, easing after the ship and snapping to the 3× pixel grid.
 - `close.py` is the close view. It repaints the chart's tiles at 28 art pixels a tile, in chunks of 8 × 8 tiles, a few per frame; until a chunk is ready, the chart's own painting stands in for it. Each chunk is built with whole-surface pygame operations: smoothscaled tile fields, noise, threshold masks and shifted blends. No pixel loop runs in Python. Every chunk is painted with a margin and sampled so that neighbours meet without a seam.
 - `town.py` lays out each port for the close view and paints its buildings. `BUILDINGS` maps each building type to a painter. `INDUSTRIES` lists what each kind of ground can be put to, and `lay_out` places them by the town's prosperity and any investments. A new special building is a painter and a placement rule.
 - `menu.py` draws the opening choice of sea.
