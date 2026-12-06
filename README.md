@@ -177,7 +177,7 @@ Every port with a market has a guildhall, the last tab in port (in the Red Sea i
 
 | Job | Posted by | What you do |
 |---|---|---|
-| Freight | a merchant of the port | carry bales of a ware his port sells to another port. They take room in your hold but aren't yours to sell, and you land them when you put in there. |
+| Freight | a merchant of the port | carry bales of a ware his port sells to another port. They take room in your hold but aren't yours to sell, and you land them when you put in there. The hold lists them under your wares, marked as freight. |
 | Guild order | the town's guild (in a Muslim port, the Karimi merchants) | bring bales of a ware the town doesn't make, bought wherever you can. Once you hold them, that many are kept back from sale; you hand them over when you put in, or with Hand over. It pays the ware's price there and a margin on top. |
 | Envoy | the realm's crown | carry an envoy to another port. Needs a ship; he eats like one of the crew. |
 | Rescue | the harbour master | sail to a ship wrecked at sea, marked on the chart with a red ring, take her people off within reach of the wreck, and land them back at the port. Needs a ship; once aboard they eat like crew. |

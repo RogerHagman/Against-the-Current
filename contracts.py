@@ -110,10 +110,11 @@ class Job:
             return f"{self.heads} saved from {self.who}, to {self.destination}"
         return f"{self.heads} on {self.who}, wrecked"
 
-    def brief(self):
-        """The job in fewest words, for the guildhall's row: "12 wool for Brugge"."""
+    def brief(self, taken=False):
+        """The job in fewest words, for the guildhall's row: "12 wool for Brugge", or once taken, "12 wool
+        aboard, for Brugge"."""
         if self.kind == "freight":
-            return f"{self.bales} {self.product.called} for {self.destination}"
+            return f"{self.bales} {self.product.called}{' aboard,' if taken else ''} for {self.destination}"
         if self.kind == "supply":
             return f"{self.bales} {self.product.called} to {self.destination}"
         if self.kind == "envoy":
@@ -122,10 +123,13 @@ class Job:
             return f"{self.heads} saved, to {self.destination}"
         return f"{self.heads} off {self.who.split(' out of ')[0]}"
 
-    def terms(self):
-        """The job told in full, for the line under the guildhall's table."""
+    def terms(self, taken=False):
+        """The job told in full, for the line under the guildhall's table; taken, as it stands in hand."""
         product = self.product
-        if self.kind == "freight":
+        if self.kind == "freight" and taken:
+            said = (f"In your hold: {self.bales} bales of {product.called} loaded by {self.issuer}, for "
+                    f"{self.destination}, worth {self.value:,}. Put in there to land them.")
+        elif self.kind == "freight":
             said = (f"{upper_first(self.issuer)} will load {self.bales} bales of {product.called} for {self.destination}, "
                     f"worth {self.value:,}.")
         elif self.kind == "supply":

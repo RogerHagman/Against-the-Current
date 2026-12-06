@@ -469,5 +469,28 @@ class Fixes(unittest.TestCase):
         self.assertNotIn(north_art.PITCH, colours(north))  # clinker laps instead
 
 
+    def test_freight_you_carry_shows_in_the_hold_and_the_guildhall_as_aboard(self):
+        import hold_ui
+        from port_ui import PortScreen
+        pygame.display.init()
+        pygame.font.init()
+        pygame.display.set_mode((1, 1))
+        voyage = docked("Brugge")
+        job = next(job for job in voyage.job_offers() if job.kind == "freight")
+        self.assertNotIn("aboard", job.brief())
+        voyage.take_job(job)
+        self.assertIn("aboard", job.brief(True))
+        self.assertIn("In your hold", job.terms(True))
+        panel = hold_ui.HoldPanel(ui.Desk())
+        panel.draw(pygame.Surface(ui.CANVAS_SIZE), voyage, (0, 0))
+        panel.handle_click(panel.row_rects(1)[0].center, voyage)  # a freight row sells nothing
+        self.assertEqual(voyage.hold.freight, job.bales)
+        port = PortScreen(ui.Desk())
+        port.visit(voyage)
+        port.tab = [key for key, _ in port.tabs].index("guildhall")
+        row = port.rows(voyage, ())[0]
+        self.assertIn("aboard", row.cells[0][1])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -442,7 +442,7 @@ class PortScreen:
         fonts, rows = self.fonts, []
         port = voyage.docked.name
         for kind, job in self.guildhall_jobs(voyage):
-            words = self.fitted(job.brief(), f"  ·  {self.when(voyage, job, kind)}", fonts["small"],
+            words = self.fitted(job.brief(kind == "hand"), f"  ·  {self.when(voyage, job, kind)}", fonts["small"],
                                 BUTTON_X[0] - 262 - 16)
             colour = RUBRIC if kind == "hand" and job.late(voyage.day) else INK if kind == "hand" else INK_SOFT
             cells = [(262, words, fonts["small"], colour)]
@@ -727,7 +727,7 @@ class PortScreen:
             late, left = job.late(voyage.day), job.days_left(voyage.day)
             when = (f"{late} day{'s' * (late != 1)} late" if late else "Due today" if left == 1
                     else f"{left} days left")
-            return (f"{job.terms()} {when}; pays {job.pay(voyage.day):,} more "
+            return (f"{job.terms(True)} {when}; pays {job.pay(voyage.day):,} more "
                     f"if done today. Given up, it costs you {job.advance + job.forfeit:,}.")
         if key == "chancery":
             report = voyage.report
