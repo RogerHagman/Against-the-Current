@@ -17,7 +17,7 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 
 - **`port_ui.SECTIONS`** covers five tabs; **`SPLIT`** marks the tabs whose sections are views of one list of rows. `PortScreen.members()` picks a section's rows and `whole_index()` maps a row back to the tab's whole list for `act`, `summary`, `books` and the shipyard's portrait. `EMPTY` names the one row of an empty section. Headers and lots are per view (`"shipwright:ships"`, `"inn:officers"`).
 - **Painted scenes:** `port_ui.PAINTED` maps a tab and a sea's style, or those and a town's prosperity level (which wins), to a painting in `assets/scenes`, a third of the scene's size, drawn three times larger without smoothing in the drawn scene's place.
-- **`tools/paint_scene.py`** puts a detailed painting onto the grid: cropped to the scene's shape, shrunk with Lanczos, a light unsharp mask and contrast, and 256 colours by median cut without dithering. It needs Pillow; the game doesn't. With `--pixel-art`, for art already drawn as pixels, each grid cell keeps the colour most of it is, so the colours stay exactly as drawn.
+- **`tools/paint_scene.py`** puts a detailed painting onto the grid: cropped to the scene's shape, shrunk with Lanczos, a light unsharp mask and contrast, and 256 colours by median cut without dithering. It needs Pillow; the game doesn't. With `--pixel-art`, for art already drawn as pixels, each grid cell keeps the colour most of it is; with `--full` a picture keeps its own detail at the scene's full size, drawn as it is. The poor market uses `--full`.
 - **Tests:** play-throughs and screen tests pick sections; the painting's size and grid, and the poor town's own market. 509 tests.
 
 ## 0.35.0 — 2026-12-06: Finishing the economy

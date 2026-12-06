@@ -34,7 +34,8 @@ SCENE_SIZE = (420, 576)
 ROWS = 9  # a market's food, water and up to seven wares
 PITCH = 74  # from one row to the next
 YARD_PORTRAIT_HEIGHT = 290  # the most room the yard's picture of a ship takes
-# Detailed paintings, put onto the game's 3-pixel grid by tools/paint_scene.py at a third of the scene's size, by
+# Detailed paintings, put onto the game's 3-pixel grid by tools/paint_scene.py at a third of the scene's size (or
+# kept at the scene's full size, with all their own detail, by its --full), by
 # tab and sea style, or by tab, sea style and the town's prosperity level ("ruined" to "rich"), which wins.
 # They take the drawn scene's place; where there is none, the scene is drawn.
 PAINTINGS = Path(__file__).resolve().parent / "assets" / "scenes"
@@ -972,7 +973,8 @@ class PortScreen:
     def painted_or_drawn(self, key, port, style, banners, name):
         painting = PAINTINGS / (name or "-")
         if painting.is_file():  # drawn three times larger with no smoothing, so it keeps the game's grid
-            return pygame.transform.scale(pygame.image.load(painting), SCENE_SIZE)
+            image = pygame.image.load(painting)
+            return image if image.get_size() == SCENE_SIZE else pygame.transform.scale(image, SCENE_SIZE)
         if key == "chancery":
             image = SCENES[style]["bank"](SCENE_SIZE, port).copy()
             pygame.draw.rect(image, WOOD_DARK, (12, 18, SCENE_SIZE[0] - 24, 6))

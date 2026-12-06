@@ -14,10 +14,10 @@ class PaintedScenes(unittest.TestCase):
         pygame.font.init()
         pygame.display.set_mode((1, 1))
 
-    def test_every_painting_is_a_third_of_the_scene_on_the_three_pixel_grid(self):
+    def test_every_painting_fits_the_scene_on_the_grid_or_at_full_size(self):
         for name in PAINTED.values():
-            painting = pygame.image.load(PAINTINGS / name)
-            self.assertEqual((painting.get_width() * 3, painting.get_height() * 3), SCENE_SIZE, name)
+            size = pygame.image.load(PAINTINGS / name).get_size()
+            self.assertIn(size, (SCENE_SIZE, (SCENE_SIZE[0] // 3, SCENE_SIZE[1] // 3)), name)
 
     def test_the_northern_yard_is_painted_and_drawn_without_smoothing(self):
         screen = PortScreen(ui.Desk())
