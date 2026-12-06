@@ -86,7 +86,7 @@ class Play(unittest.TestCase):
             32: [key(pygame.K_DOWN), key(pygame.K_b)],  # a round, and the gossip
             36: [key(pygame.K_RIGHT), key(pygame.K_3)],  # the counting house: deposit 1,000
             38: [key(pygame.K_b)],
-            40: [key(pygame.K_DOWN)] * 3 + [key(pygame.K_1), key(pygame.K_b)],  # past the industry: one share
+            40: [key(pygame.K_RIGHTBRACKET)] * 2 + [key(pygame.K_1), key(pygame.K_b)],  # the Shares section: one share
             44: [key(pygame.K_e)],  # cast off
             46: [key(pygame.K_SPACE), key(pygame.K_DOWN)],  # a sailing ship: Down shortens sail
             60: [],

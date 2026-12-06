@@ -110,24 +110,40 @@ class InvestingOnScreen(unittest.TestCase):
         pygame.font.init()
         pygame.display.set_mode((1, 1))
 
-    def test_the_counting_house_shows_one_to_fund_and_other_shows_the_next(self):
-        from port_ui import PortScreen
+    def test_the_counting_house_splits_into_account_industry_and_shares(self):
+        from port_ui import PortScreen, SECTIONS
+        from sailing import PortTraffic
         voyage = docked("London")
+        ventures = PortTraffic(voyage.chart).ventures
         port = PortScreen(ui.Desk())
         port.visit(voyage)
-        keys = [key for key, _ in port.tabs]
-        port.tab = keys.index("bank")
-        rows = port.rows(voyage, voyage.ventures)
-        offered = voyage.investable("London")
-        self.assertEqual(rows[2].name, offered[0][0].name)
+        port.tab = [key for key, _ in port.tabs].index("bank")
+        self.assertEqual(port.section, "account")
+        self.assertEqual([row.name for row in port.rows(voyage, ventures)], ["Deposit", "Loan"])
         canvas = pygame.Surface(ui.CANVAS_SIZE)
-        for row in range(len(rows)):
-            port.selected["bank"] = row
-            port.draw(canvas, voyage, voyage.ventures, (0, 0))
-        port.act(voyage, voyage.ventures, 2, True)  # Other
-        self.assertEqual(port.rows(voyage, voyage.ventures)[2].name, offered[1][0].name)
-        port.act(voyage, voyage.ventures, 2, False)  # fund it
+        for index in range(len(SECTIONS["bank"])):
+            port.sections["bank"] = index
+            for row in range(len(port.rows(voyage, ventures))):
+                port.selected[port.view] = row
+                port.draw(canvas, voyage, ventures, (0, 0))
+                port.summary(voyage, ventures, row, port.rows(voyage, ventures))
+        # The chips switch sections, by click or by [ and ].
+        port.handle_click(port.section_rects()[1].center, False, voyage, ventures)
+        self.assertEqual(port.section, "industry")
+        offered = voyage.investable("London")
+        self.assertEqual([row.name for row in port.rows(voyage, ventures)], [industry.name for industry, _ in offered])
+        port.act(voyage, ventures, 1, False)  # fund the second
         self.assertEqual(voyage.funded("London"), [offered[1][0].key])
+        self.assertEqual(port.rows(voyage, ventures)[0].yours, f"{round(INDUSTRY_RULES['prices'][offered[1][0].key] * INDUSTRY_RULES['worth']):,}")
+        port.switch_section(1)
+        self.assertEqual(port.section, "shares")
+        self.assertEqual(port.rows(voyage, ventures)[0].name, ventures[0].name)
+        port.lot = 0
+        port.act(voyage, ventures, 0, False)  # one share
+        self.assertEqual(voyage.account.held(ventures[0]), 1)
+        port.switch_section(1)
+        self.assertEqual(port.section, "account")
+        self.assertIn("Industries", [row.name for row in port.rows(voyage, ventures)])
 
     def test_the_close_view_stands_it_round_the_town_and_the_ledger_lists_it(self):
         from close import CloseView

@@ -84,7 +84,7 @@ The rules are under `[wars]` in `data/economy.toml`.
 
 ### Investing in industry
 
-At a port's counting house, the third row offers an industry the town's ground can take, on a site still free, making a good its market deals in: a windmill for grain, a sheepfold for wool, a vineyard, a cloth yard, a timber camp, a mine for iron, salt pans, a date grove, a fishery, or in the Red Sea an incense grove. Other shows the next one the town could take. Each costs 1,000 to 3,500 coins, and you can fund three in any port.
+The counting house is split into three sections, chosen with the chips under its title or with [ and ]: Account (deposit, loan, and what your industries pay), Industry, and Shares (each ship's venture). Industry lists the industries you have funded in that port, then each the town's ground can take on a site still free, making a good its market deals in: a windmill for grain, a sheepfold for wool, a vineyard, a cloth yard, a timber camp, a mine for iron, salt pans, a date grove, a fishery, or in the Red Sea an incense grove. Each costs 1,000 to 3,500 coins, and you can fund three in any port.
 
 - **It stands round the town** in the close view, and counts toward the town's industries, so it can open a port's special good that wants one.
 - **Its good:** the market's ordinary stock of it grows by a quarter, so it comes cheaper there and comes back sooner when bought out.
@@ -386,6 +386,7 @@ If a run shows slow frames at a steady beat, for instance once a second whatever
 | L | The captain's ledger: what you own and owe, and your worth day by day. Up / Down steps through its marks; Tab turns to the Investments, Crew, Log and News pages |
 | P | The rations: Up / Down choose, Left / Right give less or more |
 | Left / Right or Tab in port | Market, chandler, shipwright, inn, counting house, chancery |
+| [ / ] in port | The counting house's sections: Account, Industry, Shares |
 | Up / Down in port | Choose a row |
 | 1–4 in port | Lot size |
 | B / S in port | A row's first or second action (buy / sell, hire / pay off, deposit / draw, borrow / repay), or click it. Hold to repeat |
