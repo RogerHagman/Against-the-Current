@@ -4,6 +4,18 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.36.0 — 2026-12-06: The port screens in sections
+
+### Playing
+
+- **Pills on every tab:** the port tabs split their rows into sections, chosen with rounded pills under the title or with [ and ]: Market (Wares, Provisions), Shipwright (Ships, The yard), Inn (Crew, Officers), Counting house (Account, Industry, Shares) and Guildhall (Posted, Yours). Each section has its own column headings and summary.
+- **Less clutter:** the Lot chips show only where a lot applies (not for ships, officers or jobs); provisions no longer carry a "for the voyage" note; the foot of the screen drops the purse, account and hull line, which the title bar and sidebar already show, and keeps one line with the town's standing and your flag.
+
+### Under the hood
+
+- **`port_ui.SECTIONS`** covers five tabs; **`SPLIT`** marks the tabs whose sections are views of one list of rows. `PortScreen.members()` picks a section's rows and `whole_index()` maps a row back to the tab's whole list for `act`, `summary`, `books` and the shipyard's portrait. `EMPTY` names the one row of an empty section. Headers and lots are per view (`"shipwright:ships"`, `"inn:officers"`).
+- **Tests:** play-throughs and screen tests pick sections. 506 tests.
+
 ## 0.35.0 — 2026-12-06: Finishing the economy
 
 ### Playing

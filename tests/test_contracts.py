@@ -340,6 +340,9 @@ class Screens(unittest.TestCase):
         port.act(voyage, (), index, False)
         self.assertEqual([taken.tag for taken in voyage.jobs], [job.tag])
         self.assertEqual(port.guildhall_jobs(voyage)[0], ("hand", voyage.jobs[0]))
+        port.switch_section(1)  # Yours: the jobs in hand
+        self.assertEqual(port.section, "yours")
+        self.assertEqual(len(port.rows(voyage, ())), 1)
         port.act(voyage, (), 0, True)  # give it up
         self.assertEqual(voyage.jobs, [])
         self.assertIn(NATION_OF["Jeddah"], voyage.job_record)

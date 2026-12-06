@@ -241,7 +241,8 @@ class Screens(unittest.TestCase):
         port = PortScreen(ui.Desk())
         port.visit(voyage)
         port.tab = [key for key, _ in port.tabs].index("shipwright")
-        port.act(voyage, (), len(voyage.shipwright()) + 3, False)
+        port.switch_section(1)  # the yard
+        port.act(voyage, (), 3, False)  # its fourth row: the awning
         self.assertTrue(voyage.awning)
 
     def test_the_rations_menu_sets_and_shows_each_ration(self):

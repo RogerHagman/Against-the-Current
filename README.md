@@ -88,7 +88,7 @@ The rules are under `[wars]` and `[garrisons]` in `data/economy.toml`.
 
 ### Investing in industry
 
-The counting house is split into three sections, chosen with the chips under its title or with [ and ]: Account (deposit and loan), Industry, and Shares (each ship's venture). Industry lists the town's projects, then each new industry the town's ground can take on a site still free, making a good its market deals in: a windmill for grain, a sheepfold for wool, a vineyard, a cloth yard, a timber camp, a mine for iron, salt pans, a date grove, a fishery, or in the Red Sea an incense grove. Each costs 1,000 to 3,500 coins to raise, and a port takes at most three projects, under way or standing.
+The counting house is split into three sections, chosen with the pills under its title or with [ and ]: Account (deposit and loan), Industry, and Shares (each ship's venture). Industry lists the town's projects, then each new industry the town's ground can take on a site still free, making a good its market deals in: a windmill for grain, a sheepfold for wool, a vineyard, a cloth yard, a timber camp, a mine for iron, salt pans, a date grove, a fishery, or in the Red Sea an incense grove. Each costs 1,000 to 3,500 coins to raise, and a port takes at most three projects, under way or standing.
 
 An industry belongs to the realm, not to you. You fund its creation, and it is slow work:
 
@@ -149,6 +149,8 @@ Every level settles back day by day: a trade toward its rest, and a good toward 
 - its own price level and its trade's.
 
 Trading teaches you the skill yourself, and a bookkeeper aboard teaches you a quarter of what he does.
+
+**Sections.** Each port tab with more than one kind of row splits them into sections, chosen with the pills under its title or with [ and ]: the market's **Wares** and **Provisions**, the shipwright's **Ships** and **The yard** (lumber, repairs, registry and the awning), the inn's **Crew** and **Officers**, the counting house's **Account**, **Industry** and **Shares**, and the guildhall's **Posted** jobs and **Yours**. The Lot chips show only where a lot applies, and the foot of the screen keeps one quiet line: the town's standing and the flag you fly (your purse and account are in the title bar).
 
 Trade in lots of 1, 5, 10, or All (in the counting house, 100, 500, or 1,000 coins, or 1, 5, or 10 shares). Pick a lot with the chips or keys 1 to 4, then press B or S for a row's two actions, or click them. Hold Shift for All. Holding B or S keeps going. Below the table is a quote for your lot, or what the chosen row means.
 
@@ -395,7 +397,7 @@ If a run shows slow frames at a steady beat, for instance once a second whatever
 | L | The captain's ledger: what you own and owe, and your worth day by day. Up / Down steps through its marks; Tab turns to the Investments, Crew, Log and News pages |
 | P | The rations: Up / Down choose, Left / Right give less or more |
 | Left / Right or Tab in port | Market, chandler, shipwright, inn, counting house, chancery |
-| [ / ] in port | The counting house's sections: Account, Industry, Shares |
+| [ / ] in port | The open tab's sections (its pills): Wares and Provisions, Ships and The yard, Crew and Officers, Account, Industry and Shares, Posted and Yours |
 | Up / Down in port | Choose a row |
 | 1–4 in port | Lot size |
 | B / S in port | A row's first or second action (buy / sell, hire / pay off, deposit / draw, borrow / repay), or click it. Hold to repeat |

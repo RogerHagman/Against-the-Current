@@ -46,10 +46,21 @@ LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "bank": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
         "chancery": (),  # the report is bought whole
         "guildhall": (),  # a job is taken whole
-        "bank:industry": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All"))}
+        "bank:industry": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
+        "shipwright:ships": (),  # a ship is bought whole
+        "inn:officers": ()}  # an officer is signed on alone
 # Sections: a tab with more than its rows hold splits them under a strip of section chips under the title, each a
 # view of its own ("tab:section" in LOTS, when it trades in other lots). [ and ] or a click switch sections.
-SECTIONS = {"bank": (("account", "Account"), ("industry", "Industry"), ("shares", "Shares"))}
+SECTIONS = {"market": (("wares", "Wares"), ("provisions", "Provisions")),
+            "shipwright": (("ships", "Ships"), ("yard", "The yard")),
+            "inn": (("crew", "Crew"), ("officers", "Officers")),
+            "bank": (("account", "Account"), ("industry", "Industry"), ("shares", "Shares")),
+            "guildhall": (("posted", "Posted"), ("yours", "Yours"))}
+# Tabs whose sections are views of one list of rows, split by members(): the counting house instead builds each
+# section's rows on its own.
+SPLIT = {"market", "shipwright", "inn", "guildhall"}
+EMPTY = {"guildhall:yours": "No jobs in hand", "guildhall:posted": "Nothing posted",
+         "inn:officers": "No officers"}  # the one row of an empty section
 SECTION_CHIP = (180, 40)  # a section chip's size
 LEDGER_PITCH = 34  # from one realm's line of the report to the next
 BUTTON_X = (640, 836)  # the two action buttons' offsets within a row
@@ -216,7 +227,35 @@ class PortScreen:
 
     # --- what each tab shows
     def rows(self, voyage, ventures):
+        if self.key in SPLIT:
+            whole = getattr(self, f"{self.key}_rows")(voyage, ventures)
+            shown = [whole[index] for index in self.members(voyage, ventures) if index < len(whole)]
+            return shown or [Row(None, EMPTY.get(self.view, "Nothing here"), [], (None, None))]
         return getattr(self, f"{self.view.replace(':', '_')}_rows")(voyage, ventures)
+
+    def members(self, voyage, ventures):
+        """Which of a split tab's rows its open section shows, as indexes into the tab's whole list."""
+        section = self.section
+        if self.key == "market":
+            return [index for index, product in enumerate(voyage.on_offer(voyage.docked.name))
+                    if (product in WARES) == (section == "wares")]
+        if self.key == "shipwright":
+            ships = len(voyage.shipwright())
+            return list(range(ships)) if section == "ships" else list(range(ships, ships + 4))
+        if self.key == "inn":
+            return [0, 1] if section == "crew" else list(range(2, 2 + len(self.inn_people(voyage))))
+        if self.key == "guildhall":
+            want = "hand" if section == "yours" else "posted"
+            return [index for index, (kind, _) in enumerate(self.guildhall_jobs(voyage)) if kind == want]
+        return list(range(len(self.rows(voyage, ventures))))
+
+    def whole_index(self, voyage, ventures, index):
+        """A row's index in its tab's whole list, from its index in the open section: out of range when the
+        section has no such row."""
+        if self.key not in SPLIT:
+            return index
+        members = self.members(voyage, ventures)
+        return members[index] if 0 <= index < len(members) else 10 ** 6
 
     def market_rows(self, voyage, ventures):
         fonts, rows = self.fonts, []
@@ -237,7 +276,7 @@ class PortScreen:
                 note, yours = "", str(hold.owned(product))
             else:
                 buttons = (Button(str(buy), not hold.buy_blocker(product, listing)), None)
-                note, yours = "for the voyage", f"{hold.owned(product)} / {hold.supply_limit}"
+                note, yours = "", f"{hold.owned(product)} / {hold.supply_limit}"
             rows.append(Row(product.icon, product.name,
                             [(262, mood, fonts["italic"], colour), (452, str(listing.stock), fonts["body"], INK_SOFT)],
                             buttons, note, yours))
@@ -331,7 +370,7 @@ class PortScreen:
         taken = person.job != "cadet" and voyage.officer(person.job) is not None
         return Row(JOBS[person.job]["icon"], job, cells,
                    (Button(str(person.fee), free and not taken and voyage.hold.coins >= person.fee), None),
-                   f"then {person.wage} a day", "")
+                   "", f"{person.wage} a day")
 
     def bank_account_rows(self, voyage, ventures):
         fonts = self.fonts
@@ -486,20 +525,27 @@ class PortScreen:
                 f"{TRADES[book['trade']].lower()} trade {book['trade_level']:.0%}.")
 
     def headers(self):
-        return {"market": ((70, "Good"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"),
-                           (1070, "Aboard")),
+        return {"market:wares": ((70, "Ware"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"),
+                                 (1070, "Aboard")),
+                "market:provisions": ((70, "Provision"), (262, "Demand"), (452, "In stock"), (665, "Buy"),
+                                      (1070, "Aboard")),
                 "chandler": ((70, "Stores"), (262, "For the crew"), (665, "Buy"), (861, "Room"), (1070, "Aboard")),
-                "shipwright": ((70, "Vessel"), (262, "Hold"), (452, "Crew"), (665, "Your cost"),
-                               (1070, "Price")),
-                "inn": ((70, "Hands and officers"), (262, "Tonight"), (665, "Hire"), (861, "Dismiss"), (1070, "Aboard")),
+                "shipwright:ships": ((70, "Vessel"), (262, "Hold"), (452, "Crew"), (665, "Your cost"), (861, "Rig"),
+                                     (1070, "Price")),
+                "shipwright:yard": ((70, "Work"), (262, "What it does"), (665, "Cost"), (1070, "Yours")),
+                "inn:crew": ((70, "Hands"), (262, "Tonight"), (665, "Hire"), (861, "Pay off"), (1070, "Aboard")),
+                "inn:officers": ((70, "Officer"), (262, "Who, and how able"), (665, "Sign on"), (861, "Pay off"),
+                                 (1070, "Wage")),
                 "bank:account": ((70, "Account"), (262, "Terms"), (665, "In"), (861, "Out"), (1070, "Yours")),
                 "bank:industry": ((70, "Industry"), (262, "What it makes, and how far along"), (665, "Begin / Add"),
                                   (1070, "Yours")),
                 "bank:shares": ((70, "Ship"), (262, "Her latest news"), (665, "Buy"), (861, "Sell"),
                                 (1070, "Yours")),
                 "chancery": ((70, "Letters"), (262, "Covering"), (665, "Buy"), (1070, "Yours")),
-                "guildhall": ((70, "Job"), (262, "What, where, and the days it allows"), (665, "Take / Hand over"),
-                              (861, "Give up"), (1070, "Pays"))}[self.view]
+                "guildhall:posted": ((70, "Job"), (262, "What, where, and the days it allows"), (665, "Take"),
+                                     (1070, "Pays")),
+                "guildhall:yours": ((70, "Job"), (262, "What, where, and the days left"), (665, "Hand over"),
+                                    (861, "Give up"), (1070, "Pays"))}[self.view]
 
     def greeting(self, voyage, ventures):
         port = voyage.docked.name
@@ -653,9 +699,13 @@ class PortScreen:
     def summary(self, voyage, ventures, focus, rows):
         """The line under the table: a quote, or what the chosen row means."""
         key = self.key
+        focus = self.whole_index(voyage, ventures, focus)
         quantity, label = self.lot_sizes[self.lot] if self.lot_sizes else (None, "")
         if key == "market":
-            product, listing = list(voyage.on_offer(voyage.docked.name).items())[focus]
+            offered = list(voyage.on_offer(voyage.docked.name).items())
+            if focus >= len(offered):
+                return ""
+            product, listing = offered[focus]
             walk = voyage.price_walk(product)
             tax = voyage.customs(voyage.docked.name)
             units, cost = voyage.hold.quote(product, listing, quantity, buying=True, walk=walk, tax=tax,
@@ -783,6 +833,8 @@ class PortScreen:
     def act(self, voyage, ventures, index, which, every=False):
         key = self.view
         quantity = None if every else lot_quantity(key, self.lot, key == "bank:shares")
+        if self.key in SPLIT:
+            key, index = self.key, self.whole_index(voyage, ventures, index)
         if key == "market":
             sold = list(voyage.on_offer(voyage.docked.name))
             if index < len(sold):
@@ -987,8 +1039,8 @@ class PortScreen:
         for index, (chip, (_, label)) in enumerate(zip(self.section_rects(), SECTIONS.get(self.key, ()))):
             chosen = index == self.sections[self.key]
             fill = INK if chosen else BRASS_LIGHT if chip.collidepoint(cursor) else PARCHMENT
-            pygame.draw.rect(canvas, fill, chip, border_radius=3)
-            pygame.draw.rect(canvas, INK, chip, 3, border_radius=3)
+            pygame.draw.rect(canvas, fill, chip, border_radius=chip.height // 2)
+            pygame.draw.rect(canvas, INK, chip, 3, border_radius=chip.height // 2)
             text(canvas, fonts["bold"] if chosen else fonts["body"], label, chip.center,
                  PARCHMENT if chosen else INK, "center")
         for offset, title in self.headers():
@@ -1019,7 +1071,7 @@ class PortScreen:
                 text(canvas, fonts["bold"], row.yours, (rect.x + 1070, rect.centery), INK, "midleft")
 
         if self.key == "shipwright":
-            self.draw_ship(canvas, voyage, focus, pygame.Rect(speech.x + 14, said + 4, speech.width - 28,
+            self.draw_ship(canvas, voyage, self.whole_index(voyage, ventures, focus), pygame.Rect(speech.x + 14, said + 4, speech.width - 28,
                                                              min(YARD_PORTRAIT_HEIGHT, speech.bottom - 14 - said - 4)))
         if self.key == "chancery":
             self.draw_report(canvas, voyage, row_rects, cursor)
@@ -1028,16 +1080,11 @@ class PortScreen:
             text(canvas, fonts["bold"], line, (left + 4, y), INK)
             y += fonts["bold"].get_linesize() - 2
         if self.key == "market":
-            text(canvas, fonts["italic"], self.books(voyage, focus), (left + 4, y + 2), INK_SOFT)
-        bank = round(voyage.account.deposit - voyage.account.debt)
+            text(canvas, fonts["italic"], self.books(voyage, self.whole_index(voyage, ventures, focus)), (left + 4, y + 2), INK_SOFT)
+        # One quiet line at the foot: the town, and the flag you fly (your purse and account are in the title bar).
         flag = f"You fly the {NATIONS[voyage.flag].adjective} flag." if voyage.flag else "You fly no flag."
-        nation = NATIONS[NATION_OF[port]]
-        text(canvas, fonts["italic"], f"{round(voyage.population[port]):,} souls live in {port}, a "
-             f"{voyage.level(port)} town. The {nation.adjective} treasury holds "
-             f"{round(voyage.crowns[nation.key].treasury):,} coins.",
-             (left + 4, panel.bottom - 110), INK_SOFT)
-        text(canvas, fonts["italic"], f"Your purse holds {voyage.hold.coins:,} coins; your account stands at "
-             f"{bank:,}. Hull {voyage.hull}%. {flag}", (left + 4, panel.bottom - 76), INK_SOFT)
+        text(canvas, fonts["italic"], f"{port} is a {voyage.level(port)} town.  {flag}",
+             (left + 4, panel.bottom - 76), INK_SOFT)
 
     def draw_ship(self, canvas, voyage, focus, box):
         """Under the shipwright's words, the ship you are looking at in the yard's list, under sail on a beam
