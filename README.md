@@ -152,6 +152,12 @@ Trading teaches you the skill yourself, and a bookkeeper aboard teaches you a qu
 
 **Sections.** Each port tab with more than one kind of row splits them into sections, chosen with the pills under its title or with [ and ]: the market's **Wares** and **Provisions**, the shipwright's **Ships** and **The yard** (lumber, repairs, registry and the awning), the inn's **Crew** and **Officers**, the counting house's **Account**, **Industry** and **Shares**, and the guildhall's **Posted** jobs and **Yours**. The Lot chips show only where a lot applies, and the foot of the screen keeps one quiet line: the town's standing and the flag you fly (your purse and account are in the title bar).
 
+**The shipwright's wide tab.** The shipwright's tab is laid out wide: a scene twice the width of the others on the left, with the shipwright's word as a caption bar under it, and compact rows beside it, each a name over a line of what it is, its button and the last column. Under the rows, the yard's word on the chosen row sits beside a picture of that ship under sail. In the northern seas the scene is a detailed painting of a Brugge yard put onto the game's 3-pixel grid; elsewhere it is the drawn yard, painted wide. Other paintings go in `assets/scenes`, made with `tools/paint_scene.py` (it needs Pillow, which the game itself does not):
+
+    python tools/paint_scene.py painting.png assets/scenes/shipyard-north.png 300 298
+
+and are named for their tab and sea style in `port_ui.PAINTED`.
+
 Trade in lots of 1, 5, 10, or All (in the counting house, 100, 500, or 1,000 coins, or 1, 5, or 10 shares). Pick a lot with the chips or keys 1 to 4, then press B or S for a row's two actions, or click them. Hold Shift for All. Holding B or S keeps going. Below the table is a quote for your lot, or what the chosen row means.
 
 ## The captain's ledger
