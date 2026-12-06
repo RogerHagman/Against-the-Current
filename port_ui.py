@@ -35,9 +35,11 @@ ROWS = 9  # a market's food, water and up to seven wares
 PITCH = 74  # from one row to the next
 YARD_PORTRAIT_HEIGHT = 290  # the most room the yard's picture of a ship takes
 # Detailed paintings, put onto the game's 3-pixel grid by tools/paint_scene.py at a third of the scene's size, by
-# tab and sea style. They take the drawn scene's place; where there is none, the scene is drawn.
+# tab and sea style, or by tab, sea style and the town's prosperity level ("ruined" to "rich"), which wins.
+# They take the drawn scene's place; where there is none, the scene is drawn.
 PAINTINGS = Path(__file__).resolve().parent / "assets" / "scenes"
-PAINTED = {("shipwright", "north"): "shipyard-north.png"}
+PAINTED = {("shipwright", "north"): "shipyard-north.png",
+           ("market", "south", "ruined"): "market-south-poor.png", ("market", "south", "poor"): "market-south-poor.png"}
 TABS = (("market", "Market"), ("chandler", "Chandler"), ("shipwright", "Shipwright"), ("inn", "Inn"),
         ("bank", "Counting house"), ("chancery", "Chancery"), ("guildhall", "Guildhall"))
 TITLES = {"market": "The market of", "chandler": "The ship chandler of", "shipwright": "The shipwrights of",
@@ -958,28 +960,32 @@ class PortScreen:
                         self.act(voyage, ventures, index, which, every)
 
     # --- drawing
-    def scene(self, key, port, style="levant", banners=()):
+    def scene(self, key, port, style="levant", banners=(), level=None):
         """The painted scene for a tab. The chancery is a counting house's room hung with the banners of the
-        realms its letters come from: banners, nation keys."""
-        if (key, port) not in self.scenes:
-            painting = PAINTINGS / PAINTED.get((key, style), "-")
-            if painting.is_file():  # drawn three times larger with no smoothing, so it keeps the game's grid
-                self.scenes[key, port] = pygame.transform.scale(pygame.image.load(painting), SCENE_SIZE)
-            elif key == "chancery":
-                image = SCENES[style]["bank"](SCENE_SIZE, port).copy()
-                pygame.draw.rect(image, WOOD_DARK, (12, 18, SCENE_SIZE[0] - 24, 6))
-                gap = (SCENE_SIZE[0] - 24) / max(1, len(banners))
-                for index, nation in enumerate(banners):
-                    flag = pygame.transform.rotate(flag_image(NATIONS[nation], 4), -90)
-                    x = round(12 + gap * (index + 0.5) - flag.get_width() / 2)
-                    image.blit(flag, (x, 24))
-                    pygame.draw.rect(image, INK, (x - 2, 22, flag.get_width() + 4, flag.get_height() + 4), 2)
-                self.scenes[key, port] = image
-            elif key == "guildhall":
-                self.scenes[key, port] = self.notice_board(SCENES[style]["bank"](SCENE_SIZE, port).copy())
-            else:
-                self.scenes[key, port] = SCENES[style][key](SCENE_SIZE, port)
-        return self.scenes[key, port]
+        realms its letters come from: banners, nation keys. level, the town's prosperity, picks a painting
+        made for towns of that standing where there is one."""
+        name = PAINTED.get((key, style, level)) or PAINTED.get((key, style))
+        if (key, port, name) not in self.scenes:
+            self.scenes[key, port, name] = self.painted_or_drawn(key, port, style, banners, name)
+        return self.scenes[key, port, name]
+
+    def painted_or_drawn(self, key, port, style, banners, name):
+        painting = PAINTINGS / (name or "-")
+        if painting.is_file():  # drawn three times larger with no smoothing, so it keeps the game's grid
+            return pygame.transform.scale(pygame.image.load(painting), SCENE_SIZE)
+        if key == "chancery":
+            image = SCENES[style]["bank"](SCENE_SIZE, port).copy()
+            pygame.draw.rect(image, WOOD_DARK, (12, 18, SCENE_SIZE[0] - 24, 6))
+            gap = (SCENE_SIZE[0] - 24) / max(1, len(banners))
+            for index, nation in enumerate(banners):
+                flag = pygame.transform.rotate(flag_image(NATIONS[nation], 4), -90)
+                x = round(12 + gap * (index + 0.5) - flag.get_width() / 2)
+                image.blit(flag, (x, 24))
+                pygame.draw.rect(image, INK, (x - 2, 22, flag.get_width() + 4, flag.get_height() + 4), 2)
+            return image
+        if key == "guildhall":
+            return self.notice_board(SCENES[style]["bank"](SCENE_SIZE, port).copy())
+        return SCENES[style][key](SCENE_SIZE, port)
 
     @staticmethod
     def notice_board(image):
@@ -1021,7 +1027,7 @@ class PortScreen:
 
         scene = pygame.Rect((panel.x + 48, panel.y + 48), SCENE_SIZE)
         banners = tuple(dict.fromkeys(place.nation for place in voyage.sea.ports))
-        canvas.blit(self.scene(self.key, port, voyage.sea.look(port), banners), scene)
+        canvas.blit(self.scene(self.key, port, voyage.sea.look(port), banners, voyage.level(port)), scene)
         speech = pygame.Rect(scene.x, scene.bottom + 12, scene.width, panel.bottom - 48 - scene.bottom - 12)
         pygame.draw.rect(canvas, PARCHMENT_SHADE, speech, border_radius=3)
         pygame.draw.rect(canvas, INK, speech, 3, border_radius=3)

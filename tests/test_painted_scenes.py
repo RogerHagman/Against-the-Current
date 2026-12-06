@@ -27,6 +27,14 @@ class PaintedScenes(unittest.TestCase):
         self.assertEqual(len(block), 1)  # each grid cell one colour
         self.assertEqual(screen.scene("shipwright", "Lisbon", "south").get_size(), SCENE_SIZE)
 
+    def test_a_poor_southern_town_has_its_own_market_painting(self):
+        screen = PortScreen(ui.Desk())
+        poor = screen.scene("market", "Lisbon", "south", level="poor")
+        steady = screen.scene("market", "Lisbon", "south", level="steady")
+        self.assertEqual(poor.get_size(), SCENE_SIZE)
+        self.assertNotEqual(pygame.image.tobytes(poor, "RGB"), pygame.image.tobytes(steady, "RGB"))
+        self.assertIs(screen.scene("market", "Lisbon", "south", level="ruined"), poor)  # one image, kept once
+
 
 if __name__ == "__main__":
     unittest.main()
