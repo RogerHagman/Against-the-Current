@@ -744,10 +744,11 @@ trades = { "raw materials" = 0.15, provisions = 0.1 }
 rest = { "raw materials" = 0.1, provisions = 0.05 }
 
 # --- garrisons, and the realms' power (wars.py)
-# Every port has a garrison, kept by the realm that holds it. A realm's power is the men of all its garrisons
-# (its warships will add to it in a later version); the chancery's report shows it. In war, a realm musters
+# Every port has a garrison, kept by the realm that holds it. A realm's power is a point for every per_point
+# soldiers of its garrisons (its warships will add to it in a later version); the chancery's report shows it. In war, a realm musters
 # its garrisons and loses men, the fewer the stronger it is; at peace, the weaker realm pays the stronger.
 [garrisons]
+per_point = 100      # soldiers to a point of power
 share = 0.015        # men per townsman, in ordinary times...
 least = 40           # ...but never fewer than this
 pace = 0.04          # each dawn a garrison closes this share of the gap to what its crown wants of it

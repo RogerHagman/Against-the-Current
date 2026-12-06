@@ -65,11 +65,11 @@ Every port belongs to a realm of its sea's era, and flies its flag on the chart 
   - its treasury, and how it moved over the last month;
   - its customs;
   - whether its trade is brisk, slowed or strangled;
-  - its power: the men of all its garrisons (its warships will count too, in a later version);
+  - its power: for now a point for every 100 soldiers in its garrisons (its warships will count too, in a later version);
   - how its purse stands: flush, sound, straitened or in debt, or at war, or troubled by a crisis;
   - its latest news, and its wars and crisis, shown when you point at the realm.
 
-  The report is dated: it shows the world as it stood when you bought it. For 30 days after you buy one, the header of every port screen, under the tabs, shows the port's garrison and its people as the report has them.
+  The report is dated: it shows the world as it stood when you bought it. For 30 days after you buy one, the header of every port screen, under the tabs, shows the port's garrison and its population as the report has them.
 
 ### Wars and crises
 
@@ -81,7 +81,7 @@ Realms that fought each other in the game's centuries go to war now and then: En
 - **Enemy flags:** while two realms are at war, a ship flying one's flag can't trade in the other's markets or take jobs at its guildhalls. Fly another flag, or wait for the peace.
 - **News:** a war or crisis that touches your flag or the sea you're in is the dawn's news at once; word of the rest waits to be told at the inn or by a ship you hail. The chancery's report always has it.
 
-- **Garrisons and power:** every port has a garrison, kept by its realm: one man for every 67 or so of its people (never fewer than 40), more in a martial realm such as the Mamluks, the Teutonic Order, France or Denmark. A realm's power is the men of all its garrisons. At war a crown musters its garrisons to half again their size, a little each day, and loses men to the fighting, more the stronger its enemy stands against it. A crown short of coin can't pay them all and they dwindle to three quarters; in a crisis a fifth are wanted elsewhere.
+- **Garrisons and power:** every port has a garrison, kept by its realm: one man for every 67 or so of its people (never fewer than 40), more in a martial realm such as the Mamluks, the Teutonic Order, France or Denmark. A realm's power is a point for every 100 soldiers in its garrisons; once warships come, it will count them too. At war a crown musters its garrisons to half again their size, a little each day, and loses men to the fighting, more the stronger its enemy stands against it. A crown short of coin can't pay them all and they dwindle to three quarters; in a crisis a fifth are wanted elsewhere.
 - **Peace terms:** when a war ends, the realm with less power pays the stronger fifteen days of its own upkeep, as far as its treasury runs.
 
 The rules are under `[wars]` and `[garrisons]` in `data/economy.toml`.

@@ -778,7 +778,8 @@ class Voyage:
         self.crown(port).collect(price)
         self.report = {"day": self.day, "port": port, "nations": [
             [key, round(crown.treasury), round(crown.trend()), crown.customs, round(crown.squeeze, 2),
-             standing(crown, key), crown.news, self.strife_words(key), self.power(key)]
+             standing(crown, key), crown.news, self.strife_words(key), round(self.power(key), 1),
+             self.soldiers(key)]
             for key, crown in sorted(self.crowns.items(), key=lambda item: -item[1].treasury)],
             "ports": {name: [men, round(self.population.get(name, fortunes.PLACES[name].population))]
                       for name, men in self.garrisons.items()}}
@@ -1302,8 +1303,12 @@ class Voyage:
         return (*found, report["day"]) if found else None
 
     def power(self, key):
-        """A realm's power: the men of all its garrisons (warships will count in a later version)."""
+        """A realm's power in points: a point for every hundred soldiers (warships will count later)."""
         return wars.power(self.garrisons, key)
+
+    def soldiers(self, key):
+        """The men of all a realm's garrisons."""
+        return wars.soldiers(self.garrisons, key)
 
     def set_levies(self):
         """Each crown's levy on its customs for its wars and crisis, as they stand."""

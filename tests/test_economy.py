@@ -355,7 +355,8 @@ class Garrisons(unittest.TestCase):
             if NATION_OF.get(port):
                 self.assertGreaterEqual(voyage.garrisons[port], wars.GARRISONS["least"])
         england = sum(men for port, men in voyage.garrisons.items() if NATION_OF[port] == "england")
-        self.assertEqual(voyage.power("england"), england)
+        self.assertEqual(voyage.soldiers("england"), england)
+        self.assertEqual(voyage.power("england"), england / 100)  # a point for every hundred soldiers
         # The sultan's mamluks outnumber their few towns' people.
         self.assertGreater(voyage.power("mamluks"), voyage.power("rasulids"))
 
@@ -390,7 +391,8 @@ class Garrisons(unittest.TestCase):
         self.assertIsNone(voyage.port_report("London"))
         voyage.buy_report()
         entry = next(entry for entry in voyage.report["nations"] if entry[0] == "england")
-        self.assertEqual(entry[8], voyage.power("england"))
+        self.assertEqual(entry[8], round(voyage.power("england"), 1))
+        self.assertEqual(entry[9], voyage.soldiers("england"))
         men, people, day = voyage.port_report("London")
         self.assertEqual((men, day), (voyage.garrisons["London"], voyage.day))
         self.assertGreater(people, 0)

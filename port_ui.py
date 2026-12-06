@@ -529,7 +529,7 @@ class PortScreen:
         if self.key == "chancery":
             return ["The clerks copy every letter that comes in from the courts of the world.",
                     f"For {NATION_RULES['report_price']} coins they'll read you how every realm's treasury "
-                    "stands, what its customs take, its power in men under arms, and the latest news of it."]
+                    "stands, what its customs take, its power, and the latest news of it."]
         return ["The house keeps your account in every port of the sea.",
                 f"Shares pay out when a ship comes in. The house will lend you up to {voyage.credit_limit():,}.",
                 "Or help the crown build the town a mill, a vineyard, a fishery: it remembers its friends."]
@@ -740,7 +740,7 @@ class PortScreen:
             strife = entry[7] if len(entry) > 7 else ""
             news = entry[6] or "no news of note."
             if len(entry) > 8:
-                news += f" Its garrisons hold {entry[8]:,} men."
+                news += f" Power {entry[8]:,.1f}" + (f": its garrisons hold {entry[9]:,} soldiers." if len(entry) > 9 else ".")
             return f"{nation.called}, {strife}: {news}" if strife else f"{nation.called}: {news}"
         if self.section == "industry":
             listed = self.industry_list(voyage)
@@ -1070,7 +1070,7 @@ class PortScreen:
         y = top + LEDGER_PITCH
         for key, treasury, trend, rate, squeeze, purse, *rest in report["nations"]:
             strife = rest[1] if len(rest) > 1 else ""  # a report from before the wars has none
-            power = f"{rest[2]:,} men" if len(rest) > 2 else "—"  # nor one from before the garrisons
+            power = f"{rest[2]:,.1f}" if len(rest) > 2 else "—"  # nor one from before the garrisons
             if strife:
                 purse = "at war" if strife.startswith("at war") else "troubled"
             line = pygame.Rect(left, y - 4, right - left, LEDGER_PITCH)
@@ -1115,7 +1115,10 @@ class PortScreen:
         if found:
             men, people, day = found
             x = rect.right + 18 + max(self.fonts["small"].size(nation.called)[0], self.fonts["italic"].size(words)[0]) + 36
-            text(canvas, self.fonts["small"], f"Garrison {men:,} · People {people:,}", (x, rect.y - 6), INK)
+            words = f"Garrison {men:,} · Population {people:,}"
+            close = self.layout()[1]
+            font = self.fonts["small"] if x + self.fonts["small"].size(words)[0] < close.x - 16 else self.fonts["tiny"]
+            text(canvas, font, words, (x, rect.y - 6), INK)
             if not self.lot_sizes:  # where the lots don't sit beneath it
                 text(canvas, self.fonts["italic"], f"by the report of day {day + 1}", (x, rect.y + 22), INK_SOFT)
 

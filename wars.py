@@ -100,7 +100,8 @@ def outlay(index, random):
 
 
 # --- garrisons and power ([garrisons] in data/economy.toml)
-# Every port's garrison is kept on the voyage as {port: men}. A realm's power is the men of all its garrisons.
+# Every port's garrison is kept on the voyage as {port: men}. A realm's power is a point for every hundred of its
+# soldiers (warships will add to it later).
 
 def usual_garrison(port):
     """A port's garrison in ordinary times: by its people, and how martial its realm is."""
@@ -114,9 +115,15 @@ def garrisons():
     return {port: usual_garrison(port) for port in PLACES if NATION_OF.get(port)}
 
 
-def power(garrisoned, key):
-    """A realm's power: the men of all its garrisons."""
+def soldiers(garrisoned, key):
+    """The men of all a realm's garrisons."""
     return sum(men for port, men in garrisoned.items() if NATION_OF.get(port) == key)
+
+
+def power(garrisoned, key):
+    """A realm's power, in points: for now its soldiers, a point for every `per_point` of them. Its warships
+    will add to it in a later version."""
+    return soldiers(garrisoned, key) / GARRISONS["per_point"]
 
 
 def wanted(wars, crises, key, short, port):
@@ -134,7 +141,7 @@ def wanted(wars, crises, key, short, port):
 def muster(garrisoned, wars, crises, short):
     """A dawn of the garrisons: each moves toward what its realm wants of it, and at war it loses men, fewer
     the stronger its realm stands against its enemies. short: the realms short of coin. Changed in place."""
-    strength = {key: power(garrisoned, key) for key in {NATION_OF[port] for port in garrisoned}}
+    strength = {key: soldiers(garrisoned, key) for key in {NATION_OF[port] for port in garrisoned}}
     for port, men in garrisoned.items():
         key = NATION_OF[port]
         want = wanted(wars, crises, key, key in short, port)
