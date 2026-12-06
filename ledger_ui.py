@@ -27,6 +27,7 @@ import re
 import pygame
 
 import contracts
+from gamedata import ECONOMY
 import ledger
 import ui
 from market import SUPPLIES
@@ -76,6 +77,7 @@ def assets_height(reckoning, wares, shares):
     """How tall the Assets page's rows run, from the purse to the line over the net worth, showing `wares`
     rows of wares and `shares` rows of shares (listed() of each)."""
     height = ROW + 3 * NOTED + NOTED * bool(reckoning.deposit) + 4  # purse; cargo, stores, ship; deposit
+    height += NOTED * bool(reckoning.industries)  # the industries you funded
     if reckoning.wares:
         height += WARE_ROW * (wares + (wares < len(reckoning.wares))) + 10
     held = sorted(reckoning.shares, key=lambda entry: -entry[2])
@@ -429,6 +431,9 @@ class LedgerPanel:
                 f"What a yard allows for her  ·  {flag}")
         if reckoning.deposit:
             y = row(y, "Deposit", f"{reckoning.deposit:,}", "At the counting house, earning by the day")
+        if reckoning.industries:
+            y = row(y, "Your industries", f"{reckoning.industries:,}",
+                    f"At {ECONOMY['industry']['worth']:.0%} of their cost  ·  paying about {voyage.industry_income():,} a day")
         shares = sorted(reckoning.shares, key=lambda entry: -entry[2])
         for venture, held, value in shares[:most_shares]:
             y = row(y, f"{held} share{'s' * (held > 1)} in the {venture.name}", f"{value:,}", venture.last)
@@ -505,6 +510,11 @@ class LedgerPanel:
                 f"{sum(holding.held for holding in holdings)} shares in {len(holdings)} "
                 f"ship{'s' * (len(holdings) != 1)}, at what the house would pay now" if holdings
                 else "You hold no shares yet")
+        funded = [(port, entry) for port, entries in voyage.invested.items() for entry in entries]
+        towns = len(voyage.invested)
+        y = row(y, "Your industries", f"{reckoning.industries:,}",
+                f"{len(funded)} in {towns} town{'s' * (towns != 1)}, paying about {voyage.industry_income():,} "
+                "a day into your deposit" if funded else "None funded: any counting house can found one")
         y += 18
         y = heading(y, "Sea by sea")
         for sea, ships, held, value in ledger.by_sea(voyage):
@@ -514,7 +524,7 @@ class LedgerPanel:
         y += 8
         pygame.draw.line(canvas, INK, (L, y), (R, y), 3)
         y += 18
-        invested = reckoning.deposit + shares_value - reckoning.debt
+        invested = reckoning.deposit + shares_value + reckoning.industries - reckoning.debt
         text(canvas, fonts["market_title"], "In all", (L - 4, y))
         text(canvas, fonts["market_title"], f"{invested:,}", (R, y), GREEN_INK if invested >= 0 else RUBRIC,
              "topright")

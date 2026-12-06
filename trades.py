@@ -50,10 +50,11 @@ def move_good(levels, product, listing, change):
         levels[product.category] = clamp(levels[product.category] + RULES["pull"] * change)
 
 
-def resting(trade, town_level="steady", squeeze=0.0):
+def resting(trade, town_level="steady", squeeze=0.0, lift=None):
     """Where a trade's level settles in a port: 1, less its nation's customs burden, and for luxuries more
-    or less as its town prospers."""
-    rest = 1.0 - RULES["burden_sag"] * squeeze
+    or less as its town prospers. lift: how far its realm's wars and crises raise (or lower) each trade's rest
+    (wars.py)."""
+    rest = 1.0 - RULES["burden_sag"] * squeeze + (lift or {}).get(trade, 0.0)
     if trade == "luxuries":
         rest += RULES["luxuries"].get(town_level, 0.0)
     return rest
@@ -64,11 +65,11 @@ def good_resting(trade_level):
     return 1.0 + RULES["spread"] * (trade_level - 1.0)
 
 
-def settle(levels, listings, town_level="steady", squeeze=0.0):
+def settle(levels, listings, town_level="steady", squeeze=0.0, lift=None):
     """A day's settling in a port: each trade toward its rest, then each good toward its trade's share."""
     rate = RULES["settle"]
     for trade in levels:
-        levels[trade] += (resting(trade, town_level, squeeze) - levels[trade]) * rate
+        levels[trade] += (resting(trade, town_level, squeeze, lift) - levels[trade]) * rate
     for product, listing in listings:
         if product.category in levels:
             listing.level += (good_resting(levels[product.category]) - listing.level) * rate

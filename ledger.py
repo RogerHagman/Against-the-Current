@@ -49,6 +49,7 @@ class Reckoning:
     deposit: int
     shares: list = field(default_factory=list)  # (venture, shares held, their value)
     debt: int = 0
+    industries: int = 0  # what the ledger counts the industries you funded at
 
     @property
     def cargo_cost(self):
@@ -71,7 +72,7 @@ class Reckoning:
     @property
     def worth(self):
         return (self.purse + self.cargo_value + self.ship + self.deposit
-                + sum(value for _, _, value in self.shares) - self.debt)
+                + sum(value for _, _, value in self.shares) + self.industries - self.debt)
 
 
 def fetch(voyage, port, product):
@@ -105,7 +106,7 @@ def reckon(voyage):
     shares = [(venture, held, round(held * venture.prices()[1]))
               for venture in voyage.ventures if (held := account.held(venture))]
     return Reckoning(hold.coins, wares, market, trade_in(voyage.vessel, voyage.hull), round(account.deposit),
-                     shares, round(account.debt))
+                     shares, round(account.debt), voyage.industry_worth())
 
 
 @dataclass

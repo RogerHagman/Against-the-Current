@@ -213,6 +213,11 @@ CODECS = {
     "hailed": (dict, dict),
     "jobs": (lambda jobs: [job.saved() for job in jobs], lambda saved: [contracts.Job.restored(entry) for entry in saved]),
     "jobs_taken": (list, list), "names": (dict, dict),
+    "wars": (lambda value: [list(war) for war in value], lambda value: [list(war) for war in value]),
+    "crises": (lambda value: {key: list(crisis) for key, crisis in value.items()},
+               lambda value: {key: list(crisis) for key, crisis in value.items() if key in NATIONS}),
+    "invested": (lambda value: {port: [list(entry) for entry in entries] for port, entries in value.items()},
+                 lambda value: {port: [list(entry) for entry in entries] for port, entries in value.items()}),
     "job_record": (lambda record: {realm: list(tally) for realm, tally in record.items()},
                    lambda record: {realm: list(tally) for realm, tally in record.items()}),
     "stores": (dict, dict), "store_time": (dict, dict), "rations": (dict, dict), "tots": (dict, dict),
@@ -268,6 +273,8 @@ def to_voyage(data):
     if "captain" not in data and data.get("skills"):
         restored.captain.set_level("trade", max(data["skills"].values()))
     restored.sync_hold()  # the freight aboard and the bales promised follow from the jobs in hand
+    restored.wars = [war for war in restored.wars if war[0] in NATIONS and war[1] in NATIONS]
+    restored.set_levies()  # the crowns' levies follow from their wars and crises
     restored.day = data.get("day", int(restored.hours // HOURS_PER_DAY))
     restored.docked = find_port(data["docked"])
     restored.visited = {find_port(ref) for ref in data["visited"]}

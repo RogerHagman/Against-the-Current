@@ -154,7 +154,7 @@ def sheep(surface, x, y):
 # ---------------------------------------------------------------- the view
 
 class CloseView:
-    def __init__(self, chart, painted, prosperity=None):
+    def __init__(self, chart, painted, prosperity=None, invested=None):
         self.chart = chart
         self.sea = chart.sea
         self.cols, self.rows = chart.size
@@ -192,7 +192,9 @@ class CloseView:
         self.mounds = {kind: [make_mound(random.randint(12, 18), random.randint(5, 7), TERRAIN[kind].ramp)
                               for _ in range(4)] for kind in ("^", "S", "D", "H")}
         self.prosperity = dict(prosperity or {})
-        self.towns = {port.name: lay_out(chart, self.sea, port, self.prosperity.get(port.name))
+        self.invested = {port: list(keys) for port, keys in (invested or {}).items()}  # the industries you funded
+        self.towns = {port.name: lay_out(chart, self.sea, port, self.prosperity.get(port.name),
+                                         self.invested.get(port.name, ()))
                       for port in chart.ports}
         self.reserved = set().union(*(town.reserved for town in self.towns.values()))
         self.art = None
@@ -200,14 +202,19 @@ class CloseView:
         self.layer = None
 
     # --- towns grow
-    def update_towns(self, prosperity):
-        """Relay out any town whose prosperity changed, and repaint the ground round it."""
+    def update_towns(self, prosperity, invested=None):
+        """Relay out any town whose prosperity changed, or where you funded an industry, and repaint the ground
+        round it."""
+        invested = invested or {}
         for port in self.chart.ports:
             level = prosperity.get(port.name)
-            if level is None or level == self.prosperity.get(port.name):
+            funded = list(invested.get(port.name, ()))
+            if level is None or (level == self.prosperity.get(port.name)
+                                 and funded == self.invested.get(port.name, [])):
                 continue
             self.prosperity[port.name] = level
-            self.towns[port.name] = lay_out(self.chart, self.sea, port, level)
+            self.invested[port.name] = funded
+            self.towns[port.name] = lay_out(self.chart, self.sea, port, level, funded)
             px, py = int(port.position.x) // CHUNK, int(port.position.y) // CHUNK
             for key in [key for key in self.chunks if abs(key[0] - px) <= 2 and abs(key[1] - py) <= 2]:
                 del self.chunks[key]

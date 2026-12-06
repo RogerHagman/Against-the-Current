@@ -4,6 +4,26 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.35.0 — 2026-12-06: Finishing the economy
+
+### Playing
+
+- **The counting house in sections:** Account, Industry and Shares, chosen with chips under the title or [ and ], so nothing overflows its rows. Any tab can take sections the same way.
+- **Investing in industry:** the counting house's Industry section lists what you've funded there and every industry the town's ground can take on a free site, making a good its market deals in: a windmill, sheepfold, vineyard, cloth yard, timber camp, mine, salt pans, date grove, fishery, or in the Red Sea an incense grove. It costs 1,000 to 3,500 coins, at most three in a port. It stands round the town in the close view, adds a quarter to the market's ordinary stock of its good, lifts the town two points of prosperity, and pays 1.2% of its cost into your deposit every dawn, more in a boom of its good and less in a slump. It can't be sold; the ledger counts it at half its cost.
+- **Wars and crises:** rivals of the game's centuries (England and France, Denmark and the Hanse, Castile and Granada, the Mamluks and the Rasulids, and more) go to war for two to five months, and any realm may meet a failed harvest, a disputed succession or a revolt of its lords. A realm at war adds 2% to its customs and spends 80% of its upkeep again each day, so a long war empties its treasury. Its ports pay more for raw materials and provisions and less for luxuries; a crisis moves its own trades. A ship under an enemy's flag can't trade in the realm's markets or take its jobs. The news comes at once when it touches your flag or your sea, and the chancery's report marks who is at war or troubled.
+- **Charts load at once:** each sea's painted chart is kept on disk, so entering a sea you've painted before takes about 25 ms instead of one to two seconds.
+- **Fixes:** the Iberian yard (Lisbon, Seville) now builds a carvel caravel, frame first, with flush caulked strakes and a curved stem, not a northern clinker hull. Sailing into the world's outer edge, where no chart lies beyond, stops the ship without a shore strike or any harm to the hull.
+
+### Under the hood
+
+- **`wars.py`:** `RIVALS`, `CRISES`, `new_day()`, `at_war`, `enemies`, `levy`, `cost`, `lift`, `outbreak`, `outlay`. `[wars]` in `data/economy.toml`.
+- **`Voyage`:** `wars`, `crises` and `invested`, all saved; `strife()` at dawn, `set_levies()`, `banned(port)`, `strife_words()`; `investable`, `invest`, `funded`, `funded_towns`, `industry_yield`, `industry_income`, `industry_worth`. `[industry]` in `data/economy.toml`; `town.Industry.goods`.
+- **`Crown.levy`** and **`Crown.customs`** (the rate plus the levy), used for every ship's customs, the crown's income and its burden; `Crown.new_day(..., spend)`. `trades.resting` and `settle` take a `lift`. The chancery's report adds each realm's wars and crisis.
+- **`port_ui.SECTIONS`:** a tab's sections; `PortScreen.section`, `view` ("bank:shares"), `lot_sizes`, `switch_section()`, `section_rects()`. Rows, headers, lots and the chosen row follow the view.
+- **`terrain.paint_chart(chart, fonts, cache=True)`** reads and writes the painting through `cache_dir()`, `chart_key()`, `load_painting()` and `save_painting()`; `paint_art()` paints. `Chart.is_land` and `is_navigable` take `edge`.
+- **`ledger.Reckoning.industries`;** `CloseView` and `town.lay_out` stand your industries round their towns.
+- **Tests:** `tests/test_economy.py`. 498 tests.
+
 ## 0.34.0 — 2026-12-06: Jobs at the guildhall
 
 ### Playing
