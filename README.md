@@ -65,10 +65,11 @@ Every port belongs to a realm of its sea's era, and flies its flag on the chart 
   - its treasury, and how it moved over the last month;
   - its customs;
   - whether its trade is brisk, slowed or strangled;
+  - its power: the men of all its garrisons (its warships will count too, in a later version);
   - how its purse stands: flush, sound, straitened or in debt, or at war, or troubled by a crisis;
   - its latest news, and its wars and crisis, shown when you point at the realm.
 
-  The report is dated: it shows the world as it stood when you bought it.
+  The report is dated: it shows the world as it stood when you bought it. For 30 days after you buy one, the header of every port screen, under the tabs, shows the port's garrison and its people as the report has them.
 
 ### Wars and crises
 
@@ -80,17 +81,25 @@ Realms that fought each other in the game's centuries go to war now and then: En
 - **Enemy flags:** while two realms are at war, a ship flying one's flag can't trade in the other's markets or take jobs at its guildhalls. Fly another flag, or wait for the peace.
 - **News:** a war or crisis that touches your flag or the sea you're in is the dawn's news at once; word of the rest waits to be told at the inn or by a ship you hail. The chancery's report always has it.
 
-The rules are under `[wars]` in `data/economy.toml`.
+- **Garrisons and power:** every port has a garrison, kept by its realm: one man for every 67 or so of its people (never fewer than 40), more in a martial realm such as the Mamluks, the Teutonic Order, France or Denmark. A realm's power is the men of all its garrisons. At war a crown musters its garrisons to half again their size, a little each day, and loses men to the fighting, more the stronger its enemy stands against it. A crown short of coin can't pay them all and they dwindle to three quarters; in a crisis a fifth are wanted elsewhere.
+- **Peace terms:** when a war ends, the realm with less power pays the stronger fifteen days of its own upkeep, as far as its treasury runs.
+
+The rules are under `[wars]` and `[garrisons]` in `data/economy.toml`.
 
 ### Investing in industry
 
-The counting house is split into three sections, chosen with the chips under its title or with [ and ]: Account (deposit, loan, and what your industries pay), Industry, and Shares (each ship's venture). Industry lists the industries you have funded in that port, then each the town's ground can take on a site still free, making a good its market deals in: a windmill for grain, a sheepfold for wool, a vineyard, a cloth yard, a timber camp, a mine for iron, salt pans, a date grove, a fishery, or in the Red Sea an incense grove. Each costs 1,000 to 3,500 coins, and you can fund three in any port.
+The counting house is split into three sections, chosen with the chips under its title or with [ and ]: Account (deposit and loan), Industry, and Shares (each ship's venture). Industry lists the town's projects, then each new industry the town's ground can take on a site still free, making a good its market deals in: a windmill for grain, a sheepfold for wool, a vineyard, a cloth yard, a timber camp, a mine for iron, salt pans, a date grove, a fishery, or in the Red Sea an incense grove. Each costs 1,000 to 3,500 coins to raise, and a port takes at most three projects, under way or standing.
 
-- **It stands round the town** in the close view, and counts toward the town's industries, so it can open a port's special good that wants one.
+An industry belongs to the realm, not to you. You fund its creation, and it is slow work:
+
+- **Begin it** with a lot of your coins (Begin, with 100, 500 or 1,000, or All to pay the whole of it). The port's merchants put in their own share every day too, a little under 1% of its price on an ordinary day and more in a prosperous town, so a project the merchants carry alone takes about four months to fund. Add more whenever you put in (Add) to hurry it along.
+- **Then it is built:** once paid for, it takes 20 days and 6 more for every 1,000 coins of its price, so 26 to 41 days. The news tells you when building begins and when it stands.
+- **Your name:** every 1,000 coins you put in raises your name with the realm half a point, as you pay it.
+- **Your discount:** once it stands, the port's market sells you its good for less, for good: up to 20% off, by your share of its price. Pay half of it and you get 10%.
+- **It stands round the town** in the close view, and counts toward the town's and the realm's industries, so it can open a port's special good that wants one.
 - **Its good:** the market's ordinary stock of it grows by a quarter, so it comes cheaper there and comes back sooner when bought out.
-- **The town** gains two points of prosperity.
-- **Your yield:** every dawn it pays 1.2% of what it cost into your deposit at the counting house, more when its good's price level is up in that market and less in a slump.
-- **In the ledger:** it can't be sold, but the Assets and Investments pages count it at half its cost, with what your industries pay a day.
+- **The town** gains two points of ordinary prosperity for good, and so the realm gains the trade and customs that brings.
+- **In the ledger,** the Investments page shows what you have put toward industries and in how many towns. They aren't yours, so they add nothing to your worth.
 
 The rules are under `[industry]` in `data/economy.toml`.
 
@@ -450,7 +459,7 @@ Around each town stand its industries, on the ground that suits them:
 - date and incense groves in the south;
 - fisheries along the strand.
 
-A town supports one industry, and another for every ten points of prosperity. Investment will add more.
+A town supports one industry, and another for every ten points of prosperity. Industries funded at the counting house stand beside them.
 
 The wind shifts with the weather (see above), and local currents move the raft through stretches of the Red Sea. Press C to watch the water for six hours (longer with a good seaman aboard), either underway or at anchor. Local foam shows how the water is moving, and the helm reports the flow at your position. On the helm dial, the gilt needle shows your heading, the blue arrow shows which way the wind blows, and a teal arrow shows the current while you read the water. Under the dial, a plate says how she sails: her point of sail and canvas, at anchor, or alongside the quay. At anchor it carries an anchor, and in port a mooring post with her line made fast. When something is coming or wearing on her it turns yellow: a gale or storm read in the sky, stores for under a day, a purse that can't pay dawn's wages, a damaged hull, a rig working hard (ready to reef), or a tiring crew. When something is wrong it turns red and says what to do: a gale or storm making up or blowing while she's unready for it (close-reef or anchor for a gale; anchor, or run before a storm close-reefed), luffing (bear away), straining or overpressed (take in a reef), leaking or dismasted (repair with R, or make port for lumber), out of food or water, no crew (creep to port close-reefed), short-handed, or a weary crew. Every vessel flies a red pennant that streams downwind and flutters, rides the swell, and leaves a wake when under way. The speed readout is speed over ground in knots on the compressed game scale. Glancing off the shore at low speed is safe, but a fast strike damages the hull. The chart's frame carries a degree scale for whatever part of the sea is in view.
 

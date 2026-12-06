@@ -30,6 +30,7 @@ import fortunes
 import ledger
 import trades
 import wars
+from wars import garrisons as ordinary_garrisons
 from seas import NATION_OF, RED_SEA, SEAS, Sea, neighbour
 from weather import (CLIMATES, GALE, HARBOUR, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
                      WARMTH, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
@@ -89,6 +90,7 @@ HAIL_RANGE = 3.0  # tiles within which you can hail a merchant ship
 HAIL_HOURS = 12.0  # and a master tells you nothing new more often than this
 TRADE_RULES = trades.RULES
 INDUSTRY_RULES = ECONOMY["industry"]
+GARRISON_RULES = ECONOMY["garrisons"]
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
 RAFT_WINDAGE = 0.45  # how hard the wind shoves the raft bodily
 # A ship steers by the water flowing past her rudder: with little way on she barely answers the helm.
@@ -312,8 +314,12 @@ class Voyage:
     # The realms' wars, as [realm, realm, days left], and their crises, {realm: [crisis, days left]} (wars.py).
     wars: list = field(default_factory=list)
     crises: dict = field(default_factory=dict)
-    # The industries you have funded (investing, below), by port: [industry key, what it cost, the good's key].
-    invested: dict = field(default_factory=dict)
+    # The industries being raised in the towns (funding industry, below), by port: [industry key, its good's key,
+    # coins raised, coins of them yours, the day it stands ready (None while still being funded)]. Every one is
+    # its realm's, not yours.
+    projects: dict = field(default_factory=dict)
+    # Every port's garrison, {port: men}, kept by the realm that holds it; a realm's power is their sum (wars.py).
+    garrisons: dict = field(default_factory=ordinary_garrisons)
 
     @property
     def notice(self):
@@ -772,8 +778,10 @@ class Voyage:
         self.crown(port).collect(price)
         self.report = {"day": self.day, "port": port, "nations": [
             [key, round(crown.treasury), round(crown.trend()), crown.customs, round(crown.squeeze, 2),
-             standing(crown, key), crown.news, self.strife_words(key)]
-            for key, crown in sorted(self.crowns.items(), key=lambda item: -item[1].treasury)]}
+             standing(crown, key), crown.news, self.strife_words(key), self.power(key)]
+            for key, crown in sorted(self.crowns.items(), key=lambda item: -item[1].treasury)],
+            "ports": {name: [men, round(self.population.get(name, fortunes.PLACES[name].population))]
+                      for name, men in self.garrisons.items()}}
         self.notice = f"The chancery of {port} sells you its report on every realm, for {price} coins."
 
     def crown(self, port):
@@ -792,8 +800,10 @@ class Voyage:
         return crown.rate_for(self.flag == NATION_OF[port]) if crown else 0.0
 
     def prices(self, port, product, listing):
-        """What you pay for a unit in a port's market and are paid for one, customs and all."""
-        return with_customs(listing.prices(product), self.customs(port))
+        """What you pay for a unit in a port's market and are paid for one, customs and all, less what the port
+        takes off for an industry you helped build there."""
+        buy, sell = with_customs(listing.prices(product), self.customs(port))
+        return ceil(buy * (1 - self.discount(port, product))), sell
 
     def registry_fee(self):
         return ceil(self.vessel.price * NATION_RULES["register"])
@@ -1195,12 +1205,15 @@ class Voyage:
         self.strife()
         for key, crown in self.crowns.items():
             crown.new_day(key, self.random, self.thriving(key), self.people(key), wars.cost(self.wars, key))
+        wars.muster(self.garrisons, self.wars, self.crises,
+                    {key for key, crown in self.crowns.items() if crown.short(key)})
         # The towns' day after the crowns', so a plague is the news its realm is left with.
         # What befalls your ship is the dawn's notice. What befalls the towns waits, unheard, until someone tells
         # you: a sailor at the inn, a ship you hail, or your own eyes when you put in at the town.
         notices = []
         here = set(self.sea.port_names.values())
-        for port, news, _, disaster in fortunes.new_day(self.prosperity, self.population, self.day, self.random):
+        for port, news, _, disaster in fortunes.new_day(self.prosperity, self.population, self.day, self.random,
+                                                        self.raised()):
             self.crown(port).news = news
             for trade, change in disaster.get("trades", {}).items():
                 trades.move_trade(self.trades[port], self.listings(port), trade, change)
@@ -1223,7 +1236,7 @@ class Voyage:
             self.inns[port.name] = max(0, round(self.inns.get(port.name, 0) * (1 - back) + usual * back
                                                 + self.random.randint(-jitter, jitter)))
         self.account.accrue(self.rates())
-        self.account.deposit += self.industry_income()  # your industries' yield, paid into your account
+        self.work_projects()
         self.pay_wages(notices)
         self.overdue_jobs(notices)
         seized = self.account.seize(self.credit_limit(), self.ventures)
@@ -1244,7 +1257,7 @@ class Voyage:
             if kind == "war":
                 words = f"War: {names[0]} and {names[1]} are at war."
             elif kind == "peace":
-                words = f"Peace between {names[0]} and {names[1]}."
+                words = self.make_peace(*realms)
             elif kind == "crisis":
                 words = f"{NATIONS[realms[0]].called}: {wars.CRISES[index]['what']}."
                 crown = self.crowns[realms[0]]
@@ -1266,6 +1279,31 @@ class Voyage:
                 if port:
                     self.happened(port, words)
         self.set_levies()
+
+    def make_peace(self, a, b):
+        """A war ends: the weaker realm by power pays the stronger an indemnity. Returns the news."""
+        stronger, weaker = wars.terms(self.garrisons, a, b)
+        paid = max(0, min(round(UPKEEP[weaker] * GARRISON_RULES["indemnity"]),
+                          round(self.crowns[weaker].treasury)))
+        self.crowns[weaker].treasury -= paid
+        self.crowns[stronger].treasury += paid
+        words = f"Peace between {NATIONS[a].name} and {NATIONS[b].name}."
+        if paid:
+            words += f" {NATIONS[weaker].called} pays {NATIONS[stronger].called} {paid:,} to end it."
+        return words
+
+    def port_report(self, port):
+        """A port's garrison and people from the chancery's report, as (men, people, the report's day), when
+        a report no older than report_fresh days has them; else None."""
+        report = self.report
+        if not report or self.day - report["day"] > NATION_RULES["report_fresh"]:
+            return None
+        found = report.get("ports", {}).get(port)
+        return (*found, report["day"]) if found else None
+
+    def power(self, key):
+        """A realm's power: the men of all its garrisons (warships will count in a later version)."""
+        return wars.power(self.garrisons, key)
 
     def set_levies(self):
         """Each crown's levy on its customs for its wars and crisis, as they stand."""
@@ -1454,7 +1492,7 @@ class Voyage:
         aboard = self.hold.owned(product)
         basis, coins = self.hold.average_cost(product) * aboard, self.hold.coins
         self.notice = self.hold.trade(product, listing, quantity, buying, self.price_walk(product),
-                                      self.customs(port), self.crown(port))
+                                      self.customs(port), self.crown(port), self.discount(port, product))
         # A run on a good moves its price level beyond the shelf, and its trade's a little.
         moved = self.hold.owned(product) - aboard
         trades.move_good(self.trades[port], product, listing, TRADE_RULES["per_unit"] * moved)
@@ -1920,91 +1958,175 @@ class Voyage:
                             invested=self.funded(port))
         return {building.kind for building in laid.buildings if building.kind in town.INDUSTRY}
 
-    # --- investing in industry, at the counting house ([industry] in data/economy.toml)
+    # --- funding industry, at the counting house ([industry] in data/economy.toml)
+    # An industry starts as a project in its town: you or the port's merchants put money toward it, a little at a
+    # time, until its price is raised; then it takes some weeks to build. It is the realm's, not yours: it stands
+    # round the town, adds to the market's stock of its good, and raises the town's ordinary prosperity for good.
+    # Your share of what it cost wins you the realm's favour as you pay it in, and once it stands, the port's
+    # market sells you its good for less: up to `discount` off, by your share of its price.
+    def standing(self, entry):
+        """Whether a project is built and standing."""
+        return entry[4] is not None and self.day >= entry[4]
+
     def funded(self, port):
-        """The industry keys you have funded in a port, in the order you funded them."""
-        return [entry[0] for entry in self.invested.get(port, [])]
+        """The industry keys standing in a port from its projects, in the order they were begun."""
+        return [entry[0] for entry in self.projects.get(port, []) if self.standing(entry)]
 
     def funded_towns(self):
-        """The industry keys you have funded, by port."""
-        return {port: self.funded(port) for port in self.invested}
+        """The industry keys standing from projects, by port."""
+        return {port: self.funded(port) for port in self.projects}
 
     def investable(self, port):
-        """The industries you could fund in a port of this chart's sea, as (industry, product): those its ground
-        can take, on a site still free, making a good its market deals in, while you have funded fewer than
-        the most there."""
+        """The industries a new project could raise in a port of this chart's sea, as (industry, product): those
+        its ground can take, on a site still free of what stands or is being raised, making a good its market
+        deals in, while fewer than the most projects are there."""
         import town
         where = next((place for place in self.chart.ports if place.name == port), None)
-        if where is None or port not in self.markets or len(self.invested.get(port, [])) >= INDUSTRY_RULES["most"]:
+        begun = [entry[0] for entry in self.projects.get(port, [])]
+        if where is None or port not in self.markets or len(begun) >= INDUSTRY_RULES["most"]:
             return []
-        funded = self.funded(port)
-        laid = town.lay_out(self.chart, self.sea, where, prosperity=self.prosperity.get(port), invested=funded)
-        standing = [building.kind for building in laid.buildings if building.kind in town.INDUSTRY]
+        laid = town.lay_out(self.chart, self.sea, where, prosperity=self.prosperity.get(port), invested=begun)
+        standing = sum(building.kind in town.INDUSTRY for building in laid.buildings)
         listed = {product.key: product for product in self.markets[port]}
+        style = self.sea.look(port)
         offered = []
         for industry in town.INDUSTRIES:
             product = next((listed[key] for key in industry.goods if key in listed), None)
             if product is None or industry.key not in INDUSTRY_RULES["prices"]:
                 continue
-            style = self.sea.look(port)
             if style not in industry.styles or (industry.seas and self.sea.key not in industry.seas):
                 continue
             trial = town.lay_out(self.chart, self.sea, where, prosperity=self.prosperity.get(port),
-                                 invested=funded + [industry.key])
-            if sum(building.kind in town.INDUSTRY for building in trial.buildings) > len(standing):
+                                 invested=begun + [industry.key])
+            if sum(building.kind in town.INDUSTRY for building in trial.buildings) > standing:
                 offered.append((industry, product))
         return offered
 
     @staticmethod
     def industry_price(industry):
+        """What an industry costs to raise."""
         return INDUSTRY_RULES["prices"][industry.key]
 
-    def industry_yield(self, port, key, price, product_key):
-        """What one of your industries pays you a day: its share of its price, as its good's price level stands
-        in that market (trades.py): more in a boom, less in a slump."""
-        listing = next((listing for product, listing in self.markets.get(port, {}).items()
-                        if product.key == product_key), None)
-        if listing is None:
+    @staticmethod
+    def build_days(industry):
+        """How long an industry takes to build once its price is raised."""
+        return round(INDUSTRY_RULES["build"] + INDUSTRY_RULES["build_per_1000"] * INDUSTRY_RULES["prices"][industry.key] / 1000)
+
+    def discount(self, port, product):
+        """What the port's market takes off its price to you for a good made by an industry standing there that
+        you helped pay for: `discount` times your share of each one's price, at most `discount` in all."""
+        import town
+        share = sum(entry[3] / self.industry_price(town.INDUSTRY[entry[0]])
+                    for entry in self.projects.get(port, []) if entry[1] == product.key and self.standing(entry))
+        return INDUSTRY_RULES["discount"] * min(1.0, share)
+
+    def raised(self):
+        """How far the industries standing from projects raise each town's ordinary prosperity, by port."""
+        return {port: INDUSTRY_RULES["prosperity"] * len(self.funded(port)) for port in self.projects}
+
+    def realm_industries(self, realm):
+        """How many industries stand round a realm's towns in all: those their prosperity supports, and those
+        raised by projects."""
+        import town
+        return sum(town.industry_count(self.prosperity.get(name, place.sailors)) + len(self.funded(name))
+                   for name, place in fortunes.PLACES.items() if NATION_OF.get(name) == realm)
+
+    def put_toward(self, entry, port, coins):
+        """Put your coins toward a project: up to what it still wants. Returns the coins put in."""
+        import town
+        coins = min(coins, self.hold.coins, ceil(self.industry_price(town.INDUSTRY[entry[0]]) - entry[2]))
+        if coins <= 0:
             return 0
-        selling = listing.level * listing.worth  # the good's price level there: a boom pays more, a slump less
-        return round(price * INDUSTRY_RULES["yield"] * max(0.25, min(2.0, selling)))
+        self.hold.coins -= coins
+        entry[2] += coins
+        entry[3] += coins
+        self.make_name(NATION_OF[port], INDUSTRY_RULES["favour"] * coins / 1000)
+        self.raise_up(port, entry)
+        return coins
 
-    def industry_income(self):
-        """What all your industries pay you a day."""
-        return sum(self.industry_yield(port, *entry) for port, entries in self.invested.items() for entry in entries)
+    def raise_up(self, port, entry):
+        """Once a project's price is raised, the building starts: it stands ready after its build days."""
+        import town
+        industry = town.INDUSTRY[entry[0]]
+        if entry[4] is None and entry[2] >= self.industry_price(industry) - 0.5:
+            entry[2] = self.industry_price(industry)
+            entry[4] = self.day + self.build_days(industry)
+            self.happened(port, f"{port}'s {industry.name.lower()} is paid for, and building begins.")
 
-    def industry_worth(self):
-        """What the ledger counts your industries at."""
-        return round(sum(entry[1] for entries in self.invested.values() for entry in entries)
-                     * INDUSTRY_RULES["worth"])
-
-    def invest(self, industry):
-        """Fund an industry in the port where you lie, at its counting house: it is built at once, its good's
-        ordinary stock in the market grows, the town prospers a little, and it pays you every dawn."""
+    def invest(self, industry, coins=None):
+        """Begin a project in the port where you lie, with coins toward it (by default, a hundred)."""
         port = self.ashore("bank")
         if port is None:
             return
         offered = dict((choice.key, product) for choice, product in self.investable(port))
         if industry.key not in offered:
-            self.notice = f"There's no ground for a {industry.name.lower()} at {port} that you could fund."
+            self.notice = f"There's no ground for a {industry.name.lower()} at {port} to build on."
             return
-        price = self.industry_price(industry)
-        if self.hold.coins < price:
-            self.notice = f"A {industry.name.lower()} costs {price:,} coins to found. You're short."
+        coins = 100 if coins is None else coins
+        if self.hold.coins <= 0:
+            self.notice = "Your purse is empty."
             return
-        product = offered[industry.key]
-        self.hold.coins -= price
-        self.invested.setdefault(port, []).append([industry.key, price, product.key])
-        listing = self.markets[port][product]
-        more = max(1, round(listing.usual * INDUSTRY_RULES["stock"]))
-        listing.usual += more
-        listing.stock += more
+        entry = [industry.key, offered[industry.key].key, 0.0, 0, None]
+        self.projects.setdefault(port, []).append(entry)
+        put = self.put_toward(entry, port, coins)
+        realm = NATIONS[NATION_OF[port]]
+        self.notice = (f"You put {put:,} coins toward a {industry.name.lower()} for {realm.name}, and the "
+                       f"merchants of {port} will put in theirs. It wants {self.industry_price(industry):,}.")
+        ledger.mark(self, "coins", f"Began a {industry.name.lower()}", f"At {port}, for {realm.name}", f"-{put:,}")
+
+    def add_to_industry(self, index, coins=None):
+        """Put more toward a project in this port, while it is still being funded. None puts up all it wants."""
+        import town
+        port = self.ashore("bank")
+        entries = self.projects.get(port, []) if port else []
+        if not 0 <= index < len(entries):
+            return
+        entry = entries[index]
+        industry = town.INDUSTRY[entry[0]]
+        if entry[4] is not None:
+            self.notice = f"The {industry.name.lower()} is paid for already."
+            return
+        put = self.put_toward(entry, port, ceil(self.industry_price(industry)) if coins is None else coins)
+        if not put:
+            self.notice = "Your purse is empty."
+            return
+        left = self.industry_price(industry) - entry[2]
+        self.notice = (f"You put {put:,} more toward the {industry.name.lower()}. " +
+                       (f"It wants {ceil(left):,} more." if left > 0 else
+                        f"It is paid for: building begins, {self.build_days(industry)} days."))
+
+    def work_projects(self):
+        """A dawn of the towns' projects: their merchants put a little toward each still being funded, and those
+        whose building is done stand, with the stock and the prosperity they bring."""
+        import town
+        for port, entries in self.projects.items():
+            usual = fortunes.PLACES[port].sailors if port in fortunes.PLACES else 1
+            pace = INDUSTRY_RULES["merchants"] * self.prosperity.get(port, usual) / max(1, usual)
+            for entry in entries:
+                industry = town.INDUSTRY[entry[0]]
+                if entry[4] is None:
+                    entry[2] += self.industry_price(industry) * pace * self.random.uniform(0.5, 1.5)
+                    self.raise_up(port, entry)
+                elif entry[4] == self.day:
+                    self.finish_project(port, entry, industry)
+
+    def finish_project(self, port, entry, industry):
+        """A project's industry stands: its good's stock grows, the town prospers, and the news goes round."""
+        from market import GOODS
+        product = GOODS[entry[1]]
+        listing = self.markets.get(port, {}).get(product)
+        if listing is not None:
+            more = max(1, round(listing.usual * INDUSTRY_RULES["stock"]))
+            listing.usual += more
+            listing.stock += more
         fortunes.prosper(self.prosperity, port, INDUSTRY_RULES["prosperity"])
-        daily = self.industry_yield(port, industry.key, price, product.key)
-        self.notice = (f"You fund a {industry.name.lower()} at {port} for {price:,} coins. It adds {more} "
-                       f"{product.called} to the market's stock, and pays you about {daily} a day.")
-        ledger.mark(self, "coins", f"Funded a {industry.name.lower()}", f"At {port}, for its {product.called}",
-                    f"-{price:,}")
+        realm = NATIONS[NATION_OF[port]]
+        words = f"A new {industry.name.lower()} stands at {port}, built for {realm.name}."
+        if entry[3]:
+            words += f" Its {product.called} is {self.discount(port, product):.0%} cheaper to you there."
+            self.tell("news", words, show=False)
+        else:
+            self.happened(port, words)
 
     def flourishing(self, port):
         """Whether a town is prosperous enough that its merchants bring out their special good for anyone."""

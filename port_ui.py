@@ -46,7 +46,7 @@ LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "bank": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
         "chancery": (),  # the report is bought whole
         "guildhall": (),  # a job is taken whole
-        "bank:industry": ()}  # an industry is funded whole
+        "bank:industry": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All"))}
 # Sections: a tab with more than its rows hold splits them under a strip of section chips under the title, each a
 # view of its own ("tab:section" in LOTS, when it trades in other lots). [ and ] or a click switch sections.
 SECTIONS = {"bank": (("account", "Account"), ("industry", "Industry"), ("shares", "Shares"))}
@@ -348,10 +348,6 @@ class PortScreen:
                 (Button("Borrow", owed < limit, False), Button("Repay", owed > 0 and voyage.hold.coins > 0, False)),
                 "", f"-{owed:,}" if owed else "0"),
         ]
-        income = voyage.industry_income()
-        if income:
-            rows.append(Row("coins", "Industries", [(262, f"pay {income:,} a day into your deposit", fonts["italic"],
-                                                     GREEN_INK)], (None, None), "", f"{voyage.industry_worth():,}"))
         return rows
 
     def bank_shares_rows(self, voyage, ventures):
@@ -372,37 +368,48 @@ class PortScreen:
         return rows
 
     def industry_list(self, voyage):
-        """The counting house's Industry rows as (kind, industry, product, price): those you funded here,
-        then those you could, as many as the rows hold."""
+        """The counting house's Industry rows as (kind, industry, product, entry): the town's projects (kind
+        "project", entry its [key, good, raised, yours, ready]), then the industries a new one could raise
+        ("new", entry None)."""
         import town
         from market import GOODS
         port = voyage.docked.name
-        owned = [("owned", town.INDUSTRY[key], GOODS[good], price) for key, price, good in voyage.invested.get(port, [])]
-        offered = [("offered", industry, product, voyage.industry_price(industry))
-                   for industry, product in voyage.investable(port)]
-        return (owned + offered)[:ROWS]
+        projects = [("project", town.INDUSTRY[entry[0]], GOODS[entry[1]], entry) for entry in voyage.projects.get(port, [])]
+        offered = [("new", industry, product, None) for industry, product in voyage.investable(port)]
+        return (projects + offered)[:ROWS]
 
     def bank_industry_rows(self, voyage, ventures):
-        """Your industries here, each with what it pays, then each you could fund, with its price."""
+        """The town's projects, each being funded, built or standing, then each a new project could raise."""
         fonts, rows = self.fonts, []
         port = voyage.docked.name
-        owned = len(voyage.invested.get(port, []))
+        begun = len(voyage.projects.get(port, []))
         most = INDUSTRY_RULES["most"]
-        for kind, industry, product, price in self.industry_list(voyage):
-            daily = voyage.industry_yield(port, industry.key, price, product.key)
-            if kind == "owned":
-                rows.append(Row(product.icon, industry.name, [(262, f"{product.called}, pays {daily} a day",
-                                                               fonts["italic"], GREEN_INK)], (None, None),
-                                "yours", f"{round(price * INDUSTRY_RULES['worth']):,}"))
+        purse = voyage.hold.coins > 0
+        for kind, industry, product, entry in self.industry_list(voyage):
+            price = voyage.industry_price(industry)
+            if kind == "new":
+                rows.append(Row(product.icon, industry.name,
+                                [(262, f"{product.called}: begin it, {price:,} to raise", fonts["italic"], INK_SOFT)],
+                                (Button("Begin", purse, False), None), "", f"{begun} / {most}"))
+                continue
+            _, _, raised, yours, ready = entry
+            share = f"{yours / price:.0%}"
+            if ready is None:
+                words, colour, button = f"{product.called}: {raised:,.0f} of {price:,} raised", INK, Button("Add", purse, False)
+            elif voyage.day < ready:
+                left = ready - voyage.day
+                words, colour, button = f"{product.called}: building, {left} day{'s' * (left != 1)} more", INK, None
+                share = f"{yours / price:.0%}"
             else:
-                rows.append(Row(product.icon, industry.name, [(262, f"{product.called}, about {daily} a day",
-                                                               fonts["italic"], INK_SOFT)],
-                                (Button(f"{price:,}", voyage.hold.coins >= price), None), "", f"{owned} / {most}"))
-        if not rows or (owned < most and not any(kind == "offered" for kind, *_ in self.industry_list(voyage))):
-            why = ("you have funded all this town can take" if owned >= most else
+                words, colour, button = f"{product.called}: standing", GREEN_INK, None
+                share = f"{voyage.discount(port, product):.0%} off" if yours else "—"
+            rows.append(Row(product.icon, industry.name, [(262, words, fonts["italic"], colour)], (button, None), "",
+                            share))
+        if not any(kind == "new" for kind, *_ in self.industry_list(voyage)) and len(rows) < ROWS:
+            why = (f"{begun} projects are under way or standing here" if begun >= most else
                    "no free ground here makes what this market sells")
-            rows.append(Row("coins", "Nothing to fund", [(262, why, fonts["italic"], INK_SOFT)], (None, None), "",
-                            f"{owned} / {most}"))
+            rows.append(Row("coins", "Nothing new", [(262, why, fonts["italic"], INK_SOFT)], (None, None), "",
+                            f"{begun} / {most}"))
         return rows[:ROWS]
 
     @staticmethod
@@ -486,8 +493,8 @@ class PortScreen:
                                (1070, "Price")),
                 "inn": ((70, "Hands and officers"), (262, "Tonight"), (665, "Hire"), (861, "Dismiss"), (1070, "Aboard")),
                 "bank:account": ((70, "Account"), (262, "Terms"), (665, "In"), (861, "Out"), (1070, "Yours")),
-                "bank:industry": ((70, "Industry"), (262, "What it makes, and pays"), (665, "Fund"),
-                                  (1070, "Here / Worth")),
+                "bank:industry": ((70, "Industry"), (262, "What it makes, and how far along"), (665, "Begin / Add"),
+                                  (1070, "Yours")),
                 "bank:shares": ((70, "Ship"), (262, "Her latest news"), (665, "Buy"), (861, "Sell"),
                                 (1070, "Yours")),
                 "chancery": ((70, "Letters"), (262, "Covering"), (665, "Buy"), (1070, "Yours")),
@@ -522,10 +529,10 @@ class PortScreen:
         if self.key == "chancery":
             return ["The clerks copy every letter that comes in from the courts of the world.",
                     f"For {NATION_RULES['report_price']} coins they'll read you how every realm's treasury "
-                    "stands, what its customs take, and the latest news of it."]
+                    "stands, what its customs take, its power in men under arms, and the latest news of it."]
         return ["The house keeps your account in every port of the sea.",
                 f"Shares pay out when a ship comes in. The house will lend you up to {voyage.credit_limit():,}.",
-                "Or put your silver into the town itself: a mill, a vineyard, a fishery, paying you every dawn."]
+                "Or help the crown build the town a mill, a vineyard, a fishery: it remembers its friends."]
 
     @staticmethod
     def guildhall_word(voyage):
@@ -651,7 +658,8 @@ class PortScreen:
             product, listing = list(voyage.on_offer(voyage.docked.name).items())[focus]
             walk = voyage.price_walk(product)
             tax = voyage.customs(voyage.docked.name)
-            units, cost = voyage.hold.quote(product, listing, quantity, buying=True, walk=walk, tax=tax)
+            units, cost = voyage.hold.quote(product, listing, quantity, buying=True, walk=walk, tax=tax,
+                                            discount=voyage.discount(voyage.docked.name, product))
             name = product.name.lower()
             size = "all you can" if quantity is None else str(quantity)
             parts = [f"Buy {size} {name}: {units} for {cost:,} coins" if units else f"Buy {size} {name}: none to be had"]
@@ -731,18 +739,31 @@ class PortScreen:
             nation = NATIONS[entry[0]]
             strife = entry[7] if len(entry) > 7 else ""
             news = entry[6] or "no news of note."
+            if len(entry) > 8:
+                news += f" Its garrisons hold {entry[8]:,} men."
             return f"{nation.called}, {strife}: {news}" if strife else f"{nation.called}: {news}"
         if self.section == "industry":
             listed = self.industry_list(voyage)
             if focus >= len(listed):
-                return ("Fund an industry where the town's ground can take one that makes a good its market sells. "
-                        f"You can fund {INDUSTRY_RULES['most']} in any port.")
-            kind, industry, product, price = listed[focus]
-            if kind == "owned":
-                return (f"Your {industry.name.lower()} adds to the market's stock of {product.called} and pays into "
-                        f"your deposit every dawn. The ledger counts it at {INDUSTRY_RULES['worth']:.0%} of its cost.")
-            return (f"A {industry.name.lower()} adds {INDUSTRY_RULES['stock']:.0%} to the market's stock of "
-                    f"{product.called} and pays you every dawn, more when it sells dear. It can't be sold.")
+                return ("Begin an industry where the town's ground can take one that makes a good its market sells. "
+                        f"Up to {INDUSTRY_RULES['most']} can be under way or standing in one port.")
+            kind, industry, product, entry = listed[focus]
+            realm = NATIONS[NATION_OF[voyage.docked.name]]
+            most = INDUSTRY_RULES["discount"]
+            days = voyage.build_days(industry)
+            if kind == "new":
+                return (f"Begin a {industry.name.lower()} for {realm.name} with a lot of your coins; the merchants of "
+                        f"{voyage.docked.name} put in theirs each day. Paid for, it takes {days} days to build.")
+            if entry[4] is None:
+                return (f"It is {realm.name}'s. Your coins win its favour now, and once it stands, up to {most:.0%} off "
+                        f"its {product.called} here, by your share of its price. You have put in {entry[3]:,}.")
+            if voyage.standing(entry):
+                return (f"{realm.called}'s {industry.name.lower()} stands. You put in {entry[3]:,} of its "
+                        f"{voyage.industry_price(industry):,}, and {product.called} here is "
+                        f"{voyage.discount(voyage.docked.name, product):.0%} cheaper to you for good.")
+            return (f"{realm.called}'s {industry.name.lower()} is building, {entry[4] - voyage.day} days more. You "
+                    f"put in {entry[3]:,} of its {voyage.industry_price(industry):,}: once it stands, "
+                    f"{product.called} here is cheaper to you by that share of the most.")
         if self.section == "shares":
             if focus >= len(ventures):
                 return "Each sea's merchant ships sell shares at its counting houses."
@@ -817,8 +838,12 @@ class PortScreen:
                 (voyage.repay if which else voyage.borrow)(quantity)
         elif key == "bank:industry":
             listed = self.industry_list(voyage)
-            if index < len(listed) and listed[index][0] == "offered" and not which:
-                voyage.invest(listed[index][1])
+            if index < len(listed) and not which:
+                kind, industry = listed[index][:2]
+                if kind == "new":  # a lot toward it to begin; All pays for the whole of it
+                    voyage.invest(industry, voyage.industry_price(industry) if quantity is None else quantity)
+                else:
+                    voyage.add_to_industry(index, quantity)
         elif key == "bank:shares":
             if index < len(ventures):
                 (voyage.sell_shares if which else voyage.buy_shares)(ventures[index], quantity)
@@ -1038,13 +1063,14 @@ class PortScreen:
         if report is None:
             text(canvas, fonts["italic"], "You have bought no report yet.", (left + 70, top + 20), INK_SOFT)
             return
-        columns = ((60, "Realm"), (420, "Treasury"), (580, "Last month"), (760, "Customs"), (900, "Trade"),
-                   (1060, "Purse"))
+        columns = ((60, "Realm"), (380, "Treasury"), (520, "Last month"), (670, "Customs"), (780, "Trade"),
+                   (910, "Power"), (1060, "Purse"))
         for offset, title in columns:
             text(canvas, fonts["small"], title, (left + offset, top), INK_SOFT)
         y = top + LEDGER_PITCH
         for key, treasury, trend, rate, squeeze, purse, *rest in report["nations"]:
             strife = rest[1] if len(rest) > 1 else ""  # a report from before the wars has none
+            power = f"{rest[2]:,} men" if len(rest) > 2 else "—"  # nor one from before the garrisons
             if strife:
                 purse = "at war" if strife.startswith("at war") else "troubled"
             line = pygame.Rect(left, y - 4, right - left, LEDGER_PITCH)
@@ -1056,9 +1082,10 @@ class PortScreen:
             canvas.blit(flag, (left + 18, y + 4))
             pygame.draw.rect(canvas, INK, (left + 17, y + 3, flag.get_width() + 2, flag.get_height() + 2), 1)
             trade = "brisk" if squeeze <= 0 else "strangled" if squeeze >= 1 else "slowed"
-            cells = ((60, nation.called, INK), (420, f"{treasury:,}", RUBRIC if treasury < 0 else INK),
-                     (580, f"{'+' if trend >= 0 else '-'}{abs(trend):,}", GREEN_INK if trend >= 0 else RUBRIC),
-                     (760, f"{rate:.0%}", INK), (900, trade, RUBRIC if squeeze >= 1 else INK_SOFT),
+            cells = ((60, nation.called, INK), (380, f"{treasury:,}", RUBRIC if treasury < 0 else INK),
+                     (520, f"{'+' if trend >= 0 else '-'}{abs(trend):,}", GREEN_INK if trend >= 0 else RUBRIC),
+                     (670, f"{rate:.0%}", INK), (780, trade, RUBRIC if squeeze >= 1 else INK_SOFT),
+                     (910, power, INK),
                      (1060, purse, RUBRIC if purse in ("in debt", "straitened", "at war", "troubled") else INK_SOFT))
             for offset, value, colour in cells:
                 text(canvas, fonts["small"], value, (left + offset, y), colour)
@@ -1080,8 +1107,17 @@ class PortScreen:
         customs = voyage.customs(port)
         own = "under its flag" if voyage.flag == nation.key else "as a foreigner"
         text(canvas, self.fonts["small"], nation.called, (rect.right + 18, rect.y - 6), INK)
-        text(canvas, self.fonts["italic"], f"Customs {customs:.0%} {own}", (rect.right + 18, rect.y + 22),
+        words = f"Customs {customs:.0%} {own}"
+        text(canvas, self.fonts["italic"], words, (rect.right + 18, rect.y + 22),
              RUBRIC if customs > nation.tax else INK_SOFT)
+        # From a recent chancery report: the port's garrison and its people.
+        found = voyage.port_report(port)
+        if found:
+            men, people, day = found
+            x = rect.right + 18 + max(self.fonts["small"].size(nation.called)[0], self.fonts["italic"].size(words)[0]) + 36
+            text(canvas, self.fonts["small"], f"Garrison {men:,} · People {people:,}", (x, rect.y - 6), INK)
+            if not self.lot_sizes:  # where the lots don't sit beneath it
+                text(canvas, self.fonts["italic"], f"by the report of day {day + 1}", (x, rect.y + 22), INK_SOFT)
 
     def button(self, canvas, rect, button, cursor):
         enabled = button.enabled

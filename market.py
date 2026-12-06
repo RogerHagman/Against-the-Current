@@ -264,10 +264,11 @@ class Hold:
         """Sell up to quantity units as the price falls; None sells everything aboard."""
         return self.trade(product, listing, quantity, buying=False)
 
-    def trade(self, product, listing, quantity, buying, walk=1.0, tax=0.0, crown=None):
+    def trade(self, product, listing, quantity, buying, walk=1.0, tax=0.0, crown=None, discount=0.0):
         """walk: how far each unit of a big order moves the price, as a share of how far it moves the
         stock. 1 is the plain market; a skilled merchant negotiating in bulk walks it less (see skills
-        in data/economy.toml). tax: the customs on each unit, paid into the crown's treasury."""
+        in data/economy.toml). tax: the customs on each unit, paid into the crown's treasury. discount: what
+        the port takes off what you pay, for an industry there you helped build."""
         units = total = duty = 0
         blocker = ""
         start = listing.stock
@@ -275,6 +276,7 @@ class Hold:
             stock = listing.stock if walk == 1 else start + (listing.stock - start) * walk
             plain = listing.prices(product, stock)
             buy_price, sell_price = with_customs(plain, tax)
+            buy_price = ceil(buy_price * (1 - discount))
             blocker = self.buy_blocker(product, listing, buy_price) if buying else self.sell_blocker(product)
             if blocker:
                 break
@@ -286,7 +288,7 @@ class Hold:
                 if product in WARES:
                     self.paid[product] = self.paid.get(product, 0.0) + buy_price
                 total += buy_price
-                duty += buy_price - plain[0]
+                duty += max(0, ceil(plain[0] * (1 + tax)) - plain[0])
             else:
                 listing.stock += 1
                 self.paid[product] = self.paid.get(product, 0.0) * (1 - 1 / self.wares[product])
@@ -309,13 +311,13 @@ class Hold:
             message += f" {blocker}"
         return message
 
-    def quote(self, product, listing, quantity, buying, walk=1.0, tax=0.0):
+    def quote(self, product, listing, quantity, buying, walk=1.0, tax=0.0, discount=0.0):
         """How many units an order would fill, and for how many coins in all, without trading."""
         trial_hold = Hold(self.coins, dict(self.supplies), dict(self.wares), self.cargo_limit, self.supply_limit,
                           dict(self.paid), self.freight, dict(self.reserved))
         trial_listing = replace(listing)
         before = trial_hold.coins
-        trial_hold.trade(product, trial_listing, quantity, buying, walk, tax)
+        trial_hold.trade(product, trial_listing, quantity, buying, walk, tax, discount=discount)
         if buying:
             units = trial_hold.owned(product) - self.owned(product)
         else:

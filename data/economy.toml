@@ -334,6 +334,7 @@ remember = 30      # dawns of treasury the chancery's report looks back over
 outlay_chance = 0.012   # the chance each day that a crown meets an outlay...
 windfall_chance = 0.006 # ...or a windfall
 report_price = 40  # what the chancery's report on every nation costs
+report_fresh = 30  # for this many days after, the port screen shows each port's garrison and people from it
 
 # Outlays and windfalls: what the report says happened, and how much, in days of the nation's
 # upkeep (a range: each one rolls within it).
@@ -658,23 +659,29 @@ luxuries = "the mercers' guild"
 islam = "the Karimi merchants"
 
 
-# ---------------------------------------------------------------- investing in industry
+# ---------------------------------------------------------------- funding industry
 #
-# At a port's counting house you can fund an industry the town's ground can take (town.py, INDUSTRIES),
-# so long as its market deals in the good it makes. It is built at once, stands round the town in the close
-# view, and is yours: the market's ordinary stock of its good grows by `stock` of what it was (so the good
-# comes cheaper there and comes back sooner when bought out), the town gains `prosperity` points, and each
-# dawn your share of its yield, `yield` of what you paid for it a day, is paid into your account. The yield
-# follows the good's price level in that market (trades.py): a boom pays more, a slump less.
-# An industry can't be sold, but the ledger counts it at `worth` of its price.
+# At a port's counting house you can begin a project for an industry the town's ground can take (town.py,
+# INDUSTRIES), so long as its market deals in the good it makes, and put money toward it in lots. The port's
+# merchants put in their own a little each dawn, `merchants` of its price a day (more in a prosperous town), so
+# a project you leave alone is paid for in a season or two. Once its price is raised it takes `build` days and
+# `build_per_1000` more for each 1,000 coins of its price to build. It is the realm's, not yours: it stands round
+# the town in the close view, the market's ordinary stock of its good grows by `stock` of what it was, and the
+# town's ordinary prosperity rises by `prosperity` points for good (and with it what the realm's towns trade and
+# pay in customs). You earn the realm's favour, `favour` points of your name with it (contracts) for every 1,000
+# coins you put in, and once it stands the port's market sells you its good for less: `discount` off at most, by
+# your share of its price (all of it: the whole discount).
 
 [industry]
-most = 3          # industries you can fund in any one port
+most = 3          # projects, begun or standing, in any one port
+merchants = 0.008 # what the port's merchants put toward each project a day, as a share of its price
+build = 20        # days to build once paid for...
+build_per_1000 = 6  # ...and this many more for every 1,000 coins of its price
 stock = 0.25      # each raises its good's ordinary stock in the port by this share
-prosperity = 2    # and the town's prosperity by this many points
-yield = 0.012     # what it pays you each dawn, as a share of its price, at the good's ordinary price level
-worth = 0.5       # what the ledger counts it at, as a share of its price
-# What each costs to found, by its key in town.py.
+prosperity = 2    # and the town's ordinary prosperity by this many points, for good
+favour = 0.5      # your name with the realm rises this much for every 1,000 coins you put in
+discount = 0.2    # the most the port takes off its good's price to you, for paying all of an industry
+# What each costs to raise, by its key in town.py.
 prices = { windmill = 1500, sheepfold = 1200, salt_pans = 1400, lumber_camp = 1000, mine = 3000, vineyard = 2500, tenter_yard = 3000, palm_grove = 1200, incense_grove = 3500, fishery = 1200 }
 
 
@@ -735,3 +742,32 @@ levy = 0.02
 outlay = [10, 30]
 trades = { "raw materials" = 0.15, provisions = 0.1 }
 rest = { "raw materials" = 0.1, provisions = 0.05 }
+
+# --- garrisons, and the realms' power (wars.py)
+# Every port has a garrison, kept by the realm that holds it. A realm's power is the men of all its garrisons
+# (its warships will add to it in a later version); the chancery's report shows it. In war, a realm musters
+# its garrisons and loses men, the fewer the stronger it is; at peace, the weaker realm pays the stronger.
+[garrisons]
+share = 0.015        # men per townsman, in ordinary times...
+least = 40           # ...but never fewer than this
+pace = 0.04          # each dawn a garrison closes this share of the gap to what its crown wants of it
+war = 1.5            # at war, a crown wants this many times its ordinary garrisons
+short = 0.75         # a crown short of coin can't pay them all, and they dwindle to this share
+revolt = 0.8         # in a crisis, its garrisons are wanted elsewhere or go over: this share stays
+attrition = 0.003    # at war, a garrison loses this share a day, times its enemy's power over its own...
+most_attrition = 3.0 # ...counted at most this many times over
+indemnity = 15       # at peace, the weaker realm pays the stronger this many days of its own upkeep
+# How martial a realm is besides its towns' size: the sultan's mamluks, the Teutonic knights, the French crown.
+[garrisons.martial]
+mamluks = 4.0
+teutonic = 3.0
+france = 2.5
+denmark = 2.5
+sweden = 1.5
+granada = 1.5
+marinids = 1.3
+castile = 1.3
+suakin = 1.5
+dahlak = 1.5
+flanders = 0.7
+hanse = 0.8

@@ -10,8 +10,11 @@ the outbreak they jump. A ship flying an enemy's flag may not trade in the realm
 The rules are under [wars] in data/economy.toml.
 """
 from gamedata import ECONOMY
+from seas import NATION_OF, PORTS
 
 RULES = ECONOMY["wars"]
+GARRISONS = ECONOMY["garrisons"]
+PLACES = {port.name: port for ports in PORTS.values() for port in ports}
 RIVALS = tuple(tuple(pair) for pair in RULES["rivals"])
 CRISES = tuple(RULES["crises"])
 
@@ -94,3 +97,54 @@ def outlay(index, random):
     """A crisis's one-off cost, in days of the realm's upkeep."""
     low, high = CRISES[index]["outlay"]
     return random.uniform(low, high)
+
+
+# --- garrisons and power ([garrisons] in data/economy.toml)
+# Every port's garrison is kept on the voyage as {port: men}. A realm's power is the men of all its garrisons.
+
+def usual_garrison(port):
+    """A port's garrison in ordinary times: by its people, and how martial its realm is."""
+    place = PLACES[port]
+    martial = GARRISONS["martial"].get(NATION_OF.get(port), 1.0)
+    return max(GARRISONS["least"], round(place.population * GARRISONS["share"] * martial))
+
+
+def garrisons():
+    """Every port's garrison as it stands in ordinary times."""
+    return {port: usual_garrison(port) for port in PLACES if NATION_OF.get(port)}
+
+
+def power(garrisoned, key):
+    """A realm's power: the men of all its garrisons."""
+    return sum(men for port, men in garrisoned.items() if NATION_OF.get(port) == key)
+
+
+def wanted(wars, crises, key, short, port):
+    """What a realm wants of a port's garrison today: more at war, fewer when its coin or its lords fail it."""
+    want = usual_garrison(port)
+    if enemies(wars, key):
+        want *= GARRISONS["war"]
+    if short:
+        want *= GARRISONS["short"]
+    if key in crises:
+        want *= GARRISONS["revolt"]
+    return want
+
+
+def muster(garrisoned, wars, crises, short):
+    """A dawn of the garrisons: each moves toward what its realm wants of it, and at war it loses men, fewer
+    the stronger its realm stands against its enemies. short: the realms short of coin. Changed in place."""
+    strength = {key: power(garrisoned, key) for key in {NATION_OF[port] for port in garrisoned}}
+    for port, men in garrisoned.items():
+        key = NATION_OF[port]
+        want = wanted(wars, crises, key, key in short, port)
+        men += (want - men) * GARRISONS["pace"]
+        for foe in enemies(wars, key):
+            odds = min(GARRISONS["most_attrition"], strength.get(foe, 0) / max(1, strength.get(key, 0)))
+            men -= men * GARRISONS["attrition"] * odds
+        garrisoned[port] = max(1, round(men))
+
+
+def terms(garrisoned, a, b):
+    """At peace, who prevailed: (stronger, weaker) by their power, the first named when they're even."""
+    return (a, b) if power(garrisoned, a) >= power(garrisoned, b) else (b, a)

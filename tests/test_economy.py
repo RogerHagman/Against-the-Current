@@ -15,8 +15,9 @@ import save
 import trades
 import ui
 import wars
+from gamedata import ECONOMY
 from nations import NATIONS, UPKEEP
-from sailing import INDUSTRY_RULES, Voyage, chart_for
+from sailing import HOURS_PER_DAY, INDUSTRY_RULES, Voyage, chart_for
 from seas import NATION_OF, SEAS
 
 SEA = {sea.key: sea for sea in SEAS}
@@ -33,6 +34,22 @@ def docked(port, coins=20000):
     return voyage
 
 
+def dawn(voyage):
+    """A day passes, as the clock turns it over."""
+    voyage.hours += HOURS_PER_DAY
+    voyage.day += 1
+    voyage.new_day()
+
+
+def standing_in(voyage, port, industry):
+    """Pay a whole project for an industry and let the days pass until it stands."""
+    voyage.invest(industry, voyage.industry_price(industry))
+    entry = voyage.projects[port][-1]
+    while not voyage.standing(entry):
+        dawn(voyage)
+    return entry
+
+
 class Investing(unittest.TestCase):
     def test_london_s_counting_house_offers_industries_its_market_deals_in(self):
         voyage = docked("London")
@@ -44,63 +61,102 @@ class Investing(unittest.TestCase):
             self.assertIn(product.key, industry.goods)
             self.assertIn(industry.key, INDUSTRY_RULES["prices"])
 
-    def test_funding_one_builds_it_adds_stock_and_lifts_the_town(self):
+    def test_beginning_one_starts_a_project_and_wins_the_realm_s_favour(self):
         voyage = docked("London")
         industry, product = voyage.investable("London")[0]
+        coins, name = voyage.hold.coins, voyage.name_with(NATION_OF["London"])
+        voyage.invest(industry, 500)
+        self.assertEqual(voyage.hold.coins, coins - 500)
+        self.assertEqual(voyage.projects["London"], [[industry.key, product.key, 500, 500, None]])
+        self.assertEqual(voyage.funded("London"), [])
+        self.assertGreater(voyage.name_with(NATION_OF["London"]), name)
+        self.assertIn("merchants of London", voyage.notice)
+
+    def test_the_merchants_fund_it_slowly_then_it_takes_weeks_to_build(self):
+        voyage = docked("London")
+        industry, product = voyage.investable("London")[0]
+        voyage.invest(industry, 100)
+        entry = voyage.projects["London"][0]
+        price = voyage.industry_price(industry)
+        dawn(voyage)
+        self.assertGreater(entry[2], 100)
+        self.assertLess(entry[2], price)
+        self.assertEqual(entry[3], 100)
+        days = 1
+        while entry[4] is None:
+            dawn(voyage)
+            days += 1
+        self.assertGreater(days, 30)  # months of the merchants' coins
+        self.assertEqual(entry[4], voyage.day + voyage.build_days(industry))
+        self.assertGreaterEqual(voyage.build_days(industry), INDUSTRY_RULES["build"])
         listing = voyage.markets["London"][product]
-        usual, coins, prosperity = listing.usual, voyage.hold.coins, voyage.prosperity["London"]
-        before = voyage.industries("London")
-        voyage.invest(industry)
-        price = INDUSTRY_RULES["prices"][industry.key]
-        self.assertEqual(voyage.hold.coins, coins - price)
-        self.assertEqual(listing.usual, usual + max(1, round(usual * INDUSTRY_RULES["stock"])))
-        self.assertGreater(voyage.prosperity["London"], prosperity)
+        usual = listing.usual
+        while not voyage.standing(entry):
+            self.assertEqual(voyage.funded("London"), [])
+            dawn(voyage)
         self.assertEqual(voyage.funded("London"), [industry.key])
-        self.assertIn(industry.key, voyage.industries("London") | before)
-        self.assertIn("You fund", voyage.notice)
+        self.assertGreater(listing.usual, usual)
+        self.assertIn(industry.key, voyage.funded_towns()["London"])
 
-    def test_it_pays_every_dawn_more_when_its_good_sells_dear(self):
+    def test_your_share_buys_its_good_cheaper_there_up_to_a_fifth_off(self):
         voyage = docked("London")
         industry, product = voyage.investable("London")[0]
-        voyage.invest(industry)
-        price = INDUSTRY_RULES["prices"][industry.key]
+        self.assertEqual(voyage.discount("London", product), 0)
+        standing_in(voyage, "London", industry)
+        self.assertAlmostEqual(voyage.discount("London", product), INDUSTRY_RULES["discount"])
+        self.assertEqual(INDUSTRY_RULES["discount"], 0.2)
+        # Half of it is half the discount.
+        other = docked("London")
+        other.invest(industry, voyage.industry_price(industry) // 2)
+        entry = other.projects["London"][0]
+        while not other.standing(entry):
+            dawn(other)
+        self.assertAlmostEqual(other.discount("London", product), 0.1, places=2)
+        # And the market charges it.
         listing = voyage.markets["London"][product]
-        daily = voyage.industry_income()
-        self.assertGreater(daily, 0)
-        deposit = voyage.account.deposit
-        voyage.new_day()
-        self.assertGreater(voyage.account.deposit, deposit)
-        listing.level = 1.8  # a boom in it
-        self.assertGreater(voyage.industry_yield("London", industry.key, price, product.key), daily)
+        listing.stock = max(listing.stock, 10)
+        cheap, _ = voyage.prices("London", product, listing)
+        coins = voyage.hold.coins
+        voyage.trade(product, True, 1)
+        self.assertEqual(voyage.hold.coins, coins - cheap)
+        voyage.projects["London"][0][3] = 0
+        dear, _ = voyage.prices("London", product, listing)
+        self.assertGreater(dear, cheap)
 
-    def test_no_more_than_the_most_in_one_port_and_never_on_credit(self):
-        voyage = docked("London", coins=100)
+    def test_it_belongs_to_the_realm_and_raises_its_prosperity(self):
+        voyage = docked("London")
+        realm = NATION_OF["London"]
+        industries = voyage.realm_industries(realm)
+        self.assertEqual(voyage.raised().get("London", 0), 0)
+        industry, _ = voyage.investable("London")[0]
+        standing_in(voyage, "London", industry)
+        self.assertEqual(voyage.raised()["London"], INDUSTRY_RULES["prosperity"])
+        self.assertGreaterEqual(voyage.realm_industries(realm), industries + 1)
+        import ledger
+        self.assertFalse(hasattr(ledger.reckon(voyage), "industries"))
+
+    def test_no_more_than_the_most_projects_in_one_port(self):
+        voyage = docked("London", coins=0)
         industry, _ = voyage.investable("London")[0]
         voyage.invest(industry)
-        self.assertEqual(voyage.funded("London"), [])
-        self.assertIn("short", voyage.notice)
+        self.assertNotIn("London", voyage.projects)
+        self.assertIn("empty", voyage.notice)
         voyage.hold.coins = 100000
         for _ in range(INDUSTRY_RULES["most"] + 2):
             offered = voyage.investable("London")
             if offered:
                 voyage.invest(offered[0][0])
-        self.assertLessEqual(len(voyage.funded("London")), INDUSTRY_RULES["most"])
-        if len(voyage.funded("London")) == INDUSTRY_RULES["most"]:
+        self.assertLessEqual(len(voyage.projects["London"]), INDUSTRY_RULES["most"])
+        if len(voyage.projects["London"]) == INDUSTRY_RULES["most"]:
             self.assertEqual(voyage.investable("London"), [])
 
-    def test_the_ledger_counts_them_and_saving_keeps_them(self):
-        import ledger
+    def test_saving_keeps_the_projects(self):
         voyage = docked("London")
-        worth = ledger.reckon(voyage).worth
         industry, _ = voyage.investable("London")[0]
-        voyage.invest(industry)
-        price = INDUSTRY_RULES["prices"][industry.key]
-        reckoning = ledger.reckon(voyage)
-        self.assertEqual(reckoning.industries, round(price * INDUSTRY_RULES["worth"]))
-        self.assertEqual(reckoning.worth, worth - price + reckoning.industries)
+        voyage.invest(industry, 300)
+        dawn(voyage)
         restored = save.to_voyage(save.voyage(voyage))
-        self.assertEqual(restored.invested, voyage.invested)
-        self.assertEqual(restored.industry_income(), voyage.industry_income())
+        self.assertEqual(restored.projects, voyage.projects)
 
 
 class InvestingOnScreen(unittest.TestCase):
@@ -120,30 +176,46 @@ class InvestingOnScreen(unittest.TestCase):
         port.tab = [key for key, _ in port.tabs].index("bank")
         self.assertEqual(port.section, "account")
         self.assertEqual([row.name for row in port.rows(voyage, ventures)], ["Deposit", "Loan"])
-        canvas = pygame.Surface(ui.CANVAS_SIZE)
-        for index in range(len(SECTIONS["bank"])):
-            port.sections["bank"] = index
-            for row in range(len(port.rows(voyage, ventures))):
-                port.selected[port.view] = row
-                port.draw(canvas, voyage, ventures, (0, 0))
-                port.summary(voyage, ventures, row, port.rows(voyage, ventures))
         # The chips switch sections, by click or by [ and ].
         port.handle_click(port.section_rects()[1].center, False, voyage, ventures)
         self.assertEqual(port.section, "industry")
         offered = voyage.investable("London")
         self.assertEqual([row.name for row in port.rows(voyage, ventures)], [industry.name for industry, _ in offered])
-        port.act(voyage, ventures, 1, False)  # fund the second
-        self.assertEqual(voyage.funded("London"), [offered[1][0].key])
-        self.assertEqual(port.rows(voyage, ventures)[0].yours, f"{round(INDUSTRY_RULES['prices'][offered[1][0].key] * INDUSTRY_RULES['worth']):,}")
-        port.switch_section(1)
+        self.assertEqual(port.rows(voyage, ventures)[0].buttons[0].label, "Begin")
+        port.lot = 0
+        port.act(voyage, ventures, 1, False)  # begin the second with a hundred
+        self.assertEqual([entry[0] for entry in voyage.projects["London"]], [offered[1][0].key])
+        row = port.rows(voyage, ventures)[0]
+        self.assertEqual((row.name, row.buttons[0].label), (offered[1][0].name, "Add"))
+        port.act(voyage, ventures, 0, False)  # a hundred more
+        self.assertEqual(voyage.projects["London"][0][3], 200)
+        # Every row of every section draws, being funded, built and standing.
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        for stage in range(3):
+            for index in range(len(SECTIONS["bank"])):
+                port.sections["bank"] = index
+                for at in range(len(port.rows(voyage, ventures))):
+                    port.selected[port.view] = at
+                    port.draw(canvas, voyage, ventures, (0, 0))
+                    port.summary(voyage, ventures, at, port.rows(voyage, ventures))
+            entry = voyage.projects["London"][0]
+            if stage == 0:
+                port.sections["bank"] = 1
+                port.lot = len(port.lot_sizes) - 1
+                port.act(voyage, ventures, 0, False)  # All: pays the rest
+                self.assertIsNotNone(entry[4])
+            elif stage == 1:
+                while not voyage.standing(entry):
+                    dawn(voyage)
+        port.sections["bank"] = 1
+        self.assertIn("off", port.rows(voyage, ventures)[0].yours)
+        port.sections["bank"] = 0
+        port.switch_section(-1)
         self.assertEqual(port.section, "shares")
         self.assertEqual(port.rows(voyage, ventures)[0].name, ventures[0].name)
         port.lot = 0
         port.act(voyage, ventures, 0, False)  # one share
         self.assertEqual(voyage.account.held(ventures[0]), 1)
-        port.switch_section(1)
-        self.assertEqual(port.section, "account")
-        self.assertIn("Industries", [row.name for row in port.rows(voyage, ventures)])
 
     def test_the_close_view_stands_it_round_the_town_and_the_ledger_lists_it(self):
         from close import CloseView
@@ -151,7 +223,7 @@ class InvestingOnScreen(unittest.TestCase):
         import terrain
         voyage = docked("London")
         industry, _ = voyage.investable("London")[0]
-        voyage.invest(industry)
+        standing_in(voyage, "London", industry)
         view = CloseView(voyage.chart, terrain.paint_chart(voyage.chart), voyage.prosperity, voyage.funded_towns())
         laid = [building.kind for building in view.towns["London"].buildings]
         self.assertIn(industry.key, laid)
@@ -274,6 +346,69 @@ class Wars(unittest.TestCase):
         self.assertEqual(restored.crises, voyage.crises)
         self.assertAlmostEqual(restored.crowns["england"].levy, wars.RULES["levy"])
         self.assertAlmostEqual(restored.crowns["sweden"].levy, wars.CRISES[1]["levy"])
+
+
+class Garrisons(unittest.TestCase):
+    def test_every_port_has_a_garrison_and_a_realm_s_power_is_their_sum(self):
+        voyage = docked("London")
+        for port in wars.PLACES:
+            if NATION_OF.get(port):
+                self.assertGreaterEqual(voyage.garrisons[port], wars.GARRISONS["least"])
+        england = sum(men for port, men in voyage.garrisons.items() if NATION_OF[port] == "england")
+        self.assertEqual(voyage.power("england"), england)
+        # The sultan's mamluks outnumber their few towns' people.
+        self.assertGreater(voyage.power("mamluks"), voyage.power("rasulids"))
+
+    def test_at_war_a_realm_musters_and_the_weaker_loses_more(self):
+        voyage = docked("London")
+        england, france = voyage.power("england"), voyage.power("france")
+        self.assertGreater(england, france)
+        voyage.wars.append(["england", "france", 200])
+        voyage.set_levies()
+        for _ in range(40):
+            dawn(voyage)
+        self.assertGreater(voyage.power("england"), england)
+        self.assertLess(voyage.garrisons["Harfleur"] / wars.usual_garrison("Harfleur"),
+                        voyage.garrisons["London"] / wars.usual_garrison("London"))
+
+    def test_at_peace_the_weaker_pays_the_stronger(self):
+        voyage = docked("London")
+        voyage.crowns["france"].treasury = 100000
+        england, france = voyage.crowns["england"].treasury, voyage.crowns["france"].treasury
+        words = voyage.make_peace("england", "france")
+        paid = round(UPKEEP["france"] * wars.GARRISONS["indemnity"])
+        self.assertEqual(voyage.crowns["france"].treasury, france - paid)
+        self.assertEqual(voyage.crowns["england"].treasury, england + paid)
+        self.assertIn("pays", words)
+
+    def test_the_report_shows_power_and_the_port_s_garrison_while_it_is_fresh(self):
+        from port_ui import PortScreen
+        pygame.display.init()
+        pygame.font.init()
+        pygame.display.set_mode((1, 1))
+        voyage = docked("London")
+        self.assertIsNone(voyage.port_report("London"))
+        voyage.buy_report()
+        entry = next(entry for entry in voyage.report["nations"] if entry[0] == "england")
+        self.assertEqual(entry[8], voyage.power("england"))
+        men, people, day = voyage.port_report("London")
+        self.assertEqual((men, day), (voyage.garrisons["London"], voyage.day))
+        self.assertGreater(people, 0)
+        port = PortScreen(ui.Desk())
+        port.visit(voyage)
+        for tab in ("chancery", "market"):
+            port.tab = [key for key, _ in port.tabs].index(tab)
+            port.draw(pygame.Surface(ui.CANVAS_SIZE), voyage, (), (0, 0))
+        voyage.day += ECONOMY["nations"]["report_fresh"] + 1
+        self.assertIsNone(voyage.port_report("London"))
+
+    def test_saving_keeps_the_garrisons_and_an_old_save_gets_them(self):
+        voyage = docked("London")
+        voyage.garrisons["London"] = 123
+        data = save.voyage(voyage)
+        self.assertEqual(save.to_voyage(data).garrisons["London"], 123)
+        del data["garrisons"]
+        self.assertEqual(save.to_voyage(data).garrisons, wars.garrisons())
 
 
 class ChartCache(unittest.TestCase):

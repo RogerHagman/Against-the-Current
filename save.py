@@ -30,6 +30,7 @@ from pygame import Vector2
 import contracts
 import fortunes
 import trades
+import wars
 from __version__ import __version__
 from bank import Account, Venture
 from market import PRODUCTS, Hold, Listing, base_price, rarity
@@ -216,8 +217,9 @@ CODECS = {
     "wars": (lambda value: [list(war) for war in value], lambda value: [list(war) for war in value]),
     "crises": (lambda value: {key: list(crisis) for key, crisis in value.items()},
                lambda value: {key: list(crisis) for key, crisis in value.items() if key in NATIONS}),
-    "invested": (lambda value: {port: [list(entry) for entry in entries] for port, entries in value.items()},
+    "projects": (lambda value: {port: [list(entry) for entry in entries] for port, entries in value.items()},
                  lambda value: {port: [list(entry) for entry in entries] for port, entries in value.items()}),
+    "garrisons": (dict, lambda value: {port: int(men) for port, men in value.items() if port in wars.PLACES}),
     "job_record": (lambda record: {realm: list(tally) for realm, tally in record.items()},
                    lambda record: {realm: list(tally) for realm, tally in record.items()}),
     "stores": (dict, dict), "store_time": (dict, dict), "rations": (dict, dict), "tots": (dict, dict),
@@ -275,6 +277,8 @@ def to_voyage(data):
     restored.sync_hold()  # the freight aboard and the bales promised follow from the jobs in hand
     restored.wars = [war for war in restored.wars if war[0] in NATIONS and war[1] in NATIONS]
     restored.set_levies()  # the crowns' levies follow from their wars and crises
+    for port, men in wars.garrisons().items():  # a save from before the garrisons: they stand ordinary
+        restored.garrisons.setdefault(port, men)
     restored.day = data.get("day", int(restored.hours // HOURS_PER_DAY))
     restored.docked = find_port(data["docked"])
     restored.visited = {find_port(ref) for ref in data["visited"]}
