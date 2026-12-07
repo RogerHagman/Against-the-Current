@@ -158,6 +158,8 @@ Trading teaches you the skill yourself, and a bookkeeper aboard teaches you a qu
 
 and are named for their tab and sea style in `port_ui.PAINTED`, with the town's prosperity level as a third part of the key for a painting made for towns of that standing.
 
+In the close view (Z), click a building or an industry to open its card: a painting of it close to (`assets/closeups`), the port and the realm it belongs to, and what it is for.
+
 Trade in lots of 1, 5, 10, or All (in the counting house, 100, 500, or 1,000 coins, or 1, 5, or 10 shares). Pick a lot with the chips or keys 1 to 4, then press B or S for a row's two actions, or click them. Hold Shift for All. Holding B or S keeps going. Below the table is a quote for your lot, or what the chosen row means.
 
 ## The captain's ledger

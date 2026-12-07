@@ -20,6 +20,7 @@ from menu import Menu
 from nations import NATIONS, flag_image
 from port_ui import PortScreen
 from sailing import PortTraffic, Voyage, chart_for, game_steps
+from place_card import PlaceCard, building_at
 from ship_card import ShipCard, picked
 from terrain import TILE, Camera, WaterMotion, chart_point, paint_chart
 
@@ -276,6 +277,7 @@ def main(sea=None, autopilot=None, saving=None):
     rations = RationsPanel(desk)  # what the crew is given, opened with P
     book = LedgerPanel(desk)  # the captain's ledger
     card = ShipCard(desk)  # a merchant ship's card, opened with a click on her
+    place = PlaceCard(desk)  # a building's card, opened with a click on it in the close view
     clock = pygame.time.Clock()
     log = ui.ShipLog()
     book.log = log
@@ -310,6 +312,7 @@ def main(sea=None, autopilot=None, saving=None):
         port.open = voyage.docked is not None
         hold.open = book.open = rations.open = False
         card.shut()
+        place.shut()
 
     def set_out_anew():
         """A fresh voyage never writes over the saved one: set it aside first, into Earlier voyages. If it
@@ -389,6 +392,8 @@ def main(sea=None, autopilot=None, saving=None):
                     point = event.pos
                     if card.open:
                         card.handle_click(point, voyage)
+                    elif place.open:
+                        place.handle_click(point)
                     elif book.open:
                         book.handle_click(point)
                     elif rations.open:
@@ -404,10 +409,14 @@ def main(sea=None, autopilot=None, saving=None):
                         ship = picked(here.traffic.ships, ship_places, point)
                         if ship is not None:
                             card.show(ship)
+                        elif show_close and not port.open and (spot := building_at(
+                                here.close_view(voyage.prosperity, voyage.funded_towns()),
+                                (point[0] - desk.chart_rect.x, point[1] - desk.chart_rect.y))):
+                            place.show(*spot)
                         elif (spot := chart_spot(point)) is not None and not port.open:
                             # Steer for where you clicked; with Shift held, lay it as the route's next mark.
                             voyage.set_course(spot, add=bool(pygame.key.get_mods() & pygame.KMOD_SHIFT))
-                busy = card.open or book.open or rations.open or hold.open or (port.open and voyage.docked)
+                busy = card.open or place.open or book.open or rations.open or hold.open or (port.open and voyage.docked)
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3 and not busy:
                     voyage.clear_course("You let go of your mark and take the helm.")
                 if event.type == pygame.MOUSEWHEEL and not busy and voyage.vessel.sails and not voyage.failed:
@@ -420,17 +429,22 @@ def main(sea=None, autopilot=None, saving=None):
                     hold.open = not hold.open
                     book.open = rations.open = False
                     card.shut()
+                    place.shut()
                 elif event.key == pygame.K_l and not voyage.failed:
                     book.toggle()
                     hold.open = rations.open = False
                     card.shut()
+                    place.shut()
                 elif event.key == pygame.K_p and not voyage.failed:
                     rations.open = not rations.open
                     hold.open = book.open = False
                     card.shut()
+                    place.shut()
                 elif event.key == pygame.K_ESCAPE:
                     if card.open:
                         card.shut()
+                    elif place.open:
+                        place.shut()
                     elif book.open:
                         book.open = False
                     elif rations.open:
@@ -465,6 +479,7 @@ def main(sea=None, autopilot=None, saving=None):
                 elif event.key == pygame.K_z and not port.open:
                     # The close view: the water round the ship four times nearer, ports drawn in full.
                     show_close = not show_close
+                    place.shut()
                     if show_close:
                         here.close_view(voyage.prosperity, voyage.funded_towns()).origin = None
                 elif card.open:
@@ -505,18 +520,19 @@ def main(sea=None, autopilot=None, saving=None):
                     here = reach(start)
                     port.open = hold.open = book.open = rations.open = False
                     card.shut()
+                    place.shut()
                     here.camera.follow(voyage.position)
                     log.clear()
 
             port_open = port.open and voyage.docked is not None
             # Holding a key in the port screen or the hold keeps trading; in the ledger, keeps turning marks.
-            trading = port_open or hold.open or book.open or card.open or rations.open
+            trading = port_open or hold.open or book.open or card.open or place.open or rations.open
             if trading != repeating:
                 pygame.key.set_repeat(*((380, 90) if trading else (0, 0)))
                 repeating = trading
             keys = pygame.key.get_pressed()
             if seconds:
-                steering = not (port_open or hold.open or book.open or card.open or rations.open)
+                steering = not (port_open or hold.open or book.open or card.open or place.open or rations.open)
                 # The game itself runs on game hours, at the game speed, in short steps.
                 for hours in game_steps(seconds):
                     voyage.update(hours, (int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT])) * steering,
@@ -578,6 +594,8 @@ def main(sea=None, autopilot=None, saving=None):
                 book.draw(canvas, voyage, cursor)
             if card.open and not voyage.failed and not port_open:
                 card.draw(canvas, voyage, fleet, cursor)
+            if place.open and not voyage.failed and not port_open:
+                place.draw(canvas, voyage, cursor)
             present()
     finally:
         if autopilot:
