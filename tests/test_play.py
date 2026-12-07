@@ -166,8 +166,8 @@ class Play(unittest.TestCase):
                 game.main(NARROW_SEAS)
         finally:
             port_ui.SCENES["north"].update(real)
-        # The northern shipwright is a painting (assets/scenes), not drawn.
-        self.assertEqual(painted, [(tab, "London") for tab in ("market", "chandler", "inn", "bank")])
+        # The northern shipwright and counting house are paintings (assets/scenes), not drawn.
+        self.assertEqual(painted, [(tab, "London") for tab in ("market", "chandler", "inn")])
 
     def test_the_desk_follows_the_ship_into_the_next_sea(self):
         from seas import BISCAY

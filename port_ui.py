@@ -44,6 +44,10 @@ PAINTED = {("shipwright", "north"): "shipyard-north.png",
            # the guildhall in every sea, at three standings: poor, steady and prosperous
            **{("guildhall", style, level): f"guildhall-{style}-{painting}.png" for style in ("north", "south", "levant")
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
+                                      ("thriving", "prosperous"), ("rich", "prosperous"))},
+           # the counting house of the north, at the same three standings
+           **{("bank", "north", level): f"bank-north-{painting}.png"
+              for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
                                       ("thriving", "prosperous"), ("rich", "prosperous"))}}
 TABS = (("market", "Market"), ("chandler", "Chandler"), ("shipwright", "Shipwright"), ("inn", "Inn"),
         ("bank", "Counting house"), ("chancery", "Chancery"), ("guildhall", "Guildhall"))
