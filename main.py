@@ -173,6 +173,33 @@ def display_window():
         return pygame.Window.from_display_module()
 
 
+# Opens a hidden window the way the game does, in a throwaway process. Some graphics drivers kill the program
+# outright (an X error, not an exception) when they can't make an OpenGL context, so this is the only safe way
+# to ask.
+GL_PROBE = ("import os; os.environ['PYGAME_HIDE_SUPPORT_PROMPT'] = '1'; import pygame; pygame.display.init(); "
+            "pygame.display.set_mode((64, 64), pygame.SCALED | pygame.HIDDEN, vsync=1); pygame.quit()")
+
+
+def choose_renderer():
+    """Fall back to software drawing when the graphics driver can't open the game's window: the window then
+    opens anyway, only scaled on the processor instead of the graphics card. SDL_RENDER_DRIVER, if set, is
+    left alone, so a renderer can still be chosen by hand."""
+    if os.environ.get("SDL_RENDER_DRIVER") or os.environ.get("SDL_VIDEODRIVER") == "dummy":
+        return None
+    import subprocess
+    import sys
+    try:
+        probe = subprocess.run([sys.executable, "-c", GL_PROBE], capture_output=True, timeout=20)
+        works = probe.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        works = True  # couldn't ask; open the window as usual
+    if not works:
+        os.environ["SDL_RENDER_DRIVER"] = "software"
+        print("The graphics driver couldn't open an OpenGL window, so the game draws in software this time.")
+        return "software"
+    return None
+
+
 def open_window(canvas_size, size=None):
     """The window. Its surface is the canvas itself, at the full design size: pygame's SCALED mode has SDL
     scale it to the window on the graphics card each time it is shown, letterboxed, and translate the
@@ -180,6 +207,7 @@ def open_window(canvas_size, size=None):
     # Smooth scaling when the window is smaller than the canvas, as the old software scaling was.
     os.environ.setdefault("SDL_RENDER_SCALE_QUALITY", "linear")
     flags = pygame.SCALED | pygame.RESIZABLE
+    choose_renderer()
     try:
         canvas = pygame.display.set_mode(canvas_size, flags, vsync=1)
     except pygame.error:
