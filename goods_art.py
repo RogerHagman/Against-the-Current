@@ -30,6 +30,25 @@ def sized(image, side):
     return pygame.transform.smoothscale(image, (side, side))
 
 
+def path(icon):
+    """The painting behind an icon name: a good's icon, or a port's special_icon()."""
+    from market import GOODS
+    if icon.startswith("special:"):
+        return ART / "specials" / f"{slug(icon.split(':', 1)[1])}.png"
+    return next((ART / f"{product.key}.png" for product in GOODS.values() if product.icon == icon), ART / "-")
+
+
+PICTURES = {}
+
+
+def picture(icon, side):
+    """A good's painting at any size, kept once made; None when it has none."""
+    if (icon, side) not in PICTURES:
+        found = path(icon)
+        PICTURES[icon, side] = sized(pygame.image.load(found), side) if found.is_file() else None
+    return PICTURES[icon, side]
+
+
 def install(icons, large):
     """Put the pictures in the desk's icons (small) and large icons, by icon name."""
     from market import GOODS, SPECIALS

@@ -12,6 +12,7 @@ import pygame
 from pygame import Vector2
 
 import market_art
+import market_ui
 from chandler_art import chandlery
 import north_art
 import port_art
@@ -79,13 +80,14 @@ LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "inn": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "bank": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
         "chancery": (),  # the report is bought whole
+        "market:rates": (),  # the bookkeeper's ledger trades nothing
         "guildhall": (),  # a job is taken whole
         "bank:industry": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
         "shipwright:ships": (),  # a ship is bought whole
         "inn:officers": ()}  # an officer is signed on alone
 # Sections: a tab with more than its rows hold splits them under a strip of section chips under the title, each a
 # view of its own ("tab:section" in LOTS, when it trades in other lots). [ and ] or a click switch sections.
-SECTIONS = {"market": (("wares", "Wares"), ("provisions", "Provisions")),
+SECTIONS = {"market": (("wares", "Wares"), ("provisions", "Provisions"), ("rates", "Market Rates")),
             "shipwright": (("ships", "Ships"), ("yard", "The yard")),
             "inn": (("crew", "Crew"), ("officers", "Officers")),
             "bank": (("account", "Account"), ("industry", "Industry"), ("shares", "Shares")),
@@ -95,7 +97,7 @@ SECTIONS = {"market": (("wares", "Wares"), ("provisions", "Provisions")),
 SPLIT = {"market", "shipwright", "inn", "guildhall"}
 EMPTY = {"guildhall:yours": "No jobs in hand", "guildhall:posted": "Nothing posted",
          "inn:officers": "No officers"}  # the one row of an empty section
-SECTION_CHIP = (180, 40)  # a section chip's size
+SECTION_CHIP = (200, 40)  # a section chip's size
 LEDGER_PITCH = 34  # from one realm's line of the report to the next
 BUTTON_X = (640, 836)  # the two action buttons' offsets within a row
 # The scene painted beside each tab, by the sea's style.
@@ -179,6 +181,7 @@ class PortScreen:
         self.ledger_focus = None  # the realm under the cursor in the chancery's report
         self.talk = (None, [])  # the port, and what the last round you bought there brought you to hear
         self.sections = dict.fromkeys(SECTIONS, 0)  # the open section of each tab that has them
+        self.category = None  # the trade Market Rates shows, or None for all
 
     # --- layout, shared by drawing and the mouse
     def rect(self):
@@ -189,10 +192,14 @@ class PortScreen:
         rect.y -= rect.y % PIXEL
         return rect
 
+    def layout_left(self):
+        """Where the rows and the title start, right of the scene."""
+        return self.rect().x + 48 + SCENE_SIZE[0] + 42
+
     def layout(self):
         """Panel, Leave button, tab rects, row rects and lot chips."""
         panel = self.rect()
-        left = panel.x + 48 + SCENE_SIZE[0] + 42
+        left = self.layout_left()
         close = pygame.Rect(panel.right - 230, panel.top + 52, 160, 57)
         step = min(330, (panel.width - 72) // max(1, len(self.tabs)))  # six tabs share the width
         tabs = [pygame.Rect(panel.x + 36 + index * step, panel.y - 63, step - 18, 69) for index in range(len(self.tabs))]
@@ -201,6 +208,8 @@ class PortScreen:
         top, pitch = panel.y + 222 + (16 if sectioned else 0), PITCH - (2 if sectioned else 0)
         rows = [pygame.Rect(left, top + row * pitch, panel.right - 60 - left, pitch - 12) for row in range(ROWS)]
         lots = [pygame.Rect(panel.right - 70 - (4 - index) * 112, panel.y + 128, 100, 46) for index in range(4)]
+        if self.key == "market":  # a table beside a panel on the chosen good, which holds the lots
+            rows, lots = market_ui.row_rects(self, ROWS), market_ui.lot_rects(self)
         return panel, close, tabs, rows, lots
 
     def section_rects(self):
@@ -238,7 +247,17 @@ class PortScreen:
         if self.key in SECTIONS:
             self.sections[self.key] = (self.sections[self.key] + step) % len(SECTIONS[self.key])
             self.selected[self.view] = 0
-            self.lot = max(0, min(self.lot, len(self.lot_sizes) - 1))
+            if self.lot_sizes:  # a section without lots keeps the one chosen for the others
+                self.lot = max(0, min(self.lot, len(self.lot_sizes) - 1))
+
+    def show_rates(self, voyage, ventures, product=None):
+        """Open Market Rates on a good: from the Wares panel's link."""
+        self.sections["market"] = [key for key, _ in SECTIONS["market"]].index("rates")
+        self.category = None
+        offered = list(voyage.on_offer(voyage.docked.name))
+        members = self.members(voyage, ventures)
+        whole = offered.index(product) if product in offered else -1
+        self.selected[self.view] = members.index(whole) if whole in members else 0
 
     def visit(self, voyage):
         """Show only the tabs for what this port has: no counting house in Bristol, no yard at Calais."""
@@ -273,6 +292,9 @@ class PortScreen:
         """Which of a split tab's rows its open section shows, as indexes into the tab's whole list."""
         section = self.section
         if self.key == "market":
+            if section == "rates":  # the wares, by the trade the category chip picks
+                return [index for index, product in enumerate(voyage.on_offer(voyage.docked.name))
+                        if product in WARES and self.category in (None, product.category)]
             return [index for index, product in enumerate(voyage.on_offer(voyage.docked.name))
                     if (product in WARES) == (section == "wares")]
         if self.key == "shipwright":
@@ -546,22 +568,6 @@ class PortScreen:
         return [Row("coins", "Report", [(262, "on every realm's standing", self.fonts["italic"], INK_SOFT)],
                     (Button("Bought", False, False) if fresh else Button(str(price), voyage.hold.coins >= price),
                      None), "", dated)]
-
-    def books(self, voyage, focus):
-        """The line under a market's quote: what its books say of the chosen good, to a merchant who can read
-        them; to anyone else, only who could."""
-        port = voyage.docked.name
-        offered = list(voyage.on_offer(port).items())
-        if focus >= len(offered):
-            return ""
-        product, listing = offered[focus]
-        book = voyage.reading(port, product, listing)
-        if book is None:
-            return "You can't read this market's books. A bookkeeper hired at the inn could."
-        rarity = f"{book['rarity']} here, \u00d7{book['multiplier']:g}"
-        prices = f"buy at {book['buy']:.0%}" + (f", sell at {book['sell']:.0%}" if book["sell"] is not None else "")
-        return (f"{product.name}: base {book['base']}, {rarity}; {prices} of that. Price level {book['level']:.0%}; "
-                f"{TRADES[book['trade']].lower()} trade {book['trade_level']:.0%}.")
 
     def headers(self):
         return {"market:wares": ((70, "Ware"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"),
@@ -871,6 +877,8 @@ class PortScreen:
     # --- input
     def act(self, voyage, ventures, index, which, every=False):
         key = self.view
+        if key == "market:rates":  # the ledger only reads
+            return
         quantity = None if every else lot_quantity(key, self.lot, key == "bank:shares")
         if self.key in SPLIT:
             key, index = self.key, self.whole_index(voyage, ventures, index)
@@ -980,6 +988,9 @@ class PortScreen:
             if chip.collidepoint(position):
                 self.switch_section(index - self.sections[self.key])
                 return
+        if self.key == "market":
+            market_ui.handle_click(self, position, every, voyage, ventures)
+            return
         for index, chip in enumerate(lots[:len(self.lot_sizes)]):
             if chip.collidepoint(position):
                 self.lot = index
@@ -1079,9 +1090,9 @@ class PortScreen:
         pygame.draw.rect(canvas, PARCHMENT_SHADE if hover else PARCHMENT, close, border_radius=3)
         pygame.draw.rect(canvas, INK, close, 3, border_radius=3)
         text(canvas, fonts["body"], "Leave", close.center, INK, "center")
-        if self.lot_sizes:
+        if self.lot_sizes and self.key != "market":  # the market's lots are in its panel
             text(canvas, fonts["small"], "Lot", (lots[0].x - 16, lots[0].centery), INK_SOFT, "midright")
-        for index, (chip, (_, label)) in enumerate(zip(lots, self.lot_sizes)):
+        for index, (chip, (_, label)) in enumerate(zip(lots, self.lot_sizes if self.key != "market" else ())):
             chosen = index == self.lot
             fill = RUBRIC if chosen else BRASS_LIGHT if chip.collidepoint(cursor) else PARCHMENT
             pygame.draw.rect(canvas, fill, chip, border_radius=3)
@@ -1095,6 +1106,10 @@ class PortScreen:
             pygame.draw.rect(canvas, INK, chip, 3, border_radius=chip.height // 2)
             text(canvas, fonts["bold"] if chosen else fonts["body"], label, chip.center,
                  PARCHMENT if chosen else INK, "center")
+        if self.key == "market":
+            market_ui.draw(self, canvas, voyage, ventures, cursor)
+            self.draw_footer(canvas, voyage, panel, left, market_ui.TABLE_WIDTH)
+            return
         for offset, title in self.headers():
             text(canvas, fonts["small"], title, (left + offset, row_rects[0].y - 38), INK_SOFT)
         rows = self.rows(voyage, ventures)
@@ -1132,12 +1147,18 @@ class PortScreen:
         for line in wrap(fonts["bold"], self.summary(voyage, ventures, focus, rows), row_rects[0].width)[:2]:
             text(canvas, fonts["bold"], line, (left + 4, y), INK)
             y += fonts["bold"].get_linesize() - 2
-        if self.key == "market":
-            text(canvas, fonts["italic"], self.books(voyage, self.whole_index(voyage, ventures, focus)), (left + 4, y + 2), INK_SOFT)
-        # One quiet line at the foot: the town, and the flag you fly (your purse and account are in the title bar).
+        self.draw_footer(canvas, voyage, panel, left)
+
+    def draw_footer(self, canvas, voyage, panel, left, width=None):
+        """One quiet line at the foot: the town, and the flag you fly (your purse and account are in the title
+        bar). In the market it shares the width with the panel, so it takes the smaller hand where it must."""
+        port = voyage.docked.name
         flag = f"You fly the {NATIONS[voyage.flag].adjective} flag." if voyage.flag else "You fly no flag."
-        text(canvas, fonts["italic"], f"{port} is a {voyage.level(port)} town.  {flag}",
-             (left + 4, panel.bottom - 76), INK_SOFT)
+        words = f"{port} is a {voyage.level(port)} town.  {flag}"
+        font = self.fonts["italic"]
+        if width and font.size(words)[0] > width:
+            font = self.fonts["small"]
+        text(canvas, font, words, (left + 4, panel.bottom - 76), INK_SOFT)
 
     def draw_ship(self, canvas, voyage, focus, box):
         """Under the shipwright's words, the ship you are looking at in the yard's list, under sail on a beam
