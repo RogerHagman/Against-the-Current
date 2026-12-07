@@ -709,15 +709,20 @@ class Voyage:
                 zone.next = None
             zone.mean = ease(zone.mean, zone.goal, hours)
 
-    def zone_winds(self):
-        """The zones a navigator aboard can read the wind of, round hers: (zone, wind) pairs, hers first.
-        None without one."""
+    def predicted_wind(self):
+        """The wind a navigator aboard reads ahead of her: the wind where she'll be after sailing on her heading
+        into the zones before her, further the better he knows the sky. None without one."""
         level = self.known("navigation")
-        if level < 1 or self.wind_zone is None or self.steady:
-            return []
-        reach = min(ZONES["sight_most"], int(ZONES["sight"] + ZONES["sight_per_level"] * (level - 1)))
-        return [(self.wind_zone, Vector2(self.wind_own))] + [
-            (key, Vector2(self.zone(key).mean)) for key in neighbours(self.wind_zone, reach)]
+        if level < 1 or self.wind_zone is None or self.steady or self.docked:
+            return None
+        reach = min(ZONES["sight_most"], ZONES["sight"] + ZONES["sight_per_level"] * (level - 1))
+        lon, lat = self.here()
+        west, south, east, north = self.sea.bounds
+        width, height = self.chart.size
+        ahead = Vector2(1, 0).rotate(self.heading) * reach * ZONES["lon"]  # in degrees, east and south
+        lon, lat = lon + ahead.x, lat - ahead.y * (north - south) / height / ((east - west) / width)
+        return blend([(self.wind_own if key == self.wind_zone else self.zone(key).mean, share)
+                      for key, share in corners(lon, lat)])
 
     def update_weather(self, hours):
         if self.steady:
@@ -2608,6 +2613,10 @@ class Voyage:
         self.heading = (self.heading + helm) % 360
         if self.tack_to is not None and self.tack_crisp:  # put about smartly, she carries her way round with her
             self.velocity.rotate_ip(helm * ORDERS["tack_carry"])
+        elif self.vessel.sails and self.point_of_sail() < SAIL["turn_carry_to"]:
+            # Turning with her sails full, the water along her keel swings most of her way round with her; up in
+            # the wind's eye, as a tack by hand takes her, she loses it.
+            self.velocity.rotate_ip(helm * SAIL["turn_carry"])
         if self.anchored:
             # The anchor holds whatever blows; riding out a gale gives the crew no rest, though.
             self.update_fatigue(seconds, recovery=SAIL["anchor_recovery"] if self.wind.length() < GALE else 0)
@@ -2627,6 +2636,8 @@ class Voyage:
                 effort = 1 - 0.25 * self.fatigue / MAX_FATIGUE
                 force += forward * (PADDLE_ACCELERATION * effort + wind_along_heading * 1.1)
             drag = 5.2 if braking else 1.55
+        if self.vessel.sails and self.velocity.dot(forward) > force.dot(forward) / drag:
+            drag *= SAIL["carry"]  # faster than the wind now drives her, she carries her way and slows gently
         self.velocity = (self.velocity + force * seconds) * exp(-drag * seconds)
         motion = self.velocity + current_at(self.position, self.sea.currents)
         previous = self.position.copy()
@@ -2684,7 +2695,7 @@ class Voyage:
     def sail_force(self, forward, seconds):
         vessel, strength, shelter = self.vessel, self.wind.length(), self.shelter()
         pressure = self.pressure()
-        drive = vessel.drive * self.sail_drive() * strength
+        drive = vessel.drive * self.sail_drive() * strength * self.fair_gain()
         # The keel resists being pushed sideways; what's left of the wind's shove is leeway.
         side = Vector2(-forward.y, forward.x)
         grip = keel_grip(strength, KEEL_GRIP) * (1 + SAIL["bowline_grip"] if self.bowline_time > 0 else 1)
@@ -2694,6 +2705,11 @@ class Voyage:
             self.strain_rig(seconds, pressure, strength)
         shove = windage(strength, self.spread) * (1 - HARBOUR["shove"] * shelter)
         return forward * drive + self.wind * shove
+
+    def fair_gain(self):
+        """How much more a fair wind drives her: SAIL["fair_gain"] more running before it, falling to nothing
+        by SAIL["fair_to"] degrees off it."""
+        return 1 + SAIL["fair_gain"] * max(0.0, 1 - self.point_of_sail() / SAIL["fair_to"])
 
     def work_the_ship(self, seconds, pressure, strength):
         """Fatigue under sail: short hands, a leak, beating to windward, fighting too much sail, a gale.

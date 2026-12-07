@@ -49,6 +49,7 @@ SEA_INK = (36, 82, 104)
 GREEN_INK = (56, 104, 62)
 LIGHT_TEXT = (232, 216, 180)
 WIND_BLUE = (52, 112, 150)
+PREDICTED_BLUE = (104, 156, 192)  # the wind a navigator reads ahead, dotted in the compass
 CURRENT_TEAL = (40, 132, 120)
 DEBT = (232, 112, 88)  # a loan outstanding, and what it costs, on the title bar's dark wood
 HOT = (250, 124, 60)  # the temperature on the title bar, past the comfortable range...
@@ -729,10 +730,20 @@ class Dial:
         self.letters = [(letter, fonts["small"].render(letter, True, RUBRIC if letter == "N" else INK))
                         for letter in "NESW"]
 
-    def draw(self, surface, center, heading, wind, current):
+    def draw(self, surface, center, heading, wind, current, predicted=None):
         s, c = self.SIZE, self.SIZE // 2
         art = self.face.copy()
         mid = Vector2(c, c)
+        # The predicted wind, as the navigator reads it ahead: a pale dotted arrow under the wind's own.
+        if predicted is not None and predicted.length_squared():
+            direction = predicted.normalize()
+            across = Vector2(-direction.y, direction.x)
+            head = mid + direction * (c - 4)
+            for step in range(-(c - 6), c - 9, 4):
+                spot = mid + direction * step
+                pygame.draw.line(art, PREDICTED_BLUE, spot, spot + direction * 2)
+            pygame.draw.polygon(art, PREDICTED_BLUE, (head, head - direction * 5 + across * 3,
+                                                     head - direction * 5 - across * 3), 1)
         # Wind: a blue arrow on the rim, pointing the way the wind blows.
         if wind.length_squared():
             direction = wind.normalize()
@@ -909,47 +920,6 @@ def draw_course(surface, ship, *marks):
             pygame.draw.circle(surface, PARCHMENT, centre, 8)
             number = font.render(str(index + 1), True, INK)
             surface.blit(number, number.get_rect(center=(centre[0], centre[1] + 1)))
-
-
-def draw_zone_wind(surface, corners, wind, hers, font=None):
-    """A zone of the weather as a navigator reads it on the chart: its edges in faint dashes and, at its centre,
-    an arrow flying the way its wind blows, longer the harder it blows, red from a gale; hers in brass.
-    corners: the zone's north-west and south-east corners on screen."""
-    from weather import GALE, STORM, name_for
-    (left, top), (right, bottom) = corners
-    edge = (120, 96, 66)
-    for start, end in (((left, top), (right, top)), ((right, top), (right, bottom)),
-                       ((right, bottom), (left, bottom)), ((left, bottom), (left, top))):
-        start, end = Vector2(start), Vector2(end)
-        gap = end - start
-        length = gap.length()
-        if not length:
-            continue
-        step = gap / length
-        for along in range(0, int(length), 22):
-            pygame.draw.line(surface, edge, start + step * along, start + step * min(length, along + 10), 2)
-    strength = wind.length()
-    if strength < 0.05:
-        return
-    centre = Vector2((left + right) / 2, (top + bottom) / 2)
-    way = wind / strength
-    half = 18 + 14 * min(strength, 3.3)
-    tail, head = centre - way * half, centre + way * half
-    colour = (110, 20, 20) if strength >= STORM else RUBRIC if strength >= GALE else BRASS_DARK if hers else INK
-    side = Vector2(-way.y, way.x)
-    for width, shade in ((9, PARCHMENT), (5, colour)):
-        pygame.draw.line(surface, shade, tail, head - way * 6, width)
-    barb = [head + way * 4, head - way * 16 + side * 10, head - way * 16 - side * 10]
-    pygame.draw.polygon(surface, PARCHMENT, [p + (p - head).normalize() * 2 if p != head else p for p in barb])
-    pygame.draw.polygon(surface, colour, barb)
-    for feather in range(int(min(strength, 3.3) / 0.8) + 1):  # a feather on the tail for each step up in strength
-        base = tail + way * (6 * feather)
-        pygame.draw.line(surface, colour, base, base - way * 8 + side * 9, 3)
-    if font is not None:
-        label = font.render(name_for(strength), True, colour)
-        box = label.get_rect(midtop=(centre.x, centre.y + 14 + abs(side.x) * 6))
-        pygame.draw.rect(surface, PARCHMENT, box.inflate(10, 2), border_radius=3)
-        surface.blit(label, box)
 
 
 # The wreck's flotsam, drifting away from her in a trail that thins as it spreads, as offsets from her centre
@@ -1152,7 +1122,8 @@ class Desk:
         # how she sails, or in red what's wrong and what to do.
         y = self.section(canvas, self.paper.y + 4, "Navigation", rope=False) + 10
         current = current_at(voyage.position, voyage.sea.currents) if voyage.water_read_time > 0 else None
-        self.dial.draw(canvas, (x + 112, y + 120), voyage.heading, voyage.wind, current)
+        predicted = voyage.predicted_wind()
+        self.dial.draw(canvas, (x + 112, y + 120), voyage.heading, voyage.wind, current, predicted)
         column = x + 250
         bearing = round(voyage.heading + 90) % 360
         heading = Vector2(1, 0).rotate(voyage.heading)
@@ -1169,12 +1140,14 @@ class Desk:
         else:
             current_text, current_color = f"Sets {compass(current)}, {current.length() * 1.5:.1f} kn", CURRENT_TEAL
         rows = (("Heading", f"{bearing:03}°  {compass(heading)}", INK),
-                (f"Wind from {compass(-voyage.wind)}", breeze, WIND_BLUE),
+                (f"Wind {compass(-voyage.wind)}, ahead {compass(-predicted)}" if predicted
+                 else f"Wind from {compass(-voyage.wind)}", breeze, WIND_BLUE),
                 ("Current", current_text, current_color),
                 ("Speed", f"{voyage.speed_knots:.1f} knots", INK))
         for index, (name, value, color) in enumerate(rows):
             row_y = y + index * 60
-            text(canvas, fonts["small"], name, (column, row_y), INK_SOFT)
+            label = fonts["small"] if fonts["small"].size(name)[0] <= right - column else fonts["tiny"]
+            text(canvas, label, name, (column, row_y + (0 if label is fonts["small"] else 4)), INK_SOFT)
             fits = fonts["body"].size(value)[0] <= right - column
             text(canvas, fonts["body"] if fits else fonts["small"], value, (column, row_y + (22 if fits else 26)), color)
         y += 262  # clear of the dial's S

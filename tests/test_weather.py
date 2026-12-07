@@ -133,7 +133,7 @@ class UnderSail(unittest.TestCase):
         self.assertGreater(ground, 0.5)  # she makes ground against it...
         self.assertLess(ground, running / 4)  # ...slowly
         self.assertLess(cog.pressure(), 1)  # without being overpressed
-        self.assertGreater(cog.fatigue, 4)  # but beating tires the crew
+        self.assertGreater(cog.fatigue, 2)  # but beating tires the crew
         easy = at_sea(COG)
         made_good(easy, 0, Vector2(MODERATE, 0))
         self.assertEqual(easy.fatigue, 0)  # running free does not
@@ -172,7 +172,7 @@ class UnderSail(unittest.TestCase):
 
     def test_full_sail_in_a_storm_breaks_the_mast_but_running_close_reefed_survives(self):
         reckless = at_sea(COG)
-        made_good(reckless, 0, Vector2(STORMY, 0), seconds=3, sail=3)  # running before it
+        made_good(reckless, 0, Vector2(STORMY, 0), seconds=5, sail=3)  # running before it
         self.assertTrue(reckless.dismasted)
         self.assertLess(reckless.hull, MAX_HULL)
         self.assertEqual(SAIL_SETTINGS[reckless.sail], "Close-reefed")
@@ -195,7 +195,7 @@ class UnderSail(unittest.TestCase):
 
     def test_a_sail_splits_when_overpressed_below_a_gale(self):
         ship = at_sea(COG)
-        made_good(ship, 90, Vector2(1.8, 0), seconds=8, sail=3)
+        made_good(ship, 90, Vector2(1.9, 0), seconds=8, sail=3)  # a strong breeze
         self.assertFalse(ship.dismasted)
         self.assertEqual(SAIL_SETTINGS[ship.sail], "Close-reefed")
 
@@ -221,9 +221,15 @@ class UnderSail(unittest.TestCase):
         ship.update(1.0, 0, False, False)
         self.assertLess(ship.strain, 50.0)
 
-    def test_full_sail_in_a_fresh_breeze_holds_for_hours(self):
+    def test_full_sail_in_a_fresh_breeze_is_easy_and_in_a_strong_one_holds_for_hours(self):
+        easy = at_sea(COG)
+        easy.set_wind(Vector2(1.6, 0))
+        easy.heading = 90
+        for _ in range(30 * 8):
+            easy.update(1 / 30, 0, False, False)
+        self.assertLess(easy.strain, 30)  # a breeze no longer punishes full sail
         ship = at_sea(COG)
-        ship.set_wind(Vector2(1.6, 0))
+        ship.set_wind(Vector2(1.8, 0))
         ship.heading = 90
         for _ in range(30 * 8):
             ship.update(1 / 30, 0, False, False)

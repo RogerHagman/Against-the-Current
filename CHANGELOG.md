@@ -4,18 +4,21 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.37.0 — 2026-12-07: Winds by region
+## 0.37.0 — 2026-12-07: Winds by region, kinder breezes, and way carried
 
 ### Playing
 
 - **The wind blows differently in different places:** the sea is no longer under one wind. The world is cut into zones about three degrees by two (some 200 km across), and each keeps its own spells of weather, drawn from the climate of the sea it lies in and leaning a little toward its neighbours, so a headwind can no longer shut a whole coast at once: work along to where it blows otherwise, or wait for it to change. Between zones the wind is blended, so it shifts gradually as you sail from one into the next, without falling calm where two winds meet.
-- **A navigator reads the zones on the chart:** with navigation aboard (level 1 or better, yours or a chief navigator's), the zones round the ship are drawn on the chart: their edges in faint dashes and an arrow for each one's wind, named and longer the harder it blows, red from a gale, yours in brass. Level 1 sees the zones next to yours; every two levels more see one zone further, up to three.
+- **The predicted wind, in the compass:** with navigation aboard (level 1 or better, yours or a chief navigator's), the compass shows a pale dotted arrow for the wind he reads ahead on your heading, and the wind's line reads "Wind SW, ahead W". Level 1 reads one zone on; every two levels more read half a zone further again, up to three.
+- **The wind shifts more often:** a spell of ordinary weather lasts 4 to 12 hours instead of 10 to 30, and the wind follows a new spell faster.
+- **A breeze is kinder:** the rig takes more press before it strains (a cog under full sail in a fresh breeze now hardly strains at all; a strong breeze still makes it groan, and a gale or storm is as dangerous as ever), beating to windward tires the crew less, fighting too much sail tires them less, and the wind's shove on the hull is smaller.
+- **A fair wind pays, and she keeps her way:** running before the wind drives a ship up to 30% harder, fading to nothing by 100° off it. A ship going faster than the wind now drives her slows gently instead of stopping short, and turning with her sails full she swings most of her way round with her, so a run before the wind carries her a good way into a side or head wind. Up in the wind's eye, as in a tack by hand, she still loses it, so a smart tack (Q) keeps its edge.
 
 ### Under the hood
 
-- **`weather.py`**: `Zone`, `zone_of`, `zone_centre`, `corners`, `blend`, `cohere` and `neighbours`; `[zones]` in `data/weather.toml` sets the zones' size, cohesion, how far round the ship their weather runs, and the navigator's sight.
-- **`Voyage`**: the zone she is in keeps its weather in the old `wind_` fields (with `wind_own` its eased wind); the others near her are in `zones`, drawing their spells from `skies`, a chance of their own begun from the voyage's without drawing on it. `wind_mean` is now the blend where she is. `zone_winds()` is what the navigator sees, drawn by `main.draw_zones` and `ui.draw_zone_wind`. All of it is saved; an older save starts its zones afresh.
-- **Tests:** zones near her keep their own weather, sailing into another brings its weather and the one left keeps hers, blending keeps strength, the navigator's sight grows with level, and the zones are saved. 534 tests.
+- **`weather.py`**: `Zone`, `zone_of`, `zone_centre`, `corners`, `blend`, `cohere` and `neighbours`; `[zones]` in `data/weather.toml` sets the zones' size, cohesion, how far round the ship their weather runs, and how far ahead the navigator reads. `[sail]` gains `fair_gain`, `fair_to`, `carry`, `turn_carry` and `turn_carry_to`.
+- **`Voyage`**: the zone she is in keeps its weather in the old `wind_` fields (with `wind_own` its eased wind); the others near her are in `zones`, drawing their spells from `skies`, a chance of their own begun from the voyage's without drawing on it. `wind_mean` is now the blend where she is; `predicted_wind()` is the wind ahead the compass shows; `fair_gain()` is the fair wind's extra drive. All of it is saved; an older save starts its zones afresh.
+- **Tests:** zones near her keep their own weather, sailing into another brings its weather and the one left keeps hers, blending keeps strength, the navigator reads the wind ahead, a fair wind drives harder and she carries her way into a head wind, and the zones are saved. The sail tests now expect the kinder breeze. 535 tests.
 
 ## 0.36.2 — 2026-12-07: The market's greyed-out buttons keep their words inside
 
