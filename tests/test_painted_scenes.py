@@ -53,6 +53,14 @@ class PaintedScenes(unittest.TestCase):
         self.assertIs(screen.scene("bank", "Brugge", "north", level="ruined"), poor)
         self.assertEqual(screen.scene("bank", "Lisbon", "south").get_size(), SCENE_SIZE)  # drawn elsewhere
 
+    def test_every_shipyard_market_and_chandler_is_painted_for_its_sea_and_standing(self):
+        screen = PortScreen(ui.Desk())
+        for tab in ("shipwright", "market", "chandler"):
+            for style, port in (("north", "Brugge"), ("south", "Lisbon"), ("levant", "Aden")):
+                poor, steady, rich = (screen.scene(tab, port, style, level=level) for level in ("poor", "steady", "rich"))
+                self.assertEqual(len({pygame.image.tobytes(s, "RGB") for s in (poor, steady, rich)}), 3, (tab, style))
+                self.assertIs(screen.scene(tab, port, style, level="ruined"), poor)
+
 
 if __name__ == "__main__":
     unittest.main()

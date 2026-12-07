@@ -4,17 +4,19 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.36.1 — 2026-12-07: Painted guildhalls and northern counting houses
+## 0.36.1 — 2026-12-07: Painted markets, chandlers, yards, guildhalls and northern counting houses
 
 ### Playing
 
 - **The guildhall, painted:** every guildhall now shows a painting of its hall in place of the counting room with a notice board. There is one painting for each sea style (a brick and timber hall in the north, a whitewashed arcade in Iberia, an arched hall with lattice screens in the Red Sea) at three standings. A ruined or poor town's hall has one clerk and a single bale, a steady town's has more on the shelves and bales on the floor, and a thriving or rich town's is busy with porters, carts and a queue at the counter. The northern porter and his cart are drawn a quarter larger than in the painting, and the bale stack beside them is gone, so he reads as a grown man.
+- **The market and the shipwright's yard, painted:** every market and every yard now shows a painting for its sea style at the same three standings. A poor market has one stall keeper and a single sack, a steady one cloth on the counter and more sacks, and a prosperous one a crowd, porters with bales and baskets of fruit. A poor yard has one shipwright at an open hull, a steady one a helper and timber, and a prosperous one a planked hull with men at work inside it and a stack of boards. These replace the earlier Brugge yard and poor southern market paintings.
+- **The chandler, painted:** every chandler's loft is a painting too, at the same three standings. A poor one has a few hooks and a man splicing old rope over patched canvas, a steady one coils and blocks on the wall and a bolt of sailcloth, and a prosperous one a full rack of cordage, rolled canvas and customers at the bench.
 - **The northern counting house, painted:** a panelled room on a snowy night, with a clerk at his ledger by candlelight and the changer at his scales. In a poor town a ragged lad brings an empty purse, in a steady one a few coins are counted out, and in a thriving or rich town a merchant in a fur-trimmed gown hands over a full purse beside stacks of silver. Elsewhere the counting house is drawn as before.
 
 ### Under the hood
 
-- **`port_ui.PAINTED`** maps the counting house of the north at each level to three more paintings, and the guildhall, each sea style and each of the five prosperity levels to one of nine paintings in `assets/scenes`, kept at the scene's full size (420 × 576) with their own colours.
-- **Tests:** each sea's guildhall differs at each standing, and the levels that share a painting share one image; the same for the northern counting house, and the northern play-through no longer draws it. 511 tests.
+- **`port_ui.PAINTED`** maps the market, the chandler and the shipwright in each sea and level to nine paintings each, the counting house of the north at each level to three more paintings, and the guildhall, each sea style and each of the five prosperity levels to one of nine paintings in `assets/scenes`, kept at the scene's full size (420 × 576) with their own colours.
+- **Tests:** each sea's guildhall differs at each standing, and the levels that share a painting share one image; the same for markets, chandlers, yards and the northern counting house; the northern play-through draws only the inn. 512 tests.
 
 ## 0.36.0 — 2026-12-06: The port screens in sections
 

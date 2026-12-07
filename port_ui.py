@@ -40,9 +40,20 @@ YARD_PORTRAIT_HEIGHT = 290  # the most room the yard's picture of a ship takes
 # They take the drawn scene's place; where there is none, the scene is drawn.
 PAINTINGS = Path(__file__).resolve().parent / "assets" / "scenes"
 PAINTED = {("shipwright", "north"): "shipyard-north.png",
-           ("market", "south", "ruined"): "market-south-poor.png", ("market", "south", "poor"): "market-south-poor.png",
+           # the market in every sea, at three standings
+           **{("market", style, level): f"market-{style}-{painting}.png" for style in ("north", "south", "levant")
+              for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
+                                      ("thriving", "prosperous"), ("rich", "prosperous"))},
            # the guildhall in every sea, at three standings: poor, steady and prosperous
            **{("guildhall", style, level): f"guildhall-{style}-{painting}.png" for style in ("north", "south", "levant")
+              for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
+                                      ("thriving", "prosperous"), ("rich", "prosperous"))},
+           # the chandler's loft in every sea, at the same three standings
+           **{("chandler", style, level): f"chandler-{style}-{painting}.png" for style in ("north", "south", "levant")
+              for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
+                                      ("thriving", "prosperous"), ("rich", "prosperous"))},
+           # the shipwright's yard in every sea, at the same three standings
+           **{("shipwright", style, level): f"shipwright-{style}-{painting}.png" for style in ("north", "south", "levant")
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
                                       ("thriving", "prosperous"), ("rich", "prosperous"))},
            # the counting house of the north, at the same three standings
