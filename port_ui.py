@@ -15,6 +15,7 @@ import market_art
 from chandler_art import chandlery
 import north_art
 import port_art
+import scene_life
 from market import GLUTTED, WANTED, WARES
 from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image, percent
 from officers import JOBS, SKILL_INFO
@@ -56,6 +57,7 @@ PAINTED = {("shipwright", "north"): "shipyard-north.png",
            **{("shipwright", style, level): f"shipwright-{style}-{painting}.png" for style in ("north", "south", "levant")
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
                                       ("thriving", "prosperous"), ("rich", "prosperous"))},
+           ("inn", "north"): "inn-north.png",  # alive: see scene_life
            # the counting house of the north, at the same three standings
            **{("bank", "north", level): f"bank-north-{painting}.png"
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
@@ -1048,7 +1050,12 @@ class PortScreen:
 
         scene = pygame.Rect((panel.x + 48, panel.y + 48), SCENE_SIZE)
         banners = tuple(dict.fromkeys(place.nation for place in voyage.sea.ports))
-        canvas.blit(self.scene(self.key, port, voyage.sea.look(port), banners, voyage.level(port)), scene)
+        look, level = voyage.sea.look(port), voyage.level(port)
+        painting = self.scene(self.key, port, look, banners, level)
+        canvas.blit(painting, scene)
+        life = scene_life.LIVES.get(PAINTED.get((self.key, look, level)) or PAINTED.get((self.key, look)))
+        if life:  # a living painting: flames, steam, a cat, drawn over it each frame
+            life(canvas, scene, pygame.time.get_ticks() // 100, painting)
         speech = pygame.Rect(scene.x, scene.bottom + 12, scene.width, panel.bottom - 48 - scene.bottom - 12)
         pygame.draw.rect(canvas, PARCHMENT_SHADE, speech, border_radius=3)
         pygame.draw.rect(canvas, INK, speech, 3, border_radius=3)

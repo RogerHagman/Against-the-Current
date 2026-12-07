@@ -61,6 +61,23 @@ class PaintedScenes(unittest.TestCase):
                 self.assertEqual(len({pygame.image.tobytes(s, "RGB") for s in (poor, steady, rich)}), 3, (tab, style))
                 self.assertIs(screen.scene(tab, port, style, level="ruined"), poor)
 
+    def test_the_northern_inn_lives_without_its_light_pulsing(self):
+        import scene_life
+        screen = PortScreen(ui.Desk())
+        painting = screen.scene("inn", "Brugge", "north", level="steady")
+        life = scene_life.LIVES["inn-north.png"]
+        frames = []
+        for tick in (0, 55, 120):  # asleep by the hearth, leaping up, asleep over the fire
+            canvas = painting.copy()
+            life(canvas, canvas.get_rect(), tick, painting)
+            frames.append(canvas)
+        moved = [pygame.mask.from_threshold(frame, (0, 0, 0), (1, 1, 1, 255)) for frame in frames]
+        self.assertTrue(all(m.count() > 0 for m in moved))  # the cat's dark coat is drawn
+        changed = sum(painting.get_at((x, y)) != frames[1].get_at((x, y))
+                      for x in range(0, SCENE_SIZE[0], 3) for y in range(0, SCENE_SIZE[1], 3))
+        self.assertLess(changed, SCENE_SIZE[0] * SCENE_SIZE[1] // 9 // 20)  # only small things move
+        self.assertNotEqual(pygame.image.tobytes(frames[0], "RGB"), pygame.image.tobytes(frames[2], "RGB"))
+
 
 if __name__ == "__main__":
     unittest.main()
