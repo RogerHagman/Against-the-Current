@@ -233,7 +233,8 @@ CODECS = {
         "recruit_seed", "foretold", "morale", "short_hours", "short_day")},
 }
 SPECIAL = {"chart", "visited", "docked", "ventures",
-           "_notice", "said"}  # the notice is saved by its property's name; what was said only waits for the log
+           "_notice", "said", "jobs_done"}  # the notice is saved by its property's name; what was said waits for the log,
+# and the jobs just done for their card
 
 
 def voyage(state):

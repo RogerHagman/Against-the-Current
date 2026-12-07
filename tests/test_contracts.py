@@ -151,8 +151,13 @@ class Freight(unittest.TestCase):
         voyage.take_job(job)
         coins = voyage.hold.coins
         sail_to(voyage, job.destination)
+        self.assertEqual(len(voyage.jobs), 1)  # handed over at the market, not on the quay
+        self.assertIn("hand over at the market", voyage.notice)
+        voyage.hand_over_at_market(job.destination)
         self.assertEqual(voyage.jobs, [])
         self.assertEqual(voyage.hold.freight, 0)
+        self.assertIn("factor", voyage.jobs_done[0]["speaker"])
+        self.assertIn(f"{job.fee - job.advance:,} coins", voyage.jobs_done[0]["said"])
         self.assertEqual(voyage.hold.coins, coins + job.fee - job.advance)
         self.assertEqual(voyage.name_with(job.realm), RULES["kept"])
         self.assertEqual(voyage.job_record[job.realm], [1, 0])
@@ -165,6 +170,8 @@ class Freight(unittest.TestCase):
         voyage.day = voyage.jobs[0].due + 2
         coins = voyage.hold.coins
         sail_to(voyage, job.destination)
+        voyage.hand_over_at_market(job.destination)
+        self.assertIn("2 days late", voyage.jobs_done[0]["said"])
         self.assertEqual(voyage.hold.coins, coins + round(job.fee * (1 - 2 * RULES["late_cut"])) - job.advance)
         self.assertEqual(voyage.name_with(job.realm), RULES["late"])
 
@@ -224,6 +231,24 @@ class GuildOrders(unittest.TestCase):
         self.assertEqual(voyage.hold.wares[product], 0)
         self.assertEqual(voyage.hold.coins, coins + job.fee - job.advance)
         self.assertEqual(voyage.hold.reserved, {})
+
+    def test_a_job_done_shows_its_card_until_you_go_on(self):
+        from job_card import JobCard
+        pygame.font.init()
+        voyage, job = with_job("supply")
+        voyage.take_job(job)
+        voyage.hold.wares[job.product] = job.bales
+        self.assertEqual(voyage.jobs_done, [])
+        voyage.deliver(voyage.jobs[0])
+        self.assertEqual(len(voyage.jobs_done), 1)
+        done = voyage.jobs_done[0]
+        self.assertEqual((done["pay"], done["port"], done["late"]), (job.fee - job.advance, "Jeddah", 0))
+        card = JobCard(ui.Desk())
+        self.assertTrue(card.open(voyage))
+        card.draw(pygame.Surface(ui.CANVAS_SIZE), voyage)
+        self.assertFalse(card.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_h), voyage))
+        self.assertTrue(card.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN), voyage))
+        self.assertFalse(card.open(voyage))
 
     def test_short_of_bales_the_guild_waits(self):
         voyage, job = with_job("supply")

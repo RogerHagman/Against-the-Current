@@ -252,6 +252,8 @@ class PortScreen:
             keys = [name for name, _ in tabs]
             self.tab = keys.index(key) if key in keys else 0
             self.lot = max(0, min(self.lot, len(self.lot_sizes) - 1))
+        if self.key == "market":  # freight and a guild's bales are handed over at the market
+            voyage.hand_over_at_market(voyage.docked.name)
 
     def title(self, voyage):
         if self.key == "guildhall":

@@ -20,6 +20,7 @@ from menu import Menu
 from nations import NATIONS, flag_image
 from port_ui import PortScreen
 from sailing import PortTraffic, Voyage, chart_for, game_steps
+from job_card import JobCard
 from place_card import PlaceCard, building_at
 from ship_card import ShipCard, picked
 from terrain import TILE, Camera, WaterMotion, chart_point, paint_chart
@@ -316,6 +317,7 @@ def main(sea=None, autopilot=None, saving=None):
     book = LedgerPanel(desk)  # the captain's ledger
     card = ShipCard(desk)  # a merchant ship's card, opened with a click on her
     place = PlaceCard(desk)  # a building's card, opened with a click on it in the close view
+    jobs_card = JobCard(desk)  # shown over everything when a guildhall job is done
     clock = pygame.time.Clock()
     log = ui.ShipLog()
     book.log = log
@@ -426,6 +428,12 @@ def main(sea=None, autopilot=None, saving=None):
                 if event.type == pygame.QUIT:
                     keep()
                     return
+                if jobs_card.open(voyage):  # a job just done: its card takes the first click or key
+                    if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                        jobs_card.handle_click(voyage)
+                        continue
+                    if event.type == pygame.KEYDOWN and jobs_card.handle_key(event, voyage):
+                        continue
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     point = event.pos
                     if card.open:
@@ -634,6 +642,8 @@ def main(sea=None, autopilot=None, saving=None):
                 card.draw(canvas, voyage, fleet, cursor)
             if place.open and not voyage.failed and not port_open:
                 place.draw(canvas, voyage, cursor)
+            if jobs_card.open(voyage) and not voyage.failed:
+                jobs_card.draw(canvas, voyage)
             present()
     finally:
         if autopilot:
