@@ -98,14 +98,19 @@ def cat(layer, x, y, pose, facing, tick):
     pygame.draw.line(layer, coat, (x - 5 * f, body_y + 1), (x - 8 * f, body_y - 3))  # the tail up
 
 
-def flame_frames(painting, box, count=6, seed="flames"):
+def flame_frames(painting, box, count=6, seed="flames", keep=()):
     """Frames of a painted fire whose tongues rise and fall: inside box (art pixels), each pair of columns of
     flame reaches a grid cell or two higher than painted, or stays, from frame to frame. Only flame pixels move; the glow on
-    the walls stays as painted."""
+    the walls stays as painted. keep: rects (art pixels, in the scene) of what stands in front of the fire,
+    such as a head of hair the colour of flame, which neither moves nor is drawn over."""
     rnd = Random(seed)
     x0, y0, w, h = (v * PIXEL for v in box)
     area = painting.subsurface((x0, y0, w, h)).copy()
     hot = pygame.mask.from_threshold(area, (255, 170, 60), (70, 90, 70, 255))
+    still = pygame.Mask((w, h))
+    for kx, ky, kw, kh in keep:
+        still.draw(pygame.Mask((kw * PIXEL, kh * PIXEL), fill=True), (kx * PIXEL - x0, ky * PIXEL - y0))
+    hot.erase(still, (0, 0))
     frames = []
     for _ in range(count):
         frame = area.copy()
@@ -115,7 +120,7 @@ def flame_frames(painting, box, count=6, seed="flames"):
                 continue
             for x in range(cx, min(w, cx + PIXEL * 2)):
                 for y in range(h - lift):
-                    if hot.get_at((x, y + lift)):
+                    if hot.get_at((x, y + lift)) and not still.get_at((x, y)):
                         frame.set_at((x, y), area.get_at((x, y + lift)))
         frames.append(frame)
     return frames
@@ -130,6 +135,7 @@ class NorthernInn:
     """The northern inn's painting: a fire under a great hood, candles, steaming bowls, a window onto the
     snowy town and a black and white cat who sleeps by the hearth and climbs to the mantel over the fire."""
     FIRE = (13, 90, 30, 26)  # the fireplace's mouth
+    IN_FRONT = ((34, 104, 12, 14),)  # the serving girl's head, her hair the colour of the flames
     CANDLE = (67, 48)
     STEAM = ((70, 115), (77, 115), (25, 146), (57, 148))  # the tray's bowls and the table's
     WINDOW = pygame.Rect(73, 41, 34, 24)
@@ -140,7 +146,7 @@ class NorthernInn:
 
     def make(self, painting):
         self.made = painting
-        self.flames = flame_frames(painting, self.FIRE)
+        self.flames = flame_frames(painting, self.FIRE, keep=self.IN_FRONT)
         # where the window shows the sky, snow may fall
         sky = pygame.mask.from_threshold(painting, (170, 176, 196), (60, 60, 60, 255))
         self.panes = [(x, y) for x in range(self.WINDOW.left, self.WINDOW.right)
