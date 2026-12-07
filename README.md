@@ -143,20 +143,21 @@ These move the trades and goods:
 
 Every level settles back day by day: a trade toward its rest, and a good toward half of its trade's rise or fall.
 
-**Reading the books.** A captain with no skill in trade sees only the market's mood (Wanted, Steady or Glutted) and how much is on the shelf. From level 1 in trade, yours or a **bookkeeper's** signed on at the inn (see Officers and skills below), the market shows each good's rate, and the line under the quote reads the chosen good's books:
-- its base price and rarity there;
-- what you'd pay and be paid as a share of base times rarity, customs and all;
-- its own price level and its trade's.
+**The market's layout.** The market lists its goods in a table (ware, demand, buy and sell prices) beside a panel on the chosen one: its painting, its trade, how much is in store and aboard, the lot chips, and Buy and Sell buttons that say what they'd do ("Buy 5 · 130"), with a word from the merchant about the good. B and S, 1 to 4 and Shift work as before.
+
+**Reading the books.** The market's third section, **Market Rates**, lists the wares by trade (a Category chip steps through them) with each one's market rate, and keeps the **Bookkeeper's ledger** of the chosen good: its base price, its local supply (the rarity multiplier), its price level, its trade's level, the customs, the market rate, and what it buys and sells for. "See the breakdown in Market Rates" in the Wares panel opens it on the same good. A captain with no skill in trade sees only the market's mood (Wanted, Steady or Glutted), the prices and the customs; the rest stays blank. From level 1 in trade, yours or a **bookkeeper's** signed on at the inn (see Officers and skills below), the figures fill in.
 
 Trading teaches you the skill yourself, and a bookkeeper aboard teaches you a quarter of what he does.
 
-**Sections.** Each port tab with more than one kind of row splits them into sections, chosen with the pills under its title or with [ and ]: the market's **Wares** and **Provisions**, the shipwright's **Ships** and **The yard** (lumber, repairs, registry and the awning), the inn's **Crew** and **Officers**, the counting house's **Account**, **Industry** and **Shares**, and the guildhall's **Posted** jobs and **Yours**. The Lot chips show only where a lot applies, and the foot of the screen keeps one quiet line: the town's standing and the flag you fly (your purse and account are in the title bar).
+**Sections.** Each port tab with more than one kind of row splits them into sections, chosen with the pills under its title or with [ and ]: the market's **Wares**, **Provisions** and **Market Rates**, the shipwright's **Ships** and **The yard** (lumber, repairs, registry and the awning), the inn's **Crew** and **Officers**, the counting house's **Account**, **Industry** and **Shares**, and the guildhall's **Posted** jobs and **Yours**. The Lot chips show only where a lot applies, and the foot of the screen keeps one quiet line: the town's standing and the flag you fly (your purse and account are in the title bar).
 
-**Painted scenes.** In the northern seas the shipwright's scene is a detailed painting of a Brugge yard put onto the game's 3-pixel grid in 256 colours, at the size of the drawn scenes; elsewhere the yard is drawn. A ruined or poor town in Iberia has its own painted market, a poor stall under a patched awning. Other paintings go in `assets/scenes`, made with `tools/paint_scene.py` (it needs Pillow, which the game itself does not):
+**Painted scenes.** The market, the chandler, the shipwright's yard and the guildhall are paintings in every sea, one for each sea style at three standings: poor (ruined and poor towns), steady, and prosperous (thriving and rich), each busier than the last; so is the northern counting house. The northern inn is a living painting (`scene_life.py`): its fire flickers, steam rises, snow falls past the window and a black and white cat climbs to the mantel over the fire. Other tabs are drawn. Paintings go in `assets/scenes`, made with `tools/paint_scene.py` (it needs Pillow, which the game itself does not):
 
     python tools/paint_scene.py painting.png assets/scenes/shipyard-north.png 140 192
 
 and are named for their tab and sea style in `port_ui.PAINTED`, with the town's prosperity level as a third part of the key for a painting made for towns of that standing.
+
+In the close view (Z), click a building or an industry to open its card: a painting of it close to (`assets/closeups`), the port and the realm it belongs to, and what it is for.
 
 Trade in lots of 1, 5, 10, or All (in the counting house, 100, 500, or 1,000 coins, or 1, 5, or 10 shares). Pick a lot with the chips or keys 1 to 4, then press B or S for a row's two actions, or click them. Hold Shift for All. Holding B or S keeps going. Below the table is a quote for your lot, or what the chosen row means.
 

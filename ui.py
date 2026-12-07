@@ -1000,6 +1000,9 @@ class Desk:
         self.paper.move_ip(self.sidebar_rect.topleft)
         self.rope = rope_divider(self.paper.width - 48)
         self.icons = {name: make_icon(name) for name in ICON_ROWS}
+        self.large_icons = {}  # the goods' paintings, larger, for the market's rows
+        import goods_art
+        goods_art.install(self.icons, self.large_icons)
         self.dial = Dial(self.fonts)
         self.shade = pygame.Surface(chart_size, pygame.SRCALPHA)
         self.shade.fill((8, 14, 20, 150))

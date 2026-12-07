@@ -311,6 +311,7 @@ class Voyage:
     jobs_taken: list = field(default_factory=list)
     names: dict = field(default_factory=dict)
     job_record: dict = field(default_factory=dict)
+    jobs_done: list = field(default_factory=list)  # jobs just finished, for their card; not saved
     # The realms' wars, as [realm, realm, days left], and their crises, {realm: [crisis, days left]} (wars.py).
     wars: list = field(default_factory=list)
     crises: dict = field(default_factory=dict)
@@ -1832,9 +1833,19 @@ class Voyage:
         self.notice = f"{said} {contracts.upper_first(job.issuer)} pays {job.advance} coins now, {job.fee - job.advance} more when it's done."
 
     def deliver_jobs(self, port):
-        """Putting in at a port, finish every job that ends here and can be: land freight, envoys and survivors,
-        and hand over a guild's bales once you hold them all."""
-        for job in [job for job in self.jobs if job.destination == port]:
+        """Putting in at a port, land the envoys and survivors bound here. Freight and a guild's bales are handed
+        over at the market (hand_over_at_market), so the docking notice says what waits for it there."""
+        for job in [job for job in self.jobs if job.destination == port and job.kind in ("envoy", "rescue")]:
+            self.deliver(job)
+        waiting = [job for job in self.jobs if job.destination == port and job.kind in ("freight", "supply")]
+        if waiting:
+            self.notice = f"{self.notice} {len(waiting)} job{'s' * (len(waiting) > 1)} to hand over at the market."
+
+    def hand_over_at_market(self, port):
+        """At the market of a port, hand over the freight bound here and a guild's bales, once you hold them all."""
+        for job in [job for job in self.jobs if job.destination == port and job.kind in ("freight", "supply")]:
+            if job.kind == "supply" and self.hold.wares.get(job.product, 0) < job.bales:
+                continue
             self.deliver(job)
 
     def deliver(self, job):
@@ -1867,6 +1878,11 @@ class Voyage:
                 "rescue": f"You land the {job.heads} you saved from {job.who}"}[job.kind]
         when = f", {late} day{'s' * (late != 1)} late" if late else ""
         self.notice = f"{done}{when}: paid {pay:,} coins."
+        realm = NATIONS.get(job.realm)
+        self.jobs_done.append({"name": job.name, "kind": job.kind, "what": job.what(), "done": f"{done}{when}.", "pay": pay,
+                               "speaker": contracts.receiver(job), "said": contracts.thanks(job, late, pay),
+                               "total": pay + job.advance, "late": late, "port": port,
+                               "realm": realm.name if realm else ""})
         ledger.mark(self, "coins", f"{job.name} done at {port}", job.what(),
                     f"+{pay + job.advance:,} in all" + (f", {late} days late" if late else ""))
         return True

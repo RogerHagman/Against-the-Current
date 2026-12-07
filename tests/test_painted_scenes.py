@@ -35,6 +35,57 @@ class PaintedScenes(unittest.TestCase):
         self.assertNotEqual(pygame.image.tobytes(poor, "RGB"), pygame.image.tobytes(steady, "RGB"))
         self.assertIs(screen.scene("market", "Lisbon", "south", level="ruined"), poor)  # one image, kept once
 
+    def test_every_guildhall_is_painted_for_its_sea_and_standing(self):
+        screen = PortScreen(ui.Desk())
+        for style, port in (("north", "Brugge"), ("south", "Lisbon"), ("levant", "Aden")):
+            poor, steady, rich = (screen.scene("guildhall", port, style, level=level)
+                                  for level in ("poor", "steady", "rich"))
+            pictures = {pygame.image.tobytes(scene, "RGB") for scene in (poor, steady, rich)}
+            self.assertEqual(len(pictures), 3, style)
+            self.assertEqual(poor.get_size(), SCENE_SIZE)
+            self.assertIs(screen.scene("guildhall", port, style, level="ruined"), poor)
+            self.assertIs(screen.scene("guildhall", port, style, level="thriving"), rich)
+
+    def test_the_northern_counting_house_is_painted_at_three_standings(self):
+        screen = PortScreen(ui.Desk())
+        poor, steady, rich = (screen.scene("bank", "Brugge", "north", level=level) for level in ("poor", "steady", "rich"))
+        self.assertEqual(len({pygame.image.tobytes(scene, "RGB") for scene in (poor, steady, rich)}), 3)
+        self.assertIs(screen.scene("bank", "Brugge", "north", level="ruined"), poor)
+        self.assertEqual(screen.scene("bank", "Lisbon", "south").get_size(), SCENE_SIZE)  # drawn elsewhere
+
+    def test_every_shipyard_market_and_chandler_is_painted_for_its_sea_and_standing(self):
+        screen = PortScreen(ui.Desk())
+        for tab in ("shipwright", "market", "chandler"):
+            for style, port in (("north", "Brugge"), ("south", "Lisbon"), ("levant", "Aden")):
+                poor, steady, rich = (screen.scene(tab, port, style, level=level) for level in ("poor", "steady", "rich"))
+                self.assertEqual(len({pygame.image.tobytes(s, "RGB") for s in (poor, steady, rich)}), 3, (tab, style))
+                self.assertIs(screen.scene(tab, port, style, level="ruined"), poor)
+
+    def test_the_chancery_is_painted_in_every_sea(self):
+        screen = PortScreen(ui.Desk())
+        for style, port in (("north", "Brugge"), ("south", "Lisbon"), ("levant", "Aden")):
+            poor, steady, rich = (screen.scene("chancery", port, style, ("england",), level)
+                                  for level in ("poor", "steady", "rich"))
+            self.assertEqual(len({pygame.image.tobytes(s, "RGB") for s in (poor, steady, rich)}), 3, style)
+            self.assertIs(screen.scene("chancery", port, style, ("england",), "ruined"), poor)
+
+    def test_the_northern_inn_lives_without_its_light_pulsing(self):
+        import scene_life
+        screen = PortScreen(ui.Desk())
+        painting = screen.scene("inn", "Brugge", "north", level="steady")
+        life = scene_life.LIVES["inn-north.png"]
+        frames = []
+        for tick in (0, 55, 120):  # asleep by the hearth, leaping up, asleep over the fire
+            canvas = painting.copy()
+            life(canvas, canvas.get_rect(), tick, painting)
+            frames.append(canvas)
+        moved = [pygame.mask.from_threshold(frame, (0, 0, 0), (1, 1, 1, 255)) for frame in frames]
+        self.assertTrue(all(m.count() > 0 for m in moved))  # the cat's dark coat is drawn
+        changed = sum(painting.get_at((x, y)) != frames[1].get_at((x, y))
+                      for x in range(0, SCENE_SIZE[0], 3) for y in range(0, SCENE_SIZE[1], 3))
+        self.assertLess(changed, SCENE_SIZE[0] * SCENE_SIZE[1] // 9 // 20)  # only small things move
+        self.assertNotEqual(pygame.image.tobytes(frames[0], "RGB"), pygame.image.tobytes(frames[2], "RGB"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -299,6 +299,45 @@ def priced(job, factor):
     return job
 
 
+def receiver(job):
+    """Who takes the job off your hands at its end, as a card names them."""
+    if job.kind == "freight":
+        return f"The factor of {job.issuer}"
+    if job.kind == "supply":
+        return upper_first(job.issuer)
+    if job.kind == "envoy":
+        return job.who
+    return f"One of the survivors of {job.who}"
+
+
+def thanks(job, late, pay):
+    """What the one receiving says as a job is done: on time or late, and what it pays."""
+    days = f"{late} day{'s' * (late != 1)}"
+    if job.kind == "freight":
+        goods = f"{job.bales} bale{'s' * (job.bales != 1)} of {job.product.called}"
+        if late:
+            return (f"{days} late! The buyer nearly gave up on them. Well, here are the {goods}. You'll have your "
+                    f"fee, less for the wait: {pay:,} coins.")
+        return (f"The {goods}, every one of them sound, and in good time. My master will be glad of you. "
+                f"Here is the rest of your fee: {pay:,} coins.")
+    if job.kind == "supply":
+        if late:
+            return (f"You kept us waiting {days}, captain, and the looms stood idle. The guild docks you for it, "
+                    f"but the guild pays: {pay:,} coins.")
+        return (f"Just what the guild asked for, and when it asked. The guild keeps its word: {pay:,} coins, "
+                f"and our thanks.")
+    if job.kind == "envoy":
+        if late:
+            return (f"{days} late. I shall have some explaining to do. Take your fee, what is left of it: "
+                    f"{pay:,} coins.")
+        return f"Safe ashore, and on the day. I'll speak well of you where it counts. Your fee: {pay:,} coins."
+    if late:
+        return (f"It was a long way home, but home we are. The town pays you {pay:,} coins for bringing us, "
+                f"and we'll not forget it.")
+    return (f"We thought we would die out there. God keep you, captain. The town pays you {pay:,} coins for "
+            f"bringing us home.")
+
+
 def upper_first(words):
     """Words begun with a capital, the rest left as they are ("the Mamluk crown" to "The Mamluk crown")."""
     return words[:1].upper() + words[1:]
