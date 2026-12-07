@@ -307,7 +307,7 @@ def receiver(job):
         return upper_first(job.issuer)
     if job.kind == "envoy":
         return job.who
-    return f"The survivors of {job.who}"
+    return f"One of the survivors of {job.who}"
 
 
 def thanks(job, late, pay):
