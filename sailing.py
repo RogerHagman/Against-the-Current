@@ -32,7 +32,8 @@ import trades
 import wars
 from wars import garrisons as ordinary_garrisons
 from seas import NATION_OF, RED_SEA, SEAS, Sea, neighbour
-from weather import (CLIMATES, GALE, HARBOUR, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
+import weather
+from weather import (CLIMATES, ZONES, Zone, blend, cohere, corners, neighbours, zone_centre, zone_of, GALE, HARBOUR, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
                      WARMTH, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
                      windward)
 from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
@@ -215,6 +216,13 @@ class Voyage:
     wind_next: tuple | None = None
     foretold: bool = False  # whether the coming spell has been read in the sky and told
     gust: float = 0.0
+    # The zones of the sea (weather.Zone, by weather.zone_of): wind_zone is the one she is in, whose weather is
+    # the wind_ fields above, with wind_own its wind as it eases; zones holds the others near her, and skies
+    # draws their spells, apart from the voyage's own chances.
+    wind_zone: tuple | None = None
+    wind_own: Vector2 = None
+    zones: dict = field(default_factory=dict)
+    skies: Random | None = None
     steady: bool = False  # hold the wind as set_wind left it: no spells, no gusts
     strain: float = 0.0  # how near the rig is to giving way, out of 100
     dismasted: bool = False  # the mast went by the board: a scrap of sail on the stump until a new one is stepped
@@ -365,6 +373,10 @@ class Voyage:
             self.wind = Vector2(self.wind_goal)
         if self.wind_mean is None:
             self.wind_mean = Vector2(self.wind)
+        if self.wind_own is None:
+            self.wind_own = Vector2(self.wind_mean)
+        if self.wind_zone is None and not self.steady:
+            self.settle_zones()
 
     def meet(self, sea):
         """Open the books on a sea's ports the first time the voyage reaches it."""
@@ -625,12 +637,94 @@ class Voyage:
     def set_wind(self, wind, hours=999):
         """Hold the wind steady as given, with no spells or gusts: for tests and set pieces."""
         self.wind, self.wind_mean, self.wind_goal = Vector2(wind), Vector2(wind), Vector2(wind)
+        self.wind_own = Vector2(wind)
         self.wind_time, self.gust, self.steady = hours, 0.0, True
+
+    def here(self):
+        """Where she is, in degrees of longitude and latitude."""
+        return self.sea.lonlat(self.position, self.chart.size)
+
+    def climate_at(self, lon, lat):
+        """The climate of the sea a point lies in: this sea's, or a neighbouring one of its world's."""
+        for sea in (self.sea, *SEAS):
+            if (sea is self.sea or (sea.world and sea.world == self.sea.world)) and sea.contains(lon, lat):
+                return CLIMATES[sea.key]
+        return CLIMATES[self.sea.key]
+
+    def zone(self, key):
+        """A zone's weather, drawn the first time she comes near it."""
+        if key == self.wind_zone:
+            return Zone(self.wind_goal, self.wind_own, self.wind_time, self.wind_next)
+        if key not in self.zones:
+            if self.skies is None:  # the zones' own chances, begun from the voyage's without drawing on them
+                self.skies = Random(hash(self.random.getstate()[1][:8]))
+            goal, hours = self.zone_spell(key)
+            self.zones[key] = Zone(goal, Vector2(goal), hours * self.skies.uniform(0.3, 1.0))
+        return self.zones[key]
+
+    def zone_spell(self, key):
+        """A new spell for a zone near her, leaning toward its neighbours' winds."""
+        goal, hours = weather.new_spell(self.skies, self.climate_at(*zone_centre(key)))
+        near = [self.wind_own if other == self.wind_zone else self.zones[other].mean
+                for other in neighbours(key) if other == self.wind_zone or other in self.zones]
+        return cohere(goal, near), hours
+
+    def enter_zone(self, key):
+        """Sailing into another zone, its weather becomes hers, and hers waits with the zone she left."""
+        if self.wind_zone is None:
+            self.wind_zone = key
+            return
+        if key == self.wind_zone:
+            return
+        self.zones[self.wind_zone] = Zone(self.wind_goal, self.wind_own, self.wind_time, self.wind_next)
+        entered = self.zone(key)
+        del self.zones[key]
+        self.wind_zone = key
+        self.wind_goal, self.wind_own, self.wind_time, self.wind_next = (entered.goal, entered.mean, entered.time,
+                                                                         entered.next)
+        self.foretold = False
+
+    def settle_zones(self):
+        """At the voyage's start, the zones round her get their weather, and she feels it where they meet."""
+        lon, lat = self.here()
+        self.enter_zone(zone_of(lon, lat))
+        self.watch_zones(0.0)
+        self.wind_mean = self.blended(lon, lat)
+        self.wind = Vector2(self.wind_mean)
+
+    def blended(self, lon, lat):
+        """The wind where she is, from the zones whose centres surround her."""
+        return blend([(self.wind_own if key == self.wind_zone else self.zone(key).mean, share)
+                      for key, share in corners(lon, lat)])
+
+    def watch_zones(self, hours):
+        """The weather of the zones round hers goes on: their spells come and go as hers do."""
+        for key in neighbours(self.wind_zone, ZONES["watched"]):
+            zone = self.zone(key)
+            zone.time -= hours
+            if zone.next is None and zone.time <= FORESIGHT_HOURS:
+                zone.next = self.zone_spell(key)
+            if zone.time <= 0:
+                zone.goal, zone.time = zone.next or self.zone_spell(key)
+                zone.next = None
+            zone.mean = ease(zone.mean, zone.goal, hours)
+
+    def zone_winds(self):
+        """The zones a navigator aboard can read the wind of, round hers: (zone, wind) pairs, hers first.
+        None without one."""
+        level = self.known("navigation")
+        if level < 1 or self.wind_zone is None or self.steady:
+            return []
+        reach = min(ZONES["sight_most"], int(ZONES["sight"] + ZONES["sight_per_level"] * (level - 1)))
+        return [(self.wind_zone, Vector2(self.wind_own))] + [
+            (key, Vector2(self.zone(key).mean)) for key in neighbours(self.wind_zone, reach)]
 
     def update_weather(self, hours):
         if self.steady:
             return
-        climate = CLIMATES[self.sea.key]
+        lon, lat = self.here()
+        self.enter_zone(zone_of(lon, lat))
+        climate = self.climate_at(*zone_centre(self.wind_zone))
         self.wind_time -= hours
         if self.wind_next is None and self.wind_time <= FORESIGHT_HOURS:
             self.wind_next = new_spell(self.random, climate)
@@ -642,7 +736,9 @@ class Voyage:
             self.wind_goal, self.wind_time = self.wind_next or new_spell(self.random, climate)
             self.wind_next, self.foretold = None, False
             self.announce_weather(before)
-        self.wind_mean = ease(self.wind_mean, self.wind_goal, hours)
+        self.wind_own = ease(self.wind_own, self.wind_goal, hours)
+        self.watch_zones(hours)
+        self.wind_mean = self.blended(lon, lat)
         self.gust = gust(self.random, self.gust, climate, hours)
         self.wind = self.wind_mean * max(0.0, 1 + self.gust)
 

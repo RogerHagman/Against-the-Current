@@ -911,6 +911,47 @@ def draw_course(surface, ship, *marks):
             surface.blit(number, number.get_rect(center=(centre[0], centre[1] + 1)))
 
 
+def draw_zone_wind(surface, corners, wind, hers, font=None):
+    """A zone of the weather as a navigator reads it on the chart: its edges in faint dashes and, at its centre,
+    an arrow flying the way its wind blows, longer the harder it blows, red from a gale; hers in brass.
+    corners: the zone's north-west and south-east corners on screen."""
+    from weather import GALE, STORM, name_for
+    (left, top), (right, bottom) = corners
+    edge = (120, 96, 66)
+    for start, end in (((left, top), (right, top)), ((right, top), (right, bottom)),
+                       ((right, bottom), (left, bottom)), ((left, bottom), (left, top))):
+        start, end = Vector2(start), Vector2(end)
+        gap = end - start
+        length = gap.length()
+        if not length:
+            continue
+        step = gap / length
+        for along in range(0, int(length), 22):
+            pygame.draw.line(surface, edge, start + step * along, start + step * min(length, along + 10), 2)
+    strength = wind.length()
+    if strength < 0.05:
+        return
+    centre = Vector2((left + right) / 2, (top + bottom) / 2)
+    way = wind / strength
+    half = 18 + 14 * min(strength, 3.3)
+    tail, head = centre - way * half, centre + way * half
+    colour = (110, 20, 20) if strength >= STORM else RUBRIC if strength >= GALE else BRASS_DARK if hers else INK
+    side = Vector2(-way.y, way.x)
+    for width, shade in ((9, PARCHMENT), (5, colour)):
+        pygame.draw.line(surface, shade, tail, head - way * 6, width)
+    barb = [head + way * 4, head - way * 16 + side * 10, head - way * 16 - side * 10]
+    pygame.draw.polygon(surface, PARCHMENT, [p + (p - head).normalize() * 2 if p != head else p for p in barb])
+    pygame.draw.polygon(surface, colour, barb)
+    for feather in range(int(min(strength, 3.3) / 0.8) + 1):  # a feather on the tail for each step up in strength
+        base = tail + way * (6 * feather)
+        pygame.draw.line(surface, colour, base, base - way * 8 + side * 9, 3)
+    if font is not None:
+        label = font.render(name_for(strength), True, colour)
+        box = label.get_rect(midtop=(centre.x, centre.y + 14 + abs(side.x) * 6))
+        pygame.draw.rect(surface, PARCHMENT, box.inflate(10, 2), border_radius=3)
+        surface.blit(label, box)
+
+
 # The wreck's flotsam, drifting away from her in a trail that thins as it spreads, as offsets from her centre
 # in pixels: planks (dx, dy, length, slant in degrees), casks (dx, dy, radius), and white foam on the sea.
 WRECK_PLANKS = ((-30, 24, 20, 25), (-48, 36, 16, -30), (-24, 44, 12, -55), (-64, 50, 18, 70), (-44, 60, 10, 5),

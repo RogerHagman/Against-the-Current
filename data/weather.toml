@@ -45,6 +45,27 @@ strongest = 1.9         # nor stronger than this: anything more is a gale
 gust_hours = 0.8        # how quickly gusts come and go
 
 
+
+# ---------------------------------------------------------------- zones
+#
+# The wind is not one wind for the whole sea. The world is cut into zones of `lon` by `lat` degrees (about
+# 200 km across in the north), and each keeps its own spells, drawn from the climate of the sea it lies in, so
+# a headwind in the Channel can be a fair wind off Brittany. Between zones' centres the wind is blended, so it
+# shifts gradually as you sail from one into the next. A new spell leans `cohesion` of the way toward its
+# neighbours' winds, so the zones hang together like weather and don't jump about like dice.
+# Only the zones near the ship are watched; the rest wait until she comes near.
+# A navigator sees the winds of the zones round the ship on the chart: within `sight` zones at level 1, and
+# `sight_per_level` more for each level above it, up to `sight_most`.
+
+[zones]
+lon = 3.0
+lat = 2.0
+cohesion = 0.35
+watched = 3             # zones out from hers in each direction that keep their weather going
+sight = 1
+sight_per_level = 0.5
+sight_most = 3
+
 # ---------------------------------------------------------------- each sea's climate
 #
 #   from         compass bearing the prevailing wind blows from: 0 north, 90 east, 270 west

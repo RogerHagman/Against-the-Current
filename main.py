@@ -23,6 +23,7 @@ from sailing import PortTraffic, Voyage, chart_for, game_steps
 from job_card import JobCard
 from place_card import PlaceCard, building_at
 from ship_card import ShipCard, picked
+from weather import ZONES
 from terrain import TILE, Camera, WaterMotion, chart_point, paint_chart
 
 TITLE = "Against the Current"
@@ -113,6 +114,7 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
                     voyage.speed / voyage.vessel.full_way, 0, voyage.flag))
     for wreck in voyage.wrecks():
         ui.draw_wreck(scene, camera.to_view(chart_point(wreck)))
+    draw_zones(scene, voyage, fonts, camera)
     if voyage.course is not None:
         ui.draw_course(scene, camera.to_view(chart_point(voyage.position)),
                        *(camera.to_view(chart_point(mark)) for mark in (voyage.course, *voyage.route)))
@@ -121,6 +123,19 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
         if camera.visible(point, margin=120):
             draw_vessel(scene, camera.to_view(point), art, heading, voyage.wind, elapsed, way, phase, flag, fx)
     draw_port_labels(scene, voyage, fonts, camera)
+
+
+def draw_zones(scene, voyage, fonts, camera):
+    """The weather's zones round her, as a navigator aboard reads them: each zone's edges and its wind."""
+    sea, size = voyage.sea, voyage.chart.size
+    for key, wind in voyage.zone_winds():
+        west, south = key[0] * ZONES["lon"], key[1] * ZONES["lat"]
+        north_west = camera.to_view(chart_point(sea.tile(west, south + ZONES["lat"], size)))
+        south_east = camera.to_view(chart_point(sea.tile(west + ZONES["lon"], south, size)))
+        if (south_east[0] < 0 or south_east[1] < 0 or north_west[0] > camera.view.x
+                or north_west[1] > camera.view.y):
+            continue
+        ui.draw_zone_wind(scene, (north_west, south_east), wind, key == voyage.wind_zone, fonts.get("tiny"))
 
 
 def draw_vessel(surface, point, art, heading, wind, elapsed, way, phase, flag, fx):

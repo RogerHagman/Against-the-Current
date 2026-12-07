@@ -92,6 +92,7 @@ class Weather(unittest.TestCase):
     def test_the_wind_veers_gradually_and_blows_from_the_prevailing_quarter(self):
         voyage = docked()
         voyage.random = Random(3)
+        voyage.update_weather(1 / 10)  # put in port after she set out, she first feels the zones round it
         quarters, previous = [], voyage.wind_mean.copy()
         for _ in range(2000):
             voyage.update_weather(1 / 10)

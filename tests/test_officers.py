@@ -31,6 +31,7 @@ def weathering(*jobs):
     for product in SUPPLIES:
         ship.hold.supplies[product] = ship.hold.supply_limit
     ship.steady = False
+    ship.wind_zone = None  # the weather she brings is the weather of the zone she was put in
     ship.wind_time = FORESIGHT_HOURS + 1
     ship.officers = [standard(job) for job in jobs]
     return ship
