@@ -11,6 +11,8 @@ from ui import (BRASS_DARK, INK, INK_FAINT, INK_SOFT, PARCHMENT_EDGE, PIXEL, RUB
 WIDTH = 900
 BORDER = 60
 ROW = 170  # height given to each job
+DONE = {"freight": "Freight delivered", "supply": "Guild order complete", "envoy": "Envoy landed",
+        "rescue": "Rescue complete"}  # the card's title, by the kind of job
 
 
 class JobCard:
@@ -65,12 +67,15 @@ class JobCard:
         market = any(job.get("kind") in ("freight", "supply") for job in jobs)
         text(canvas, fonts["heading"], f"At the market of {port}" if market else f"At {port}", (left + 4, panel.y + 48),
              RUBRIC)
-        title = "Job done" if len(jobs) == 1 else f"{len(jobs)} jobs done"
+        kinds = {job.get("kind") for job in jobs}
+        title = DONE.get(next(iter(kinds)), "Job complete") if len(kinds) == 1 else f"{len(jobs)} jobs complete"
+        if len(jobs) > 1 and len(kinds) == 1:
+            title = f"{title} ({len(jobs)})"
         text(canvas, fonts["market_title"], title, (left, panel.y + 74))
         y = panel.y + 170
         for job in jobs[:4]:
             pygame.draw.line(canvas, PARCHMENT_EDGE, (left, y - 12), (right, y - 12), 2)
-            text(canvas, fonts["bold"], job["name"], (left, y))
+            text(canvas, fonts["bold"], job["what"][:1].upper() + job["what"][1:], (left, y))
             paid = text(canvas, fonts["bold"], f"+{job['pay']:,} coins", (right, y), BRASS_DARK, "topright")
             if job["late"]:
                 text(canvas, fonts["tiny"], f"{job['late']} day{'s' * (job['late'] != 1)} late, the fee cut",
