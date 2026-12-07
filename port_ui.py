@@ -16,10 +16,11 @@ from chandler_art import chandlery
 import north_art
 import port_art
 import scene_life
-from market import GLUTTED, WANTED, WARES
+from market import GLUTTED, SPECIALS, WANTED, WARES
 from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image, percent
 from officers import JOBS, SKILL_INFO
 import contracts
+import goods_art
 from sailing import AWNING, GOSSIP_PRICE, INDUSTRY_RULES, STORES
 from rations_ui import easing
 from trades import TRADES
@@ -312,7 +313,10 @@ class PortScreen:
             else:
                 buttons = (Button(str(buy), not hold.buy_blocker(product, listing)), None)
                 note, yours = "", f"{hold.owned(product)} / {hold.supply_limit}"
-            rows.append(Row(product.icon, product.name,
+            icon = product.icon
+            if SPECIALS.get(port, (None,))[0] is product and goods_art.special_icon(port) in self.desk.icons:
+                icon = goods_art.special_icon(port)  # the port's own special, in its own picture
+            rows.append(Row(icon, product.name,
                             [(262, mood, fonts["italic"], colour), (452, str(listing.stock), fonts["body"], INK_SOFT)],
                             buttons, note, yours))
         return rows
@@ -1105,7 +1109,8 @@ class PortScreen:
                 pygame.draw.rect(canvas, RUBRIC, (rect.x - 18, rect.y + 15, 9, rect.height - 30))
             pygame.draw.line(canvas, PARCHMENT_EDGE, (rect.x, rect.bottom + 5), (rect.right, rect.bottom + 5), 2)
             if row.icon:
-                canvas.blit(desk.icons[row.icon], desk.icons[row.icon].get_rect(midleft=(rect.x + 18, rect.centery)))
+                icon = desk.large_icons.get(row.icon) or desk.icons[row.icon]
+                canvas.blit(icon, icon.get_rect(midleft=(rect.x + 18 + min(0, 30 - icon.get_width()) // 2, rect.centery)))
             name_font = fonts["bold"] if fonts["bold"].size(row.name)[0] < 172 else fonts["small"]
             text(canvas, name_font, row.name, (rect.x + 70, rect.centery), INK, "midleft")
             for offset, value, font, colour in row.cells:

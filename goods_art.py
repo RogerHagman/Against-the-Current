@@ -1,0 +1,41 @@
+"""Roger's painted pictures of the trade goods and provisions (assets/goods, 256 pixels square with alpha), and
+of each port's special good (assets/goods/specials, by the port's name in plain letters: malaga for Málaga).
+
+They stand in for the drawn hold icons wherever a good is shown: small (ICON) in the hold, the sidebar and the
+ledger, larger (LARGE) in the market's rows. A port's special is shown with its own picture at that port's
+market once it is brought out, under the icon name special_icon(port).
+"""
+import unicodedata
+from pathlib import Path
+
+import pygame
+
+ART = Path(__file__).parent / "assets" / "goods"
+ICON = 30  # the size of the drawn icons they replace
+LARGE = 50
+
+
+def special_icon(port):
+    return f"special:{port}"
+
+
+def slug(port):
+    return unicodedata.normalize("NFKD", port).encode("ascii", "ignore").decode().lower()
+
+
+def sized(image, side):
+    """Shrunk in halves first, so the fine lines of the painting survive."""
+    while image.get_width() > side * 2:
+        image = pygame.transform.smoothscale(image, (image.get_width() // 2, image.get_height() // 2))
+    return pygame.transform.smoothscale(image, (side, side))
+
+
+def install(icons, large):
+    """Put the pictures in the desk's icons (small) and large icons, by icon name."""
+    from market import GOODS, SPECIALS
+    pictures = {product.icon: ART / f"{product.key}.png" for product in GOODS.values()}
+    pictures.update({special_icon(port): ART / "specials" / f"{slug(port)}.png" for port in SPECIALS})
+    for name, path in pictures.items():
+        if path.is_file():
+            image = pygame.image.load(path)
+            icons[name], large[name] = sized(image, ICON), sized(image, LARGE)
