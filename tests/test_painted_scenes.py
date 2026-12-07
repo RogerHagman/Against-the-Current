@@ -61,6 +61,15 @@ class PaintedScenes(unittest.TestCase):
                 self.assertEqual(len({pygame.image.tobytes(s, "RGB") for s in (poor, steady, rich)}), 3, (tab, style))
                 self.assertIs(screen.scene(tab, port, style, level="ruined"), poor)
 
+    def test_the_chancery_is_painted_in_the_north_and_the_red_sea(self):
+        screen = PortScreen(ui.Desk())
+        for style, port in (("north", "Brugge"), ("levant", "Aden")):
+            poor, steady, rich = (screen.scene("chancery", port, style, ("england",), level)
+                                  for level in ("poor", "steady", "rich"))
+            self.assertEqual(len({pygame.image.tobytes(s, "RGB") for s in (poor, steady, rich)}), 3, style)
+            self.assertIs(screen.scene("chancery", port, style, ("england",), "ruined"), poor)
+        self.assertEqual(screen.scene("chancery", "Lisbon", "south", ("england",), "steady").get_size(), SCENE_SIZE)
+
     def test_the_northern_inn_lives_without_its_light_pulsing(self):
         import scene_life
         screen = PortScreen(ui.Desk())

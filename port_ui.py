@@ -57,6 +57,10 @@ PAINTED = {("shipwright", "north"): "shipyard-north.png",
            **{("shipwright", style, level): f"shipwright-{style}-{painting}.png" for style in ("north", "south", "levant")
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
                                       ("thriving", "prosperous"), ("rich", "prosperous"))},
+           # the chancery in the north and the Red Sea, at the same three standings (Iberia's to come)
+           **{("chancery", style, level): f"chancery-{style}-{painting}.png" for style in ("north", "levant")
+              for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
+                                      ("thriving", "prosperous"), ("rich", "prosperous"))},
            ("inn", "north"): "inn-north.png",  # alive: see scene_life
            # the counting house of the north, at the same three standings
            **{("bank", "north", level): f"bank-north-{painting}.png"

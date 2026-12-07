@@ -133,11 +133,11 @@ class PlaceCard:
         style = building.style
         key = building.kind
         path = None
-        if key in ("chandler", "guildhall"):  # their painted rooms
+        if key in ("chandler", "guildhall", "chancery"):  # their painted rooms, where there are some
             from port_ui import PAINTED, PAINTINGS
             name = PAINTED.get((key, style, voyage.level(port))) or PAINTED.get((key, style))
             path = PAINTINGS / name if name and (PAINTINGS / name).is_file() else None
-        else:
+        if path is None and key not in ("chandler", "guildhall", "chancery"):
             path = closeup_file(key, style)
         cache = (str(path), key, style)
         if cache not in self.pictures:
