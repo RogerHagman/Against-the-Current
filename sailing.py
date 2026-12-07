@@ -70,6 +70,7 @@ AMENITY_NAMES = {"market": "market", "chandler": "chandler", "shipwright": "ship
                  "chancery": "chancery", "guildhall": "guildhall"}
 JOBS_RULES = contracts.RULES
 GOSSIP_PRICE = ECONOMY["crew"]["round_of_drinks"]
+PORT_TIME = ECONOMY["port_time"]
 # What reaches you of the world beyond your own ship, kept apart from the ship's log, each line tagged: the
 # news of towns and trades, your ventures' fortunes, rumours heard at the inn, and merchants' trade secrets.
 NEWS_TAGS = {"news": "News", "ventures": "Ventures", "rumour": "Rumour", "secret": "Trade secret"}
@@ -224,6 +225,10 @@ class Voyage:
     zones: dict = field(default_factory=dict)
     skies: Random | None = None
     steady: bool = False  # hold the wind as set_wind left it: no spells, no gusts
+    # In port the clock stands still but for what you do there ([port_time]): the hours your business owes the
+    # world, which the game runs as it can, and whether they are a night's sleep at the inn.
+    port_hours: float = 0.0
+    sleeping: bool = False
     strain: float = 0.0  # how near the rig is to giving way, out of 100
     dismasted: bool = False  # the mast went by the board: a scrap of sail on the stump until a new one is stepped
     press_warned: float = -99.0  # when the log last warned that she carries too much sail, in voyage hours
@@ -639,6 +644,55 @@ class Voyage:
         self.wind, self.wind_mean, self.wind_goal = Vector2(wind), Vector2(wind), Vector2(wind)
         self.wind_own = Vector2(wind)
         self.wind_time, self.gust, self.steady = hours, 0.0, True
+
+    # --- time in port ([port_time] in economy.toml)
+    def spend(self, hours):
+        """Business in port takes time: the world runs on by these hours, as the game finds the moments."""
+        if self.docked and hours > 0:
+            self.port_hours += hours
+
+    def lodging(self):
+        """What the inn of the town you lie at offers for a night, by its prosperity ([port_time.lodging])."""
+        return PORT_TIME["lodging"][self.level(self.docked.name) if self.docked else "steady"]
+
+    def bed_price(self):
+        """A night at the inn: your room and your hands' hammocks, dearer in a richer town."""
+        return max(1, round((PORT_TIME["bed"] + PORT_TIME["hammock"] * self.crew) * self.lodging()["price"]))
+
+    def until_dawn(self):
+        """Hours from now to the next morning's waking hour."""
+        return (PORT_TIME["dawn"] - self.hours) % HOURS_PER_DAY or HOURS_PER_DAY
+
+    def sleep_at_inn(self):
+        """Take rooms at the inn: you all sleep to the next morning, and wake rested."""
+        if not self.docked or self.port_hours > 0:
+            return
+        price = self.bed_price()
+        if self.hold.coins < price:
+            self.notice = f"A night at the inn costs {price} coins."
+            return
+        self.hold.coins -= price
+        self.sleeping = True
+        self.spend(self.until_dawn())
+        lodging = self.lodging()
+        self.notice = f"{lodging['room']} and {lodging['cheer']}: you sleep till morning."
+
+    def pass_port_time(self, most):
+        """Run up to `most` hours of the time your business owes; returns the hours run, for the world to keep
+        pace. A night's sleep ends with everyone rested."""
+        hours = min(self.port_hours, most)
+        self.port_hours -= hours
+        if self.port_hours <= 1e-9:
+            self.port_hours = 0.0
+            if self.sleeping:
+                self.sleeping = False
+                lodging = self.lodging()
+                self.fatigue *= 1 - lodging["rest"]
+                self.hearten(lodging["morale"])
+                rested = "rested" if lodging["rest"] >= 1 else "stiff and half rested"
+                cheered = f", and the crew in good heart" if lodging["morale"] >= 8 else ""
+                self.notice = f"Day {int(self.hours // HOURS_PER_DAY) + 1}: you wake {rested} at the inn{cheered}."
+        return hours
 
     def here(self):
         """Where she is, in degrees of longitude and latitude."""

@@ -240,7 +240,7 @@ CODECS = {
         "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time", "bowline_time", "beating", "beat_tacked",
         "tack_to", "tack_crisp", "tack_time", "hands_time",
         "skill_recovery", "hours", "crew", "sail", "spread", "flag", "home", "report", "last_market", "awning",
-        "recruit_seed", "foretold", "morale", "short_hours", "short_day")},
+        "recruit_seed", "foretold", "morale", "short_hours", "short_day", "port_hours", "sleeping")},
 }
 SPECIAL = {"chart", "visited", "docked", "ventures",
            "_notice", "said", "jobs_done"}  # the notice is saved by its property's name; what was said waits for the log,

@@ -259,12 +259,28 @@ Only the raft has a throttle: you paddle with Up and brake with Down. A ship is 
 The crew has a morale, from 0 to 100%, shown under the ship in the sidebar and at the foot of the ledger's Crew page. A new crew starts at 75%, and hands newly signed on bring that much heart with them.
 
 - **What wears it down.** Wages the purse can't pay at dawn, by the share left unpaid: nothing paid at all costs 25 points. Short rations, once the crew has gone short for a whole day: a point an hour on half rations, less the nearer a full ration, and two an hour once the food or water has run out. A good commander aboard (command) slows the loss by 8% a level.
-- **What brings it back.** A dawn when everyone was paid and nobody went short the day before: 4 points. Generous rations at sea: 0.4 an hour for each full ration's worth above a full ration. A tot of drink at dawn: the best of the ale, wine and aqua vitae aboard is poured at its ration, for 3, 5 or 8 points; stop its ration on the menu (P) to keep it for the cold. Shore leave: a quarter of a point an hour in port.
+- **What brings it back.** A dawn when everyone was paid and nobody went short the day before: 4 points. Generous rations at sea: 0.4 an hour for each full ration's worth above a full ration. A tot of drink at dawn: the best of the ale, wine and aqua vitae aboard is poured at its ration, for 3, 5 or 8 points; stop its ration on the menu (P) to keep it for the cold. Shore leave: a quarter of a point an hour in port. A night at the inn: from nothing in a ruined town to 16 points in a rich one, where the entertainment is best.
 - **At half or below,** hands may desert at your next landfall: a 25% chance at half, rising to certain at nothing, less with a master at arms aboard (arms). The lower their heart, the more go. They join the port's inn.
 - **At a quarter or below,** deserters help themselves on the way out: two bales of cargo and 18 coins each.
 - **At nothing, they mutiny.** The crew takes the ship, with her cargo, stores and officers, and leaves you the raft with a few days' food and water. Your purse stays with you.
 
 The plate warns as morale falls: "Crew discontent" at half, "Crew sullen" at a quarter, and "Mutiny brewing" in red at 10%. The numbers are under `[morale]` in `data/economy.toml`, with each drink's `cheer` under `[stores]`.
+
+### Time in port
+
+While you lie in port the clock stands still: looking about, switching tabs and reading cost nothing. Business moves the day on, and the world (wages, prices, other ships, the weather) runs on by those hours: a deal at the market a quarter hour, plus a quarter hour times the square root of the bales you load or land (one bale a quarter hour, a hundred two and a half hours); the chandler a quarter hour; the shipwright three hours; hands or an officer hired or let go half an hour; the counting house a quarter hour; the chancery's report an hour; a guildhall job half an hour.
+
+At the inn, "A night's rest" takes rooms for you and hammocks for your hands, and you sleep till six the next morning. The town's prosperity decides what you get:
+
+| Town | Lodging | Price | Weariness slept off | Morale |
+|---|---|---|---|---|
+| Ruined | straw in the loft, a cold hearth | ×0.5 | 60% | +0 |
+| Poor | a shared room, thin ale | ×0.75 | 80% | +2 |
+| Steady | a clean room, a fiddler | 4 coins + 1 a hand | all | +5 |
+| Thriving | a good room, music and supper | ×1.6 | all | +10 |
+| Rich | a fine chamber, a feast and minstrels | ×2.5 | all | +16 |
+
+The numbers are under `[port_time]` in `data/economy.toml`.
 
 ### Steering with the mouse
 

@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
+from math import sqrt
+
 import pygame
 from pygame import Vector2
 
@@ -22,7 +24,7 @@ from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image, percent
 from officers import JOBS, SKILL_INFO
 import contracts
 import goods_art
-from sailing import AWNING, GOSSIP_PRICE, INDUSTRY_RULES, STORES
+from sailing import AWNING, GOSSIP_PRICE, PORT_TIME, INDUSTRY_RULES, STORES
 from rations_ui import easing
 from trades import TRADES
 from seas import NATION_OF
@@ -301,7 +303,7 @@ class PortScreen:
             ships = len(voyage.shipwright())
             return list(range(ships)) if section == "ships" else list(range(ships, ships + 4))
         if self.key == "inn":
-            return [0, 1] if section == "crew" else list(range(2, 2 + len(self.inn_people(voyage))))
+            return [0, 1, 2] if section == "crew" else list(range(3, 3 + len(self.inn_people(voyage))))
         if self.key == "guildhall":
             want = "hand" if section == "yours" else "posted"
             return [index for index, (kind, _) in enumerate(self.guildhall_jobs(voyage)) if kind == want]
@@ -409,6 +411,10 @@ class PortScreen:
                  Button("Pay off", voyage.crew > 0, False)), "", crew),
             Row("water", "A round", [(262, "and the talk of other ports", fonts["italic"], INK_SOFT)],
                 (Button(str(GOSSIP_PRICE), voyage.hold.coins >= GOSSIP_PRICE), None), "", ""),
+            Row("sun", "A night's rest", [(262, "{}, {}".format(voyage.lodging()["room"].lower(), voyage.lodging()["cheer"]),
+                                              fonts["italic"], INK_SOFT)],
+                (Button(str(voyage.bed_price()), voyage.hold.coins >= voyage.bed_price() and not voyage.port_hours),
+                 None), "", ""),
             *[self.officer_row(voyage, kind, person) for kind, person, _ in self.inn_people(voyage)],
         ]
 
@@ -418,7 +424,7 @@ class PortScreen:
         as (kind, person, index among the inn's recruits), as many as the rows hold."""
         aboard = [("aboard", officer, None) for officer in voyage.officers]
         waiting = [("waiting", person, index) for index, person in voyage.recruits()]
-        return (aboard + waiting)[:ROWS - 2]
+        return (aboard + waiting)[:ROWS - 3]
 
     def officer_row(self, voyage, kind, person):
         fonts = self.fonts
@@ -797,10 +803,18 @@ class PortScreen:
                         f"Each four sailors eat and drink as much as you do.")
             if focus == 1:
                 return "A round loosens tongues: sailors tell what their home port is paying."
+            if focus == 2:
+                lodging = voyage.lodging()
+                rest = ("sleeps off every ache" if lodging["rest"] >= 1
+                        else f"sleeps off {lodging['rest']:.0%} of its weariness")
+                cheer = f", and {lodging['cheer']} lifts their spirits" if lodging["morale"] else ""
+                return (f"{lodging['room']} for you and hammocks for your hands, till {PORT_TIME['dawn']:02}:00: "
+                        f"the crew {rest}{cheer}. Richer towns keep better inns, at a price. "
+                        f"Business in port takes time too, but looking about takes none.")
             people = self.inn_people(voyage)
-            if focus - 2 >= len(people):
+            if focus - 3 >= len(people):
                 return ""
-            kind, person, _ = people[focus - 2]
+            kind, person, _ = people[focus - 3]
             skills = ", ".join(f"{SKILL_INFO[skill]['name']} {level}" for skill, level in person.strongest())
             knows = f"{skills}." if skills else "No skill yet: a learner, who learns from all the work aboard."
             if kind == "aboard":
@@ -876,6 +890,27 @@ class PortScreen:
 
     # --- input
     def act(self, voyage, ventures, index, which, every=False):
+        """Do the business of a row's button; what changes hands takes its time ([port_time])."""
+        before, bales = self.business(voyage), self.bales(voyage)
+        self.do(voyage, ventures, index, which, every)
+        if self.business(voyage) != before and not voyage.sleeping:
+            hours = PORT_TIME.get(self.key, 0.0)
+            if self.key == "market":  # loading or landing a haul: longer for more, but not in step with it
+                hours += PORT_TIME["bales"] * sqrt(abs(self.bales(voyage) - bales))
+            voyage.spend(hours)
+
+    @staticmethod
+    def bales(voyage):
+        """Everything in the hold and the stores, counted in bales and casks."""
+        return sum(voyage.hold.wares.values()) + sum(voyage.hold.supplies.values())
+
+    @staticmethod
+    def business(voyage):
+        """What business in port changes: coins, hands, officers, the hull, jobs and the ship herself."""
+        return (voyage.hold.coins, voyage.crew, len(voyage.officers), voyage.hull, voyage.lumber, len(voyage.jobs),
+                voyage.vessel.key, voyage.account.deposit, voyage.account.debt)
+
+    def do(self, voyage, ventures, index, which, every=False):
         key = self.view
         if key == "market:rates":  # the ledger only reads
             return
@@ -909,10 +944,12 @@ class PortScreen:
                 (voyage.dismiss if which else voyage.hire)(quantity)
             elif index == 1 and not which:
                 self.buy_round(voyage)
-            elif index >= 2:
+            elif index == 2 and not which:
+                voyage.sleep_at_inn()
+            elif index >= 3:
                 people = self.inn_people(voyage)
-                if index - 2 < len(people):
-                    kind, person, recruit = people[index - 2]
+                if index - 3 < len(people):
+                    kind, person, recruit = people[index - 3]
                     if kind == "aboard" and which:
                         voyage.dismiss_officer(person)
                     elif kind == "waiting" and not which:
