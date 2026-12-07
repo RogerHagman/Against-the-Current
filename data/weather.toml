@@ -207,6 +207,8 @@ mast_price = 0.08         # a shipwright's price for a new mast, as a share of t
 windage = 0.15            # push per unit of wind, with all sail set...
 windage_bare = 0.5        # ...of which bare poles still feel this share
 storm_windage = 2.0       # and above a strong breeze, this much more per unit of wind beyond it
+storm_luff = 0.8          # and above a strong breeze, the drive to windward of the beam falls by this share per unit
+                          # of wind beyond it, the seas knocking her head off: no ship beats against a storm
 storm_leeway = 2.0        # and the keel's grip falls by this much per unit of wind beyond it, as
                           # the seas knock her bodily to leeward
 
@@ -220,8 +222,8 @@ turn_carry_to = 110       # while her point of sail is below this (0 running, 18
 
 # Fatigue, per game hour.
 windward_from = 95        # working to windward, closer than this many degrees off the wind,
-windward_fatigue = 0.7    # tires the crew this much an hour per unit of wind once close-hauled: a
-                          # day beating into a moderate breeze tires a full crew by about a sixth
+windward_fatigue = 0.4    # tires the crew this much an hour per unit of wind once close-hauled: a
+                          # day beating into a moderate breeze tires a full crew by about a tenth
 overpressed_fatigue = 4.0 # fighting an overpressed ship, per point of press above 1
 reef_fatigue = 8.0        # going aloft to reef or shake out: per full sail handled, per unit of wind
 storm_fatigue = 3.0       # riding out a gale or storm under way

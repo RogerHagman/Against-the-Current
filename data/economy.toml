@@ -533,8 +533,9 @@ beat_overstand = 10      # degrees past it a navigator of level 0 holds on, fall
 beat_lookout = 1.5       # tiles ahead he watches for the coast...
 beat_lookout_level = 0.5 # ...and this many more a level
 beat_settle = 0.5        # game hours after a tack before he'll tack again
+tack_way = 0.25          # he tacks only with this share of her full way on; slower, he bears away to gather way
 beat_call = 1.0          # fatigue setting the crew to the beat...
-beat_fatigue = 0.5       # ...and an hour working up to the mark, tack by tack
+beat_fatigue = 0.25      # ...and an hour working up to the mark, tack by tack
 # All hands (Q), command: the watch below called up to work her.
 hands_hours = 2          # how long they stay on deck...
 hands_hours_level = 0.4  # ...and this many hours more a level

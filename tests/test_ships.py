@@ -75,7 +75,8 @@ class Rigs(unittest.TestCase):
         sunbuq.buy_vessel(SUNBUQ)
         jalba.buy_vessel(JALBA)
         sunbuq.crew, jalba.crew = SUNBUQ.crew_min, JALBA.crew_min
-        self.assertGreater(sail(sunbuq, 118, Vector2(1.0, 0), 2), sail(jalba, 118, Vector2(1.0, 0), 2) * 1.5)
+        # Square rigs beat better than they did, but the lateen still points higher.
+        self.assertGreater(sail(sunbuq, 118, Vector2(1.0, 0), 2), sail(jalba, 118, Vector2(1.0, 0), 2) * 1.2)
 
     def test_up_and_down_reef_and_shake_out(self):
         ship = docked()

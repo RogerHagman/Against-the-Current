@@ -64,18 +64,34 @@ class PlotTheBeat(unittest.TestCase):
         self.assertLess(ship.overstand(), ORDERS["beat_overstand"])
 
     def test_he_brings_her_up_to_a_mark_to_windward_sooner(self):
-        self.assertLess(beat(with_officers("chief navigator"), True), beat(with_officers(), False) * 0.8)
+        # Beating is easier for every helm now that she keeps her way round a turn, so his edge is smaller.
+        self.assertLess(beat(with_officers("chief navigator"), True), beat(with_officers(), False) * 0.96)
 
     def test_he_tacks_her_off_the_coast(self):
         ship = with_officers("chief navigator")
         ship.set_course(ship.position + Vector2(20, 0))
         ship.plot_beat()
-        ship.update(0.5, 0, False, False)  # settle on her tack
-        ship.coast_ahead = lambda distance: True
+        for _ in range(40):  # settle on her tack, with way on
+            ship.update(0.05, 0, False, False)
+        ship.coast_ahead = lambda distance, heading=None: heading is None  # the coast ahead, open water on the other tack
         ship.beat_tacked = -99.0
         ship.navigate_beat()
         self.assertIsNotNone(ship.tack_to)
         self.assertIn("tacks her off the coast", ship.notice)
+
+    def test_with_no_way_on_or_no_room_he_bears_away_to_gather_way(self):
+        ship = with_officers("chief navigator")
+        ship.set_course(ship.position + Vector2(20, 0))
+        ship.plot_beat()
+        ship.update(0.05, 0, False, False)
+        ship.velocity.update(0, 0)
+        ship.speed = 0.0
+        ship.coast_ahead = lambda distance, heading=None: heading is None
+        ship.beat_tacked = -99.0
+        ship.navigate_beat()
+        self.assertIn("bears away from the coast", ship.notice)
+        off = abs((ship.tack_to - ship.wind_eye() + 180) % 360 - 180)
+        self.assertGreater(off, 180 - ship.best_point() + 30)  # well off the wind, to gather way
 
     def test_beating_teaches_navigation(self):
         plotted, steered = with_officers("chief navigator"), with_officers("chief navigator")

@@ -33,7 +33,7 @@ import wars
 from wars import garrisons as ordinary_garrisons
 from seas import NATION_OF, RED_SEA, SEAS, Sea, neighbour
 import weather
-from weather import (CLIMATES, ZONES, Zone, blend, cohere, corners, neighbours, zone_centre, zone_of, GALE, HARBOUR, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
+from weather import (CLIMATES, STRONG, ZONES, Zone, blend, cohere, corners, neighbours, zone_centre, zone_of, GALE, HARBOUR, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
                      WARMTH, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
                      windward)
 from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
@@ -2449,9 +2449,9 @@ class Voyage:
         bearing = degrees(atan2(to_mark.y, to_mark.x)) % 360
         return abs((self.course_heading() - bearing + 180) % 360 - 180) > 1
 
-    def coast_ahead(self, distance):
-        """Whether land lies within this many tiles ahead on her heading."""
-        forward = Vector2(1, 0).rotate(self.heading)
+    def coast_ahead(self, distance, heading=None):
+        """Whether land lies within this many tiles ahead on her heading, or on another heading."""
+        forward = Vector2(1, 0).rotate(self.heading if heading is None else heading)
         steps = max(1, int(distance / 0.5))
         return any(not self.chart.is_navigable(self.position + forward * (distance * step / steps))
                    for step in range(1, steps + 1))
@@ -2466,14 +2466,28 @@ class Voyage:
         lookout = ORDERS["beat_lookout"] + ORDERS["beat_lookout_level"] * self.best("navigation")
         if self.hours - self.beat_tacked >= ORDERS["beat_settle"] and self.coast_ahead(lookout):
             self.beat_tacked = self.hours
-            self.start_tack((into - copysign(180 - self.best_point(), side)) % 360, self.knows("seamanship"))
             navigator = self.doer("navigation")
-            self.notice = ("You tack her off the coast." if navigator.captain
-                           else f"{navigator.name}, your {navigator.job}, tacks her off the coast.")
+            who = "You" if navigator.captain else f"{navigator.name}, your {navigator.job},"
+            reach = 180 - self.best_point()
+            other = (into - copysign(reach, side)) % 360
+            if self.speed >= ORDERS["tack_way"] * self.vessel.full_way and not self.coast_ahead(lookout, other):
+                self.start_tack(other, self.knows("seamanship"))
+                self.notice = f"{who} tack{'s' * (not navigator.captain)} her off the coast."
+                return
+            # Too little way to come through the wind, or the coast on the other tack too: bear away onto a
+            # reach, where she gathers way and sea room, and work up again from there.
+            for off in (40, 70, 100, 130):
+                for sign in (side, -side):
+                    heading = (into + copysign(reach + off, sign)) % 360
+                    if not self.coast_ahead(lookout, heading):
+                        self.start_tack(heading, False)
+                        self.notice = f"{who} bear{'s' * (not navigator.captain)} away from the coast to gather way."
+                        return
             return
         target = self.course_heading()
         through = (target - into + 180) % 360 - 180
-        if through * side < 0 and abs(through) < 90 and self.knows("seamanship"):  # the mark's tack is due
+        if (through * side < 0 and abs(through) < 90 and self.knows("seamanship")  # the mark's tack is due,
+                and not self.coast_ahead(lookout, target)):  # unless it would put her straight onto the coast
             self.start_tack(target, True)
 
     # --- the officers' orders
@@ -2610,6 +2624,9 @@ class Voyage:
         self.drill(seconds)
         # The helm answers in real time, whatever the game speed: seconds are game hours, so divide them back.
         helm = turn * TURN_RATE * self.vessel.turn * self.steerage() * self.tack_quickness() * seconds / GAME_SPEED
+        if self.tack_to is not None:  # coming onto her new heading, the helm meets her there, not past it
+            error = (self.tack_to - self.heading + 180) % 360 - 180
+            helm = max(-abs(error), min(abs(error), helm))
         self.heading = (self.heading + helm) % 360
         if self.tack_to is not None and self.tack_crisp:  # put about smartly, she carries her way round with her
             self.velocity.rotate_ip(helm * ORDERS["tack_carry"])
@@ -2696,6 +2713,8 @@ class Voyage:
         vessel, strength, shelter = self.vessel, self.wind.length(), self.shelter()
         pressure = self.pressure()
         drive = vessel.drive * self.sail_drive() * strength * self.fair_gain()
+        if strength > STRONG and self.point_of_sail() > 90:  # in a gale the seas knock her head off the wind
+            drive *= max(0.0, 1 - SAIL["storm_luff"] * (strength - STRONG))
         # The keel resists being pushed sideways; what's left of the wind's shove is leeway.
         side = Vector2(-forward.y, forward.x)
         grip = keel_grip(strength, KEEL_GRIP) * (1 + SAIL["bowline_grip"] if self.bowline_time > 0 else 1)
