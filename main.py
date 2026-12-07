@@ -181,23 +181,33 @@ GL_PROBE = ("import os; os.environ['PYGAME_HIDE_SUPPORT_PROMPT'] = '1'; import p
 
 
 def choose_renderer():
-    """Fall back to software drawing when the graphics driver can't open the game's window: the window then
-    opens anyway, only scaled on the processor instead of the graphics card. SDL_RENDER_DRIVER, if set, is
-    left alone, so a renderer can still be chosen by hand."""
-    if os.environ.get("SDL_RENDER_DRIVER") or os.environ.get("SDL_VIDEODRIVER") == "dummy":
+    """Work round a graphics driver that can't open the game's window through GLX (as when a driver was updated
+    and the machine not yet restarted): try EGL instead, and failing that draw in software. Returns what was
+    chosen, or None when the window opens as usual. SDL_RENDER_DRIVER or SDL_VIDEO_X11_FORCE_EGL, if set,
+    are left alone, so either can still be chosen by hand."""
+    if (os.environ.get("SDL_RENDER_DRIVER") or os.environ.get("SDL_VIDEO_X11_FORCE_EGL")
+            or os.environ.get("SDL_VIDEODRIVER") == "dummy"):
         return None
     import subprocess
     import sys
-    try:
-        probe = subprocess.run([sys.executable, "-c", GL_PROBE], capture_output=True, timeout=20)
-        works = probe.returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        works = True  # couldn't ask; open the window as usual
-    if not works:
-        os.environ["SDL_RENDER_DRIVER"] = "software"
-        print("The graphics driver couldn't open an OpenGL window, so the game draws in software this time.")
-        return "software"
-    return None
+
+    def opens(**settings):
+        try:
+            probe = subprocess.run([sys.executable, "-c", GL_PROBE], capture_output=True, timeout=20,
+                                   env={**os.environ, **settings})
+        except (OSError, subprocess.SubprocessError):
+            return True  # couldn't ask; open the window as usual
+        return probe.returncode == 0
+
+    if opens():
+        return None
+    if opens(SDL_VIDEO_X11_FORCE_EGL="1"):
+        os.environ["SDL_VIDEO_X11_FORCE_EGL"] = "1"
+        print("The graphics driver couldn't open a GLX window, so the game opens through EGL this time.")
+        return "egl"
+    os.environ["SDL_RENDER_DRIVER"] = "software"
+    print("The graphics driver couldn't open an OpenGL window, so the game draws in software this time.")
+    return "software"
 
 
 def open_window(canvas_size, size=None):
