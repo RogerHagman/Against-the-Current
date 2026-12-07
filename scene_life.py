@@ -139,7 +139,7 @@ class NorthernInn:
     CANDLE = (67, 48)
     STEAM = ((70, 115), (77, 115), (25, 146), (57, 148))  # the tray's bowls and the table's
     WINDOW = pygame.Rect(73, 41, 34, 24)
-    CAT = dict(home=9, foot=120, ledge=3, mantel=66, warm=29)
+    CAT = dict(home=18, foot=120, ledge=12, mantel=66, warm=29)
 
     def __init__(self):
         self.made = None
@@ -180,7 +180,9 @@ class NorthernInn:
                 cell(canvas, rect, fx, fy, (236, 240, 248))
         # the cat
         layer = pygame.Surface((rect.width // PIXEL, rect.height // PIXEL), pygame.SRCALPHA)
-        cat(layer, *cat_at(tick, **self.CAT), tick)
+        x, y, pose, facing = cat_at(tick, **self.CAT)
+        x = max(12, min(layer.get_width() - 12, x))  # the whole cat, tail and legs, stays in the picture
+        cat(layer, x, y, pose, facing, tick)
         canvas.blit(pygame.transform.scale(outline(layer), rect.size), rect)
 
 
