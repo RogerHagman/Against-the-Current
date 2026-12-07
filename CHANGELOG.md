@@ -4,6 +4,12 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.36.2 — 2026-12-07: The market's greyed-out buttons keep their words inside
+
+### Playing
+
+- **A greyed-out Buy or Sell button stays readable:** with nothing aboard to sell (or nothing left to buy), the button now says just "None aboard" (or "None to buy") without the coin, and any label too long for its button is set in the smaller hand, so the words no longer spill out past its edge.
+
 ## 0.36.1 — 2026-12-07: Painted markets, chandlers, yards, guildhalls, a living northern inn, northern counting houses, redrawn towns and their cards, painted chanceries, and a new market layout
 
 ### Playing

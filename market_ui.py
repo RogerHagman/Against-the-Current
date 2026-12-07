@@ -126,7 +126,7 @@ def trade_label(screen, voyage, product, listing, buying):
                                      discount=discount)
     verb = "Buy" if buying else "Sell"
     if not units:
-        return f"{verb} · none" if buying else f"{verb} · none aboard", False
+        return ("None to buy" if buying else "None aboard"), False
     return f"{verb} {units} · {coins:,}", True
 
 
@@ -255,12 +255,16 @@ def draw_detail(screen, canvas, voyage, detail, cursor, product, listing, row):
         fill = tuple(min(255, value + 24) for value in colour) if hover else colour if enabled else PARCHMENT_SHADE
         pygame.draw.rect(canvas, fill, rect, border_radius=6)
         pygame.draw.rect(canvas, INK if enabled else PARCHMENT_EDGE, rect, 3, border_radius=6)
+        if not enabled:  # no coin to show, in the smaller hand if it must, so the words stay on the button
+            font = fonts["bold"] if fonts["bold"].size(label)[0] <= rect.width - 24 else fonts["small"]
+            text(canvas, font, label, rect.center, INK_FAINT, "center")
+            continue
         coin = screen.desk.icons["coins"]
-        shown = fonts["bold"].size(label)[0] + coin.get_width() + 14
+        font = fonts["bold"] if fonts["bold"].size(label)[0] + coin.get_width() + 14 <= rect.width - 24 else fonts["small"]
+        shown = font.size(label)[0] + coin.get_width() + 14
         x = rect.centerx - shown // 2
         canvas.blit(coin, coin.get_rect(midleft=(x, rect.centery)))
-        text(canvas, fonts["bold"], label, (x + coin.get_width() + 14, rect.centery),
-             PARCHMENT if enabled else INK_FAINT, "midleft")
+        text(canvas, font, label, (x + coin.get_width() + 14, rect.centery), PARCHMENT, "midleft")
     keys = "B buy  ·  S sell  ·  Shift for all" if ware else "B buy  ·  Shift for all"
     text(canvas, fonts["tiny"], keys, (detail.centerx, detail.y + 618), INK_FAINT, "midtop")
     y = detail.y + 650
