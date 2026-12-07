@@ -217,7 +217,6 @@ def open_window(canvas_size, size=None):
     # Smooth scaling when the window is smaller than the canvas, as the old software scaling was.
     os.environ.setdefault("SDL_RENDER_SCALE_QUALITY", "linear")
     flags = pygame.SCALED | pygame.RESIZABLE
-    choose_renderer()
     try:
         canvas = pygame.display.set_mode(canvas_size, flags, vsync=1)
     except pygame.error:
@@ -286,6 +285,7 @@ def main(sea=None, autopilot=None, saving=None):
     the saved voyage. An autopilot (benchmark.py) sails a scripted voyage instead of the player, and never
     touches the player's save. saving=False plays without reading or writing the save (save.py)."""
     saving = not autopilot if saving is None else saving
+    choose_renderer()  # before the display starts: SDL reads which GL to use as it starts
     pygame.display.init()
     pygame.font.init()
     canvas_size = ui.CANVAS_SIZE
