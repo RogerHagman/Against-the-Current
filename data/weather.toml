@@ -216,7 +216,7 @@ fair_gain = 0.3           # drive this share stronger running dead before the wi
 fair_to = 100             # ...falling to nothing by this many degrees off it
 carry = 0.45              # faster than the wind now drives her, the water drags her this share as hard
 turn_carry = 0.7          # and turning, she swings this share of her way round with her heading,
-turn_carry_to = 110       # while she is no closer than this many degrees off the wind
+turn_carry_to = 110       # while her point of sail is below this (0 running, 180 head to wind): 70° or more off the wind
 
 # Fatigue, per game hour.
 windward_from = 95        # working to windward, closer than this many degrees off the wind,
