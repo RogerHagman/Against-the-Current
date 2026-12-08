@@ -33,7 +33,7 @@ from ui import (BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PAR
                 wrap)
 from ship_fx import trim_of
 from ships import FULL_SAIL
-from vessels import LUMBER_PRICE, RAFT, SAILOR_WAGE, SIGNING_FEE, trade_in
+from vessels import LUMBER_PRICE, RAFT, SAILOR_WAGE, trade_in
 
 SCENE_SIZE = (420, 576)
 ROWS = 9  # a market's food, water and up to seven wares
@@ -407,7 +407,7 @@ class PortScreen:
         crew = f"{voyage.crew} of {vessel.crew_min}-{vessel.crew_max}" if vessel.crew_max else "just you"
         return [
             Row("health", "Sailors", [(262, f"{waiting} seeking a berth", fonts["italic"], INK_SOFT)],
-                (Button(str(SIGNING_FEE), bool(room and waiting) and voyage.hold.coins >= SIGNING_FEE),
+                (Button(str(voyage.signing_fee), bool(room and waiting) and voyage.hold.coins >= voyage.signing_fee),
                  Button("Pay off", voyage.crew > 0, False)), "", crew),
             Row("water", "A round", [(262, "and the talk of other ports", fonts["italic"], INK_SOFT)],
                 (Button(str(GOSSIP_PRICE), voyage.hold.coins >= GOSSIP_PRICE), None), "", ""),
@@ -619,7 +619,8 @@ class PortScreen:
             waiting = voyage.inns.get(port, 0)
             return [f"Sit, eat. {waiting} sailors are looking for a berth tonight." if waiting
                     else "The yard's quiet tonight; every sailor in town has found a berth.",
-                    f"Each signs for {SIGNING_FEE} coins and wants {SAILOR_WAGE} a day, paid at dawn.",
+                    f"Each signs for {voyage.signing_fee} coins and wants {SAILOR_WAGE} a week, paid Sunday at dawn"
+                    f" ({voyage.days_to_payday} day{'s' * (voyage.days_to_payday > 1)} off).",
                     self.officers_word(voyage)]
         if self.key == "guildhall":
             return self.guildhall_word(voyage)

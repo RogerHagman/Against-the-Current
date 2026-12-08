@@ -198,7 +198,9 @@ class Wages(unittest.TestCase):
             ship.hold.supplies[product] = ship.hold.supply_limit
         ship.crew, ship.hold.coins = COG.crew_min, 10_000
         self.assertNotIn("wages", ui.caution_note(ship))
-        ship.hold.coins = ship.dawn_wages - 1
+        ship.hold.coins = ship.wages_to_payday - 1
+        self.assertEqual(ui.caution_note(ship), "Can't pay Sunday's wages  ·  Unpaid, they lose heart")
+        ship.hours = 5 * 24 + 12  # Saturday noon: Sunday's pay is the next dawn's
         self.assertEqual(ui.caution_note(ship), "Can't pay dawn's wages  ·  Unpaid, they lose heart")
         voyage = in_london()
         voyage.buy_vessel(COG)
@@ -206,7 +208,7 @@ class Wages(unittest.TestCase):
         for product in SUPPLIES:
             voyage.hold.supplies[product] = voyage.hold.supply_limit
         voyage.hold.coins = 0
-        self.assertEqual(ui.caution_note(voyage), "Can't pay dawn's wages  ·  Sell, or draw coin")
+        self.assertEqual(ui.caution_note(voyage), "Can't pay Sunday's wages  ·  Sell, or draw coin")
 
 
 class Helm(unittest.TestCase):
@@ -223,11 +225,11 @@ class Helm(unittest.TestCase):
 
 class Clock(unittest.TestCase):
     def test_the_clock_shows_minutes_by_tens(self):
-        self.assertEqual(ui.clock(6.0), ("Day 1", "06:00"))
-        self.assertEqual(ui.clock(6.5), ("Day 1", "06:30"))
-        self.assertEqual(ui.clock(13.29), ("Day 1", "13:10"))  # 13:17, to the last ten minutes
-        self.assertEqual(ui.clock(24 + 23.99), ("Day 2", "23:50"))
-        self.assertEqual(ui.clock(47.9999999999), ("Day 3", "00:00"))  # not 24:00
+        self.assertEqual(ui.clock(6.0), ("Mon, day 1", "06:00"))
+        self.assertEqual(ui.clock(6.5), ("Mon, day 1", "06:30"))
+        self.assertEqual(ui.clock(13.29), ("Mon, day 1", "13:10"))  # 13:17, to the last ten minutes
+        self.assertEqual(ui.clock(24 + 23.99), ("Tue, day 2", "23:50"))
+        self.assertEqual(ui.clock(47.9999999999), ("Wed, day 3", "00:00"))  # not 24:00
 
 
 class Layout(unittest.TestCase):

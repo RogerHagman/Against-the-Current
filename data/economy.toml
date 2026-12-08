@@ -251,8 +251,10 @@ about = "salves, herbs and bandages"
 
 
 [crew]
-wage = 6              # coins per sailor per day. Unpaid, they lose heart ([morale]).
-signing_fee = 12      # coins to sign on each sailor at the inn
+wage = 35             # coins per sailor per week, paid at dawn on payday. Unpaid, they lose heart ([morale]).
+payday = 6            # the day of the week wages are paid: 0 Monday ... 6 Sunday (day 1 is a Monday)
+signing_day = 5       # coins to sign on each sailor at the inn: a week's wage, and this much for each day left
+                      # until payday
 mess = 4              # sailors who eat and drink as much as you do: provisions go
                       # 1 + crew / mess times as fast
 round_of_drinks = 8   # coins for a round at the inn, and a sailor's tip about another port's prices

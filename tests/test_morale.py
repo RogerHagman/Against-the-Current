@@ -13,7 +13,8 @@ from officers import standard
 from sailing import MORALE, SAILOR_WAGE, STORES
 from tests.test_data import docked_at
 from tests.test_nations import Quiet
-from vessels import MARKAB, RAFT
+from sailing import HOURS_PER_DAY
+from vessels import MARKAB, PAYDAY, RAFT
 
 FOOD, WATER = SUPPLIES
 
@@ -26,6 +27,7 @@ def crewed(vessel=MARKAB, coins=200000):
     for product in SUPPLIES:
         voyage.hold.supplies[product] = voyage.hold.supply_limit
     voyage.said.clear()
+    voyage.day, voyage.hours = PAYDAY, PAYDAY * HOURS_PER_DAY + 6  # payday's dawn: new_day pays the sailors' week
     return voyage
 
 
@@ -48,7 +50,7 @@ class Wages(unittest.TestCase):
 
     def test_unpaid_wages_cost_heart_by_the_share_unpaid(self):
         voyage = crewed()
-        voyage.hold.coins = voyage.dawn_wages // 2
+        voyage.hold.coins = voyage.wages // 2
         voyage.new_day()
         self.assertEqual(voyage.crew, MARKAB.crew_max)  # nobody walks off at dawn
         self.assertAlmostEqual(voyage.morale, MORALE["start"] - MORALE["unpaid"] * 0.5, delta=1.0)
@@ -116,6 +118,37 @@ class Rations(unittest.TestCase):
         voyage.new_day()
         self.assertEqual(voyage.morale, 40.0)
 
+
+    def test_sailors_are_paid_only_on_sunday(self):
+        voyage = crewed()
+        voyage.day, voyage.hours = 2, 2 * HOURS_PER_DAY + 6  # a Wednesday
+        coins = voyage.hold.coins
+        voyage.new_day()
+        self.assertEqual(voyage.hold.coins, coins)
+        voyage.day, voyage.hours = PAYDAY, PAYDAY * HOURS_PER_DAY + 6
+        voyage.new_day()
+        self.assertEqual(voyage.hold.coins, coins - voyage.wages)
+
+    def test_signing_on_costs_a_week_and_five_a_day_till_payday(self):
+        voyage = crewed()
+        fees = []
+        for day in range(7):
+            voyage.hours = day * HOURS_PER_DAY + 12
+            fees.append(voyage.signing_fee)
+        self.assertEqual(fees, [65, 60, 55, 50, 45, 40, 70])
+
+    def test_a_short_payday_keeps_heart_from_returning_till_paid(self):
+        voyage = crewed()
+        voyage.hold.coins = 0
+        voyage.new_day()
+        low = voyage.morale
+        voyage.hold.coins = 10**6
+        voyage.day, voyage.hours = 0, 6.0  # Monday: nothing due, but the week is owed
+        voyage.new_day()
+        self.assertLessEqual(voyage.morale, low + 1e-9)
+        voyage.day, voyage.hours = PAYDAY, PAYDAY * HOURS_PER_DAY + 6
+        voyage.new_day()
+        self.assertGreater(voyage.morale, low)
 
 class Drink(unittest.TestCase):
     def test_a_tot_at_dawn_cheers_the_crew(self):

@@ -37,7 +37,7 @@ from weather import (CLIMATES, STRONG, ZONES, Zone, blend, cohere, corners, neig
                      WARMTH, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
                      windward)
 from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
-                     SIGNING_FEE, VesselClass, crew_factor, polar, trade_in)
+                     PAYDAY, SIGNING_DAY, WEEKDAYS, VesselClass, crew_factor, polar, trade_in)
 
 
 # Chart tiles. Sailing only cares about land and water; terrain.py paints each kind.
@@ -271,6 +271,8 @@ class Voyage:
     morale: float = MORALE["start"]
     short_hours: float = 0.0
     short_day: bool = False
+    # Whether the last payday left sailors unpaid: till the next is paid in full, no dawn brings heart back.
+    arrears: bool = False
     sail: int = len(SAIL_SETTINGS) - 1  # the setting ordered, an index into SAIL_SETTINGS
     spread: float = 1.0  # the sail actually set, as a share of full sail; the crew brings it to the order
     account: Account = field(default_factory=Account)
@@ -537,12 +539,38 @@ class Voyage:
 
     @property
     def wages(self):
+        """The sailors' wages for a week, paid on payday."""
         return self.crew * SAILOR_WAGE
 
     @property
+    def weekday(self):
+        """Today's day of the week: 0 Monday ... 6 Sunday. The voyage begins on a Monday."""
+        return int(self.hours // HOURS_PER_DAY) % 7
+
+    @property
+    def weekday_name(self):
+        return WEEKDAYS[self.weekday]
+
+    @property
+    def days_to_payday(self):
+        """Days until the next payday's dawn: on payday itself, its pay is already out, so a week."""
+        return (PAYDAY - self.weekday - 1) % 7 + 1
+
+    @property
+    def signing_fee(self):
+        """What a sailor costs to sign on today: a week's wage, and more for each day until payday."""
+        return SAILOR_WAGE + SIGNING_DAY * self.days_to_payday
+
+    @property
+    def wages_to_payday(self):
+        """What pay comes to from now through payday: the officers' days and the sailors' week."""
+        return self.wages + self.days_to_payday * sum(officer.wage for officer in self.officers)
+
+    @property
     def dawn_wages(self):
-        """What dawn's pay comes to: every sailor's wage and every officer's."""
-        return self.wages + sum(officer.wage for officer in self.officers)
+        """What the next dawn's pay comes to: every officer's wage, and the sailors' week if it is payday."""
+        sailors = self.wages if self.days_to_payday == 1 else 0
+        return sailors + sum(officer.wage for officer in self.officers)
 
     def ration_hours(self, product):
         """How long a unit lasts the ship's company at the ration set: less in heat for water, and in cold
@@ -1064,7 +1092,8 @@ class Voyage:
             return
         room = self.vessel.crew_max - self.crew
         available = self.inns.get(port, 0)
-        count = min(room, available, self.hold.coins // SIGNING_FEE)
+        fee = self.signing_fee
+        count = min(room, available, self.hold.coins // fee)
         if quantity is not None:
             count = min(count, quantity)
         if not room:
@@ -1077,9 +1106,9 @@ class Voyage:
             self.join(count)
             self.crew += count
             self.inns[port] -= count
-            self.hold.coins -= count * SIGNING_FEE
+            self.hold.coins -= count * fee
             hands = "one sailor" if count == 1 else f"{count} sailors"
-            self.notice = f"Signed on {hands} for {count * SIGNING_FEE} coins."
+            self.notice = f"Signed on {hands} for {count * fee} coins."
 
     def dismiss(self, quantity=1):
         port = self.ashore("inn")
@@ -1128,23 +1157,26 @@ class Voyage:
                 break
 
     def pay_wages(self, notices):
-        """At dawn, the officers' wages and then the sailors', as far as the purse goes. Whatever is left
-        unpaid costs heart; a day of full pay and full rations brings some back, and a tot of drink more."""
-        due = self.dawn_wages
+        """At dawn, the officers' wages, and on payday the sailors' week, as far as the purse goes. Whatever is
+        left unpaid costs heart; a day of full pay and full rations brings some back, and a tot of drink more."""
+        payday = self.weekday == PAYDAY
+        due = sum(officer.wage for officer in self.officers) + (self.wages if payday else 0)
         unpaid = 0
         for officer in self.officers:
             if self.hold.coins >= officer.wage:
                 self.hold.coins -= officer.wage
             else:
                 unpaid += officer.wage
-        if self.crew:
+        if payday:
             paid = min(self.crew, self.hold.coins // SAILOR_WAGE)
             self.hold.coins -= paid * SAILOR_WAGE
             unpaid += (self.crew - paid) * SAILOR_WAGE
+            self.arrears = paid < self.crew
         if unpaid:
-            notices.append(f"Your purse couldn't pay {unpaid:,} coins of the crew's wages at dawn: they lose heart.")
+            when = "on payday" if payday else "at dawn"
+            notices.append(f"Your purse couldn't pay {unpaid:,} coins of the crew's wages {when}: they lose heart.")
             self.dishearten(MORALE["unpaid"] * unpaid / due, notices)
-        elif due and not self.short_day:
+        elif self.company and not self.short_day and not self.arrears:
             self.hearten(MORALE["content"])
         self.short_day = False
         self.tot()

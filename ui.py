@@ -16,7 +16,7 @@ from nations import NATIONS, flag_image, percent
 from sailing import CALM_CURRENT_SPEED, MAX_FATIGUE, MAX_HEALTH, MAX_HULL, MORALE, current_at
 from ship_fx import trim_of
 from terrain import FONT_DIR, TILE
-from vessels import SAIL_SETTINGS, SAIL_SPREAD
+from vessels import SAIL_SETTINGS, SAIL_SPREAD, WEEKDAYS
 from weather import GALE, STORM, compass, name_for
 
 PIXEL = 3
@@ -67,7 +67,7 @@ def clock(hours):
     total = int(round(hours * 60, 6))  # whole minutes, so 23:59.9999 isn't shown as 24:00
     day, minutes = divmod(total, 24 * 60)
     minutes -= minutes % CLOCK_STEP
-    return f"Day {day + 1}", f"{minutes // 60:02}:{minutes % 60:02}"
+    return f"{WEEKDAYS[day % 7][:3]}, day {day + 1}", f"{minutes // 60:02}:{minutes % 60:02}"
 
 
 ICON_ADVANCE = 36  # from an icon's left edge to the figure beside it
@@ -559,8 +559,9 @@ def caution_note(voyage):
             return f"{what} foreseen from the {where}  ·  {advice}"
     if stores_hours(voyage) < LOW_STORES:
         return f"Stores for under a day  ·  {'Buy at the market (T)' if voyage.docked else 'Make port'}"
-    if voyage.hold.coins < voyage.dawn_wages:
-        return f"Can't pay dawn's wages  ·  {'Sell, or draw coin' if voyage.docked else 'Unpaid, they lose heart'}"
+    if voyage.hold.coins < voyage.wages_to_payday:
+        when = "dawn's" if voyage.hold.coins < voyage.dawn_wages else "Sunday's"
+        return f"Can't pay {when} wages  ·  {'Sell, or draw coin' if voyage.docked else 'Unpaid, they lose heart'}"
     if voyage.company and voyage.morale <= MORALE["steal"]:
         return "Crew sullen  ·  Deserters will rob you"
     if voyage.company and voyage.morale <= MORALE["desert"]:
@@ -1255,7 +1256,7 @@ class Desk:
             drive = voyage.sail_drive() if under_way else 0.0
             pressure = voyage.pressure() if under_way else 0.0
             gauge(canvas, pygame.Rect(column, y + 76, (right - column) // PIXEL * PIXEL, 9), drive, WIND_BLUE)
-            note = "short-handed" if short else f"wages {voyage.wages} a day" if voyage.crew else ""
+            note = "short-handed" if short else f"wages {voyage.wages} a week" if voyage.crew else ""
             text(canvas, fonts["tiny"], f"sails drawing {round(drive * 100)}%", (column, y + 90), INK_SOFT)
             if under_way:  # the press on her rig: over 100%, reef
                 warn = ", straining!" if voyage.strain >= 30 else ", overpressed" if pressure > 1 else ""
@@ -1275,7 +1276,7 @@ class Desk:
         width = right - x - 92
         for index, (hours, entry) in enumerate(log.entries):
             day, hour = clock(hours)
-            stamp = f"D{day[4:]} {hour}"
+            stamp = f"D{day.split()[-1]} {hour}"
             color = INK if index == 0 else INK_SOFT if index < 3 else INK_FAINT
             font = fonts["small"] if index else fonts["body"]
             lines = wrap(font, entry, width) if index == 0 else [clipped(font, entry, width)]
