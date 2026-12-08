@@ -1,0 +1,70 @@
+# The pilot's rutter: a Breton pilot's book of the Narrow Seas' dangers, sold at the chart houses of the north
+# and of Iberia ([book] below). Aboard, it marks the tidal races on the chart (waters.py, [races] in
+# weather.toml) and reads in the ledger's Books page, like the Meteorologica: each page a pilot's passage and a
+# gloss in plain words on how the game's sea works. Keep the glosses true to weather.toml.
+
+title = "The Rutter of the Narrow Seas"
+glossator = "as a Breton pilot of Le Conquet set it down for his son"
+
+[book]
+price = 250
+styles = ["north", "south"]   # the chart houses that sell it: not the warrāq, whose seas have no such races
+
+[[pages]]
+heading = "Of the tides"
+text = """The sea comes in and goes out twice in a day and a little more, and it does not keep the same hours \
+from one day to the next. Twice in a moon the tides run great, at the new and at the full, and between \
+them they run small."""
+gloss = """The tide turns every six hours and a quarter. Its stream runs hardest in the middle of each flood \
+and each ebb, and hardest of all at springs, which come round every fifteen days or so. At neaps it runs \
+at not half the strength."""
+figure = "tides"
+
+[[pages]]
+heading = "Of races"
+text = """Where the sea is pressed between an island and a cape, it cannot pass quietly. It heaps and falls \
+and turns upon itself, and the old men call it a race, for it runs like a horse that has thrown its rider."""
+gloss = """A race runs only when the stream is near its strongest: an hour or two either side of the middle \
+of the flood or the ebb, on the days around springs. At slack water and at neaps you may cross it like any \
+other water. Read the water and you see it churning ahead, or brewing as the stream builds."""
+
+[[pages]]
+heading = "Of the Alderney Race"
+text = """Between Alderney and the Cap de la Hague the whole tide of the gulf of Saint-Malo pours through a \
+gap of three leagues. In the flood it sets to the north-east, in the ebb to the south-west, and in a \
+wind against the tide it breaks like surf upon a beach."""
+gloss = """The worst of them. Caught in it, she is swept along the stream's way faster than she could sail, \
+and spun round as she goes. In a fresh wind its overfalls strain her hull. Cross at slack water, or go \
+round outside Alderney."""
+figure = "race"
+
+[[pages]]
+heading = "Of Portland and the Raz"
+text = """Off the Bill of Portland the tide of the whole bay runs out past the point and meets the sea in \
+broken water. And at the end of Brittany, between the Pointe du Raz and the isle of Sein, the Raz runs \
+north and south with the tide, and many a good ship lies there."""
+gloss = """Smaller than the Alderney Race, but no kinder. The Portland Race lies off the Bill, south of the \
+Dorset coast; the Raz de Sein off the Breton point, on the road between the Channel and the Bay. Keep wide \
+of them when they run."""
+
+[[pages]]
+heading = "Of fog"
+text = """In spring and in the early summer, when the air is soft and the wind sleeps, the fog comes off \
+the sea and lies upon it like wool. A man cannot see his own bowsprit, and the gulls cry out of nothing."""
+gloss = """Fog comes in light winds, most often in spring in the Channel and the Baltic. It is thickest in \
+the small hours and the morning and burns off in the afternoon, and a rising wind lifts it. In thick fog \
+your navigator cannot read the wind ahead, and other ships are hidden until they are close."""
+
+[[pages]]
+heading = "Of going on in fog"
+text = """In a fog, go slowly and keep the lead going. Know where the land lies before the fog comes down, \
+and steer by the compass and the reckoning, not by hope."""
+gloss = """Your chart does not lie, but the fog hides the coast and the ships near you. Take a mark before \
+it closes, sail under easy canvas near the shore, and wait for the afternoon or a breeze if you can. A \
+strike on the rocks is as hard in fog as in clear air."""
+
+[[pages]]
+heading = "Of this book"
+text = """I have written what my father told me and what I have seen. God keep you on the water, my son."""
+gloss = """With this rutter aboard, the races are marked on your chart with a dotted ring, so you know \
+where they lie even when you are not reading the water. Reading it needs no master; anyone aboard can use it."""

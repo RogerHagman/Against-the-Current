@@ -24,7 +24,7 @@ from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image, percent
 from officers import JOBS, SKILL_INFO
 import contracts
 import goods_art
-from sailing import AWNING, BOOK, GOSSIP_PRICE, MORALE, PORT_TIME, INDUSTRY_RULES, STORES
+from sailing import AWNING, BOOK, RUTTER, GOSSIP_PRICE, MORALE, PORT_TIME, INDUSTRY_RULES, STORES
 from rations_ui import easing
 from trades import TRADES
 from seas import NATION_OF
@@ -598,19 +598,31 @@ class PortScreen:
         return rows
 
     def charthouse_rows(self, voyage, ventures):
-        """The Books: for now the one book there is, Aristotle's Meteorologica, sold at one chart house a year."""
+        """The Books: Aristotle's Meteorologica, sold at one chart house a year, and the pilot's rutter, sold at
+        the chart houses of the north and Iberia."""
         italic = self.fonts["italic"]
         if voyage.book:
             reader = voyage.forecaster()
             yours = "Read" if reader else "Aboard"
-            return [Row("ledger", "Meteorologica", [(262, "Aristotle on the weather", italic, INK_SOFT)],
+            rows = [Row("ledger", "Meteorologica", [(262, "Aristotle on the weather", italic, INK_SOFT)],
                         (Button("Yours", False, False), None), "", yours)]
-        if voyage.book_port() == voyage.docked.name:
+        elif voyage.book_port() == voyage.docked.name:
             price = BOOK["price"]
-            return [Row("ledger", "Meteorologica", [(262, "Aristotle on the weather", italic, INK_SOFT)],
+            rows = [Row("ledger", "Meteorologica", [(262, "Aristotle on the weather", italic, INK_SOFT)],
                         (Button(f"{price:,}", voyage.hold.coins >= price), None), "", "")]
-        return [Row("ledger", "Meteorologica", [(262, "no copy on these shelves this year", italic, INK_SOFT)],
-                    (None, None), "", "")]
+        else:
+            rows = [Row("ledger", "Meteorologica", [(262, "no copy on these shelves this year", italic, INK_SOFT)],
+                        (None, None), "", "")]
+        if voyage.rutter:
+            rows.append(Row("ledger", "Pilot's rutter", [(262, "the races and fogs of the Narrow Seas", italic,
+                                                           INK_SOFT)], (Button("Yours", False, False), None), "",
+                            "Aboard"))
+        elif voyage.sells_rutter(voyage.docked.name):
+            price = RUTTER["book"]["price"]
+            rows.append(Row("ledger", "Pilot's rutter", [(262, "the races and fogs of the Narrow Seas", italic,
+                                                           INK_SOFT)],
+                            (Button(f"{price:,}", voyage.hold.coins >= price), None), "", ""))
+        return rows
 
     def headers(self):
         return {"market:wares": ((70, "Ware"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"),
@@ -899,6 +911,9 @@ class PortScreen:
                     else f"{left} days left")
             return (f"{job.terms(True)} {when}; pays {job.pay(voyage.day):,} more "
                     f"if done today. Given up, it costs you {job.advance + job.forfeit:,}.")
+        if key == "charthouse" and focus == 1:
+            return (f"{RUTTER['title']}, {RUTTER['glossator']}: the tides, the races of Alderney, Portland and the "
+                    f"Raz, and the spring fogs. Aboard, it marks the races on your chart.")
         if key == "charthouse":
             reader = voyage.forecaster()
             if reader:
@@ -1037,6 +1052,8 @@ class PortScreen:
         elif key == "charthouse":
             if index == 0 and not which:
                 voyage.buy_book()
+            elif index == 1 and not which:
+                voyage.buy_rutter()
         elif key == "guildhall":
             jobs = self.guildhall_jobs(voyage)
             if index < len(jobs):

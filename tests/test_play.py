@@ -99,7 +99,7 @@ class Play(unittest.TestCase):
         self.assertIn("Sold 5 units of salt", text)
         self.assertIs(voyage.vessel, SUNBUQ)
         self.assertEqual(voyage.crew, 4)
-        self.assertIn("A sailor from", text)
+        self.assertIn("A merchant from", text)
         self.assertAlmostEqual(voyage.account.deposit, 1000, delta=20)  # a dawn's interest, if business ran past one
         self.assertEqual(sum(voyage.account.shares.values()), 1)
         self.assertIsNone(voyage.docked)

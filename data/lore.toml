@@ -1,0 +1,109 @@
+# What the inn's people tell you over a round (Voyage.gossip): the merchant talks prices (by code, from the
+# markets); a sailor tells you about the sea round here (`sailors`); and now and then (`seadog_chance` of
+# rounds) an old seadog at the corner table tells one of his tales (`tales`), the best and most useful talk in
+# the house, shown on a card with his portrait (assets/people/seadog.png).
+#
+# A sailor's line or a tale with `seas` is told only in those seas; without, anywhere. A tale is told once per
+# voyage; when a sea's tales are all told, the seadog only nods into his ale.
+
+seadog_chance = 0.10
+
+[[sailors]]
+seas = ["narrow_seas"]
+words = "A sailor off a Guernsey boat says the Alderney Race ran white as milk at the last springs."
+
+[[sailors]]
+seas = ["narrow_seas"]
+words = "A sailor says the Channel fogs come in spring, when the wind falls light, and the mornings are the worst."
+
+[[sailors]]
+seas = ["narrow_seas", "biscay"]
+words = "A Breton sailor says no one crosses the Raz de Sein against the tide, not twice."
+
+[[sailors]]
+seas = ["baltic"]
+words = "A sailor says the Sound's current runs out of the Baltic most days, and you feel it off Elsinore."
+
+[[sailors]]
+seas = ["baltic"]
+words = "A sailor says the spring fogs off Gotland lie so thick you hear Visby's bells before you see her walls."
+
+[[sailors]]
+seas = ["biscay", "iberia"]
+words = "A sailor says the Bay's swell comes in long and slow before a blow, a day before the wind."
+
+[[sailors]]
+seas = ["iberia"]
+words = "A sailor says the northerly blows down the Portuguese coast all summer: easy going south, hard coming back."
+
+[[sailors]]
+seas = ["red_sea"]
+words = "A sailor says the Red Sea's reefs lie just under the water: read it, or you'll find them with your keel."
+
+[[sailors]]
+words = "A sailor says a wise master anchors when the wind dies and the fog comes down, and waits for the sun."
+
+[[tales]]
+seas = ["narrow_seas"]
+title = "The Alderney Race"
+words = """I crossed the Alderney Race in a cog with a cargo of wine, and the master would not wait for the \
+slack. The tide had us like a dog has a rat. She spun round twice, and we were three leagues up past the \
+Hague before we had her head again, and half the casks stove in. Cross at slack water, captain, an hour \
+either side of the turn, or go round outside Alderney. At the neaps, the old race only grumbles."""
+
+[[tales]]
+seas = ["narrow_seas"]
+title = "The fog off the Wight"
+words = """We were caught in a fog off the Wight one May morning, thick as porridge. Our master kept her going \
+under full sail, and we ran a fisherman down. We never saw him until he was under our bow. In fog, \
+shorten sail and anchor if you can. It burns off by the afternoon, and the land is still where you \
+left it."""
+
+[[tales]]
+seas = ["narrow_seas", "biscay"]
+title = "The Raz de Sein"
+words = """There's a saying in Brittany: no one passes the Raz without fear or sorrow. I've seen it at \
+springs with the wind against the tide, and it's no sea for a Christian. But at the neaps, at slack \
+water, the Raz is a duck pond. The trick is knowing when. Find a pilot's rutter, captain: the Breton \
+ones mark every race from Ushant to the Wight."""
+
+[[tales]]
+title = "The wreck that waited"
+words = """Once I was in a ship that took on a rescue. Our master sailed right past the wreck, waving, as \
+if they could swim to us. You have to anchor by them and put the boats over. It takes hours to bring \
+them all off, and you can't do it in a gale. Wait it out at anchor; they've waited longer."""
+
+[[tales]]
+seas = ["narrow_seas", "baltic"]
+title = "The winter of the east wind"
+words = """I remember a winter when the wind sat in the east for a month, and the cold was so bitter the \
+ships stayed in harbour from Lübeck to Danzig. Grain and furs went dear from Riga to Brugge. A man with a hold of rye and the stomach to \
+sail made his fortune that winter. Watch the autumn, captain: when the geese go early and the rowan \
+hangs heavy, buy grain."""
+
+[[tales]]
+seas = ["baltic"]
+title = "Bells in the fog"
+words = """Off Gotland in the spring, the fog comes down so fast you can watch it eat the sea. One year we \
+lay at anchor for a whole day, listening to the bells of Visby, and when it lifted we were half a \
+league from the rocks. A ship that keeps her anchor down in the fog keeps her bottom whole."""
+
+[[tales]]
+seas = ["biscay", "iberia"]
+title = "The Bay in winter"
+words = """Never cross the Bay of Biscay in winter if you can help it. Three times the storms of the summer, \
+and nowhere to run. In the years when the north is bitter and still, the storms all come down on the \
+Bay instead. That's when the Bordeaux men stay home and the wine goes dear in London."""
+
+[[tales]]
+seas = ["red_sea"]
+title = "The reefs of the Red Sea"
+words = """The Red Sea is a mouth full of coral teeth. I knew a nakhoda who sailed it forty years and never \
+touched a reef, because he read the water at every dawn: the colour tells you, green over sand, blue \
+over deep, and brown where the reef waits. Read the water, captain, and trust your eyes."""
+
+[[tales]]
+title = "The book of the winds"
+words = """There's an old book, Aristotle's, on the winds and the weather. One chart house a year has a \
+copy, and they want a fortune for it. Only a master navigator can make head or tail of it, but one who \
+has can tell you the winter before it comes. A captain who knows the winter knows the price of grain."""

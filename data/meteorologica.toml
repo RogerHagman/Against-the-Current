@@ -43,6 +43,14 @@ and in a storm the blizzard, when you can barely see your own bow. It is a sign 
 danger in itself."""
 
 [[pages]]
+heading = "Of mists"
+text = """Mist is the remnant of a cloud that did not become rain. When the vapour rises in still air and the \
+cold of the water meets it, it hangs above the sea and does not fall, and the sun of the day disperses it."""
+gloss = """Fog forms in light airs, most often in spring and early summer in the Channel and the Baltic. It is \
+thickest at dawn and burns off by the afternoon, and a rising wind lifts it. Thick fog hides the coast and \
+other ships, and no navigator can read the wind ahead through it."""
+
+[[pages]]
 heading = "Of the turning of the years"
 figure = "years"
 text = """The winters are not all alike. In some the west winds prevail and the air is wet and mild; in \

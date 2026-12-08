@@ -4,6 +4,23 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.39.0 — 2026-12-08: Fog, tidal races, the pilot's rutter and the seadog's tales
+
+### Playing
+
+- **Fog:** in light airs a bank of fog may lie over the sea, most often in spring and early summer in the Channel and the Baltic, rarer in Biscay and off Iberia, never in the Red Sea. A bank lies over one of the weather's zones, so it stands still and you can sail out of it; it is thickest at dawn, burns off by the afternoon, and lifts as the wind rises toward a fresh breeze. The sky is named Mist or Fog, with a fog icon. The chart (and the close view) closes in round your ship: clear water as far as you can see, from about nine tiles in a thin mist to under two in thick fog, then a pale wall, drawn steady. Other ships are hidden beyond what you can see, and in thick fog your navigator cannot read the wind ahead.
+- **Tidal races:** the Alderney Race, the Portland Race and the Raz de Sein. The tide turns every 6.2 hours and swells from neaps to springs every 14.8 days; a race runs only around the strongest stream near springs, about one hour in eight. Caught in a running race, a ship is swept along the stream's way (the Alderney Race at up to nearly two tiles an hour, faster than many ships sail), spun round, and from a wind of a fresh breeze her hull is strained in the overfalls. The notice and the News say when she is seized and when she is through. Read the water (C) within nine tiles and you see a race churning ahead, or a few ripples where it is brewing; you always see it at its edge.
+- **The pilot's rutter:** a Breton pilot's book of the Narrow Seas, 250 coins at the chart houses of the north and Iberia (not the warrāq). Aboard, it marks every race on the chart with a dotted ring, and reads in the ledger's Books page: seven pages on the tides, the races, Alderney, Portland and the Raz, fog and going on in fog, with drawings of the stream through a month and the hours a race runs. With two books aboard, chips (or the keys 1 and 2) choose the book.
+- **The Meteorologica's ninth page:** Of mists, on when and where fog forms.
+- **Talk at the inn:** a round now brings a merchant's word on prices elsewhere (what "a sailor from" used to say), a sailor's word on the sea round here, and one round in ten an old seadog from the corner table. His tale, true and useful (crossing the Alderney Race at slack water, anchoring in fog, how a rescue is done, a winter of east wind and the price of grain, the Bay in winter, the Red Sea's reefs, the book of the winds), shows on a card with his portrait over the screen; a click, Enter, Space or Esc puts it away. Each tale is told once a voyage, and goes in the News.
+
+### Under the hood
+
+- **`waters.py`**: `fog_at` (each watch of `[fog] hours` may bring a sea fog weather, then each zone a bank, all from chances seeded by the sea, zone and watch, so nothing is saved and the voyage's chances are not drawn on), `daily`, `sight`, `named`; `stream`, `running`, `brewing`, `push` and `PLACES` (`Race`). `[fog]` and `[races]` in `data/weather.toml`. `weather.Sky.fog`; `Voyage.fog`, `sight`, `races`, `race_signs`, `in_the_race` (in the motion, with `race` and `race_harm`, not saved); `predicted_wind` is blind in thick fog. `sky.WeatherLayer.veil` draws the fog round the ship, given her place and a tile's size in the scene. `ui.draw_race`; the `fog` icon.
+- **The rutter:** `data/rutter.toml` (its pages and `[book]` price and styles); `Voyage.rutter` (saved), `sells_rutter`, `buy_rutter`; the chart house's second row. `ledger_ui.VOLUMES`, `LedgerPanel.volumes` and `volume`; figures `tides` and `race`.
+- **The inn:** `data/lore.toml` (`sailors`, `tales`, `seadog_chance`); `Voyage.sea_talk`, `tales` (saved), `seadog` (the card's tale, not saved); `seadog_card.SeadogCard`, with a drawn stand-in for `assets/people/seadog.png`.
+- **Tests:** `tests/test_waters.py`: fog forming in light airs and never in the Red Sea, a bank staying put and burning off, the sky named and the navigator blinded, the veil clear at the ship; the tide's turns and springs, races on open water, a race seizing, spinning and straining her and letting her go, slack water, reading the water and the rutter's marks; the rutter sold where it should be, bought and saved, and the ledger's two books; the merchant and the sailor, the seadog's tales each told once, and his card. The inn's tests follow the merchant's new name. 592 tests.
+
 ## 0.38.0 — 2026-12-08: The seasons, snow, the North Atlantic Oscillation and the chart house
 
 ### Playing

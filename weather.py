@@ -80,6 +80,7 @@ class Sky:
     dust: bool = False  # a warm sea's gale blows dust, not rain
     snow: bool = False  # freezing air: what falls is snow
     lightning: bool = False
+    fog: float = 0.0  # how thick the fog lies, 0 clear to 1 (waters.fog_at)
 
 
 def sky(strength, warm, hour, freezing=False):
