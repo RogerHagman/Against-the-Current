@@ -205,7 +205,7 @@ def draw(screen, canvas, voyage, ventures, cursor):
     band = pygame.Rect(table.x, table.y, table.width, HEADER)
     pygame.draw.rect(canvas, BAND, band, border_top_left_radius=4, border_top_right_radius=4)
     if rates:
-        columns = ((20, "Ware", "midleft"), (210, "Category", "midleft"), (470, "Market rate", "midright"),
+        columns = ((20, "Ware", "midleft"), (250, "Category", "midleft"), (470, "Market rate", "midright"),
                    (552, "Buy", "midright"), (622, "Sell", "midright"))
     elif screen.section == "provisions":
         columns = ((90, "Provision", "midleft"), (270, "Demand", "midleft"), (470, "Buy", "midright"),
@@ -232,14 +232,10 @@ def draw(screen, canvas, voyage, ventures, cursor):
         buy, sell = row.buttons
         if rates:
             book = voyage.reading(voyage.docked.name, product, listing)
-            name_font = fonts["bold"] if fonts["bold"].size(row.name)[0] < 180 else fonts["small"]
+            name_font = fonts["bold"] if fonts["bold"].size(row.name)[0] < 225 else fonts["body"]
             text(canvas, name_font, row.name, (rect.x + 20, rect.centery), INK, "midleft")
-            stranger = product not in sold  # known from elsewhere; not traded here
-            text(canvas, fonts["body"], TRADES.get(product.category, ""),
-                 (rect.x + 210, rect.centery - (11 if stranger else 0)), INK, "midleft")
-            if stranger:
-                text(canvas, fonts["italic"], "not traded here", (rect.x + 210, rect.centery + 15), INK_FAINT,
-                     "midleft")
+            text(canvas, fonts["body"], TRADES.get(product.category, ""), (rect.x + 250, rect.centery), INK,
+                 "midleft")
             rate = str(listing.rate(product)) if book else "—"
             text(canvas, fonts["bold"], rate, (rect.x + 470, rect.centery), INK if book else INK_FAINT, "midright")
             text(canvas, fonts["bold"], buy.label, (rect.x + 552, rect.centery), INK, "midright")
@@ -248,8 +244,10 @@ def draw(screen, canvas, voyage, ventures, cursor):
         picture = goods_art.picture(row.icon, 70) or screen.desk.icons.get(row.icon)
         if picture:
             canvas.blit(picture, picture.get_rect(center=(rect.x + 48, rect.centery)))
-        name_font = fonts["bold"] if fonts["bold"].size(row.name)[0] < 170 else fonts["small"]
-        text(canvas, name_font, row.name, (rect.x + 90, rect.centery), INK, "midleft")
+        lines = [row.name] if fonts["bold"].size(row.name)[0] < 175 else wrap(fonts["bold"], row.name, 175)[:2]
+        for n, line in enumerate(lines):  # a long name in two lines
+            text(canvas, fonts["bold"], line, (rect.x + 90, rect.centery + (n * 2 - len(lines) + 1) * 16), INK,
+                 "midleft")
         word, colour = demand(row)
         text(canvas, fonts["body"], word, (rect.x + 270, rect.centery), colour, "midleft")
         if screen.section == "provisions":
@@ -378,9 +376,21 @@ def draw_ledger(screen, canvas, voyage, detail, product, listing, row):
     picture = goods_art.picture(row.icon, 140)
     if picture:
         canvas.blit(picture, (detail.x + 26, detail.y + 60))
-    text(canvas, fonts["market_title"], product.name, (detail.x + 186, detail.y + 66), INK)
+    room = detail.right - 30 - (detail.x + 186)
+    lines = [product.name] if fonts["market_title"].size(product.name)[0] <= room else wrap(fonts["title"], product.name, room)[:2]
+    if len(lines) == 1:
+        title = fonts["market_title"] if fonts["market_title"].size(product.name)[0] <= room else fonts["title"]
+        text(canvas, title, product.name, (detail.x + 186, detail.y + 66), INK)
+        below = detail.y + 140
+    else:  # a long name in two lines of the smaller title
+        for n, line in enumerate(lines):
+            text(canvas, fonts["title"], line, (detail.x + 186, detail.y + 44 + n * 46), INK)
+        below = detail.y + 150
     about = TRADES.get(product.category, "") + (f" · {port}'s own" if is_own(screen, voyage, row) else "")
-    text(canvas, fonts["italic"], about, (detail.x + 190, detail.y + 146), INK_SOFT)
+    text(canvas, fonts["italic"], about, (detail.x + 190, below), INK_SOFT)
+    traded = product in voyage.on_offer(port)
+    text(canvas, fonts["small"], f"Traded in {port}" if traded else f"Not traded in {port}",
+         (detail.x + 190, below + 32), GREEN_INK if traded else RUBRIC)
     pygame.draw.line(canvas, INK_SOFT, (detail.x + 30, detail.y + 214), (detail.right - 30, detail.y + 214), 2)
     lines = [("Base price", book and str(book["base"])),
              ("Local supply", book and f"×{book['multiplier']:g}  ({book['rarity']})"),
@@ -404,7 +414,7 @@ def draw_ledger(screen, canvas, voyage, detail, product, listing, row):
     buy, sell = voyage.prices(port, product, listing)
     if product not in voyage.on_offer(port):  # known from elsewhere: only a rare buyer here
         text(canvas, fonts["title"], f"Sell {sell}", (box.centerx, box.y + 52), INK, "center")
-        text(canvas, fonts["italic"], "Not traded here: a buyer takes a few", (box.centerx, box.y + 100),
+        text(canvas, fonts["italic"], "A rare buyer here takes a few bales", (box.centerx, box.y + 100),
              INK_SOFT, "center")
         note = ("Bookkeeper's figures are available while hired." if book else
                 "Hire a bookkeeper at the inn to read these figures.")
