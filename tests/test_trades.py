@@ -27,8 +27,8 @@ class ComparePrices(unittest.TestCase):
         short = listing.price_for_stock(SALT, 60)  # half the demand on the shelf: dearer still
         self.assertGreater(short, 100 * RARITY["scarce"] * 1.2)
 
-    def test_rarities_climb_from_plentiful_to_exotic(self):
-        self.assertEqual(list(RARITY), ["plentiful", "common", "scarce", "rare", "exotic"])
+    def test_rarities_climb_from_plentiful_to_unique(self):
+        self.assertEqual(list(RARITY), ["plentiful", "common", "scarce", "rare", "exotic", "precious", "unique"])
         self.assertEqual(list(RARITY.values()), sorted(RARITY.values()))
         self.assertEqual(RARITY["common"], 1.0)
 
@@ -53,7 +53,9 @@ class Rarity(unittest.TestCase):
                 if good.provision or port in WHERE_SOLD[good.key]:
                     continue
                 nearby = any(name in WHERE_SOLD[good.key] for name in sea_ports(port))
-                self.assertEqual(rarity(good, port, listed=False), "rare" if nearby else "exotic", (good.key, port))
+                expected = ("unique" if good.tier == "unique" else "rare" if nearby else
+                            "precious" if good.tier == "precious" else "exotic")
+                self.assertEqual(rarity(good, port, listed=False), expected, (good.key, port))
 
     def test_every_rarity_the_data_names_is_known(self):
         for (key, port), said in TERMS.items():
@@ -255,3 +257,55 @@ class Saved(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PreciousAndUnique(unittest.TestCase):
+    def test_a_precious_luxury_is_dearer_than_an_exotic_and_a_unique_good_dearest(self):
+        from market import GOODS, rarity
+        self.assertEqual(rarity(GOODS["pearls"], "London", listed=False), "precious")
+        self.assertEqual(rarity(GOODS["herring"], "Jeddah", listed=False), "exotic")
+        self.assertEqual(rarity(GOODS["ambergris"], "Jeddah", listed=False), "unique")
+        self.assertEqual(rarity(GOODS["ambergris"], "Bordeaux", listed=False), "unique")  # even in its own sea
+        self.assertEqual(rarity(GOODS["ambergris"], "Bayonne"), "scarce")  # at home
+        self.assertGreater(RARITY["unique"], RARITY["precious"])
+        self.assertGreater(RARITY["precious"], RARITY["exotic"])
+
+    def test_each_unique_good_is_made_in_one_port_only(self):
+        from market import GOODS, SPECIALS, WHERE_SOLD
+        uniques = [good for good in GOODS.values() if good.tier == "unique"]
+        self.assertEqual(len(uniques), 5)
+        for good in uniques:
+            self.assertEqual(len(WHERE_SOLD[good.key]), 1, good.key)
+            port = next(iter(WHERE_SOLD[good.key]))
+            self.assertIs(SPECIALS[port][0], good)
+
+    def test_a_unique_good_is_on_offer_only_while_its_circumstances_hold(self):
+        from market import GOODS
+        from tests.test_economy import docked
+        voyage = docked("Bayonne")
+        ambergris = GOODS["ambergris"]
+        with mock.patch.object(type(voyage), "industries", lambda self, port: {"fishery"}):
+            voyage.day = 290  # the height of winter (the voyage starts on 1 April)
+            self.assertIn(ambergris, voyage.on_offer("Bayonne"))
+            voyage.offer_special("Bayonne")
+            voyage.day = 106  # summer: the whalers are home, and a flourishing town changes nothing
+            voyage.prosperity["Bayonne"] = 1000
+            self.assertNotIn(ambergris, voyage.on_offer("Bayonne"))
+            self.assertEqual(voyage.unmet("Bayonne")[0][0], "season")
+            voyage.offer_special("Bayonne")
+            self.assertNotIn("Bayonne", voyage.opened)
+
+
+class WarGoods(unittest.TestCase):
+    def test_five_war_goods_make_fifty_wares(self):
+        from market import WARES
+        self.assertEqual(len([good for good in WARES if good.category == "arms"]), 5)
+        self.assertEqual(len(WARES), 50)
+
+    def test_a_war_lifts_the_arms_trade(self):
+        import tomllib
+        from pathlib import Path
+        rules = tomllib.loads((Path(__file__).resolve().parent.parent / "data" / "economy.toml").read_text())["wars"]
+        self.assertGreater(rules["trades"]["arms"], 0)
+        self.assertGreater(rules["rest"]["arms"], 0)
+        self.assertIn("arms", trades.TRADES)

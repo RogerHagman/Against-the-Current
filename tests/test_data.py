@@ -23,7 +23,7 @@ class Goods(unittest.TestCase):
         for key, good in GOODS.items():
             self.assertIn(good.kind, ("provision", "ware"), key)
             self.assertGreater(good.base_price, 0, key)
-            painted = (goods_art.ART / f"{key}.png").is_file()  # a painting stands in for a drawn icon
+            painted = any((goods_art.ART / f"{name}.png").is_file() for name in (key, good.icon))  # a painting will do
             self.assertTrue(good.icon in ICON_ROWS or painted, f"{key}: no icon called {good.icon!r} in ui.py")
             for industry in good.requires:
                 self.assertIn(industry, town.INDUSTRY, f"{key} requires an unknown industry, {industry!r}")
@@ -130,12 +130,14 @@ class RegionalGoods(unittest.TestCase):
         for good in WARES:
             ratios = [stock / demand for stock, demand in WHERE_SOLD[good.key].values()]
             self.assertTrue(ratios, good.key)
+            if good.tier == "unique":  # made in one port, wanted as a rarity everywhere else
+                continue
             self.assertGreater(max(ratios), 1, f"nowhere has a surplus of {good.key}")
             self.assertLess(min(ratios), 1, f"nowhere wants {good.key}")
 
     def test_goods_have_categories(self):
         for good in GOODS.values():
-            self.assertIn(good.category, ("provisions", "foodstuffs", "textiles", "raw materials", "luxuries"),
+            self.assertIn(good.category, ("provisions", "foodstuffs", "textiles", "raw materials", "luxuries", "arms"),
                           good.key)
 
     def test_best_ware_only_weighs_wares_both_markets_trade(self):
@@ -273,7 +275,7 @@ class RareWares(unittest.TestCase):
         voyage.hold.wares[silk] = 40
         coins = voyage.hold.coins
         first = voyage.buyer("Jeddah", silk).prices(silk)[1]
-        self.assertIn(voyage.buyer("Jeddah", silk).rarity, ("rare", "exotic"))
+        self.assertIn(voyage.buyer("Jeddah", silk).rarity, ("rare", "exotic", "precious"))
         self.assertGreater(first, silk.base_price * silk.abroad * ECONOMY["market"]["sell_markdown"])
         voyage.trade(silk, False)
         paid = with_customs((0, first), voyage.customs("Jeddah"))[1]  # less the customs

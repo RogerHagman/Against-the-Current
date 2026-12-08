@@ -116,7 +116,9 @@ rare_demand = 3
 # for a good; otherwise it is worked out from where the good is listed (see goods.toml, rarity).
 
 [rarity]
-levels = [["plentiful", 0.85], ["common", 1.0], ["scarce", 1.15], ["rare", 1.2], ["exotic", 1.4]]
+levels = [["plentiful", 0.85], ["common", 1.0], ["scarce", 1.15], ["rare", 1.2], ["exotic", 1.4], ["precious", 1.8], ["unique", 2.5]]
+# precious: a luxury goods.toml marks tier = "precious", where no port of the sea lists it (instead of exotic).
+# unique: a good goods.toml marks tier = "unique", made in one port of the world, anywhere but there.
 plentiful_at = 1.3    # a market stocking this share of its demand or more makes the good: plentiful
 scarce_below = 0.34   # a good listed in fewer than this share of its sea's ports is scarce where listed
 
@@ -135,7 +137,7 @@ scarce_below = 0.34   # a good listed in fewer than this share of its sea's port
 # Without a merchant's skill in a trade you see only a market's mood; see [skills].
 
 [trades]
-names = { provisions = "Provisions", foodstuffs = "Foodstuffs", textiles = "Textiles", "raw materials" = "Raw materials", luxuries = "Luxuries" }
+names = { provisions = "Provisions", foodstuffs = "Foodstuffs", textiles = "Textiles", "raw materials" = "Raw materials", luxuries = "Luxuries", arms = "War goods" }
 spread = 0.5          # share of a trade's move its goods take
 pull = 0.25           # share of a good's move its trade takes
 settle = 0.05         # share of the gap back to rest each level closes a day
@@ -492,7 +494,7 @@ news = "The plague came to {port}: {dead} dead."
 chance = 0.0003
 people = [0.15, 0.4]
 prosperity = 3
-trades = { provisions = -0.1, foodstuffs = -0.1, textiles = -0.1, "raw materials" = -0.1, luxuries = -0.1 }  # fewer buyers
+trades = { provisions = -0.1, foodstuffs = -0.1, textiles = -0.1, "raw materials" = -0.1, luxuries = -0.1, arms = -0.1 }  # fewer buyers
 
 [[towns.disasters]]
 what = "famine"
@@ -731,6 +733,7 @@ foodstuffs = "the victuallers' guild"
 textiles = "the drapers' guild"
 "raw materials" = "the smiths' guild"
 luxuries = "the mercers' guild"
+arms = "the armourers' guild"
 islam = "the Karimi merchants"
 
 
@@ -773,8 +776,8 @@ chance = 0.0012           # the chance each day that two rivals at peace go to w
 days = [60, 150]          # how long a war lasts
 levy = 0.02
 cost = 0.8
-trades = { "raw materials" = 0.25, provisions = 0.2, luxuries = -0.15 }   # timber, iron and victuals for the fleets
-rest = { "raw materials" = 0.15, provisions = 0.1, luxuries = -0.1 }
+trades = { "raw materials" = 0.25, provisions = 0.2, luxuries = -0.15, arms = 0.4 }   # timber, iron, victuals and arms for the fleets
+rest = { "raw materials" = 0.15, provisions = 0.1, luxuries = -0.1, arms = 0.3 }
 crisis_chance = 0.0008    # the chance each day that a realm not already in one meets a crisis
 # The rivals: realms that fought each other in the game's centuries.
 rivals = [
@@ -815,8 +818,8 @@ what = "the great lords are in revolt"
 days = [30, 90]
 levy = 0.02
 outlay = [10, 30]
-trades = { "raw materials" = 0.15, provisions = 0.1 }
-rest = { "raw materials" = 0.1, provisions = 0.05 }
+trades = { "raw materials" = 0.15, provisions = 0.1, arms = 0.25 }
+rest = { "raw materials" = 0.1, provisions = 0.05, arms = 0.15 }
 
 # --- garrisons, and the realms' power (wars.py)
 # Every port has a garrison, kept by the realm that holds it. A realm's power is a point for every per_point

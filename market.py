@@ -48,6 +48,7 @@ class Product:
     without: float = 0.0  # provisions: health lost per game hour with none
     abroad: float = 1.0  # what a port that doesn't list it makes of it, as a share of its price there
     by_faith: tuple = ()  # (faith, share of the price its ports pay) pairs
+    tier: str = ""  # "precious" for the rarest luxuries, "unique" for a good only one port makes; else ""
 
     def worth_in(self, faith):
         """What ports of this faith pay for it, as a share of the price: 0 when they won't buy it at all."""
@@ -58,8 +59,8 @@ class Product:
         return self.kind == "provision"
 
 
-SPECIAL_CONDITIONS = ("sold", "prosperity", "industry")
-MOST_WARES = 9  # wares a market can list, its special good among them; food and water come besides
+SPECIAL_CONDITIONS = ("sold", "prosperity", "industry", "season", "level")
+MOST_WARES = 10  # wares a market can list, its special good among them; food and water come besides
 
 
 def read_goods():
@@ -71,7 +72,9 @@ def read_goods():
                              good.get("called", good["name"].lower()),
                              good.get("icon", key), tuple(good.get("requires", ())), float(good.get("lasts", 0)),
                              float(good.get("without", 0)), float(good.get("abroad", 1.0)),
-                             tuple(good.get("by_faith", {}).items()))
+                             tuple(good.get("by_faith", {}).items()), good.get("tier", ""))
+        if goods[key].tier not in ("", "precious", "unique"):
+            raise ValueError(f"data/goods.toml: {key}: unknown tier {goods[key].tier}")
         markets[key] = {}
         for port, place in good.get("markets", {}).items():
             markets[key][port] = (place["stock"], place["demand"])
@@ -117,7 +120,8 @@ def sea_ports(port):
 def rarity(product, port, listed=True):
     """How rare a good is in a port (a key of RARITY): goods.toml's word for it, or worked out from where it
     is sold. Where the port makes it, plentiful; where few ports of its sea list it, scarce; else common. A
-    port that doesn't list it buys it as rare, or exotic when no port of its sea lists it either."""
+    port that doesn't list it buys it as rare, or exotic when no port of its sea lists it either (precious, for
+    the rarest luxuries); a unique good, made in one port of the world, is unique everywhere else."""
     said = TERMS.get((product.key, port), {}).get("rarity")
     if said:
         return said
@@ -125,7 +129,11 @@ def rarity(product, port, listed=True):
     sea = sea_ports(port)
     listing = sum(name in where for name in sea)
     if not listed or port not in where:
-        return "rare" if listing else "exotic"
+        if product.tier == "unique":  # only one port in the world makes it
+            return "unique"
+        if listing:
+            return "rare"
+        return "precious" if product.tier == "precious" else "exotic"
     stock, demand = where[port]
     special = SPECIAL_KEYS.get(port, (None,))[0] == product.key
     if special or stock >= demand * RARITY_RULES["plentiful_at"]:

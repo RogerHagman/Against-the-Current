@@ -14,7 +14,7 @@ from ui import (BRASS, BRASS_DARK, BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_S
                 PARCHMENT_SHADE, RUBRIC, text, wrap)
 
 TABLE_WIDTH = 640
-PITCH = 80  # from one row of the table to the next: nine wares fit
+PITCH = 72  # from one row of the table to the next: ten wares fit
 HEADER = 50  # the table's heading band
 RATES_PITCH = 56  # Market Rates' rows: no pictures, so closer
 PAGE = 12  # Market Rates' rows a page; the pager beside the category chip turns them
@@ -67,6 +67,16 @@ WORDS = {
     "amber": "Amber from the Baltic shore. Every rosary bead in Christendom started on that beach.",
     "indigo": "Indigo from the Indies. A bluer blue than any woad, and the dyers know it.",
     "pearls": "Pearls from the divers of the islands, matched by the string. A lady's ransom in a purse.",
+    "tapestry": "Woven at Arras, with gold in the thread. There is not another like it this side of Paris.",
+    "insect_amber": "Look close: a fly, caught in the resin before the Flood. The storms brought it in last week.",
+    "ambergris": "From the belly of the great whale. Smell it: the perfumers of Paris would sell their mothers for it.",
+    "cordovan": "Cordovan, tanned the old Moorish way. Kings walk in it, and no one else can make it.",
+    "balm_of_mecca": "Balm from the gardens of the Hejaz. A few phials a year, and the Sultan takes most of them.",
+    "bowstaves": "Yew from the mountains, split and seasoned. An English bowyer will pay well for every stave.",
+    "armour": "Mail and plate from the shops of Rouen. Wars come and go, and armour always sells.",
+    "blades": "Basque steel, the best edge you will find. Test it on your thumb, carefully.",
+    "crossbows": "Crossbows with their windlasses, and bolts by the chest. A castle wall is only as good as these.",
+    "naphtha": "Black naphtha, the sultan's fire. Keep it far from the lantern, captain.",
     "myrrh": "Myrrh, the bitter sister of frankincense. Physicians and priests both ask for it.",
 }
 

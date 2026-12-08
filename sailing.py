@@ -2665,14 +2665,16 @@ class Voyage:
         """The listings a port's market shows you: all it trades, less a special good it hasn't shown you yet."""
         listings = self.markets[port]
         special = SPECIALS.get(port)
-        if special is None or port in self.opened or self.flourishing(port):
+        if special is None or not self.unmet(port):
             return listings
         return {product: listing for product, listing in listings.items() if product is not special[0]}
 
     def unmet(self, port):
         """What still keeps a port's special good off the market, as (condition, wanted, have) triples."""
-        if port not in SPECIALS or port in self.opened or self.flourishing(port):
+        if port not in SPECIALS:
             return []
+        if SPECIALS[port][0].tier != "unique" and (port in self.opened or self.flourishing(port)):
+            return []  # a special good, once shown, stays; a unique one only while its circumstances hold
         missing = []
         for condition, wanted in SPECIALS[port][1].items():
             if condition == "sold" and self.sold.get(port, 0) < wanted:
@@ -2681,6 +2683,12 @@ class Voyage:
                 missing.append((condition, wanted, self.prosperity.get(port, 0)))
             elif condition == "industry" and wanted not in self.industries(port):
                 missing.append((condition, wanted, None))
+            elif condition == "level" and (fortunes.LEVEL_NAMES.index(self.level(port))
+                                           < fortunes.LEVEL_NAMES.index(wanted)):
+                missing.append((condition, wanted, self.level(port)))
+            elif condition == "season" and almanac.season(self.day) not in ([wanted] if isinstance(wanted, str)
+                                                                            else wanted):
+                missing.append((condition, wanted, almanac.season(self.day)))
         return missing
 
     def industries(self, port):
@@ -2869,7 +2877,13 @@ class Voyage:
 
     def offer_special(self, port):
         """Bring a port's special good to market once its conditions are met, and say so."""
-        if port not in SPECIALS or port in self.opened or self.unmet(port):
+        if port not in SPECIALS:
+            return
+        if self.unmet(port):
+            if SPECIALS[port][0].tier == "unique":
+                self.opened.discard(port)  # its season past: told again when it comes back
+            return
+        if port in self.opened:
             return
         self.opened.add(port)
         good = SPECIALS[port][0]

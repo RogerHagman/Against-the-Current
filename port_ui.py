@@ -181,6 +181,11 @@ def special_hint(voyage, port):
         return [f"Sell me {left} more bale{'s' * (left > 1)} and I'll show you where the {good} is kept."]
     if condition == "prosperity":
         return [f"When {port} is a richer town, there will be {good} to be had."]
+    if condition == "season":
+        seasons = [wanted] if isinstance(wanted, str) else list(wanted)
+        return [f"Come back in {' or '.join(seasons)}: that is when the {good} comes in."]
+    if condition == "level":
+        return [f"Only a {wanted} {port} makes {good}. These are lean days for it."]
     return [f"Were there a {INDUSTRY[wanted].name.lower()} here, I'd have {good} to sell you."]
 
 
