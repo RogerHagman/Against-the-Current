@@ -4,7 +4,7 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.39.0 — 2026-12-08: Fog, tidal races, the pilot's rutter and the seadog's tales
+## 0.39.0 — 2026-12-08: Fog, tidal races, the pilot's rutter and the inn's back room
 
 ### Playing
 
