@@ -1137,7 +1137,6 @@ Jeddah = { stock = 2, demand = 1, rarity = "scarce", special = { level = "thrivi
 # ---------------------------------------------------------------- war goods
 # Their trade, arms, rises when a realm goes to war or its lords revolt (economy.toml, [wars]).
 [bowstaves]
-icon = "timber"  # a stand-in until its own painting comes
 name = "Yew bowstaves"
 called = "bowstaves"
 kind = "ware"
@@ -1155,7 +1154,6 @@ Bristol = { stock = 3, demand = 10 }
 Southampton = { stock = 3, demand = 10 }
 
 [armour]
-icon = "iron"  # a stand-in until its own painting comes
 name = "Mail and plate"
 called = "armour"
 kind = "ware"
@@ -1172,7 +1170,6 @@ Copenhagen = { stock = 3, demand = 10 }
 Bordeaux = { stock = 3, demand = 10 }
 
 [blades]
-icon = "iron"  # a stand-in until its own painting comes
 name = "Swords and blades"
 called = "blades"
 kind = "ware"
@@ -1190,7 +1187,6 @@ Lisbon = { stock = 3, demand = 10 }
 Nantes = { stock = 3, demand = 10 }
 
 [crossbows]
-icon = "timber"  # a stand-in until its own painting comes
 name = "Crossbows and bolts"
 called = "crossbows"
 kind = "ware"
@@ -1207,7 +1203,6 @@ Nantes = { stock = 3, demand = 10 }
 Ceuta = { stock = 3, demand = 10 }
 
 [naphtha]
-icon = "oil"  # a stand-in until its own painting comes
 name = "Naphtha"
 called = "naphtha"
 kind = "ware"
