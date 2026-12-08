@@ -9,6 +9,8 @@ Within hail (sailing.HAIL_RANGE), Hail or Enter speaks her: her master tells wha
 fetches where she's bound, and her crew any word of the towns you haven't heard, filed in the ledger's News
 and shown on her card.
 """
+from pathlib import Path
+
 import pygame
 from pygame import Vector2
 
@@ -18,9 +20,19 @@ from ships import FULL_SAIL
 from ui import (BRASS_LIGHT, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE, PARCHMENT_SHADE, PIXEL, PORTRAIT_HEADING,
                 RUBRIC, draw_portrait, framed_panel, text, wrap)
 
+SHIPS = Path(__file__).resolve().parent / "assets" / "ships"  # Roger's painted portraits, by vessel key
+PAINTINGS = {}  # loaded once: vessel key -> Surface, or None where she has none
 SIZE = (1240, 760)
 PORTRAIT = (500, 360)  # the frame round her picture
 PICK = 46  # how near her drawn place, in screen pixels, a click picks a ship
+
+
+def painted(key):
+    """A vessel's painted portrait for the card (assets/ships/<key>.png), or None."""
+    if key not in PAINTINGS:
+        found = SHIPS / f"{key}.png"
+        PAINTINGS[key] = pygame.image.load(found).convert() if found.is_file() else None
+    return PAINTINGS[key]
 
 
 def picked(ships, places, point):
@@ -153,7 +165,13 @@ class ShipCard:
         # Her picture, under full sail with the wind on her quarter, flying her colours.
         box = pygame.Rect(left, panel.y + 186, *PORTRAIT)
         wind = Vector2(1, 0).rotate(PORTRAIT_HEADING + 100)
-        draw_portrait(canvas, fleet[ship.vessel.key], box, wind, FULL_SAIL, 0, ship.flag or None)
+        painting = painted(ship.vessel.key)
+        if painting is not None:  # her painted portrait, where there is one
+            canvas.blit(pygame.transform.smoothscale(painting, box.size) if painting.get_size() != box.size
+                        else painting, box)
+            pygame.draw.rect(canvas, INK, box, 3, border_radius=3)
+        else:
+            draw_portrait(canvas, fleet[ship.vessel.key], box, wind, FULL_SAIL, 0, ship.flag or None)
         text(canvas, fonts["italic"], course(ship), (left, box.bottom + 18), INK_SOFT)
 
         # Beside it, her particulars and her shares.
