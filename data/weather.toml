@@ -150,6 +150,9 @@ warmest = 15          # the hour of the day's warmest air
 wind_chill = 2.0      # °C colder for each wind unit past a moderate breeze (1.0)
 rain_chill = 2.0      # °C colder in a downpour
 gloom = 0.45          # how far a storm darkens the chart (a gale's squalls, about half that)
+snow_below = 1.0      # °C: in air this cold (before rain cools it) a cold sea's squalls and storms fall as snow,
+                      # and an overcast sky lets fall a light snow
+light_snow = 0.35     # how thick that light snow falls, against a blizzard's 1
 
 
 # ---------------------------------------------------------------- heat and cold

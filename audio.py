@@ -264,6 +264,8 @@ class Soundscape:
         if not voyage.sea.warm:
             levels["light_rain"] = smooth(GALE - 0.2, GALE, strength) * (1 - smooth(STORM - 0.25, STORM, strength))
         levels["heavy_rain"] = smooth(STORM - 0.25, STORM, strength)
+        if voyage.sky().snow:  # snow falls without a sound; the wind still howls
+            levels["light_rain"] = levels["heavy_rain"] = 0.0
         return levels
 
 

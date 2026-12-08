@@ -298,6 +298,8 @@ ICON_ROWS = {
     "cloud": ("....WWW....", "..WWwwwWW..", ".WwwwwwwwW.", "WwwwwwwwwwW", "WWWWWWWWWWW", ".nnnnnnnnn."),
     "rain": ("...nnnn....", ".nnNNNNnn..", "nNNNNNNNNn.", "NNNNNNNNNNN", ".NNNNNNNNN.", "..i..i..i..", ".i..i..i...",
              "i..i..i...."),
+    "snow": ("...nnnn....", ".nnNNNNnn..", "nNNNNNNNNn.", "NNNNNNNNNNN", ".NNNNNNNNN.", "..w...w..w.", "w...w...w..",
+             "..w...w...w"),
     "storm": ("...NNNN....", ".NNnnnnNN..", "NnnnnnnnnN.", "NNNNNNNNNNN", ".NNNEENNNN.", "...EE..i...", "..EEEE..i..",
               "....EE.....", "....E......"),
     "haze": ("..aaaaaa...", "AAAAAAAAA..", "...aaaaaaaa", ".AAAAAAAAA.", "aaaaaa.....", "..AAAAAAAAA"),

@@ -57,3 +57,39 @@ class Seasons(unittest.TestCase):
         voyage.new_day()
         self.assertIn("Winter comes", voyage.notice)
         self.assertEqual(voyage.news[0][1], "news")
+
+
+class Snow(unittest.TestCase):
+    def test_freezing_air_turns_squalls_and_storms_to_snow(self):
+        from weather import GALE, STORM, sky
+        self.assertEqual(sky(GALE, False, 12, freezing=True).name, "Snow squalls")
+        self.assertTrue(sky(STORM, False, 12, freezing=True).snow)
+        self.assertEqual(sky(STORM, False, 12, freezing=True).name, "Blizzard")
+        self.assertEqual(sky(1.65, False, 12, freezing=True).name, "Light snow")
+        self.assertFalse(sky(0.5, False, 12, freezing=True).snow)  # a clear sky lets nothing fall
+        self.assertFalse(sky(GALE, True, 12, freezing=True).snow)  # a warm sea never snows
+        self.assertFalse(sky(GALE, False, 12).snow)
+
+    def test_it_snows_in_a_baltic_winter_but_not_in_summer(self):
+        from pygame import Vector2
+        from tests.test_economy import docked
+        voyage = docked("Lübeck")
+        voyage.wind_mean = Vector2(1.65, 0)  # overcast
+        voyage.hours = 4.0  # the small hours
+        voyage.day = Seasons.winter(None)
+        self.assertTrue(voyage.sky().snow)
+        voyage.day = Seasons.summer(None)
+        self.assertFalse(voyage.sky().snow)
+
+    def test_the_chart_draws_the_snow(self):
+        import pygame
+        from pygame import Vector2
+        from sky import WeatherLayer
+        from tests.test_economy import docked
+        pygame.display.init()
+        voyage = docked("Lübeck")
+        voyage.wind_mean = voyage.wind = Vector2(1.65, 0)
+        voyage.hours, voyage.day = 4.0, Seasons.winter(None)
+        scene = pygame.Surface((600, 400))
+        WeatherLayer().draw(scene, voyage, 1.0)
+        self.assertTrue(any(scene.get_at((x, y))[0] > 30 for x in range(0, 600, 3) for y in range(0, 400, 3)))

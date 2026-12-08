@@ -70,13 +70,17 @@ class Sky:
     rain: float  # 0 dry to 1 a downpour
     gloom: float  # how far the light is darkened, 0 to SKY["gloom"]
     dust: bool = False  # a warm sea's gale blows dust, not rain
+    snow: bool = False  # freezing air: what falls is snow
     lightning: bool = False
 
 
-def sky(strength, warm, hour):
+def sky(strength, warm, hour, freezing=False):
     """The sky over a sea, warm or not, in a wind of this strength at this hour of the day. Its rain follows
-    the same rule as the rain the ship's audio plays: squalls in a cold sea's gale, a downpour in any storm."""
+    the same rule as the rain the ship's audio plays: squalls in a cold sea's gale, a downpour in any storm.
+    In freezing air it falls as snow, and an overcast sky lets fall a light snow too."""
     night = hour >= SKY["night"][0] or hour < SKY["night"][1]
+    if freezing and not warm:
+        return snowy(strength, night)
     downpour = ramp(STORM - 0.25, STORM, strength)
     squalls = 0.0 if warm else ramp(GALE - 0.2, GALE, strength) * (1 - downpour)
     gale = ramp(GALE - 0.2, GALE, strength)
@@ -89,6 +93,22 @@ def sky(strength, warm, hour):
         return Sky("Squalls of rain", "rain", squalls, gloom)
     if strength >= SKY["overcast"]:
         return Sky("Overcast", "cloud", 0.0, 0.0)
+    if strength >= SKY["cloudy"]:
+        return Sky("Fair, some cloud", "moon_cloud" if night else "sun_cloud", 0.0, 0.0)
+    return Sky("Clear" if night else "Fair", "moon" if night else "sun", 0.0, 0.0)
+
+
+def snowy(strength, night):
+    """The sky in freezing air: a blizzard in a storm, snow squalls in a gale, light snow under an overcast."""
+    downpour = ramp(STORM - 0.25, STORM, strength)
+    gale = ramp(GALE - 0.2, GALE, strength)
+    gloom = SKY["gloom"] * max(downpour, gale * 0.5)
+    if strength >= STORM - 0.25:
+        return Sky("Blizzard", "snow", max(0.6, downpour), gloom, snow=True)
+    if strength >= GALE - 0.2:
+        return Sky("Snow squalls", "snow", max(0.4, gale * (1 - downpour)), gloom, snow=True)
+    if strength >= SKY["overcast"]:
+        return Sky("Light snow", "snow", SKY["light_snow"], 0.0, snow=True)
     if strength >= SKY["cloudy"]:
         return Sky("Fair, some cloud", "moon_cloud" if night else "sun_cloud", 0.0, 0.0)
     return Sky("Clear" if night else "Fair", "moon" if night else "sun", 0.0, 0.0)

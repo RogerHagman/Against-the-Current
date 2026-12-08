@@ -98,6 +98,7 @@ SEASON_WORDS = {"winter": "Winter comes to {sea}: bitter cold, and gales far mor
                 "spring": "Spring comes to {sea}: the weather eases toward the sailing season.",
                 "summer": "Summer comes to {sea}: the warmest months, and the fewest gales.",
                 "autumn": "Autumn comes to {sea}: the gales return as the year turns."}
+SNOW_BELOW = weather.SKY["snow_below"]  # °C: in air this cold, what falls is snow
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
 RAFT_WINDAGE = 0.45  # how hard the wind shoves the raft bodily
 # A ship steers by the water flowing past her rudder: with little way on she barely answers the helm.
@@ -853,7 +854,9 @@ class Voyage:
 
     def sky(self):
         """The sky overhead now (weather.Sky): it follows the wind, without its gusts."""
-        return sky(self.wind_mean.length(), self.sea.warm, self.hours % HOURS_PER_DAY)
+        hour, strength = self.hours % HOURS_PER_DAY, self.wind_mean.length()
+        freezing = air(climate_for(self.sea.key, self.day), hour, strength) <= SNOW_BELOW
+        return sky(strength, self.sea.warm, hour, freezing)
 
     def air(self):
         """The air, in °C."""
