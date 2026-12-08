@@ -2353,14 +2353,35 @@ class Voyage:
         return [Vector2(job.spot) for job in self.jobs
                 if job.kind == "rescue" and not job.aboard and job.sea == self.sea.key]
 
-    def take_off_survivors(self):
-        """Within reach of a wreck you've taken the job for, her people come aboard."""
+    @staticmethod
+    def rescue_hours(job):
+        """How long the boats take to bring a wreck's people off: longer the more there are."""
+        return JOBS_RULES["rescue_hours"] + JOBS_RULES["rescue_hour_per_head"] * job.heads
+
+    def take_off_survivors(self, hours=0.0):
+        """By a wreck you've taken the job for, anchor and her people are brought off by the boats over some
+        hours; sailing past, you only see them waving. In a gale or worse no boat can go over."""
         for job in self.jobs:
-            if (job.kind == "rescue" and not job.aboard and job.sea == self.sea.key
-                    and self.position.distance_to(job.spot) <= JOBS_RULES["rescue_reach"]):
-                job.aboard = True
-                self.notice = (f"You take {job.heads} people off {job.who}. Land them at {job.destination} "
-                               f"within {max(0, job.days_left(self.day))} days.")
+            if (job.kind != "rescue" or job.aboard or job.sea != self.sea.key
+                    or self.position.distance_to(job.spot) > JOBS_RULES["rescue_reach"]):
+                continue
+            stage = "rough" if self.anchored and self.wind.length() >= GALE else "boats" if self.anchored else "anchor"
+            if stage == "boats":
+                job.worked += hours
+            left = self.rescue_hours(job) - job.worked
+            if stage == "boats" and left <= 0:
+                job.aboard, job.stage = True, ""
+                self.notice = (f"The boats bring the last of {job.who}'s {job.heads} people aboard. Land them at "
+                               f"{job.destination} within {max(0, job.days_left(self.day))} days.")
+                continue
+            if stage != job.stage:
+                job.stage = stage
+                self.notice = {
+                    "anchor": f"{job.who[:1].upper() + job.who[1:]} lies here, her people waving from the wreck. "
+                              f"Anchor (Space) to send the boats over.",
+                    "boats": f"The boats go over to {job.who}: some {max(1, round(left))} hours to bring all "
+                             f"{job.heads} off. Stay at anchor.",
+                    "rough": f"It blows too hard to put a boat over to {job.who}. Ride it out at anchor."}[stage]
 
     # --- each port's special good
     def on_offer(self, port):
@@ -2906,7 +2927,7 @@ class Voyage:
         self.hours += seconds
         self.study(seconds)
         if self.jobs and not self.docked:
-            self.take_off_survivors()
+            self.take_off_survivors(seconds)
         day = int(self.hours // HOURS_PER_DAY)
         while self.day < day:
             self.day += 1

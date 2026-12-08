@@ -284,8 +284,23 @@ class Rescues(unittest.TestCase):
         voyage.take_off_survivors()
         self.assertFalse(voyage.jobs[0].aboard)
         voyage.position = Vector2(job.spot) + (0.5, 0)
-        voyage.update(0.01, 0, False, False)
+        voyage.update(0.01, 0, False, False)  # sailing by: they only wave
+        self.assertFalse(voyage.jobs[0].aboard)
+        self.assertEqual(voyage.jobs[0].stage, "anchor")  # told to anchor
+        voyage.toggle_anchor()
+        voyage.wind = Vector2(0.5, 0)  # a moderate breeze: the boats can go
+        hours = voyage.rescue_hours(voyage.jobs[0])
+        voyage.take_off_survivors(hours / 2)
+        self.assertFalse(voyage.jobs[0].aboard)
+        self.assertIn("boats go over", voyage.notice)
+        voyage.wind = Vector2(3.0, 0)  # a storm: no boat can go over, and the work waits
+        voyage.take_off_survivors(hours)
+        self.assertFalse(voyage.jobs[0].aboard)
+        self.assertIn("too hard", voyage.notice)
+        voyage.wind = Vector2(0.5, 0)
+        voyage.take_off_survivors(hours / 2 + 0.01)
         self.assertTrue(voyage.jobs[0].aboard)
+        voyage.toggle_anchor()
         self.assertEqual(voyage.wrecks(), [])
         self.assertEqual(voyage.passengers, job.heads)
         coins = voyage.hold.coins
