@@ -137,7 +137,7 @@ scarce_below = 0.34   # a good listed in fewer than this share of its sea's port
 # Without a merchant's skill in a trade you see only a market's mood; see [skills].
 
 [trades]
-names = { provisions = "Provisions", foodstuffs = "Foodstuffs", textiles = "Textiles", "raw materials" = "Raw materials", luxuries = "Luxuries", arms = "War goods" }
+names = { provisions = "Provisions", foodstuffs = "Foodstuffs", textiles = "Textiles", "raw materials" = "Raw materials", luxuries = "Luxuries", arms = "Arms" }
 spread = 0.5          # share of a trade's move its goods take
 pull = 0.25           # share of a good's move its trade takes
 settle = 0.05         # share of the gap back to rest each level closes a day
