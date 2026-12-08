@@ -4,6 +4,18 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.38.0 — 2026-12-08: The seasons
+
+### Playing
+
+- **The year turns:** the voyage begins on Monday 1 April, and the title bar shows the weekday and the date ("Thu 16 Jan, 14:00") instead of the day's number. Each sea's weather follows the seasons, easing from one season's height to the next: winter, at its height in mid-January, is colder and far stormier (the Narrow Seas and the Baltic have about twice spring's gales and storms, Biscay three times the storms, and the Baltic is some 17 °C colder), so the cold bites the crew and eats into the food unless you stock drink against it; summer, at its height in mid-July, is warmer, with lighter winds and half the gales. The Red Sea's winter is mild and its summer a furnace. Iberia's northerly blows a little harder in summer.
+- **Word of the season:** the dawn a new season comes to your sea, the notice and the News say so.
+
+### Under the hood
+
+- **`almanac.py`**: the calendar (`of_year`, `date`, `season`) and each sea's seasonal numbers, eased between the seasons' heights (`blend`, `seasonal`). `[calendar]` in `data/weather.toml` sets the start (1 April), the months and the seasons' heights; `[seasons.<sea>]` each sea's `warmth`, `strength`, `gales` and `storms` by season. `weather.climate_for(key, day)` is a sea's climate on a day, and the zones, the wind and the air all use it. Ice and the Hanse's winter closed season are saved for later.
+- **Tests:** the calendar, winter colder and stormier than summer in the north, the weather easing between seasons, the voyage feeling the season, and the news of a new season. 560 tests.
+
 ## 0.37.0 — 2026-12-07: Winds by region, kinder breezes, way carried, time in port, and weekly wages
 
 ### Playing

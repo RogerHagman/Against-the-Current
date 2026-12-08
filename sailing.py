@@ -30,10 +30,11 @@ import fortunes
 import ledger
 import trades
 import wars
+import almanac
 from wars import garrisons as ordinary_garrisons
 from seas import NATION_OF, RED_SEA, SEAS, Sea, neighbour
 import weather
-from weather import (CLIMATES, STRONG, ZONES, Zone, blend, cohere, corners, neighbours, zone_centre, zone_of, GALE, HARBOUR, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
+from weather import (CLIMATES, climate_for, STRONG, ZONES, Zone, blend, cohere, corners, neighbours, zone_centre, zone_of, GALE, HARBOUR, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
                      WARMTH, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
                      windward)
 from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
@@ -93,6 +94,10 @@ HAIL_HOURS = 12.0  # and a master tells you nothing new more often than this
 TRADE_RULES = trades.RULES
 INDUSTRY_RULES = ECONOMY["industry"]
 GARRISON_RULES = ECONOMY["garrisons"]
+SEASON_WORDS = {"winter": "Winter comes to {sea}: bitter cold, and gales far more often. Stock drink against the cold.",
+                "spring": "Spring comes to {sea}: the weather eases toward the sailing season.",
+                "summer": "Summer comes to {sea}: the warmest months, and the fewest gales.",
+                "autumn": "Autumn comes to {sea}: the gales return as the year turns."}
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
 RAFT_WINDAGE = 0.45  # how hard the wind shoves the raft bodily
 # A ship steers by the water flowing past her rudder: with little way on she barely answers the helm.
@@ -379,7 +384,7 @@ class Voyage:
                                      for trade in trades.TRADES}
         self.meet(sea)
         if self.wind_goal is None:
-            self.wind_goal, self.wind_time = new_spell(self.random, CLIMATES[sea.key])
+            self.wind_goal, self.wind_time = new_spell(self.random, climate_for(sea.key, self.day))
             self.wind = Vector2(self.wind_goal)
         if self.wind_mean is None:
             self.wind_mean = Vector2(self.wind)
@@ -747,8 +752,8 @@ class Voyage:
         """The climate of the sea a point lies in: this sea's, or a neighbouring one of its world's."""
         for sea in (self.sea, *SEAS):
             if (sea is self.sea or (sea.world and sea.world == self.sea.world)) and sea.contains(lon, lat):
-                return CLIMATES[sea.key]
-        return CLIMATES[self.sea.key]
+                return climate_for(sea.key, self.day)
+        return climate_for(self.sea.key, self.day)
 
     def zone(self, key):
         """A zone's weather, drawn the first time she comes near it."""
@@ -852,7 +857,7 @@ class Voyage:
 
     def air(self):
         """The air, in °C."""
-        return air(CLIMATES[self.sea.key], self.hours % HOURS_PER_DAY, self.wind_mean.length(), self.sky().rain)
+        return air(climate_for(self.sea.key, self.day), self.hours % HOURS_PER_DAY, self.wind_mean.length(), self.sky().rain)
 
     def temperature(self):
         """The air, in whole °C, as the title bar shows it."""
@@ -1443,6 +1448,7 @@ class Voyage:
         # What befalls your ship is the dawn's notice. What befalls the towns waits, unheard, until someone tells
         # you: a sailor at the inn, a ship you hail, or your own eyes when you put in at the town.
         notices = []
+        self.turn_of_year(notices)
         here = set(self.sea.port_names.values())
         for port, news, _, disaster in fortunes.new_day(self.prosperity, self.population, self.day, self.random,
                                                         self.raised()):
@@ -1479,6 +1485,16 @@ class Voyage:
         ledger.record_day(self)
 
     # --- wars and crises (wars.py)
+    def turn_of_year(self, notices):
+        """The dawn's word of a new season in this sea: the day's notice, and filed in the News."""
+        if self.day <= 0:
+            return
+        now = almanac.season(self.day)
+        if now != almanac.season(self.day - 1):
+            words = SEASON_WORDS[now].format(sea=self.sea.name)
+            self.tell("news", words, show=False)
+            notices.append(words)
+
     def strife(self):
         """The dawn's wars and crises: those that end, and those that break out, with their news; then each
         crown's levy for them. A war or crisis touching your flag or this sea is the dawn's news at once;

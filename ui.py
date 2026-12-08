@@ -11,6 +11,8 @@ from random import Random
 import pygame
 from pygame import Vector2
 
+import almanac
+
 from market import SUPPLIES, WARES
 from nations import NATIONS, flag_image, percent
 from sailing import CALM_CURRENT_SPEED, MAX_FATIGUE, MAX_HEALTH, MAX_HULL, MORALE, current_at
@@ -1076,6 +1078,7 @@ class Desk:
         place = text(canvas, fonts["italic"], f"{voyage.temperature()}°C", (named.right, middle - 1),
                      HOT if heat else COLD if cold else LIGHT_TEXT, "midleft")
         day, hour = clock(voyage.hours)
+        day = f"{day.split(',')[0]} {almanac.date(int(voyage.hours // 24), short=True)}"
         where = f"Docked at {voyage.docked.name}" if voyage.docked else "At anchor" if voyage.anchored else "At sea"
         when = text(canvas, fonts["italic"], f"{day}, {hour}  ·  {where}", (bar.right - 40, middle - 1), LIGHT_TEXT,
                     "midright")

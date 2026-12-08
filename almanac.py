@@ -1,0 +1,59 @@
+"""The calendar and the seasons: what day of the year it is, and how each sea's weather turns with them.
+
+A voyage's days count from its first; the calendar sets that first day in the year. Each sea's climate
+(weather.py) eases through the year from one season's height to the next: warmer in summer, colder and
+stormier in winter. The numbers are under [calendar] and [seasons] in data/weather.toml.
+"""
+from math import cos, pi
+
+from weather import WEATHER
+
+CALENDAR = WEATHER["calendar"]
+SEASONS = WEATHER["seasons"]
+MONTHS = tuple((name, int(days)) for name, days in CALENDAR["months"])
+YEAR = sum(days for _, days in MONTHS)
+HEIGHTS = tuple((name, int(day)) for name, day in CALENDAR["seasons"])
+
+
+def of_year(day):
+    """The day of the year (0 is 1 January) of a voyage's day."""
+    return (CALENDAR["start"] + day) % YEAR
+
+
+def date(day, short=False):
+    """A voyage's day as a date: "14 April", or short, "14 Apr"."""
+    left = of_year(day)
+    for name, days in MONTHS:
+        if left < days:
+            return f"{left + 1} {name[:3] if short else name}"
+        left -= days
+    raise AssertionError("the months don't fill the year")
+
+
+def season(day):
+    """The season a voyage's day falls in: the one whose height is nearest."""
+    when = of_year(day)
+    return min(HEIGHTS, key=lambda height: min(abs(when - height[1]), YEAR - abs(when - height[1])))[0]
+
+
+def blend(day):
+    """How the year stands between two seasons' heights: (index of the season before, index of the one
+    after, how far toward the second, 0 to 1, eased)."""
+    when = of_year(day)
+    for index, (_, height) in enumerate(HEIGHTS):
+        following = HEIGHTS[(index + 1) % len(HEIGHTS)][1]
+        span = (following - height) % YEAR
+        into = (when - height) % YEAR
+        if into < span:
+            share = into / span
+            return index, (index + 1) % len(HEIGHTS), (1 - cos(share * pi)) / 2
+    raise AssertionError("the seasons don't fill the year")
+
+
+def seasonal(sea, day, what):
+    """One of a sea's seasonal numbers ([seasons.<sea>] what) on a voyage's day, eased between heights."""
+    values = SEASONS.get(sea, {}).get(what)
+    if values is None:
+        return 0.0 if what == "warmth" else 1.0
+    before, after, share = blend(day)
+    return values[before] + (values[after] - values[before]) * share

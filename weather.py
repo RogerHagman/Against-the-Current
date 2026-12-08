@@ -37,6 +37,18 @@ CLIMATES = {key: Climate(float(sea["from"]), float(sea["spread"]), float(sea["st
                          float(sea["gusts"]), float(sea["gales"]), float(sea["storms"]), float(sea["temperature"]),
                          float(sea["swing"]))
             for key, sea in WEATHER["seas"].items()}
+
+
+def climate_for(key, day):
+    """A sea's climate on a voyage's day, turned by the season (almanac.py)."""
+    import almanac  # almanac reads this module's WEATHER
+    base = CLIMATES[key]
+    return Climate(base.bearing, base.spread, base.strength * almanac.seasonal(key, day, "strength"),
+                   base.variability, base.gusts, base.gales * almanac.seasonal(key, day, "gales"),
+                   base.storms * almanac.seasonal(key, day, "storms"),
+                   base.temperature + almanac.seasonal(key, day, "warmth"), base.swing)
+
+
 SKY = WEATHER["sky"]
 WARMTH = WEATHER["warmth"]
 

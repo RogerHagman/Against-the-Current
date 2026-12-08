@@ -76,7 +76,8 @@ sight_most = 3
 #   gusts        how hard the wind gusts round its spell's strength, as a share
 #   gales        chance that a new spell is a gale
 #   storms       chance that it is a storm
-#   temperature  the air in °C, the day through, in the sailing season (there are no seasons yet)
+#   temperature  the air in °C, the day through, at the height of spring and autumn; [seasons] below
+#                warms it in summer and cools it in winter
 #   swing        how much warmer the afternoon is than the small hours, in °C. A strong wind cools
 #                the air, and rain cools it more (sky below).
 
@@ -257,3 +258,51 @@ bowline_fatigue = 1.0     # and an hour working her that hard, while close-haule
 range = 6.0               # tiles from the pier the shelter reaches
 lull = 0.3                # the wind presses her rig this much less, its gusts broken by the land
 shove = 0.7               # and its bodily shove on hull and rigging this much less
+
+
+# ---------------------------------------------------------------- the calendar and the seasons (almanac.py)
+#
+# A voyage begins on `start`, a day of the year counted from 1 January as 0 (90 is 1 April, the opening of
+# the sailing season). The year has its twelve months; the title bar shows the date.
+[calendar]
+start = 90
+months = [["January", 31], ["February", 28], ["March", 31], ["April", 30], ["May", 31], ["June", 30],
+          ["July", 31], ["August", 31], ["September", 30], ["October", 31], ["November", 30], ["December", 31]]
+# Each season named, with the day of the year at its height. Between two heights the weather eases from
+# one season's to the next.
+seasons = [["winter", 15], ["spring", 105], ["summer", 196], ["autumn", 288]]
+
+# Each sea's weather by season, [winter, spring, summer, autumn], at each season's height:
+#   warmth   degrees added to the sea's temperature
+#   strength the usual wind's strength, as a share of the sea's
+#   gales    the chance of a gale, as a share of the sea's
+#   storms   the chance of a storm, as a share of the sea's
+[seasons.red_sea]       # the desert's winter is mild; summer is the furnace
+warmth = [-8, 0, 4, 0]
+strength = [0.9, 1.0, 1.1, 1.0]
+gales = [1.0, 1.0, 1.0, 1.0]
+storms = [1.0, 1.0, 1.0, 1.0]
+
+[seasons.narrow_seas]   # winter gales in the Channel; summer is the season for sailing
+warmth = [-11, -3, 3, -1]
+strength = [1.15, 1.0, 0.9, 1.1]
+gales = [2.2, 1.0, 0.5, 1.6]
+storms = [2.6, 0.9, 0.4, 1.8]
+
+[seasons.baltic]        # a bitter winter, a short summer
+warmth = [-17, -5, 3, -4]
+strength = [1.1, 1.0, 0.9, 1.1]
+gales = [2.0, 1.0, 0.5, 1.8]
+storms = [2.4, 0.8, 0.4, 2.0]
+
+[seasons.biscay]        # the bay's winter storms are the worst of any sea here
+warmth = [-9, -3, 3, -1]
+strength = [1.15, 1.0, 0.9, 1.1]
+gales = [2.4, 1.0, 0.5, 1.8]
+storms = [3.0, 0.9, 0.4, 2.0]
+
+[seasons.iberia]        # the northerly is a summer wind; winter brings the Atlantic's fronts
+warmth = [-9, -3, 4, 0]
+strength = [1.0, 1.0, 1.05, 1.0]
+gales = [1.8, 1.0, 0.6, 1.4]
+storms = [2.0, 0.8, 0.5, 1.5]
