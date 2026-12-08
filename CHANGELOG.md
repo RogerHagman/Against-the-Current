@@ -16,6 +16,8 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
   - Luxuries: **sugar** (Málaga, Salé, Quseir), **saffron** (Cartagena, Málaga), **amber** (Danzig, Riga), **indigo** (Aden), **pearls** (Massawa, Aden), **myrrh** (Aden, Suakin).
 - **A market now lists up to nine wares** (it was seven), and its table's rows sit a little closer so all nine fit.
 - With four sections, the counting house's chips are a little narrower.
+- **The warehouse's own paintings** (Roger's, for the north, the south and the Red Sea): the store fills up in the picture as you fill it, low-stock under a third of its 200 bales, well-stocked under two thirds, then fully-stocked.
+- **Older saves get the new goods:** a saved game used to keep its markets exactly as saved, so the twenty new goods never showed up in it. Now a loaded game's markets gain any good their port should sell, fresh, beside what the save kept.
 
 ### Under the hood
 

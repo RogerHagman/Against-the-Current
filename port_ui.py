@@ -118,6 +118,9 @@ ROUNDS = {"merchant": "Wine", "sailor": "Ale", "seadog": "A cup", "seadog-2": "A
 BACK_ROOMS = {who: f"backroom-north-{who or 'empty'}.png" for who in GUESTS}
 # The inn's doors: a click on the main room's arch goes through to the back room, and back through its arch; in
 # scene pixels of each painting, with the section the door leads to.
+# The warehouse's paintings, by how full the house's warehouse at the port is (under a third, under two thirds,
+# fuller), the same three for every sea's look.
+STOCKS = ((1 / 3, "low-stock"), (2 / 3, "well-stocked"), (1.01, "fully-stocked"))
 DOORS = {"inn-north.png": (pygame.Rect(332, 204, 82, 140), "back"),
          **{name: (pygame.Rect(14, 150, 98, 156), "crew") for name in BACK_ROOMS.values()},
          "backroom-north-sailor.png": (pygame.Rect(14, 150, 98, 156), "crew")}
@@ -145,6 +148,12 @@ class Row:
     buttons: tuple = (None, None)
     note: str = ""  # shown where a missing second button would be
     yours: str = ""  # the last column
+
+
+def warehouse_stock(voyage, port):
+    """How stocked the house's warehouse at a port looks: low-stock, well-stocked or fully-stocked."""
+    full = sum(voyage.kept(port).values()) / WAREHOUSE["room"]
+    return next(stock for share, stock in STOCKS if full < share)
 
 
 def lot_quantity(tab, lot, row_is_shares=False):
@@ -1212,9 +1221,11 @@ class PortScreen:
             name = BACK_ROOMS[voyage.at_table(port)]
             return name if (PAINTINGS / name).is_file() else BACK_ROOMS["sailor"]
         look, level = voyage.sea.look(port), voyage.level(port)
+        if self.key == "bank" and self.section == "warehouse":
+            return f"warehouse-{look}-{warehouse_stock(voyage, port)}.png"
         return PAINTED.get((self.key, look, level)) or PAINTED.get((self.key, look))
 
-    def back_room(self, name):
+    def back_room(self, name):  # a section's own painting (the back room, the warehouse), loaded once
         if ("inn", "back", name) not in self.scenes:
             self.scenes["inn", "back", name] = pygame.image.load(PAINTINGS / name)
         return self.scenes["inn", "back", name]
@@ -1337,7 +1348,7 @@ class PortScreen:
         banners = tuple(dict.fromkeys(place.nation for place in voyage.sea.ports))
         look, level = voyage.sea.look(port), voyage.level(port)
         name = self.painting_name(voyage, port)
-        if self.key == "inn" and self.section == "back":
+        if (self.key == "inn" and self.section == "back") or (self.key == "bank" and self.section == "warehouse"):
             painting = self.back_room(name)
         else:
             painting = self.scene(self.key, port, look, banners, level)

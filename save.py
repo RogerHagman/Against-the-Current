@@ -34,7 +34,7 @@ import wars
 import weather
 from __version__ import __version__
 from bank import Account, Venture
-from market import PRODUCTS, Hold, Listing, base_price, rarity
+from market import PRODUCTS, Hold, Listing, base_price, new_markets, rarity
 from nations import NATIONS, Crown
 import officers
 from sailing import HOURS_PER_DAY, PortTraffic, Voyage, chart_for
@@ -295,6 +295,12 @@ def to_voyage(data):
     restored.officers = restored.officers[:restored.vessel.officers]
     if "captain" not in data and data.get("skills"):
         restored.captain.set_level("trade", max(data["skills"].values()))
+    # A save from before a good was added to a port's market (goods.toml): it comes to that market fresh, in the
+    # market's own order, beside the listings the save kept.
+    for port, fresh in new_markets(restored.sea).items():
+        kept = restored.markets.setdefault(port, {})
+        for product, listing in fresh.items():
+            kept.setdefault(product, listing)
     restored.sync_hold()  # the freight aboard and the bales promised follow from the jobs in hand
     restored.wars = [war for war in restored.wars if war[0] in NATIONS and war[1] in NATIONS]
     restored.set_levies()  # the crowns' levies follow from their wars and crises

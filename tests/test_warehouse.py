@@ -86,6 +86,16 @@ class Warehouse(unittest.TestCase):
         self.assertAlmostEqual(again.rent["London"], voyage.rent["London"])
         self.assertAlmostEqual(again.stored_paid["London"]["salt"], 120.0)
 
+    def test_an_older_save_gets_the_new_goods_in_its_markets(self):
+        voyage = docked("Riga")
+        data = save.voyage(voyage)
+        for goods in data["markets"].values():  # as a save from before the amber and the hemp
+            goods.pop("amber", None), goods.pop("hemp", None)
+        again = save.to_voyage(data)
+        self.assertIn(GOODS["amber"], again.markets["Riga"])
+        self.assertIn(GOODS["hemp"], again.markets["Riga"])
+        self.assertEqual(list(again.markets["Riga"])[:2], list(voyage.markets["Riga"])[:2])  # provisions first
+
     def test_the_counting_house_has_a_warehouse_section(self):
         pygame.display.init()
         pygame.font.init()
@@ -106,6 +116,23 @@ class Warehouse(unittest.TestCase):
         port.act(voyage, (), 0, True)
         self.assertEqual(voyage.kept(), {})
         port.draw(pygame.Surface(ui.CANVAS_SIZE), voyage, (), (0, 0))
+
+
+class WarehousePaintings(unittest.TestCase):
+    def test_the_warehouse_fills_up_in_its_painting_as_you_store(self):
+        import port_ui
+        voyage = with_salt(units=200)
+        self.assertEqual(port_ui.warehouse_stock(voyage, "London"), "low-stock")
+        voyage.store(SALT, 80)
+        self.assertEqual(port_ui.warehouse_stock(voyage, "London"), "well-stocked")
+        voyage.store(SALT, 120)
+        self.assertEqual(port_ui.warehouse_stock(voyage, "London"), "fully-stocked")
+
+    def test_every_sea_has_its_three_warehouse_paintings(self):
+        import port_ui
+        for look in ("north", "south", "levant"):
+            for _, stock in port_ui.STOCKS:
+                self.assertTrue((port_ui.PAINTINGS / f"warehouse-{look}-{stock}.png").is_file(), (look, stock))
 
 
 if __name__ == "__main__":
