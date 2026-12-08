@@ -228,6 +228,7 @@ CODECS = {
     "hailed": (dict, dict),
     "jobs": (lambda jobs: [job.saved() for job in jobs], lambda saved: [contracts.Job.restored(entry) for entry in saved]),
     "jobs_taken": (list, list), "names": (dict, dict), "tales": (list, list),
+    "tale_told": (lambda told: list(told) if told else None, lambda saved: tuple(saved) if saved else None),
     "wars": (lambda value: [list(war) for war in value], lambda value: [list(war) for war in value]),
     "crises": (lambda value: {key: list(crisis) for key, crisis in value.items()},
                lambda value: {key: list(crisis) for key, crisis in value.items() if key in NATIONS}),
@@ -247,7 +248,7 @@ CODECS = {
         "recruit_seed", "foretold", "morale", "short_hours", "short_day", "owed", "pay", "book", "rutter", "meteorologist", "studied", "port_hours", "sleeping")},
 }
 SPECIAL = {"chart", "visited", "docked", "ventures",
-           "_notice", "said", "jobs_done", "seadog", "tale_told", "race", "race_harm"}  # the notice is saved by its property's name; what was said waits for the log,
+           "_notice", "said", "jobs_done", "seadog", "race", "race_harm"}  # the notice is saved by its property's name; what was said waits for the log,
 # and the jobs just done for their card
 
 

@@ -305,7 +305,7 @@ class Voyage:
     water_read_time: float = 0.0
     tales: list = field(default_factory=list)  # the seadogs' tales heard (data/lore.toml), by title
     seadog: tuple | None = None  # a tale just told, (title, words), for its card; not saved
-    tale_told: tuple | None = None  # (port, day, seadog) of the last tale told, one a visit; not saved
+    tale_told: tuple | None = None  # (port, day, seadog) of the last tale told: he has left for the day
     rutter: bool = False  # the pilot's rutter is aboard (data/rutter.toml): it marks the races on the chart
     race: str = ""  # the tidal race she is caught in, by name, or "" (not saved: a reload sets it again)
     race_harm: float = 0.0  # the overfalls' strain on her hull short of a whole point
@@ -1544,9 +1544,10 @@ class Voyage:
 
     def at_table(self, port, hours=None):
         """Who sits at the back room's table now: "merchant", "sailor", one of SEADOGS, or None. A seadog's visit
-        comes before anyone else's."""
+        comes before anyone else's, and once he has told his tale he is gone for the day."""
         day, hour = self.table_day(hours)
-        here = [who for start, end, who in self.table_visits(port, day) if start <= hour < end]
+        gone = self.tale_told[2] if self.tale_told and self.tale_told[:2] == (port, day) else None
+        here = [who for start, end, who in self.table_visits(port, day) if start <= hour < end and who != gone]
         seadogs = [who for who in here if who in SEADOGS]
         return (seadogs or here or [None])[0]
 
@@ -1559,8 +1560,8 @@ class Voyage:
 
     def sea_talk(self, port, guest):
         """What the guest at the table tells with your round, besides the merchant's prices: a sailor's word on
-        the sea round here (data/lore.toml), or an old seadog's tale, one a visit and each once a voyage, shown
-        on his card (seadog_card.py)."""
+        the sea round here (data/lore.toml), or an old seadog's tale, each once a voyage, shown on his card
+        (seadog_card.py). A tale takes him two or three hours to tell, and then he leaves for the day."""
         chances = Random(int(self.hours * 3600) + 7919 * len(port))
         sea = self.sea.key
         if guest == "sailor":
@@ -1573,13 +1574,13 @@ class Voyage:
         if guest not in SEADOGS:
             return
         untold = [tale for tale in LORE["tales"] if sea in tale.get("seas", (sea,)) and tale["title"] not in self.tales]
-        visit = (port, self.table_day()[0], guest)
-        if not untold or self.tale_told == visit:
-            self.notice = f"{self.notice} The old seadog nods to you over his cup; he has no new tale for you tonight."
+        if not untold:
+            self.notice = f"{self.notice} The old seadog nods to you over his cup; he has told you every tale he knows of these waters."
             return
         tale = chances.choice(untold)
         self.tales.append(tale["title"])
-        self.tale_told = visit
+        self.tale_told = (port, self.table_day()[0], guest)
+        self.spend(chances.uniform(*TABLE["tale_hours"]))  # a tale takes its time, and then he takes his leave
         self.seadog = (tale["title"], " ".join(tale["words"].split()), guest)
         self.tell("rumour", f"An old seadog's tale, {tale['title']}: {self.seadog[1]}", show=False)
 

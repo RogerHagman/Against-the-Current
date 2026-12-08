@@ -197,9 +197,13 @@ class TheInn(unittest.TestCase):
                 voyage.hold.coins = 20000
                 voyage.gossip()
                 if voyage.seadog is not None:
-                    self.assertEqual(voyage.at_table("Southampton"), voyage.seadog[2])
+                    self.assertIn(voyage.seadog[2], SEADOGS)
+                    self.assertNotEqual(voyage.at_table("Southampton"), voyage.seadog[2])  # told, and gone
+                    self.assertTrue(2 <= voyage.port_hours <= 3)  # after two or three hours of it
+                    self.assertEqual(save.to_voyage(save.voyage(voyage)).tale_told, voyage.tale_told)
                     told += 1
                     voyage.seadog = None
+                voyage.port_hours = 0.0
         tales = [tale["title"] for tale in LORE["tales"] if "narrow_seas" in tale.get("seas", ("narrow_seas",))]
         self.assertEqual(sorted(voyage.tales), sorted(tales))  # each told once, then no more
         self.assertEqual(told, len(tales))
