@@ -15,7 +15,7 @@ from ui import (BRASS_DARK, INK, INK_FAINT, INK_SOFT, PARCHMENT_EDGE, PIXEL, RUB
 
 WIDTH = 900
 BORDER = 60
-ROW = 160  # height given to each job
+ROW = 170  # height given to each job with a one-line headline
 ART = Path(__file__).parent / "assets" / "jobs"
 PORTRAIT = 108  # drawn at its own size
 BANNER_H = round((WIDTH - 2 * BORDER) * 130 / 838)
@@ -58,9 +58,29 @@ class JobCard:
             return True
         return False
 
+    def title_lines(self, job):
+        """A job's headline, wrapped to the room left of its pay: one line, or two when it is long."""
+        fonts = self.fonts
+        column = WIDTH - 2 * BORDER - (PORTRAIT + 22 if self.picture(job.get("kind"), "portrait") else 0)
+        room = column - fonts["bold"].size(f"+{job['pay']:,} coins")[0] - 24
+        words = job["what"][:1].upper() + job["what"][1:]
+        return wrap(fonts["bold"], words, room)[:2]
+
+    def quote_lines(self, job):
+        fonts = self.fonts
+        column = WIDTH - 2 * BORDER - (PORTRAIT + 22 if self.picture(job.get("kind"), "portrait") else 0)
+        return wrap(fonts["italic"], f"\u201c{job.get('said', job['done'])}\u201d", column - 8)[:3]
+
+    def row_height(self, job):
+        """The height a job's row takes: more when its headline runs to two lines or its words to three."""
+        fonts = self.fonts
+        extra = (len(self.title_lines(job)) - 1) * (fonts["bold"].get_linesize() - 4)
+        words = 62 + len(self.quote_lines(job)) * (fonts["italic"].get_linesize() - 4) + 8
+        name = fonts["tiny"].get_linesize() if job.get("realm") else 0
+        return max(ROW, extra + words + name + 24)
+
     def size(self, voyage):
-        shown = len(voyage.jobs_done[:4])
-        height = 270 + BANNER_H + ROW * shown
+        height = 270 + BANNER_H + sum(self.row_height(job) for job in voyage.jobs_done[:4])
         return WIDTH, height - height % PIXEL
 
     def rect(self, voyage):
@@ -105,21 +125,25 @@ class JobCard:
                 canvas.blit(portrait, (left, y))
                 pygame.draw.rect(canvas, INK, (left - 2, y - 2, PORTRAIT + 4, PORTRAIT + 4), 2)
                 column = left + PORTRAIT + 22
-            text(canvas, fonts["bold"], job["what"][:1].upper() + job["what"][1:], (column, y - 4))
+            heading = y - 4
+            for line in self.title_lines(job):  # kept clear of the pay on its right
+                text(canvas, fonts["bold"], line, (column, heading))
+                heading += fonts["bold"].get_linesize() - 4
+            extra = heading - (y - 4) - (fonts["bold"].get_linesize() - 4)
             paid = text(canvas, fonts["bold"], f"+{job['pay']:,} coins", (right, y - 4), BRASS_DARK, "topright")
             if job["late"]:
                 text(canvas, fonts["tiny"], f"{job['late']} day{'s' * (job['late'] != 1)} late, the fee cut",
                      (right, paid.bottom + 2), RUBRIC, "topright")
             else:
                 text(canvas, fonts["tiny"], "on time", (right, paid.bottom + 2), INK_FAINT, "topright")
-            text(canvas, fonts["small"], f"{job.get('speaker', '')} says:", (column, y + 34), INK_SOFT)
-            line_y = y + 62
-            for line in wrap(fonts["italic"], f"\u201c{job.get('said', job['done'])}\u201d", right - column - 8)[:3]:
+            text(canvas, fonts["small"], f"{job.get('speaker', '')} says:", (column, y + 34 + extra), INK_SOFT)
+            line_y = y + 62 + extra
+            for line in self.quote_lines(job):
                 text(canvas, fonts["italic"], line, (column + 8, line_y), INK)
                 line_y += fonts["italic"].get_linesize() - 4
             if job["realm"]:
-                text(canvas, fonts["tiny"], f"Your name with {job['realm']} grows.", (column, line_y + 2), INK_FAINT)
-            y += ROW
+                text(canvas, fonts["tiny"], f"Your name with {job['realm']} grows.", (column, line_y + 8), INK_FAINT)
+            y += self.row_height(job)
         if len(jobs) > 4:
             text(canvas, fonts["small"], f"and {len(jobs) - 4} more: see the log", (left, y - 20), INK_SOFT)
         total = sum(job["pay"] for job in jobs)
