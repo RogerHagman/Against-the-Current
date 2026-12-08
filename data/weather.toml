@@ -157,6 +157,85 @@ snow_below = 1.0      # °C: in air this cold (before rain cools it) a cold sea'
 light_snow = 0.35     # how thick that light snow falls, against a blizzard's 1
 
 
+# ---------------------------------------------------------------- fog
+#
+# Sea fog forms where warm, moist air lies over colder water in light winds: most in the Narrow Seas and the
+# Baltic in spring and early summer, thickest at dawn and burnt off by the afternoon sun. Each `hours`-long
+# watch may bring a sea fog weather (`chance`, by season: winter, spring, summer, autumn; a sea not listed has
+# none), and then each zone ([zones]) carries a bank or not, all from chances of their own (no draw on the
+# voyage's), so a bank stands still where it lies and has soft edges where the zones meet.
+[fog]
+hours = 6
+calm = 1.5               # no fog holds in this wind; below `still` it stands at its full thickness
+still = 0.6
+spread = 0.7             # in fog weather, the share of zones a bank lies on
+morning = [3, 10]       # hours of the day when a bank stands thickest...
+burn = [13, 17]         # ...and between these it burns off to `noon` of its thickness
+noon = 0.25
+thick = 0.35            # from this thickness the sky is named Mist, and from `fog` Fog
+fog = 0.6
+sight = [1.6, 9.0]      # tiles you can see in the thickest fog, and in the thinnest mist
+blind = 0.6             # from this thickness the navigator cannot read the wind ahead
+chance.narrow_seas = [0.16, 0.36, 0.26, 0.22]
+chance.baltic = [0.10, 0.32, 0.22, 0.18]
+chance.biscay = [0.10, 0.20, 0.20, 0.16]
+chance.iberia = [0.06, 0.12, 0.22, 0.12]
+
+# ---------------------------------------------------------------- tidal races
+#
+# Where the tide is squeezed past a headland or between islands it runs in a race: overfalls and eddies that
+# seize a ship, spin her round and fling her along. The tide turns every `period` hours (the half-day tide);
+# its streams run hardest at springs and weakest at neaps, `springs` days apart. A race runs when the stream
+# is past `runs` of its springs strength: an hour or two either side of the strongest flow, on the days around
+# springs. In a race: `swirl` tiles an hour round it, `fling` along the stream's way (reversing with the tide),
+# her head spun `spin` degrees an hour, and from a wind of `harm_wind`, `harm` hull lost an hour in the
+# overfalls. `radius` is its reach in tiles; `bearing` the way the flood runs. Read the water within `seen`
+# tiles to see a race running, or brewing (past `brewing`).
+[races]
+period = 12.42
+springs = 14.77
+neap = 0.45             # the stream at neaps, against springs' 1
+runs = 0.82
+brewing = 0.6
+seen = 9.0
+spin = 160
+harm_wind = 1.2
+harm = 3.0
+
+[[races.places]]
+name = "the Alderney Race"
+sea = "narrow_seas"
+lon = -2.05
+lat = 49.72
+radius = 1.0
+bearing = 45             # the flood sets north-east between Alderney and Cap de la Hague
+swirl = 0.9
+fling = 1.6
+phase = 0.0
+
+[[races.places]]
+name = "the Portland Race"
+sea = "narrow_seas"
+lon = -2.45
+lat = 50.48
+radius = 0.8
+bearing = 90
+swirl = 0.8
+fling = 1.2
+phase = 2.1             # hours its tide runs behind the first's
+
+[[races.places]]
+name = "the Raz de Sein"
+sea = "narrow_seas"
+lon = -4.75
+lat = 48.04
+radius = 0.8
+bearing = 0
+swirl = 0.9
+fling = 1.4
+phase = 5.3
+
+
 # ---------------------------------------------------------------- heat and cold
 #
 # Between the comfortable temperatures nothing changes. Beyond them the air weighs on the crew, and

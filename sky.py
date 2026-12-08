@@ -1,6 +1,7 @@
 """The weather on the chart: the light dims under a gale's and a storm's cloud, rain streaks across it slanting
 with the wind, snow drifts down and across it in freezing air, dust blows across it in a warm sea's gale, and
-lightning flashes in a storm.
+lightning flashes in a storm. Fog closes in round the ship: clear water about her for as far as she can see
+(Voyage.sight), a pale wall beyond it. It is drawn steady, never pulsing.
 
 The sky itself (what it is, and how wet and dark) is weather.sky(); this only draws it, over the chart or the
 close view, after everything else on them.
@@ -14,6 +15,8 @@ RAIN = (188, 204, 226)
 DUST = (226, 196, 140)
 HAZE = (252, 226, 184)  # the light through blowing dust: warmer, a little dimmer
 SNOW = (240, 244, 252)
+FOG = (214, 220, 222)  # the fog's grey-white
+FOG_STEPS = 18  # rings between the clear water and the fog's wall
 RAIN_FALL = 900  # pixels a second the rain falls down the chart
 SNOW_FALL = 110  # and the snow, drifting down
 SNOW_DRIFT = 60  # and blown along by each unit of the wind's east-west push
@@ -64,14 +67,41 @@ class WeatherLayer:
 
     def __init__(self):
         self.tiles = {}
+        self.veils = {}  # the fog round the ship, by (scene size, clear radius, thickness), drawn once
 
     def tile(self, kind, slant):
         if (kind, slant) not in self.tiles:
             self.tiles[kind, slant] = flakes() if kind == "snow" else streaks(kind, slant)
         return self.tiles[kind, slant]
 
-    def draw(self, scene, voyage, elapsed):
+    def veil(self, size, radius, thickness):
+        """The fog over a scene with the ship at its centre: clear within radius pixels, thickening over as far
+        again to a wall as thick as thickness (0 to 1) makes it."""
+        key = (size, radius, thickness)
+        if key not in self.veils:
+            if len(self.veils) >= 3:  # each is twice the scene each way: keep only a few
+                self.veils.clear()
+            width, height = size[0] * 2, size[1] * 2
+            veil = pygame.Surface((width, height), pygame.SRCALPHA)
+            wall = round(120 + 125 * thickness / 10)
+            veil.fill((*FOG, wall))
+            centre = (width // 2, height // 2)
+            for step in range(FOG_STEPS, -1, -1):  # from the wall inward, each ring a little clearer
+                share = step / FOG_STEPS
+                ring = radius * (1 + share)
+                alpha = round(wall * share ** 1.5)
+                pygame.draw.circle(veil, (*FOG, alpha), centre, max(1, round(ring)))
+            pygame.draw.circle(veil, (*FOG, 0), centre, max(1, round(radius)))
+            self.veils[key] = veil
+        return self.veils[key]
+
+    def draw(self, scene, voyage, elapsed, ship=None, tile=None):
+        """ship: where she is drawn in the scene, and tile: pixels to a chart tile there, for the fog."""
         overhead = voyage.sky()
+        if overhead.fog > 0.05 and ship is not None and tile:
+            radius = min(scene.get_width(), round(voyage.sight() * tile / 8) * 8)
+            veil = self.veil(scene.get_size(), radius, round(overhead.fog * 10))
+            scene.blit(veil, (round(ship[0]) - veil.get_width() // 2, round(ship[1]) - veil.get_height() // 2))
         if overhead.dust:
             scene.fill(HAZE, special_flags=pygame.BLEND_RGB_MULT)
         elif overhead.gloom > 0:

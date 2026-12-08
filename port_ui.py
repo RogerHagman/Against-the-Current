@@ -24,7 +24,7 @@ from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image, percent
 from officers import JOBS, SKILL_INFO
 import contracts
 import goods_art
-from sailing import AWNING, BOOK, GOSSIP_PRICE, MORALE, PORT_TIME, INDUSTRY_RULES, STORES
+from sailing import AWNING, BOOK, RUTTER, GOSSIP_PRICE, MORALE, PORT_TIME, INDUSTRY_RULES, STORES
 from rations_ui import easing
 from trades import TRADES
 from seas import NATION_OF
@@ -96,19 +96,31 @@ LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "guildhall": (),  # a job is taken whole
         "bank:industry": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
         "shipwright:ships": (),  # a ship is bought whole
-        "inn:officers": ()}  # an officer is signed on alone
+        "inn:back": ()}  # a round is bought for the room, an officer signed on alone
 # Sections: a tab with more than its rows hold splits them under a strip of section chips under the title, each a
 # view of its own ("tab:section" in LOTS, when it trades in other lots). [ and ] or a click switch sections.
 SECTIONS = {"market": (("wares", "Wares"), ("provisions", "Provisions"), ("rates", "Market Rates")),
             "shipwright": (("ships", "Ships"), ("yard", "The yard")),
-            "inn": (("crew", "Crew"), ("officers", "Officers")),
+            "inn": (("crew", "Common room"), ("back", "Back room")),
             "bank": (("account", "Account"), ("industry", "Industry"), ("shares", "Shares")),
             "guildhall": (("posted", "Posted"), ("yours", "Yours"))}
 # Tabs whose sections are views of one list of rows, split by members(): the counting house instead builds each
 # section's rows on its own.
 SPLIT = {"market", "shipwright", "inn", "guildhall"}
-EMPTY = {"guildhall:yours": "No jobs in hand", "guildhall:posted": "Nothing posted",
-         "inn:officers": "No officers"}  # the one row of an empty section
+EMPTY = {"guildhall:yours": "No jobs in hand", "guildhall:posted": "Nothing posted"}  # an empty section's one row
+GUESTS = {"merchant": "for a merchant, with news of prices", "sailor": "for a sailor, home from the sea",
+          "seadog": "for an old seadog, full of tales", "seadog-2": "for an old seadog, full of tales",
+          None: "the near table stands empty"}  # who sits at the back room's table now (Voyage.at_table)
+ROUNDS = {"merchant": "Wine", "sailor": "Ale", "seadog": "A cup", "seadog-2": "A cup",
+          None: "No one"}  # the round's row, by who sits there
+# The back room's paintings, by who sits at the table; until the merchant's is painted,
+# the sailor's stands in for them.
+BACK_ROOMS = {who: f"backroom-north-{who or 'empty'}.png" for who in GUESTS}
+# The inn's doors: a click on the main room's arch goes through to the back room, and back through its arch; in
+# scene pixels of each painting, with the section the door leads to.
+DOORS = {"inn-north.png": (pygame.Rect(332, 204, 82, 140), "back"),
+         **{name: (pygame.Rect(14, 150, 98, 156), "crew") for name in BACK_ROOMS.values()},
+         "backroom-north-sailor.png": (pygame.Rect(14, 150, 98, 156), "crew")}
 SECTION_CHIP = (200, 40)  # a section chip's size
 LEDGER_PITCH = 34  # from one realm's line of the report to the next
 BUTTON_X = (640, 836)  # the two action buttons' offsets within a row
@@ -318,7 +330,9 @@ class PortScreen:
             ships = len(voyage.shipwright())
             return list(range(ships)) if section == "ships" else list(range(ships, ships + 4))
         if self.key == "inn":
-            return [0, 1, 2, 3] if section == "crew" else list(range(4, 4 + len(self.inn_people(voyage))))
+            if section == "back":  # the round at the near table, and the officers at the back table
+                return [1, *range(4, 4 + len(self.inn_people(voyage)))]
+            return [0, 2, 3]
         if self.key == "guildhall":
             want = "hand" if section == "yours" else "posted"
             return [index for index, (kind, _) in enumerate(self.guildhall_jobs(voyage)) if kind == want]
@@ -424,8 +438,9 @@ class PortScreen:
             Row("health", "Sailors", [(262, f"{waiting} seeking a berth", fonts["italic"], INK_SOFT)],
                 (Button(str(voyage.signing_fee), bool(room and waiting) and voyage.hold.coins >= voyage.signing_fee),
                  Button("Pay off", voyage.crew > 0, False)), "", crew),
-            Row("water", "A round", [(262, "and the talk of other ports", fonts["italic"], INK_SOFT)],
-                (Button(str(GOSSIP_PRICE), voyage.hold.coins >= GOSSIP_PRICE), None), "", ""),
+            Row("water", ROUNDS[voyage.at_table(port)], [(262, GUESTS[voyage.at_table(port)], fonts["italic"], INK_SOFT)],
+                (Button(str(GOSSIP_PRICE), voyage.hold.coins >= GOSSIP_PRICE and voyage.at_table(port) is not None),
+                 Button("Wait", not voyage.port_hours, False)), "", ""),
             Row("sun", "A night's rest", [(262, "{}, {}".format(voyage.lodging()["room"].lower(), voyage.lodging()["cheer"]),
                                               fonts["italic"], INK_SOFT)],
                 (Button(str(voyage.bed_price()), voyage.hold.coins >= voyage.bed_price() and not voyage.port_hours),
@@ -598,19 +613,31 @@ class PortScreen:
         return rows
 
     def charthouse_rows(self, voyage, ventures):
-        """The Books: for now the one book there is, Aristotle's Meteorologica, sold at one chart house a year."""
+        """The Books: Aristotle's Meteorologica, sold at one chart house a year, and the pilot's rutter, sold at
+        the chart houses of the north and Iberia."""
         italic = self.fonts["italic"]
         if voyage.book:
             reader = voyage.forecaster()
             yours = "Read" if reader else "Aboard"
-            return [Row("ledger", "Meteorologica", [(262, "Aristotle on the weather", italic, INK_SOFT)],
+            rows = [Row("ledger", "Meteorologica", [(262, "Aristotle on the weather", italic, INK_SOFT)],
                         (Button("Yours", False, False), None), "", yours)]
-        if voyage.book_port() == voyage.docked.name:
+        elif voyage.book_port() == voyage.docked.name:
             price = BOOK["price"]
-            return [Row("ledger", "Meteorologica", [(262, "Aristotle on the weather", italic, INK_SOFT)],
+            rows = [Row("ledger", "Meteorologica", [(262, "Aristotle on the weather", italic, INK_SOFT)],
                         (Button(f"{price:,}", voyage.hold.coins >= price), None), "", "")]
-        return [Row("ledger", "Meteorologica", [(262, "no copy on these shelves this year", italic, INK_SOFT)],
-                    (None, None), "", "")]
+        else:
+            rows = [Row("ledger", "Meteorologica", [(262, "no copy on these shelves this year", italic, INK_SOFT)],
+                        (None, None), "", "")]
+        if voyage.rutter:
+            rows.append(Row("ledger", "Pilot's rutter", [(262, "the races and fogs of the Narrow Seas", italic,
+                                                           INK_SOFT)], (Button("Yours", False, False), None), "",
+                            "Aboard"))
+        elif voyage.sells_rutter(voyage.docked.name):
+            price = RUTTER["book"]["price"]
+            rows.append(Row("ledger", "Pilot's rutter", [(262, "the races and fogs of the Narrow Seas", italic,
+                                                           INK_SOFT)],
+                            (Button(f"{price:,}", voyage.hold.coins >= price), None), "", ""))
+        return rows
 
     def headers(self):
         return {"market:wares": ((70, "Ware"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"),
@@ -622,8 +649,8 @@ class PortScreen:
                                      (1070, "Price")),
                 "shipwright:yard": ((70, "Work"), (262, "What it does"), (665, "Cost"), (1070, "Yours")),
                 "inn:crew": ((70, "Hands"), (262, "Tonight"), (665, "Hire"), (861, "Pay off"), (1070, "Aboard")),
-                "inn:officers": ((70, "Officer"), (262, "Who, and how able"), (665, "Sign on"), (861, "Pay off"),
-                                 (1070, "Wage")),
+                "inn:back": ((70, "At the tables"), (262, "Who sits there"), (665, "Buy / Sign on"),
+                             (861, "Wait / Pay off"), (1070, "Wage")),
                 "bank:account": ((70, "Account"), (262, "Terms"), (665, "In"), (861, "Out"), (1070, "Yours")),
                 "bank:industry": ((70, "Industry"), (262, "What it makes, and how far along"), (665, "Begin / Add"),
                                   (1070, "Yours")),
@@ -653,13 +680,22 @@ class PortScreen:
             return [voyage.sea.yard_talk,
                     f"For your {voyage.ship_name} as she floats, I'll allow {allowance:,} coins."
                     if allowance else "That raft? Keep it for firewood, friend."]
+        if self.key == "inn" and self.section == "back":
+            return [{"merchant": "Through the arch it's quieter. A merchant has the near table, his purse on it.",
+                     "sailor": "Through the arch it's quieter. A sailor home from the sea has the near table.",
+                     None: "Through the arch it's quieter. Alys is wiping down the near table; nobody sits there just "
+                           "now."}.get(
+                        voyage.at_table(port), "Through the arch it's quieter. An old seadog has the near table."),
+                    "They come and go all day: merchants and sailors, and of an evening, for an hour or two, one of "
+                    "the old seadogs, who've a tale worth the hearing. Sit an hour and see who comes in.",
+                    self.officers_word(voyage)]
         if self.key == "inn":
             waiting = voyage.inns.get(port, 0)
             return [f"Sit, eat. {waiting} sailors are looking for a berth tonight." if waiting
                     else "The yard's quiet tonight; every sailor in town has found a berth.",
                     f"Each signs for {voyage.signing_fee} coins and wants {voyage.weekly_pay} a week, paid Sunday at dawn"
                     f" ({voyage.days_to_payday} day{'s' * (voyage.days_to_payday > 1)} off).",
-                    self.officers_word(voyage)]
+                    "Officers wanting a berth sit in the back room, through the arch."]
         if self.key == "guildhall":
             return self.guildhall_word(voyage)
         if self.key == "charthouse":
@@ -711,7 +747,7 @@ class PortScreen:
         if not jobs:
             return "No officer seeks a berth here this week."
         listed = ", ".join(f"a {job}" for job in jobs[:-1]) + (" and " if len(jobs) > 1 else "") + f"a {jobs[-1]}"
-        return f"Over by the fire, {listed} {'want' if len(jobs) > 1 else 'wants'} an officer's berth."
+        return f"At the back table, {listed} {'want' if len(jobs) > 1 else 'wants'} an officer's berth."
 
     def buy_round(self, voyage):
         """Stand a round, and keep what it was told to show in the inn: the talk is filed in the ledger's
@@ -857,7 +893,12 @@ class PortScreen:
                 return (f"A {vessel.name.lower()} sails best with {vessel.crew_min} to {vessel.crew_max} hands. "
                         f"Each four sailors eat and drink as much as you do.")
             if focus == 1:
-                return "A round loosens tongues: sailors tell what their home port is paying."
+                return {"merchant": "Stand the merchant a cup of wine and he'll tell you what another port is paying.",
+                        "sailor": "Stand the sailor an ale and he'll tell you of the sea round here.",
+                        None: "Nobody sits at the near table just now. Wait an hour and see who comes in."}.get(
+                    voyage.at_table(voyage.docked.name),
+                    "Stand the old seadog a cup and he may tell you one of his tales, the best talk in the house. "
+                    "One a visit.")
             if focus == 2:
                 lodging = voyage.lodging()
                 rest = ("sleeps off every ache" if lodging["rest"] >= 1
@@ -899,6 +940,9 @@ class PortScreen:
                     else f"{left} days left")
             return (f"{job.terms(True)} {when}; pays {job.pay(voyage.day):,} more "
                     f"if done today. Given up, it costs you {job.advance + job.forfeit:,}.")
+        if key == "charthouse" and focus == 1:
+            return (f"{RUTTER['title']}, {RUTTER['glossator']}: the tides, the races of Alderney, Portland and the "
+                    f"Raz, and the spring fogs. Aboard, it marks the races on your chart.")
         if key == "charthouse":
             reader = voyage.forecaster()
             if reader:
@@ -1017,8 +1061,8 @@ class PortScreen:
         elif key == "inn":
             if index == 0:
                 (voyage.dismiss if which else voyage.hire)(quantity)
-            elif index == 1 and not which:
-                self.buy_round(voyage)
+            elif index == 1:
+                voyage.wait_at_inn() if which else self.buy_round(voyage)
             elif index == 2 and not which:
                 voyage.sleep_at_inn()
             elif index == 3:
@@ -1037,6 +1081,8 @@ class PortScreen:
         elif key == "charthouse":
             if index == 0 and not which:
                 voyage.buy_book()
+            elif index == 1 and not which:
+                voyage.buy_rutter()
         elif key == "guildhall":
             jobs = self.guildhall_jobs(voyage)
             if index < len(jobs):
@@ -1108,6 +1154,8 @@ class PortScreen:
         if self.key == "market":
             market_ui.handle_click(self, position, every, voyage, ventures)
             return
+        if self.go_through(position, voyage):
+            return
         for index, chip in enumerate(lots[:len(self.lot_sizes)]):
             if chip.collidepoint(position):
                 self.lot = index
@@ -1118,6 +1166,30 @@ class PortScreen:
                 for which, button in enumerate(self.buttons(row)):
                     if button.collidepoint(position):
                         self.act(voyage, ventures, index, which, every)
+
+    def painting_name(self, voyage, port):
+        """The file of the painting beside the open tab, or None where the scene is drawn. The inn's back room
+        shows who sits at its table now (there are only the north's paintings of it yet, so every sea's inn
+        has the north's back room)."""
+        if self.key == "inn" and self.section == "back":
+            name = BACK_ROOMS[voyage.at_table(port)]
+            return name if (PAINTINGS / name).is_file() else BACK_ROOMS["sailor"]
+        look, level = voyage.sea.look(port), voyage.level(port)
+        return PAINTED.get((self.key, look, level)) or PAINTED.get((self.key, look))
+
+    def back_room(self, name):
+        if ("inn", "back", name) not in self.scenes:
+            self.scenes["inn", "back", name] = pygame.image.load(PAINTINGS / name)
+        return self.scenes["inn", "back", name]
+
+    def go_through(self, position, voyage):
+        """A click on a door in the painting (DOORS) opens the room behind it. Returns whether it did."""
+        door = DOORS.get(self.painting_name(voyage, voyage.docked.name))
+        panel = self.rect()
+        if door is None or not door[0].move(panel.x + 48, panel.y + 48).collidepoint(position):
+            return False
+        self.switch_section([key for key, _ in SECTIONS[self.key]].index(door[1]) - self.sections[self.key])
+        return True
 
     # --- drawing
     def scene(self, key, port, style="levant", banners=(), level=None):
@@ -1227,11 +1299,24 @@ class PortScreen:
         scene = pygame.Rect((panel.x + 48, panel.y + 48), SCENE_SIZE)
         banners = tuple(dict.fromkeys(place.nation for place in voyage.sea.ports))
         look, level = voyage.sea.look(port), voyage.level(port)
-        painting = self.scene(self.key, port, look, banners, level)
+        name = self.painting_name(voyage, port)
+        if self.key == "inn" and self.section == "back":
+            painting = self.back_room(name)
+        else:
+            painting = self.scene(self.key, port, look, banners, level)
         canvas.blit(painting, scene)
-        life = scene_life.LIVES.get(PAINTED.get((self.key, look, level)) or PAINTED.get((self.key, look)))
+        life = scene_life.LIVES.get(name)
         if life:  # a living painting: flames, steam, a cat, drawn over it each frame
             life(canvas, scene, pygame.time.get_ticks() // 100, painting)
+        door = DOORS.get(name)
+        if door and door[0].move(scene.topleft).collidepoint(cursor):  # a door: where it leads, under the cursor
+            where = door[0].move(scene.topleft)
+            label = dict(SECTIONS[self.key])[door[1]]
+            width = fonts["small"].size(label)[0] + 20
+            tag = pygame.Rect(where.centerx - width // 2, where.bottom - 38, width, 30).clamp(scene)
+            pygame.draw.rect(canvas, PARCHMENT, tag, border_radius=3)
+            pygame.draw.rect(canvas, INK, tag, 2, border_radius=3)
+            text(canvas, fonts["small"], label, tag.center, INK, "center")
         speech = pygame.Rect(scene.x, scene.bottom + 12, scene.width, panel.bottom - 48 - scene.bottom - 12)
         pygame.draw.rect(canvas, PARCHMENT_SHADE, speech, border_radius=3)
         pygame.draw.rect(canvas, INK, speech, 3, border_radius=3)

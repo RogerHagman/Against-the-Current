@@ -4,11 +4,12 @@ from itertools import combinations
 from math import atan2, ceil, copysign, cos, degrees, exp, floor, radians
 from pathlib import Path
 from random import Random
+from zlib import crc32
 
 from pygame import Vector2
 
 from bank import DEPOSIT_RATE, LOAN_RATE, Account, Venture
-from gamedata import ECONOMY
+from gamedata import ECONOMY, load
 
 SKILLS = ECONOMY["skills"]
 STORES = ECONOMY["stores"]  # the chandler's ship's stores, by key
@@ -31,11 +32,12 @@ import ledger
 import trades
 import wars
 import almanac
+import waters
 from wars import garrisons as ordinary_garrisons
 from seas import NATION_OF, RED_SEA, SEAS, Sea, neighbour
 import weather
 from weather import (CLIMATES, climate_for, STRONG, ZONES, Zone, blend, cohere, corners, neighbours, zone_centre, zone_of, GALE, HARBOUR, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
-                     WARMTH, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
+                     WARMTH, Sky, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
                      windward)
 from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
                      GOING_RATE, PAY_RANGE, PAYDAY, SIGNING_DAY, WEEKDAYS, VesselClass, crew_factor, polar, trade_in)
@@ -122,8 +124,18 @@ BOOK = almanac.NAO["book"]
 SEA_OF_PORT = {port.name: sea.key for sea in SEAS for port in sea.ports}
 # The chart house, where books and charts are sold, by what its town calls it.
 CHART_HOUSE_NAMES = {"north": "chart house", "south": "casa de cartas", "levant": "warrāq"}
-CHART_HOUSE_OF = {port.name: CHART_HOUSE_NAMES[port.look or sea.style] for sea in SEAS for port in sea.ports
+STYLE_OF = {port.name: port.look or sea.style for sea in SEAS for port in sea.ports}  # how each port is drawn
+CHART_HOUSE_OF = {port.name: CHART_HOUSE_NAMES[STYLE_OF[port.name]] for sea in SEAS for port in sea.ports
                   if "charthouse" in port.amenities}
+LORE = load("lore")  # what the inn's sailors and seadogs tell (Voyage.sea_talk)
+SEADOGS = ("seadog", "seadog-2")  # the two old seadogs of the back room (assets/scenes/backroom-north-<one>.png)
+TABLE = LORE["table"]  # who comes to the back room's table, and when (Voyage.at_table)
+
+
+def teller(title):
+    """Which old seadog tells this tale: always the same man."""
+    return SEADOGS[crc32(title.encode()) % len(SEADOGS)]
+RUTTER = load("rutter")  # the pilot's rutter: its price and where it is sold, and its pages
 SNOW_BELOW = weather.SKY["snow_below"]  # °C: in air this cold, what falls is snow
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
 RAFT_WINDAGE = 0.45  # how hard the wind shoves the raft bodily
@@ -291,6 +303,12 @@ class Voyage:
     begun: bool = False
     supply_time: dict[Product, float] = field(default_factory=lambda: dict.fromkeys(SUPPLY_RULES, 0.0))
     water_read_time: float = 0.0
+    tales: list = field(default_factory=list)  # the seadogs' tales heard (data/lore.toml), by title
+    seadog: tuple | None = None  # a tale just told, (title, words), for its card; not saved
+    tale_told: tuple | None = None  # (port, day, seadog) of the last tale told: he has left for the day
+    rutter: bool = False  # the pilot's rutter is aboard (data/rutter.toml): it marks the races on the chart
+    race: str = ""  # the tidal race she is caught in, by name, or "" (not saved: a reload sets it again)
+    race_harm: float = 0.0  # the overfalls' strain on her hull short of a whole point
     bowline_time: float = 0.0  # game hours the bowlines (W) stay taut
     course: Vector2 | None = None  # a mark on the chart the helm steers for, set with the mouse
     route: list = field(default_factory=list)  # the marks after it, in order (shift-click adds one)
@@ -865,11 +883,61 @@ class Voyage:
                 zone.next = None
             zone.mean = ease(zone.mean, zone.goal, hours)
 
+    def races(self):
+        """The tidal races of the sea she is in, each with its centre on this chart in tiles."""
+        return [(race, self.sea.tile(race.lon, race.lat, self.chart.size)) for race in waters.PLACES
+                if race.sea == self.sea.key]
+
+    def race_signs(self):
+        """What the chart shows of the sea's tidal races, as (centre in tiles, radius in tiles, power, turning,
+        churn, marked, name): the churn of one running or brewing shows to a captain reading the water within
+        [races] `seen` tiles, and to anyone at its edge; a rutter aboard marks every race it describes."""
+        signs = []
+        for race, centre in self.races():
+            distance = self.position.distance_to(centre)
+            read = self.water_read_time > 0 and distance <= waters.RACES["seen"]
+            churn = (read or distance <= race.radius + 1.5) and waters.brewing(race, self.hours)
+            marked = self.rutter
+            if not churn and not marked:
+                continue
+            turning = 1 if waters.stream(self.hours, race.phase) > 0 else -1
+            power = waters.running(race, self.hours) if churn else 0.0
+            signs.append((Vector2(centre), race.radius, power, turning, churn, marked, race.name))
+        return signs
+
+    def in_the_race(self, hours):
+        """The water's push on her in a running race (waters.push), in tiles an hour. A race spins her head round
+        and, in any wind, the overfalls strain her hull; a notice says so as she is seized and as she gets free."""
+        for race, centre in self.races():
+            push, depth = waters.push(race, Vector2(centre), self.position, self.hours)
+            if not depth:
+                continue
+            if self.race != race.name:
+                self.race = race.name
+                self.tell("news", f"Caught in {race.name}! The tide's overfalls seize her and spin her round.")
+            sign = 1 if waters.stream(self.hours, race.phase) > 0 else -1
+            self.heading = (self.heading + sign * waters.RACES["spin"] * depth * hours) % 360
+            if self.wind.length() >= waters.RACES["harm_wind"]:
+                self.race_harm += waters.RACES["harm"] * depth * hours * 100 / self.vessel.strength
+                whole = int(self.race_harm)
+                if whole:
+                    self.race_harm -= whole
+                    self.hull = max(0, self.hull - whole)
+                    if self.failed:
+                        self.finish(f"The {self.ship_name} foundered in {race.name}.")
+            return push
+        if self.race:
+            self.notice = f"She is through {self.race}, into quieter water."
+            self.race = ""
+        return Vector2()
+
     def predicted_wind(self):
         """The wind a navigator aboard reads ahead of her: the wind where she'll be after sailing on her heading
         into the zones before her, further the better he knows the sky. None without one."""
         level = self.known("navigation")
         if level < 1 or self.wind_zone is None or self.steady or self.docked:
+            return None
+        if self.fog() >= waters.FOG["blind"]:  # in thick fog there is no sky to read
             return None
         reach = min(ZONES["sight_most"], ZONES["sight"] + ZONES["sight_per_level"] * (level - 1))
         lon, lat = self.here()
@@ -904,10 +972,28 @@ class Voyage:
         self.wind = self.wind_mean * max(0.0, 1 + self.gust)
 
     def sky(self):
-        """The sky overhead now (weather.Sky): it follows the wind, without its gusts."""
+        """The sky overhead now (weather.Sky): it follows the wind, without its gusts. In light airs a bank of
+        fog may lie over her (waters.fog_at): Mist, or Fog when it is thick."""
         hour, strength = self.hours % HOURS_PER_DAY, self.wind_mean.length()
         freezing = air(climate_for(self.sea.key, self.day, self.nao_index()), hour, strength) <= SNOW_BELOW
-        return sky(strength, self.sea.warm, hour, freezing)
+        overhead = sky(strength, self.sea.warm, hour, freezing)
+        fog = self.fog()
+        if fog and not overhead.rain and not overhead.dust:
+            name = waters.named(fog)
+            overhead = Sky(name or overhead.name, "fog" if name else overhead.icon, 0.0, overhead.gloom, fog=fog)
+        return overhead
+
+    def fog(self):
+        """How thick the fog lies where she is: 0 clear to 1 (waters.fog_at). None lies in a harbour you're
+        docked in, nor in steady weather."""
+        if self.steady or self.docked:
+            return 0.0
+        lon, lat = self.here()
+        return waters.fog_at(self.sea.key, lon, lat, self.hours, self.wind_mean.length())
+
+    def sight(self):
+        """How many tiles out she can see: no limit in clear air, a mile or two in thick fog."""
+        return waters.sight(self.fog())
 
     def air(self):
         """The air, in °C."""
@@ -1389,24 +1475,32 @@ class Voyage:
                     "Cargo and stores went with her")
 
     def gossip(self):
-        """Buy a round at the inn and hear what another port is paying."""
+        """Buy a round in the inn's back room for whoever sits at the table (at_table): a merchant tells what
+        another port is paying, a sailor of the sea round here, an old seadog one of his tales."""
         port = self.ashore("inn")
         if port is None:
             return
         if self.hold.coins < GOSSIP_PRICE:
             self.notice = "You can't stand a round."
             return
+        guest = self.at_table(port)
+        if guest is None:
+            self.notice = "The back room's table stands empty. Nobody to stand a round for; come back in a while."
+            return
         self.hold.coins -= GOSSIP_PRICE
-        here = self.on_offer(port)
-        elsewhere = [name for name in self.markets if name != port]
-        other = self.random.choice(elsewhere)
-        product, gap = best_ware(here, self.on_offer(other))
-        if product is not None and gap > 0:
-            _, sell = self.markets[other][product].prices(product)
-            self.tell("rumour", f"A sailor from {other} says {product.name.lower()} sells there for {sell}, "
-                                f"{gap} more than it costs in {port}.")
+        if guest == "merchant":
+            here = self.on_offer(port)
+            elsewhere = [name for name in self.markets if name != port]
+            other = self.random.choice(elsewhere)
+            product, gap = best_ware(here, self.on_offer(other))
+            if product is not None and gap > 0:
+                _, sell = self.markets[other][product].prices(product)
+                self.tell("rumour", f"A merchant from {other} says {product.name.lower()} sells there for {sell}, "
+                                    f"{gap} more than it costs in {port}.")
+            else:
+                self.tell("rumour", f"A merchant from {other} grumbles that nothing from {port} pays there this week.")
         else:
-            self.tell("rumour", f"A sailor from {other} grumbles that nothing from {port} pays there this week.")
+            self.notice = ""
         weather = self.weather_wise()
         if weather:
             self.tell("rumour", weather, show=False)
@@ -1420,6 +1514,75 @@ class Voyage:
         heard = self.hearsay("A sailor at the inn")
         if heard:
             self.notice = f"{self.notice} {heard}"
+        self.sea_talk(port, guest)
+        self.notice = self.notice.strip()
+
+    def table_day(self, hours=None):
+        """The back room's day and the hour in it: a day runs from 2 in the morning to 2 the next, so a late
+        evening's company stays past midnight."""
+        hours = self.hours if hours is None else hours
+        day = int((hours - 2) // 24)
+        return day, hours - 24 * day
+
+    def table_visits(self, port, day):
+        """Who comes to the back room's table on a day, as (from, to, who) in hours of that day (data/lore.toml
+        [table]): one of the old seadogs for an hour or two of the evening, and between the opening and the
+        closing hour merchants and sailors by turns, each for an hour or more, with the table now and then
+        empty between them. Drawn from the day's own chances, so it costs the voyage's chances nothing."""
+        chances = Random(day * 7919 + crc32(port.encode()))
+        start = chances.randint(*TABLE["seadog_from"])
+        visits = [(start, start + chances.randint(*TABLE["seadog_stay"]), chances.choice(SEADOGS))]
+        hour = TABLE["opens"]
+        while hour < TABLE["closes"]:
+            if chances.random() < TABLE["empty"]:
+                hour += chances.randint(1, TABLE["empty_most"])
+                continue
+            stay = chances.randint(*TABLE["stay"])
+            visits.append((hour, min(hour + stay, TABLE["closes"]), chances.choice(("merchant", "sailor"))))
+            hour += stay
+        return visits
+
+    def at_table(self, port, hours=None):
+        """Who sits at the back room's table now: "merchant", "sailor", one of SEADOGS, or None. A seadog's visit
+        comes before anyone else's, and once he has told his tale he is gone for the day."""
+        day, hour = self.table_day(hours)
+        gone = self.tale_told[2] if self.tale_told and self.tale_told[:2] == (port, day) else None
+        here = [who for start, end, who in self.table_visits(port, day) if start <= hour < end and who != gone]
+        seadogs = [who for who in here if who in SEADOGS]
+        return (seadogs or here or [None])[0]
+
+    def wait_at_inn(self):
+        """Sit an hour in the back room and see who comes in."""
+        if self.ashore("inn") is None or self.port_hours > 0:
+            return
+        self.spend(1.0)
+        self.notice = "You sit an hour over a cup and watch the door."
+
+    def sea_talk(self, port, guest):
+        """What the guest at the table tells with your round, besides the merchant's prices: a sailor's word on
+        the sea round here (data/lore.toml), or an old seadog's tale, each once a voyage, shown on his card
+        (seadog_card.py). A tale takes him two or three hours to tell, and then he leaves for the day."""
+        chances = Random(int(self.hours * 3600) + 7919 * len(port))
+        sea = self.sea.key
+        if guest == "sailor":
+            lines = [line["words"] for line in LORE["sailors"] if sea in line.get("seas", (sea,))]
+            if lines:
+                words = chances.choice(lines)
+                self.tell("rumour", words, show=False)
+                self.notice = f"{self.notice} {words}"
+            return
+        if guest not in SEADOGS:
+            return
+        untold = [tale for tale in LORE["tales"] if sea in tale.get("seas", (sea,)) and tale["title"] not in self.tales]
+        if not untold:
+            self.notice = f"{self.notice} The old seadog nods to you over his cup; he has told you every tale he knows of these waters."
+            return
+        tale = chances.choice(untold)
+        self.tales.append(tale["title"])
+        self.tale_told = (port, self.table_day()[0], guest)
+        self.spend(chances.uniform(*TABLE["tale_hours"]))  # a tale takes its time, and then he takes his leave
+        self.seadog = (tale["title"], " ".join(tale["words"].split()), guest)
+        self.tell("rumour", f"An old seadog's tale, {tale['title']}: {self.seadog[1]}", show=False)
 
     def deposit(self, quantity):
         if self.ashore("bank") is None:
@@ -1621,6 +1784,24 @@ class Voyage:
                        (f"{'You begin' if reader.captain else reader.name + ' begins'} to study it." if reader else
                         f"Only a navigator of level {BOOK['study_level']} can make sense of it.") +
                        " Read it in your ledger (L), on the Books page.")
+
+    def sells_rutter(self, port):
+        """Whether a port's chart house sells the pilot's rutter: those of the north and of Iberia do."""
+        return port in CHART_HOUSE_OF and STYLE_OF[port] in RUTTER["book"]["styles"]
+
+    def buy_rutter(self):
+        """Buy the pilot's rutter at a chart house that sells it."""
+        port = self.ashore("charthouse")
+        if port is None or self.rutter or not self.sells_rutter(port):
+            return
+        price = RUTTER["book"]["price"]
+        if self.hold.coins < price:
+            self.notice = f"{RUTTER['title']} costs {price:,} coins. You're short."
+            return
+        self.hold.coins -= price
+        self.rutter = True
+        self.notice = (f"You buy {RUTTER['title']}. Its races are marked on your chart; read it in your ledger (L), "
+                       f"on the Books page.")
 
     def student(self):
         """Who aboard can study the book: the best navigator, if they know navigation well enough."""
@@ -2993,7 +3174,7 @@ class Voyage:
         if self.vessel.sails and self.velocity.dot(forward) > force.dot(forward) / drag:
             drag *= SAIL["carry"]  # faster than the wind now drives her, she carries her way and slows gently
         self.velocity = (self.velocity + force * seconds) * exp(-drag * seconds)
-        motion = self.velocity + current_at(self.position, self.sea.currents)
+        motion = self.velocity + current_at(self.position, self.sea.currents) + self.in_the_race(seconds)
         previous = self.position.copy()
         impact = self.move(motion * seconds, motion)
         if self.cross_edge(motion):

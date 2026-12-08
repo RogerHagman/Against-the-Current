@@ -302,6 +302,8 @@ ICON_ROWS = {
              "..w...w...w"),
     "storm": ("...NNNN....", ".NNnnnnNN..", "NnnnnnnnnN.", "NNNNNNNNNNN", ".NNNEENNNN.", "...EE..i...", "..EEEE..i..",
               "....EE.....", "....E......"),
+    "fog": ("...........", ".fffffff...", "...ffffffff", "Fffffff....", "....fffffff", ".FFFFFFFF..", "...ffffff..",
+            "FFFFFFF...."),
     "haze": ("..aaaaaa...", "AAAAAAAAA..", "...aaaaaaaa", ".AAAAAAAAA.", "aaaaaa.....", "..AAAAAAAAA"),
     # The plate under the compass: lying at anchor, and moored to a bollard on the quay.
     "anchored": ("....nnn....", "....n.n....", "....nnn....", ".NnNNNNNnN.", ".....nN....", ".....nN....",
@@ -949,6 +951,42 @@ def wreck_loop():
 
 
 WRECK_LOOP = wreck_loop()
+
+
+# The churn of a running tidal race: flecks of foam on rings round its heart, each ring turning at its own pace.
+RACE_FLECKS = tuple((ring / 5, Random(ring * 31 + spot).random() * 2 * pi, 0.6 + 0.8 * Random(ring * 17 + spot).random())
+                    for ring in range(1, 6) for spot in range(4 + ring * 3))
+RACE_FOAM = (232, 244, 238)
+
+
+def draw_race(surface, point, radius, power, turning, elapsed, marked=False, churn=True):
+    """A tidal race on the chart at point, radius pixels across: running (power 0 to 1), foam wheels round it
+    the way the tide turns it (turning +1 or -1) and breaks white in its overfalls; not running, a few ripples
+    show it brewing (power 0). marked: the rutter has it, so a dotted ring shows it at all times; churn: whether
+    its water shows at all (read, or close by)."""
+    x, y = point
+    radius = max(30, radius * 1.4)  # drawn a little past its reach, so the broken water round it shows too
+    if marked:
+        for step in range(24):
+            if step % 2:
+                continue
+            start, end = step / 24 * 2 * pi, (step + 1) / 24 * 2 * pi
+            pygame.draw.arc(surface, INK_SOFT, (x - radius, y - radius, radius * 2, radius * 2), start, end, 2)
+    if not churn:
+        return
+    flecks = RACE_FLECKS if power > 0 else RACE_FLECKS[::4]
+    for ring, angle, pace in flecks:
+        turn = angle + turning * elapsed * pace * (0.6 + 1.6 * power)
+        reach = radius * ring
+        fx, fy = x + cos(turn) * reach, y + sin(turn) * reach * 0.8
+        size = 6 if power > 0.4 and ring < 0.7 else 3
+        colour = RACE_FOAM if power > 0 else (170, 200, 206)
+        surface.fill(colour, (round(fx) - round(fx) % 3, round(fy) - round(fy) % 3, size, size))
+    if power > 0:  # the overfalls at its heart, breaking in short white crests
+        for crest in range(3 + round(power * 4)):
+            turn = crest * 2.1 + turning * elapsed * 1.7
+            cx, cy = x + cos(turn) * radius * 0.35, y + sin(turn) * radius * 0.28
+            pygame.draw.arc(surface, RACE_FOAM, (cx - 9, cy - 4, 18, 8), 0.3, 2.8, 3)
 
 
 def draw_wreck(surface, point):

@@ -50,6 +50,8 @@ ROW, NOTED, WARE_ROW = 52, 78, 44  # heights: a row, a row with a note under it,
 PAGES = ("Assets", "Investments", "Crew", "Jobs", "Log", "News")  # the ledger's tabs, in order
 BOOKS = "Books"  # the last tab, once a book is aboard
 METEOROLOGICA = load("meteorologica")
+RUTTER = load("rutter")
+VOLUMES = (("book", "Meteorologica", METEOROLOGICA), ("rutter", "Rutter", RUTTER))  # by the Voyage flag that has it
 FILTERS = (None, "news", "ventures", "rumour", "secret")  # the News page's filters, on keys 1 to 5
 FILTER_NAMES = {None: "All", "news": "News", "ventures": "Ventures", "rumour": "Rumours", "secret": "Trade secrets"}
 TAG_COLOURS = {"news": INK, "ventures": GREEN_INK, "rumour": WIND_BLUE, "secret": RUBRIC}
@@ -148,6 +150,8 @@ class LedgerPanel:
         self.filter = None  # the News page's tag, or None for all
         self.chips = []  # (rect, tag) of each filter drawn, for the mouse
         self.leaf = 0  # the Books page's open spread: its left page's index, counted by two
+        self.open_volume = 0  # which book aboard the Books page shows
+        self.voyage = None  # the voyage last drawn, for a click on the Books page
 
     # --- layout
     def rect(self):
@@ -169,15 +173,28 @@ class LedgerPanel:
     @staticmethod
     def shown(voyage):
         """The ledger's tabs: Books only once there is a book aboard."""
-        return PAGES + ((BOOKS,) if voyage is not None and voyage.book else ())
+        return PAGES + ((BOOKS,) if LedgerPanel.volumes(voyage) else ())
+
+    @staticmethod
+    def volumes(voyage):
+        """The books aboard, as (short name, book) pairs."""
+        if voyage is None:
+            return []
+        return [(name, book) for flag, name, book in VOLUMES if getattr(voyage, flag, False)]
+
+    def volume(self, voyage):
+        """The book open on the Books page."""
+        aboard = self.volumes(voyage)
+        self.open_volume = min(self.open_volume, len(aboard) - 1) if aboard else 0
+        return aboard[self.open_volume][1] if aboard else METEOROLOGICA
 
     def turn(self, step=1, voyage=None):
         pages = self.shown(voyage)
         self.page = pages[(pages.index(self.page) + step) % len(pages) if self.page in pages else 0]
 
-    def turn_leaf(self, step):
+    def turn_leaf(self, step, voyage=None):
         """Turn the open book a spread forward or back."""
-        last = (len(METEOROLOGICA["pages"]) - 1) // 2 * 2
+        last = (len(self.volume(voyage)["pages"]) - 1) // 2 * 2
         self.leaf = max(0, min(last, self.leaf + 2 * step))
 
     def handle_key(self, event, voyage):
@@ -186,8 +203,11 @@ class LedgerPanel:
             return
         if self.page == BOOKS:
             step = {pygame.K_UP: -1, pygame.K_PAGEUP: -1, pygame.K_DOWN: 1, pygame.K_PAGEDOWN: 1}.get(event.key)
+            chosen = event.key - pygame.K_1
             if step:
-                self.turn_leaf(step)
+                self.turn_leaf(step, voyage)
+            elif 0 <= chosen < len(self.volumes(voyage)):
+                self.open_volume, self.leaf = chosen, 0
             elif event.key == pygame.K_HOME:
                 self.leaf = 0
             return
@@ -228,8 +248,12 @@ class LedgerPanel:
         if not self.rect().collidepoint(position):
             self.open = False
             return
-        if self.page == BOOKS:  # a click on the right page turns forward, on the left back
-            self.turn_leaf(1 if position[0] >= self.rect().centerx else -1)
+        if self.page == BOOKS:  # a click on a book's chip opens it; on the right page turns forward, the left back
+            for chip, index in self.chips:
+                if chip.collidepoint(position):
+                    self.open_volume, self.leaf = index, 0
+                    return
+            self.turn_leaf(1 if position[0] >= self.rect().centerx else -1, self.voyage)
             return
         if self.page == "News":
             for chip, tag in self.chips:
@@ -295,8 +319,11 @@ class LedgerPanel:
             hint = "Tab turns the page   ·   L or Esc closes the ledger"
         elif self.page == BOOKS:
             self.spots = []
-            self.draw_book(canvas, left, right)
-            hint = "Up / Down or a click turn the leaves   ·   Tab turns the page   ·   L or Esc closes the ledger"
+            self.voyage = voyage
+            self.draw_book(canvas, left, right, voyage)
+            hint = ("Up / Down or a click turn the leaves   ·   "
+                    + ("1-2 choose the book   ·   " if len(self.volumes(voyage)) > 1 else "")
+                    + "Tab turns the page   ·   L or Esc closes the ledger")
         else:
             self.spots = []
             self.draw_entries(canvas, left, right, voyage)
@@ -391,17 +418,34 @@ class LedgerPanel:
             x = tab.right + 12
 
     # --- the Books page
-    def draw_book(self, canvas, left, right):
-        """The Meteorologica open across the spread: on each page a heading, the passage in italic, and the
-        navigator's gloss under a rule, with the leaf's number at its foot."""
-        fonts, pages = self.fonts, METEOROLOGICA["pages"]
+    def draw_book(self, canvas, left, right, voyage=None):
+        """A book aboard open across the spread: on each page a heading, the passage in italic, and the
+        gloss under a rule, with the leaf's number at its foot. With more than one book aboard, a chip for each
+        heads the right page."""
+        fonts = self.fonts
+        book = self.volume(voyage)
+        pages = book["pages"]
+        self.chips = []
+        aboard = self.volumes(voyage)
+        if len(aboard) > 1:
+            x = right.right - PAD
+            for index in range(len(aboard) - 1, -1, -1):
+                name = aboard[index][0]
+                width = fonts["small"].size(name)[0] + 28
+                chip = pygame.Rect(x - width, right.y + 16, width, 40)
+                chosen = index == self.open_volume
+                pygame.draw.rect(canvas, RUBRIC if chosen else PARCHMENT_SHADE, chip, border_radius=6)
+                pygame.draw.rect(canvas, INK_SOFT, chip, 2, border_radius=6)
+                text(canvas, fonts["small"], name, chip.center, PARCHMENT if chosen else INK, "center")
+                self.chips.append((chip, index))
+                x = chip.x - 10
         for side, (page, index) in enumerate(((left, self.leaf), (right, self.leaf + 1))):
             width = page.width - 2 * PAD
             y = page.y + PAD - 10
             if index == 0:
-                text(canvas, fonts["heading"], METEOROLOGICA["title"], (page.x + PAD, y), RUBRIC)
+                text(canvas, fonts["heading"], book["title"], (page.x + PAD, y), RUBRIC)
                 y += fonts["heading"].get_linesize()
-                text(canvas, fonts["italic"], METEOROLOGICA["glossator"], (page.x + PAD, y), INK_SOFT)
+                text(canvas, fonts["italic"], book["glossator"], (page.x + PAD, y), INK_SOFT)
                 y += fonts["italic"].get_linesize() + 24
             if index >= len(pages):
                 continue
@@ -458,6 +502,39 @@ class LedgerPanel:
             for point in points[1:-1]:
                 pygame.draw.circle(canvas, INK, point, 5)
             text(canvas, fonts["small"], "beating: tack by tack", (box.centerx, bottom + 8), INK_SOFT, "midtop")
+        elif figure == "tides":  # the stream over a month: twice a day, swelling to springs and ebbing to neaps
+            import waters
+            middle = box.y + box.height // 2
+            pygame.draw.line(canvas, INK_FAINT, (box.x, middle), (box.right, middle), 2)
+            from math import cos, pi, sin
+            neap = waters.RACES["neap"]
+            reach = [neap + (1 - neap) * (0.5 + 0.5 * cos(2 * pi * step / 300)) for step in range(601)]
+            for side in (1, -1):  # how hard it can run, swelling to springs and ebbing to neaps
+                pygame.draw.lines(canvas, RUBRIC, False, [(box.x + step * box.width / 600,
+                                                          middle - side * reach[step] * box.height * 0.4)
+                                                         for step in range(601)], 2)
+            # the tide itself, drawn slower than it runs, so its turns can be seen
+            points = [(box.x + step * box.width / 600, middle - sin(2 * pi * step / 50) * reach[step] * box.height * 0.4)
+                      for step in range(601)]
+            pygame.draw.lines(canvas, INK, False, points, 2)
+            text(canvas, fonts["small"], "springs", (box.x, box.y + 4), RUBRIC)
+            text(canvas, fonts["small"], "neaps", (box.x + box.width // 4, box.y + 4), INK_SOFT, "midtop")
+            text(canvas, fonts["small"], "the stream through a month", (box.centerx, box.bottom - 30), INK_SOFT,
+                 "midtop")
+        elif figure == "race":  # one tide's stream, and the hours the race runs, in red, around its strongest
+            import waters
+            middle = box.y + box.height // 2
+            pygame.draw.line(canvas, INK_FAINT, (box.x, middle), (box.right, middle), 2)
+            period = waters.RACES["period"]
+            points = [(box.x + step * box.width / 240, waters.stream(step * period / 240)) for step in range(241)]
+            for (x, flow), (x2, flow2) in zip(points, points[1:]):
+                running = abs(flow) >= waters.RACES["runs"]
+                pygame.draw.line(canvas, RUBRIC if running else INK, (x, middle - flow * box.height * 0.4),
+                                 (x2, middle - flow2 * box.height * 0.4), 5 if running else 2)
+            text(canvas, fonts["small"], "flood", (box.x, box.y + 4), INK_SOFT)
+            text(canvas, fonts["small"], "ebb", (box.x, box.bottom - 30), INK_SOFT)
+            text(canvas, fonts["small"], "the race runs (red) · slack water between", (box.centerx, box.bottom - 30),
+                 RUBRIC, "midtop")
         elif figure == "years":
             middle = box.y + box.height // 2
             pygame.draw.line(canvas, INK_FAINT, (box.x, middle), (box.right, middle), 2)

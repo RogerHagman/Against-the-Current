@@ -83,7 +83,7 @@ class Play(unittest.TestCase):
             22: [key(pygame.K_b)],
             26: [key(pygame.K_RIGHT), key(pygame.K_1)],  # the inn: sign on four
             28: [key(pygame.K_b)] * 4,
-            32: [key(pygame.K_DOWN), key(pygame.K_b)],  # a round, and the gossip
+            32: [key(pygame.K_RIGHTBRACKET), key(pygame.K_b)],  # the back room: a round, and the gossip
             36: [key(pygame.K_RIGHT), key(pygame.K_3)],  # the counting house: deposit 1,000
             38: [key(pygame.K_b)],
             40: [key(pygame.K_RIGHTBRACKET)] * 2 + [key(pygame.K_1), key(pygame.K_b)],  # the Shares section: one share
@@ -99,7 +99,7 @@ class Play(unittest.TestCase):
         self.assertIn("Sold 5 units of salt", text)
         self.assertIs(voyage.vessel, SUNBUQ)
         self.assertEqual(voyage.crew, 4)
-        self.assertIn("A sailor from", text)
+        self.assertIn("A merchant from", text)
         self.assertAlmostEqual(voyage.account.deposit, 1000, delta=20)  # a dawn's interest, if business ran past one
         self.assertEqual(sum(voyage.account.shares.values()), 1)
         self.assertIsNone(voyage.docked)

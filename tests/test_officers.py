@@ -359,18 +359,18 @@ class Screens(unittest.TestCase):
         self.assertEqual(people[0][:2], ("aboard", voyage.officers[0]))
         self.assertEqual([kind for kind, _, _ in people[1:]], ["waiting"] * RULES["recruits"])
         canvas = pygame.Surface(ui.CANVAS_SIZE)
-        for section in range(2):  # Crew, then Officers
+        for section in range(2):  # Crew, then the back room, where the officers sit at the back table
             port.sections["inn"] = section
             for row in range(len(port.rows(voyage, ()))):
                 port.selected[port.view] = row
                 port.draw(canvas, voyage, (), (0, 0))
-        self.assertEqual(port.section, "officers")
+        self.assertEqual(port.section, "back")
         # The first waiting who isn't a carpenter (you keep one of each job; the inn's recruits are random).
         row = next(row for row, (kind, person, _) in enumerate(people) if kind == "waiting" and person.job != "carpenter")
         waiting = people[row][1]
-        port.act(voyage, (), row, False)
+        port.act(voyage, (), row + 1, False)  # after the round
         self.assertIn(waiting, voyage.officers)
-        port.act(voyage, (), 0, True)  # pay off the carpenter
+        port.act(voyage, (), 1, True)  # pay off the carpenter
         self.assertEqual(voyage.officers, [waiting])
 
     def test_the_ledger_has_a_crew_page(self):

@@ -32,6 +32,14 @@ def with_cargo(skilled):
     return voyage
 
 
+
+def sit_with(voyage, who):
+    """Move the clock to the next hour when `who` sits at the back room's table."""
+    port = voyage.docked.name
+    start = int(voyage.hours) + 1
+    voyage.hours = next(hour + 0.5 for hour in range(start, start + 24 * 7)
+                        if voyage.at_table(port, hour + 0.5) == who)
+
 class Reckoning(unittest.TestCase):
     def test_worth_adds_what_you_own_and_takes_what_you_owe(self):
         voyage = with_cargo(skilled=False)
@@ -425,19 +433,25 @@ class TheNews(unittest.TestCase):
 
     def test_rumours_and_trade_secrets_are_filed_as_news(self):
         voyage = docked_at("Jeddah")
+        sit_with(voyage, "merchant")
         voyage.gossip()
-        self.assertEqual(voyage.news[0][1], "rumour")
-        self.assertEqual(voyage.news[0][2], voyage.notice)
+        sit_with(voyage, "sailor")
+        voyage.gossip()
+        self.assertTrue(all(tag == "rumour" for _, tag, _ in voyage.news))
+        next(words for _, _, words in voyage.news if words.startswith("A merchant from"))
+        sailor = next(words for _, _, words in voyage.news if words.startswith("A sailor says"))
+        self.assertIn(sailor, voyage.notice)  # the sailor at the table has his say
 
     def test_the_inn_has_word_from_abroad_once(self):
         voyage = docked_at("Jeddah")
         voyage.unheard = [(voyage.day, "Fire swept through Visby, and 300 died.", "Visby"),
                          (voyage.day - 30, "Famine in Riga: 900 dead of hunger.", "Riga")]  # too stale to tell
+        sit_with(voyage, "merchant")
         voyage.gossip()
-        self.assertEqual([tag for _, tag, _ in voyage.news], ["news", "rumour"])
+        self.assertEqual([tag for _, tag, _ in voyage.news].count("news"), 1)
         self.assertIn("Visby", voyage.notice)
         voyage.gossip()
-        self.assertEqual([tag for _, tag, _ in voyage.news], ["rumour", "news", "rumour"])
+        self.assertEqual([tag for _, tag, _ in voyage.news].count("news"), 1)  # told once
 
     def test_the_inn_shows_what_a_round_brought(self):
         # The talk is news, which the ship's log leaves out, so the inn itself must show it, or the round
@@ -447,18 +461,21 @@ class TheNews(unittest.TestCase):
         voyage.unheard = [(voyage.day, "Fire swept through Visby, and 300 died.", "Visby")]
         port = PortScreen(ui.Desk())
         port.visit(voyage)
+        sit_with(voyage, "merchant")
         port.tab = [key for key, _ in port.tabs].index("inn")
         self.assertEqual(port.talk_tonight(voyage), [])
         coins = voyage.hold.coins
         port.buy_round(voyage)
         self.assertLess(voyage.hold.coins, coins)
         talk = port.talk_tonight(voyage)
-        self.assertEqual(len(talk), 2)
-        self.assertTrue(talk[0].startswith("A sailor from"))
+        self.assertTrue(talk[0].startswith("A merchant from"))
         self.assertIn("Visby", talk[1])
+        sit_with(voyage, "sailor")
+        port.buy_round(voyage)
+        self.assertTrue(any(line.startswith("A sailor says") for line in port.talk_tonight(voyage)))
         port.draw(pygame.Surface(ui.CANVAS_SIZE), voyage, (), (0, 0))
         port.buy_round(voyage)
-        self.assertEqual(len(port.talk_tonight(voyage)), 1)  # the word from abroad is told once
+        self.assertFalse(any("Visby" in line for line in port.talk_tonight(voyage)))  # word from abroad told once
 
     def test_the_house_s_letters_are_read_at_the_counting_house_not_the_inn(self):
         # Letters once filled the inn's speech box too, and pushed the talk you'd paid for out of it.
@@ -467,10 +484,11 @@ class TheNews(unittest.TestCase):
         voyage.post = [f"A letter from the house's factor at Aden: letter {number}." for number in range(4)]
         port = PortScreen(ui.Desk())
         port.visit(voyage)
+        sit_with(voyage, "merchant")
         port.tab = [key for key, _ in port.tabs].index("inn")
         port.buy_round(voyage)
         heard = port.heard(voyage)
-        self.assertTrue(heard[0].startswith("A sailor from"))
+        self.assertTrue(any(line.startswith("A merchant from") for line in heard))
         self.assertFalse(any(line in heard for line in voyage.post))
         port.tab = [key for key, _ in port.tabs].index("bank")
         self.assertEqual(port.heard(voyage), voyage.post[::-1])  # newest first
@@ -486,6 +504,7 @@ class TheNews(unittest.TestCase):
         voyage.random = Random(1)
         voyage.hold.coins = 5000
         heard = ""
+        sit_with(voyage, "merchant")
         for _ in range(20):  # a sailor at the inn tells the freshest word first
             voyage.gossip()
             heard += voyage.notice
@@ -562,6 +581,7 @@ class TheNews(unittest.TestCase):
         self.assertIn(f"The {ship.venture.name} lost her cargo on a reef off Aden", talk[1])
         voyage.toggle_dock()
         voyage.random = Random(1)
+        sit_with(voyage, "merchant")
         voyage.gossip()
         self.assertIn(f"A sailor at the inn brings word: The {ship.venture.name}", voyage.notice)
 

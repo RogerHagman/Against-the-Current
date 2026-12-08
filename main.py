@@ -21,6 +21,7 @@ from nations import NATIONS, flag_image
 from port_ui import PortScreen
 from sailing import PortTraffic, Voyage, chart_for, game_steps
 from job_card import JobCard
+from seadog_card import SeadogCard
 from place_card import PlaceCard, building_at
 from ship_card import ShipCard, picked
 from terrain import TILE, Camera, WaterMotion, chart_point, paint_chart
@@ -115,10 +116,17 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
                     voyage.speed / voyage.vessel.full_way, 0, voyage.flag))
     for wreck in voyage.wrecks():
         ui.draw_wreck(scene, camera.to_view(chart_point(wreck)))
+    tile = chart_point(Vector2(1, 0))[0] - chart_point(Vector2())[0]
+    for centre, radius, power, turning, churn, marked, name in voyage.race_signs():
+        point = camera.to_view(chart_point(centre))
+        ui.draw_race(scene, point, radius * tile, power, turning, elapsed, marked, churn)
     if voyage.course is not None:
         ui.draw_course(scene, camera.to_view(chart_point(voyage.position)),
                        *(camera.to_view(chart_point(mark)) for mark in (voyage.course, *voyage.route)))
+    sight = voyage.sight()  # in fog, ships beyond it are hidden
     for position, heading, art, way, phase, flag in sorted(vessels, key=lambda vessel: vessel[0].y):
+        if phase and position.distance_to(voyage.position) > sight:
+            continue
         point = chart_point(position)
         if camera.visible(point, margin=120):
             draw_vessel(scene, camera.to_view(point), art, heading, voyage.wind, elapsed, way, phase, flag, fx)
@@ -320,6 +328,7 @@ def main(sea=None, autopilot=None, saving=None):
     card = ShipCard(desk)  # a merchant ship's card, opened with a click on her
     place = PlaceCard(desk)  # a building's card, opened with a click on it in the close view
     jobs_card = JobCard(desk)  # shown over everything when a guildhall job is done
+    seadog = SeadogCard(desk)  # an old seadog's tale in the back room
     clock = pygame.time.Clock()
     log = ui.ShipLog()
     book.log = log
@@ -430,6 +439,12 @@ def main(sea=None, autopilot=None, saving=None):
                 if event.type == pygame.QUIT:
                     keep()
                     return
+                if seadog.open(voyage):  # a seadog's tale: his card takes the first click or key
+                    if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                        seadog.handle_click(voyage)
+                        continue
+                    if event.type == pygame.KEYDOWN and seadog.handle_key(event, voyage):
+                        continue
                 if jobs_card.open(voyage):  # a job just done: its card takes the first click or key
                     if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                         jobs_card.handle_click(voyage)
@@ -622,6 +637,10 @@ def main(sea=None, autopilot=None, saving=None):
                 for wreck in voyage.wrecks():
                     if (wreck_at := close_view.screen_of(wreck)) is not None:
                         ui.draw_wreck(scene, wreck_at)
+                for centre, radius, power, turning, churn, marked, name in voyage.race_signs():
+                    at, edge = close_view.screen_of(centre), close_view.screen_of(centre + Vector2(radius, 0))
+                    if at is not None and edge is not None:
+                        ui.draw_race(scene, at, edge[0] - at[0], power, turning, elapsed, marked, churn)
                 if voyage.course is not None:
                     ship_at = close_view.screen_of(voyage.position)
                     if ship_at is not None:
@@ -631,7 +650,14 @@ def main(sea=None, autopilot=None, saving=None):
                 desk.draw(canvas, voyage, log, port_open, fullscreen, here.camera.bounds(), hold_open=hold.open,
                           ledger_open=book.open, rations_open=rations.open)
                 draw_chart(scene, here.terrain, here.water, voyage, here.traffic, fleet, fonts, elapsed, here.camera, fx)
-            weather.draw(scene, voyage, elapsed)
+            if show_close:
+                ship_at = close_view.screen_of(voyage.position)
+                beside = close_view.screen_of(voyage.position + Vector2(1, 0))
+                tile_size = beside[0] - ship_at[0] if ship_at is not None and beside is not None else None
+            else:
+                ship_at = here.camera.to_view(chart_point(voyage.position))
+                tile_size = chart_point(Vector2(1, 0))[0] - chart_point(Vector2())[0]
+            weather.draw(scene, voyage, elapsed, ship_at, tile_size)
             if show_overview and not port_open:
                 draw_overview(canvas, desk.chart_rect, here.overview, voyage, here.traffic, fonts, here.camera)
             if port_open:
@@ -650,6 +676,8 @@ def main(sea=None, autopilot=None, saving=None):
                 place.draw(canvas, voyage, cursor)
             if jobs_card.open(voyage) and not voyage.failed:
                 jobs_card.draw(canvas, voyage)
+            if seadog.open(voyage) and not voyage.failed:
+                seadog.draw(canvas, voyage)
             present()
     finally:
         if autopilot:
