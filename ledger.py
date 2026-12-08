@@ -144,7 +144,7 @@ def daily_costs(voyage):
     """What a day at sea costs and earns, as (what, coins) pairs: costs negative, earnings positive."""
     costs = []
     if voyage.crew:
-        costs.append((f"Wages for {voyage.crew} sailor{'s' * (voyage.crew > 1)}", -round(voyage.crew * SAILOR_WAGE / 7)))
+        costs.append((f"Wages for {voyage.crew} sailor{'s' * (voyage.crew > 1)}", -voyage.crew * voyage.pay))
     for officer in voyage.officers:
         costs.append((f"{officer.name}, {officer.job}", -officer.wage))
     deposit_rate, loan_rate = voyage.rates()

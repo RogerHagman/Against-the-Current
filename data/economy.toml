@@ -253,6 +253,8 @@ about = "salves, herbs and bandages"
 [crew]
 wage = 35             # coins per sailor per week, paid at dawn on payday. Unpaid, they lose heart ([morale]).
 payday = 6            # the day of the week wages are paid: 0 Monday ... 6 Sunday (day 1 is a Monday)
+pay = [2, 8]          # the daily pay you may set for your sailors (the rations menu, P); the going rate is
+                      # wage / 7. Paid better, they hold their heart and stay; paid worse, the reverse ([morale])
 signing_day = 5       # coins to sign on each sailor at the inn: a week's wage, and this much for each day left
                       # until payday
 mess = 4              # sailors who eat and drink as much as you do: provisions go
@@ -281,6 +283,11 @@ content = 4           # regained at a dawn when everyone was paid and nobody wen
 amends_interest = 0.25 # making amends pays the wages owed and this share more, so heart can come back...
 amends_generous = 0.5  # ...or this share more...
 amends = 6             # ...to win back this much heart at once
+pay_steadies = 0.1     # each coin a day above the going rate lessens heart lost by this share, while no wages
+                       # are owed (below it, more is lost)
+pay_loyalty = 0.15     # and each coin a day above it lessens the chance of desertion by this share
+robbed_at = 3          # sailors paid this or less a day always rob you when they desert...
+honest_from = 7        # ...and paid this or more, never
 generous = 0.4        # regained an hour at sea for each full ration's worth above a full ration
 tot_hours = 3         # a tot of drink at dawn takes this many hours' issue of the best drink aboard
                       # (stores.<key>.cheer), at its ration, and cheers the crew by its cheer x ration

@@ -65,7 +65,9 @@ TRADE_IN = YARD["trade_in"]  # share of a ship's price the yard allows for her w
 WRECK_TRADE_IN = YARD["wreck_trade_in"]  # share of that allowance a ship with no hull left still earns
 SAILOR_WAGE = CREW["wage"]  # coins per sailor per week, paid on payday
 SIGNING_DAY = CREW["signing_day"]  # signing a sailor costs a week's wage and this for each day left to payday
-PAYDAY = CREW["payday"]  # the weekday wages are paid on: 0 Monday ... 6 Sunday
+PAYDAY = CREW["payday"]
+PAY_RANGE = tuple(CREW["pay"])  # the daily pay you may set for your sailors
+GOING_RATE = SAILOR_WAGE // 7  # the going rate a day  # the weekday wages are paid on: 0 Monday ... 6 Sunday
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MESS = CREW["mess"]  # sailors fed by one ration: supplies run out 1 + crew / MESS times as fast
 

@@ -255,6 +255,59 @@ class Desertion(unittest.TestCase):
         self.assertEqual(ledger.shown(voyage)[-1]["title"], "Deserters robbed you")
 
 
+    def test_the_ill_paid_always_rob_you_and_the_well_paid_never(self):
+        for pay, morale, robbed in ((2, 40.0, True), (3, 40.0, True), (5, 40.0, False), (5, 20.0, True),
+                                    (7, 20.0, False), (8, 20.0, False)):
+            voyage = crewed()
+            voyage.pay, voyage.morale = pay, morale
+            voyage.random = Quiet(0.0)
+            coins = voyage.hold.coins
+            landfall(voyage)
+            self.assertLess(voyage.crew, MARKAB.crew_max, pay)
+            self.assertEqual(voyage.hold.coins < coins, robbed, pay)
+
+
+class Pay(unittest.TestCase):
+    def test_pay_is_set_a_coin_at_a_time_between_two_and_eight(self):
+        voyage = crewed()
+        for _ in range(10):
+            voyage.set_pay(1)
+        self.assertEqual(voyage.pay, 8)
+        for _ in range(10):
+            voyage.set_pay(-1)
+        self.assertEqual(voyage.pay, 2)
+        self.assertEqual(voyage.wages, voyage.crew * 14)
+
+    def test_payday_pays_the_week_at_the_pay_set(self):
+        voyage = crewed()
+        voyage.pay, coins = 8, voyage.hold.coins
+        voyage.new_day()
+        self.assertEqual(coins - voyage.hold.coins, voyage.crew * 56)
+
+    def test_the_well_paid_lose_heart_slower_while_paid(self):
+        hearts = {}
+        for pay in (2, 5, 8):
+            voyage = crewed()
+            voyage.pay = pay
+            voyage.dishearten(10)
+            hearts[pay] = voyage.morale
+        self.assertLess(hearts[2], hearts[5])
+        self.assertLess(hearts[5], hearts[8])
+        owed = crewed()
+        owed.pay, owed.owed = 8, 100
+        owed.dishearten(10)
+        self.assertEqual(owed.morale, hearts[5])  # owed their wages, good pay is no comfort
+
+    def test_the_well_paid_are_more_loyal(self):
+        stayed = {}
+        for pay in (2, 8):
+            voyage = crewed()
+            voyage.pay, voyage.morale = pay, 40.0
+            voyage.random = Quiet(0.5)
+            landfall(voyage)
+            stayed[pay] = voyage.crew == MARKAB.crew_max
+        self.assertEqual(stayed, {2: False, 8: True})
+
 class Mutiny(unittest.TestCase):
     def test_at_nothing_the_crew_takes_the_ship_and_leaves_you_the_raft(self):
         voyage = at_sea(crewed())

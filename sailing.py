@@ -37,7 +37,7 @@ from weather import (CLIMATES, STRONG, ZONES, Zone, blend, cohere, corners, neig
                      WARMTH, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
                      windward)
 from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
-                     PAYDAY, SIGNING_DAY, WEEKDAYS, VesselClass, crew_factor, polar, trade_in)
+                     GOING_RATE, PAY_RANGE, PAYDAY, SIGNING_DAY, WEEKDAYS, VesselClass, crew_factor, polar, trade_in)
 
 
 # Chart tiles. Sailing only cares about land and water; terrain.py paints each kind.
@@ -274,6 +274,8 @@ class Voyage:
     # Wages the purse couldn't pay, in coins: while any are owed, no dawn brings heart back. Making amends pays them,
     # with interest ([morale] amends_interest).
     owed: int = 0
+    # What you pay each sailor a day, from the rations menu: the week's pay is seven times it.
+    pay: int = GOING_RATE
     sail: int = len(SAIL_SETTINGS) - 1  # the setting ordered, an index into SAIL_SETTINGS
     spread: float = 1.0  # the sail actually set, as a share of full sail; the crew brings it to the order
     account: Account = field(default_factory=Account)
@@ -541,7 +543,21 @@ class Voyage:
     @property
     def wages(self):
         """The sailors' wages for a week, paid on payday."""
-        return self.crew * SAILOR_WAGE
+        return self.crew * self.weekly_pay
+
+    @property
+    def weekly_pay(self):
+        """What each sailor is paid on payday: seven days at the pay you set."""
+        return 7 * self.pay
+
+    def set_pay(self, step):
+        """Raise or lower the sailors' daily pay a coin, within PAY_RANGE."""
+        self.pay = max(PAY_RANGE[0], min(PAY_RANGE[1], self.pay + step))
+
+    @property
+    def pay_above(self):
+        """Coins a day above the going rate you pay (negative below it)."""
+        return self.pay - GOING_RATE
 
     @property
     def weekday(self):
@@ -1144,6 +1160,8 @@ class Voyage:
         if amount <= 0 or not self.company:
             return
         before = self.morale
+        if self.crew and not self.owed:  # paid, a well-paid crew holds its heart better, an ill-paid one worse
+            amount *= max(0.1, 1 - MORALE["pay_steadies"] * self.pay_above)
         self.morale = max(0.0, self.morale - amount * self.lessened("morale", "command"))
         if self.morale <= 0:
             self.mutiny(notices)
@@ -1169,9 +1187,9 @@ class Voyage:
             else:
                 unpaid += officer.wage
         if payday:
-            paid = min(self.crew, self.hold.coins // SAILOR_WAGE)
-            self.hold.coins -= paid * SAILOR_WAGE
-            unpaid += (self.crew - paid) * SAILOR_WAGE
+            paid = min(self.crew, self.hold.coins // self.weekly_pay)
+            self.hold.coins -= paid * self.weekly_pay
+            unpaid += (self.crew - paid) * self.weekly_pay
         self.owed += unpaid
         if unpaid:
             when = "on payday" if payday else "at dawn"
@@ -1247,13 +1265,15 @@ class Voyage:
             return
         fall = (MORALE["desert"] - self.morale) / MORALE["desert"]  # 0 at the mark, 1 at nothing
         chance = (MORALE["desert_chance"] + (1 - MORALE["desert_chance"]) * fall) * self.lessened("desertion", "arms")
+        chance *= max(0.0, 1 - MORALE["pay_loyalty"] * self.pay_above)  # the better paid, the more loyal
         if self.random.random() >= chance:
             return
         gone = self.random.randint(1, max(1, round(self.crew * fall / 2)))
         self.crew -= gone
         self.inns[port] = self.inns.get(port, 0) + gone
         hands = "a sailor" if gone == 1 else f"{gone} sailors"
-        if self.morale > MORALE["steal"]:
+        robbing = self.pay <= MORALE["robbed_at"] or (self.morale <= MORALE["steal"] and self.pay < MORALE["honest_from"])
+        if not robbing:
             self.notice = f"At {port}, {hands} deserted, sick of the ship."
             return
         bales = self.carry_off(gone * MORALE["steal_bales"])

@@ -625,7 +625,7 @@ class PortScreen:
             waiting = voyage.inns.get(port, 0)
             return [f"Sit, eat. {waiting} sailors are looking for a berth tonight." if waiting
                     else "The yard's quiet tonight; every sailor in town has found a berth.",
-                    f"Each signs for {voyage.signing_fee} coins and wants {SAILOR_WAGE} a week, paid Sunday at dawn"
+                    f"Each signs for {voyage.signing_fee} coins and wants {voyage.weekly_pay} a week, paid Sunday at dawn"
                     f" ({voyage.days_to_payday} day{'s' * (voyage.days_to_payday > 1)} off).",
                     self.officers_word(voyage)]
         if self.key == "guildhall":
