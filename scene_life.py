@@ -132,14 +132,22 @@ def cell(canvas, rect, x, y, colour):
 
 
 class NorthernInn:
-    """The northern inn's painting: a fire under a great hood, candles, steaming bowls, a window onto the
-    snowy town and a black and white cat who sleeps by the hearth and climbs to the mantel over the fire."""
-    FIRE = (13, 90, 30, 26)  # the fireplace's mouth
-    IN_FRONT = ((34, 104, 12, 14),)  # the serving girl's head, her hair the colour of the flames
-    CANDLE = (67, 48)
-    STEAM = ((70, 115), (77, 115), (25, 146), (57, 148))  # the tray's bowls and the table's
-    WINDOW = pygame.Rect(73, 41, 34, 24)
-    CAT = dict(home=18, foot=120, ledge=12, mantel=66, warm=29)
+    """The northern inn's painting: a fire under a great plastered hood, a wall candle, a lantern down the
+    passage, steaming bowls on the tray and the table, a window onto the snowy town, and the black and white cat
+    who sleeps on the hearth and climbs up onto the hood's beam over the fire.
+
+    The painting is Roger's, drawn at the scene's full size rather than on the 3-pixel grid; places here are
+    still in art pixels (a third of the scene's), except the two small lights, which are in scene pixels."""
+    FIRE = (20, 92, 19, 22)  # the fireplace's mouth, where the flames are
+    IN_FRONT = ((35, 106, 15, 20),)  # the serving girl's head, her hair the colour of the flames
+    HEARTH = pygame.Rect(31, 335, 47, 29)  # scene pixels: where the cat is painted asleep
+    BRICKS = 30  # scene pixels: the hearth's stones repeat at this step, to lay the floor under the painted cat
+    PILLAR = 46  # left of this, above the hearth's edge, is the brick jamb, which the painted cat doesn't cover
+    CANDLE = (203, 145)  # scene pixels: the wall candle's flame, its top
+    LANTERN = pygame.Rect(374, 242, 6, 10)  # scene pixels: the flame in the passage lantern's glass
+    STEAM = ((63, 115), (71, 116), (27, 146), (58, 148))  # the tray's bowls and the table's
+    WINDOW = pygame.Rect(74, 42, 33, 21)
+    CAT = dict(home=18, foot=120, ledge=12, mantel=67, warm=28)
 
     def __init__(self):
         self.made = None
@@ -147,23 +155,34 @@ class NorthernInn:
     def make(self, painting):
         self.made = painting
         self.flames = flame_frames(painting, self.FIRE, keep=self.IN_FRONT)
+        # the hearth without its painted cat, who is drawn moving instead: each stone carried along from the right
+        floor = painting.subsurface(self.HEARTH.inflate(self.BRICKS, 0).move(self.BRICKS // 2, 0)).copy()
+        for y in range(self.HEARTH.height):
+            first = 0 if self.HEARTH.y + y >= 344 else self.PILLAR - self.HEARTH.x
+            for x in range(self.HEARTH.width - 1, first - 1, -1):
+                floor.set_at((x, y), floor.get_at((x + self.BRICKS, y)))
+        self.floor = floor.subsurface((0, 0, self.HEARTH.width, self.HEARTH.height)).copy()
         # where the window shows the sky, snow may fall
-        sky = pygame.mask.from_threshold(painting, (170, 176, 196), (60, 60, 60, 255))
-        self.panes = [(x, y) for x in range(self.WINDOW.left, self.WINDOW.right)
+        sky = pygame.mask.from_threshold(painting, (176, 190, 214), (40, 40, 40, 255))
+        self.panes = {(x, y) for x in range(self.WINDOW.left, self.WINDOW.right)
                       for y in range(self.WINDOW.top, self.WINDOW.bottom)
-                      if sky.get_at((x * PIXEL + 1, y * PIXEL + 1))]
-        self.pane_set = set(self.panes)
+                      if sky.get_at((x * PIXEL + 1, y * PIXEL + 1))}
 
     def __call__(self, canvas, rect, tick, painting):
         if self.made is not painting:
             self.make(painting)
+        canvas.blit(self.floor, (rect.x + self.HEARTH.x, rect.y + self.HEARTH.y))
         x, y, w, h = self.FIRE
         canvas.blit(self.flames[(tick // 2) % len(self.flames)], (rect.x + x * PIXEL, rect.y + y * PIXEL))
-        # the candle's flame leans and stands
+        # the candle's flame leans and stands: a few pixels at its tip
         cx, cy = self.CANDLE
-        cell(canvas, rect, cx, cy, (255, 176, 70))
-        cell(canvas, rect, cx, cy - 1, (255, 236, 160))
-        cell(canvas, rect, cx + (1 if (tick // 3) % 4 == 1 else 0), cy - 2, (255, 214, 120))
+        lean = (0, 0, 1, 0, -1, 0)[(tick // 3) % 6]
+        canvas.fill((240, 140, 40), (rect.x + cx + lean, rect.y + cy - 2, 2, 2))
+        canvas.fill((255, 214, 110), (rect.x + cx, rect.y + cy, 2, 3))
+        # the lantern's flame, small behind its glass, stirs
+        lantern = self.LANTERN.move(rect.topleft)
+        stir = (0, 1, 0, 2, 1, 0, 1)[(tick // 2) % 7]
+        canvas.fill((255, 238, 150), (lantern.x + 2, lantern.y + 2 + stir, 2, lantern.height - 4 - stir))
         # steam off the bowls: a few faint puffs rising and swaying
         steam = pygame.Surface((PIXEL, PIXEL), pygame.SRCALPHA)
         for index, (bx, by) in enumerate(self.STEAM):
@@ -173,10 +192,10 @@ class NorthernInn:
                 steam.fill((240, 236, 228, 120 - age * 6))
                 canvas.blit(steam, (rect.x + sx * PIXEL, rect.y + (by - age // 2) * PIXEL))
         # snow drifting down past the window, only where the panes show sky
-        for flake in range(14):
+        for flake in range(16):
             fx = self.WINDOW.left + (flake * 13 + (tick // 7 + flake) % 3) % self.WINDOW.width
             fy = self.WINDOW.top + (flake * 5 + tick // 3) % self.WINDOW.height
-            if (fx, fy) in self.pane_set:
+            if (fx, fy) in self.panes:
                 cell(canvas, rect, fx, fy, (236, 240, 248))
         # the cat
         layer = pygame.Surface((rect.width // PIXEL, rect.height // PIXEL), pygame.SRCALPHA)
