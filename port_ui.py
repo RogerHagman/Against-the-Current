@@ -24,7 +24,7 @@ from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image, percent
 from officers import JOBS, SKILL_INFO
 import contracts
 import goods_art
-from sailing import AWNING, GOSSIP_PRICE, MORALE, PORT_TIME, INDUSTRY_RULES, STORES
+from sailing import AWNING, BOOK, GOSSIP_PRICE, MORALE, PORT_TIME, INDUSTRY_RULES, STORES
 from rations_ui import easing
 from trades import TRADES
 from seas import NATION_OF
@@ -577,9 +577,15 @@ class PortScreen:
         report = voyage.report
         dated = f"day {report['day'] + 1}" if report else "none"
         fresh = bool(report) and report["day"] == voyage.day and report["port"] == voyage.docked.name
-        return [Row("coins", "Report", [(262, "on every realm's standing", self.fonts["italic"], INK_SOFT)],
+        rows = [Row("coins", "Report", [(262, "on every realm's standing", self.fonts["italic"], INK_SOFT)],
                     (Button("Bought", False, False) if fresh else Button(str(price), voyage.hold.coins >= price),
                      None), "", dated)]
+        if voyage.book_port() == voyage.docked.name:
+            book = BOOK["price"]
+            rows.append(Row("ledger", "Meteorologica", [(262, "Aristotle on the weather", self.fonts["italic"],
+                                                         INK_SOFT)],
+                            (Button(f"{book:,}", voyage.hold.coins >= book), None), "", ""))
+        return rows
 
     def headers(self):
         return {"market:wares": ((70, "Ware"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"),
@@ -852,6 +858,10 @@ class PortScreen:
             return (f"{job.terms(True)} {when}; pays {job.pay(voyage.day):,} more "
                     f"if done today. Given up, it costs you {job.advance + job.forfeit:,}.")
         if key == "chancery":
+            if focus == 1 and voyage.book_port() == voyage.docked.name:
+                return (f"{BOOK['title']}, the learning of the winds, rain and seasons. A navigator of level "
+                        f"{BOOK['study_level']} studies it in {BOOK['study_days']} days and reads the coming "
+                        f"winter truly. The only copy for sale this year.")
             report = voyage.report
             if report is None:
                 return "Buy the report to read every realm's treasury, customs and news."
@@ -972,6 +982,8 @@ class PortScreen:
         elif key == "chancery":
             if index == 0 and not which:
                 voyage.buy_report()
+            elif index == 1 and not which:
+                voyage.buy_book()
         elif key == "guildhall":
             jobs = self.guildhall_jobs(voyage)
             if index < len(jobs):
@@ -1230,7 +1242,8 @@ class PortScreen:
     def draw_report(self, canvas, voyage, row_rects, cursor):
         """The chancery's report: a ledger of every realm, under the row that buys it."""
         fonts = self.fonts
-        top, left, right = row_rects[1].y, row_rects[0].x, row_rects[0].right
+        rows = 1 + (voyage.book_port() == voyage.docked.name)
+        top, left, right = row_rects[rows].y, row_rects[0].x, row_rects[0].right
         report = voyage.report
         self.ledger_focus = None
         if report is None:

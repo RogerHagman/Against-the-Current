@@ -93,3 +93,120 @@ class Snow(unittest.TestCase):
         scene = pygame.Surface((600, 400))
         WeatherLayer().draw(scene, voyage, 1.0)
         self.assertTrue(any(scene.get_at((x, y))[0] > 30 for x in range(0, 600, 3) for y in range(0, 400, 3)))
+
+
+class Oscillation(unittest.TestCase):
+    def winter(self):
+        return Seasons.winter(None)
+
+    def test_a_positive_year_is_mild_and_stormy_in_the_north_and_calm_in_the_south(self):
+        day = self.winter()
+        for key in ("narrow_seas", "baltic"):
+            plain, wild = climate_for(key, day), climate_for(key, day, 1.5)
+            self.assertGreater(wild.temperature, plain.temperature + 2)
+            self.assertGreater(wild.gales, plain.gales * 1.4)
+        self.assertLess(climate_for("iberia", day, 1.5).storms, climate_for("iberia", day).storms * 0.6)
+
+    def test_a_negative_year_is_hard_in_the_north_with_easterlies_and_stormy_in_the_south(self):
+        day = self.winter()
+        hard = climate_for("baltic", day, -1.5)
+        self.assertLess(hard.temperature, climate_for("baltic", day).temperature - 4)
+        self.assertAlmostEqual(hard.easterly, 0.45)
+        self.assertGreater(climate_for("biscay", day, -1.5).storms, climate_for("biscay", day).storms)
+        self.assertEqual(climate_for("red_sea", day, -1.5), climate_for("red_sea", day))
+
+    def test_summer_barely_feels_it(self):
+        summer = Seasons.summer(None)
+        self.assertLess(abs(climate_for("baltic", summer, 2).temperature - climate_for("baltic", summer).temperature),
+                        1.3)
+
+    def test_easterly_spells_blow_from_the_east(self):
+        from random import Random
+        from weather import new_spell
+        hard = climate_for("baltic", self.winter(), -2.0)
+        winds = [new_spell(Random(seed), hard)[0] for seed in range(200)]
+        from_east = sum(wind.x < 0 for wind in winds)  # blowing toward the west
+        self.assertGreater(from_east, 60)
+
+    def test_the_index_is_drawn_per_year_on_its_own_chances_and_saved(self):
+        import save
+        from tests.test_economy import docked
+        voyage = docked("London")
+        state = voyage.random.getstate()
+        first = voyage.nao_index()
+        later = voyage.nao_index(day=500)
+        self.assertEqual(voyage.random.getstate(), state)  # the voyage's own chances untouched
+        self.assertEqual(sorted(voyage.nao), [-1, 0])
+        self.assertTrue(all(abs(index) <= almanac.NAO["limit"] for index in voyage.nao.values()))
+        restored = save.to_voyage(save.voyage(voyage))
+        self.assertEqual((restored.nao_index(), restored.nao_index(day=500)), (first, later))
+
+    def test_the_winter_s_notice_names_its_temper_and_word_comes_from_other_seas(self):
+        from tests.test_economy import docked
+        voyage = docked("Lübeck")
+        voyage.day = self.winter() - 80
+        while almanac.season(voyage.day) == "autumn":
+            voyage.day += 1
+        voyage.nao[almanac.nao_year(voyage.day)] = -1.6
+        voyage.new_day()
+        self.assertIn("a hard, still winter", voyage.notice)
+        self.assertTrue(any("Word from Iberia" in words for _, _, words in voyage.news))
+
+    def test_a_hard_winter_makes_northern_furs_and_grain_dear(self):
+        from market import GOODS
+        from tests.test_economy import docked
+        prices = {}
+        for index in (-1.6, 1.6):
+            voyage = docked("Lübeck")
+            voyage.day = self.winter() - 30
+            voyage.nao[almanac.nao_year(voyage.day)] = index
+            for _ in range(40):
+                voyage.day += 1
+                voyage.new_day()
+            listing = voyage.markets["Lübeck"].get(GOODS["furs"]) or voyage.markets["Lübeck"][GOODS["grain"]]
+            prices[index] = listing.level
+        self.assertGreater(prices[-1.6], prices[1.6] * 1.1)
+
+
+class Meteorology(unittest.TestCase):
+    def voyage_with_navigator(self, level):
+        from officers import LEVELS
+        from tests.test_economy import docked
+        voyage = docked("London")
+        voyage.captain.experience["navigation"] = LEVELS[level]
+        return voyage
+
+    def test_the_book_is_sold_at_one_chancery_a_year(self):
+        voyage = self.voyage_with_navigator(5)
+        self.assertIn(voyage.book_port(), almanac.NAO["book"]["ports"])
+
+    def test_only_a_master_navigator_can_learn_it_and_then_reads_the_winter_truly(self):
+        from sailing import HOURS_PER_DAY
+        days = almanac.NAO["book"]["study_days"]
+        novice = self.voyage_with_navigator(4)
+        novice.book = True
+        novice.study(days * HOURS_PER_DAY + 1)
+        self.assertIsNone(novice.forecaster())
+        master = self.voyage_with_navigator(5)
+        master.book = True
+        master.study(days * HOURS_PER_DAY - 1)
+        self.assertIsNone(master.forecaster())
+        master.study(2)
+        self.assertIs(master.forecaster(), master.captain)
+        master.day = (almanac.NAO["draw_day"] + 10 - almanac.CALENDAR["start"]) % almanac.YEAR  # mid October
+        master.nao[almanac.nao_year(master.day)] = -1.6
+        said = [master.weather_wise() for _ in range(40)]
+        told = [words for words in said if words]
+        self.assertTrue(told)
+        self.assertTrue(all("hard winter" in words and words.startswith("You hear") for words in told))
+
+    def test_buying_the_book_at_its_chancery(self):
+        voyage = self.voyage_with_navigator(5)
+        port = voyage.book_port()
+        from tests.test_economy import docked
+        voyage = docked(port)
+        voyage.hold.coins = 5000
+        voyage.buy_book()
+        self.assertTrue(voyage.book)
+        self.assertEqual(voyage.hold.coins, 5000 - almanac.NAO["book"]["price"])
+        self.assertIsNone(voyage.book_port())

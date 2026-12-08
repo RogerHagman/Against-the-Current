@@ -65,14 +65,16 @@ def good_resting(trade_level):
     return 1.0 + RULES["spread"] * (trade_level - 1.0)
 
 
-def settle(levels, listings, town_level="steady", squeeze=0.0, lift=None):
-    """A day's settling in a port: each trade toward its rest, then each good toward its trade's share."""
+def settle(levels, listings, town_level="steady", squeeze=0.0, lift=None, weather=None):
+    """A day's settling in a port: each trade toward its rest, then each good toward its trade's share, raised
+    or lowered by the winter where weather (a good's key to a share more or less) says so."""
     rate = RULES["settle"]
     for trade in levels:
         levels[trade] += (resting(trade, town_level, squeeze, lift) - levels[trade]) * rate
     for product, listing in listings:
         if product.category in levels:
-            listing.level += (good_resting(levels[product.category]) - listing.level) * rate
+            rest = good_resting(levels[product.category]) * (1 + (weather or {}).get(product.key, 0.0))
+            listing.level += (rest - listing.level) * rate
 
 
 def boom(levels, listings, random):

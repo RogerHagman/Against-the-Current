@@ -98,6 +98,28 @@ SEASON_WORDS = {"winter": "Winter comes to {sea}: bitter cold, and gales far mor
                 "spring": "Spring comes to {sea}: the weather eases toward the sailing season.",
                 "summer": "Summer comes to {sea}: the warmest months, and the fewest gales.",
                 "autumn": "Autumn comes to {sea}: the gales return as the year turns."}
+# The winter's temper, in words, by its band (almanac.band), as the north and the south feel it: the season's
+# notice, word from other seas, and the inn's weather-wise talk all speak from these. Never a number.
+WINTER_TEMPER = {
+    "north": {"hard": "a hard, still winter, the wind in the east and the cold bitter",
+              "cold": "a cold winter, with east winds now and then",
+              "ordinary": "",
+              "mild": "a mild, wet winter, the westerly gales coming one on another",
+              "wild": "a mild winter but a wild one, gale on gale out of the west"},
+    "south": {"hard": "a wet, wild winter, the Atlantic's storms driven south",
+              "cold": "a wetter, stormier winter than most",
+              "ordinary": "",
+              "mild": "a dry, quiet winter",
+              "wild": "a dry, still winter, the storms all gone north"}}
+NORTH = {"narrow_seas", "baltic"}
+SOUTH = {"biscay", "iberia"}
+# The signs old sailors read in the autumn, by what they foretell: a hard winter or a soft one.
+SIGNS = {"hard": ("the geese went south early this year", "the rowan hangs heavy with berries",
+                  "the herring ran deep and early", "the Icelanders' ships came home with frost in their rigging"),
+         "soft": ("the swallows stayed late", "the beech mast is thin this year",
+                  "the gulls still sit out on the water", "the Biscay men say the Azores wind has failed them")}
+BOOK = almanac.NAO["book"]
+SEA_OF_PORT = {port.name: sea.key for sea in SEAS for port in sea.ports}
 SNOW_BELOW = weather.SKY["snow_below"]  # °C: in air this cold, what falls is snow
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
 RAFT_WINDAGE = 0.45  # how hard the wind shoves the raft bodily
@@ -230,6 +252,15 @@ class Voyage:
     wind_own: Vector2 = None
     zones: dict = field(default_factory=dict)
     skies: Random | None = None
+    # The North Atlantic Oscillation: each Atlantic year's index (almanac.py), drawn on its 1 October from
+    # atlantic, a chance of its own begun from the voyage's without drawing on it. Never shown as a number.
+    nao: dict[int, float] = field(default_factory=dict)
+    atlantic: Random | None = None
+    # Meteorology ([nao.book]): whether the book is aboard, who has read it (by name), and the hours its reader
+    # has studied it so far.
+    book: bool = False
+    meteorologist: str | None = None
+    studied: float = 0.0
     steady: bool = False  # hold the wind as set_wind left it: no spells, no gusts
     # In port the clock stands still but for what you do there ([port_time]): the hours your business owes the
     # world, which the game runs as it can, and whether they are a night's sleep at the inn.
@@ -385,7 +416,7 @@ class Voyage:
                                      for trade in trades.TRADES}
         self.meet(sea)
         if self.wind_goal is None:
-            self.wind_goal, self.wind_time = new_spell(self.random, climate_for(sea.key, self.day))
+            self.wind_goal, self.wind_time = new_spell(self.random, climate_for(sea.key, self.day, self.nao_index()))
             self.wind = Vector2(self.wind_goal)
         if self.wind_mean is None:
             self.wind_mean = Vector2(self.wind)
@@ -745,6 +776,22 @@ class Voyage:
                 self.notice = f"Day {int(self.hours // HOURS_PER_DAY) + 1}: you wake {rested} at the inn{cheered}."
         return hours
 
+    def nao_index(self, day=None):
+        """The North Atlantic Oscillation's index for the Atlantic year a day falls in (by default today's),
+        drawing any year not yet drawn, in order."""
+        year = almanac.nao_year(self.day if day is None else day)
+        if year not in self.nao:
+            if self.atlantic is None:  # its own chances, begun from the voyage's without drawing on them
+                self.atlantic = Random(hash(self.random.getstate()[1][8:16]))
+            start = max(self.nao) + 1 if self.nao and max(self.nao) < year else year
+            for drawn in range(start, year + 1):
+                self.nao[drawn] = almanac.draw_nao(self.atlantic, drawn, self.nao.get(drawn - 1, 0.0))
+        return self.nao[year]
+
+    def winter_band(self, day=None):
+        """The coming or present winter's temper, in a word ("hard" ... "wild"), for the cues that speak of it."""
+        return almanac.band(self.nao_index(day))
+
     def here(self):
         """Where she is, in degrees of longitude and latitude."""
         return self.sea.lonlat(self.position, self.chart.size)
@@ -753,8 +800,8 @@ class Voyage:
         """The climate of the sea a point lies in: this sea's, or a neighbouring one of its world's."""
         for sea in (self.sea, *SEAS):
             if (sea is self.sea or (sea.world and sea.world == self.sea.world)) and sea.contains(lon, lat):
-                return climate_for(sea.key, self.day)
-        return climate_for(self.sea.key, self.day)
+                return climate_for(sea.key, self.day, self.nao_index())
+        return climate_for(self.sea.key, self.day, self.nao_index())
 
     def zone(self, key):
         """A zone's weather, drawn the first time she comes near it."""
@@ -855,12 +902,12 @@ class Voyage:
     def sky(self):
         """The sky overhead now (weather.Sky): it follows the wind, without its gusts."""
         hour, strength = self.hours % HOURS_PER_DAY, self.wind_mean.length()
-        freezing = air(climate_for(self.sea.key, self.day), hour, strength) <= SNOW_BELOW
+        freezing = air(climate_for(self.sea.key, self.day, self.nao_index()), hour, strength) <= SNOW_BELOW
         return sky(strength, self.sea.warm, hour, freezing)
 
     def air(self):
         """The air, in °C."""
-        return air(climate_for(self.sea.key, self.day), self.hours % HOURS_PER_DAY, self.wind_mean.length(), self.sky().rain)
+        return air(climate_for(self.sea.key, self.day, self.nao_index()), self.hours % HOURS_PER_DAY, self.wind_mean.length(), self.sky().rain)
 
     def temperature(self):
         """The air, in whole °C, as the title bar shows it."""
@@ -1356,6 +1403,13 @@ class Voyage:
                                 f"{gap} more than it costs in {port}.")
         else:
             self.tell("rumour", f"A sailor from {other} grumbles that nothing from {port} pays there this week.")
+        weather = self.weather_wise()
+        if weather:
+            self.tell("rumour", weather)
+        where = self.book_port()
+        if where and where != port and self.atlantic.random() < BOOK["rumour"]:
+            self.tell("rumour", f"A clerk in his cups says the chancery at {where} has a copy of {BOOK['title']} "
+                                f"to sell: the learning of the weather, for a navigator who can read it.")
         heard = self.hearsay("A sailor at the inn")
         if heard:
             self.notice = f"{self.notice} {heard}"
@@ -1466,7 +1520,7 @@ class Voyage:
                 self.happened(port, trades.news(*moved, port))
             crown = self.crown(port)
             trades.settle(levels, listings, self.level(port), crown.squeeze if crown else 0.0,
-                          wars.lift(self.wars, self.crises, NATION_OF.get(port)))
+                          wars.lift(self.wars, self.crises, NATION_OF.get(port)), self.winter_prices(port))
         for port, listings in (*self.markets.items(), *self.rare.items()):
             crown = self.crown(port)
             for listing in listings.values():
@@ -1488,6 +1542,105 @@ class Voyage:
         ledger.record_day(self)
 
     # --- wars and crises (wars.py)
+    def temper(self, sea):
+        """The winter's temper in a sea, in words, or "" for an ordinary winter or a sea the Atlantic spares."""
+        side = "north" if sea in NORTH else "south" if sea in SOUTH else None
+        return WINTER_TEMPER[side][self.winter_band()] if side else ""
+
+    def word_of_winter(self):
+        """As winter comes, word of how it goes in the other Atlantic seas, and what it does to their prices,
+        filed in the News: the world's conditions, heard of rather than seen."""
+        band = self.winter_band()
+        if band == "ordinary":
+            return
+        for sea in SEAS:
+            temper = self.temper(sea.key)
+            if sea is self.sea or not temper:
+                continue
+            dear = "dear" if (band in ("hard", "cold")) == (sea.key in NORTH) else "cheap"
+            goods = "grain, furs, firewood and drink" if sea.key in NORTH else "grain and wine"
+            self.tell("news", f"Word from {sea.name}: {temper}. {goods.capitalize()} are {dear} there.", show=False)
+
+    def weather_wise(self):
+        """The inn's talk of the coming winter, from the autumn's turn (1 October) to the winter's height:
+        old sailors' signs, right about three times in four; a navigator who knows the sky reads them truly.
+        Returns a line, or None out of season or when nobody speaks of it."""
+        when = almanac.of_year(self.day)
+        draw, height = almanac.NAO["draw_day"], almanac.HEIGHTS[0][1]
+        if not (when >= draw or when <= height):
+            return None
+        band = self.winter_band()  # drawn by now, and with it the Atlantic's own chances
+        chance = self.atlantic
+        if chance.random() >= 0.5:
+            return None
+        hard = band in ("hard", "cold") if band != "ordinary" else chance.random() < 0.5
+        reader = self.forecaster()
+        if reader is not None:
+            you = reader.captain
+            who, hear, reckon = ("You", "hear", "reckon") if you else \
+                (f"Your {reader.job}, {reader.name},", "hears", "reckons")
+            if band == "ordinary":
+                return f"{who} {'read' if you else 'reads'} the signs and {reckon} on an ordinary winter."
+            sign = chance.choice(SIGNS["hard" if hard else "soft"])
+            winter = ("a hard winter in the north, and storms in the south" if hard else
+                      "a mild, stormy winter in the north, and a quiet one in the south")
+            return f"{who} {hear} that {sign}, and {reckon} on {winter}."
+        if chance.random() >= almanac.NAO["truth"]:
+            hard = not hard
+        sign = chance.choice(SIGNS["hard" if hard else "soft"])
+        return (f"An old sailor swears {sign}: "
+                f"{'a hard winter is coming, mark him' if hard else 'a soft winter this year, he says'}.")
+
+    def book_port(self):
+        """Where this Atlantic year's copy of the Meteorologica is for sale, or None once it is yours."""
+        if self.book:
+            return None
+        self.nao_index()  # the year drawn, and the Atlantic's own chances with it
+        ports = BOOK["ports"]
+        return ports[hash((almanac.nao_year(self.day), len(ports))) % len(ports)]
+
+    def buy_book(self):
+        """Buy the Meteorologica at the chancery that has it this year."""
+        port = self.ashore("chancery")
+        if port is None or self.book_port() != port:
+            return
+        if self.hold.coins < BOOK["price"]:
+            self.notice = f"The chancery's copy of {BOOK['title']} costs {BOOK['price']:,} coins. You're short."
+            return
+        self.hold.coins -= BOOK["price"]
+        self.book = True
+        reader = self.student()
+        self.notice = (f"You buy the chancery's copy of {BOOK['title']}. " +
+                       (f"{'You begin' if reader.captain else reader.name + ' begins'} to study it." if reader else
+                        f"Only a navigator of level {BOOK['study_level']} can make sense of it."))
+
+    def student(self):
+        """Who aboard can study the book: the best navigator, if they know navigation well enough."""
+        reader = self.doer("navigation")
+        return reader if reader.level("navigation") >= BOOK["study_level"] else None
+
+    def forecaster(self):
+        """Whoever aboard has read the Meteorologica, or None."""
+        return next((person for person in self.aboard() if person.name == self.meteorologist), None)
+
+    def study(self, hours):
+        """The book's reader studies it as the hours pass, at sea or in port, until they have mastered it."""
+        if not self.book or self.forecaster() is not None:
+            return
+        reader = self.student()
+        if reader is None:
+            return
+        self.studied += hours
+        if self.studied >= BOOK["study_days"] * HOURS_PER_DAY:
+            self.meteorologist, self.studied = reader.name, 0.0
+            who = "You have" if reader.captain else f"{reader.name}, your {reader.job}, has"
+            self.tell("news", f"{who} mastered {BOOK['title']}: the coming winter can be read from the signs.")
+
+    def winter_prices(self, port):
+        """How a hard or mild winter moves prices in a port's sea: a good's key to a share more (or less)."""
+        hard = almanac.hardness(SEA_OF_PORT.get(port), self.nao_index(), self.day)
+        return {key: share * hard for key, share in almanac.NAO["goods"].items()} if hard else None
+
     def turn_of_year(self, notices):
         """The dawn's word of a new season in this sea: the day's notice, and filed in the News."""
         if self.day <= 0:
@@ -1495,8 +1648,14 @@ class Voyage:
         now = almanac.season(self.day)
         if now != almanac.season(self.day - 1):
             words = SEASON_WORDS[now].format(sea=self.sea.name)
+            temper = self.temper(self.sea.key)
+            if temper and (now == "winter" or almanac.band(self.nao_index()) in ("hard", "wild")):
+                words = f"{words} They say it will be {temper} this year." if now != "winter" else \
+                    f"{words[:-1]}: {temper} this year."
             self.tell("news", words, show=False)
             notices.append(words)
+            if now == "winter":
+                self.word_of_winter()
 
     def strife(self):
         """The dawn's wars and crises: those that end, and those that break out, with their news; then each
@@ -2737,6 +2896,7 @@ class Voyage:
             turn = self.course_turn()
             paddling = paddling or not self.vessel.sails  # the raft paddles for it
         self.hours += seconds
+        self.study(seconds)
         if self.jobs and not self.docked:
             self.take_off_survivors()
         day = int(self.hours // HOURS_PER_DAY)

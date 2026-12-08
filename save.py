@@ -196,6 +196,10 @@ CODECS = {
     "zones": (lambda zones: {f"{key[0]},{key[1]}": zone.saved() for key, zone in zones.items()},
               lambda data: {tuple(int(part) for part in key.split(",")): weather.Zone.restored(zone)
                             for key, zone in data.items()}),
+    "nao": (lambda years: {str(year): index for year, index in years.items()},
+            lambda data: {int(year): index for year, index in data.items()}),
+    "atlantic": (lambda chance: random_state(chance) if chance is not None else None,
+                 lambda data: to_random(data) if data is not None else None),
     "skies": (lambda skies: random_state(skies) if skies is not None else None,
               lambda data: to_random(data) if data is not None else None),
     "course": (lambda mark: vector(mark) if mark is not None else None, to_vector),
@@ -240,7 +244,7 @@ CODECS = {
         "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time", "bowline_time", "beating", "beat_tacked",
         "tack_to", "tack_crisp", "tack_time", "hands_time",
         "skill_recovery", "hours", "crew", "sail", "spread", "flag", "home", "report", "last_market", "awning",
-        "recruit_seed", "foretold", "morale", "short_hours", "short_day", "owed", "pay", "port_hours", "sleeping")},
+        "recruit_seed", "foretold", "morale", "short_hours", "short_day", "owed", "pay", "book", "meteorologist", "studied", "port_hours", "sleeping")},
 }
 SPECIAL = {"chart", "visited", "docked", "ventures",
            "_notice", "said", "jobs_done"}  # the notice is saved by its property's name; what was said waits for the log,
