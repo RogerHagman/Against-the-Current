@@ -101,7 +101,7 @@ LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
 # view of its own ("tab:section" in LOTS, when it trades in other lots). [ and ] or a click switch sections.
 SECTIONS = {"market": (("wares", "Wares"), ("provisions", "Provisions"), ("rates", "Market Rates")),
             "shipwright": (("ships", "Ships"), ("yard", "The yard")),
-            "inn": (("crew", "Crew"), ("back", "Back room")),
+            "inn": (("crew", "Common room"), ("back", "Back room")),
             "bank": (("account", "Account"), ("industry", "Industry"), ("shares", "Shares")),
             "guildhall": (("posted", "Posted"), ("yours", "Yours"))}
 # Tabs whose sections are views of one list of rows, split by members(): the counting house instead builds each
@@ -1311,7 +1311,7 @@ class PortScreen:
         door = DOORS.get(name)
         if door and door[0].move(scene.topleft).collidepoint(cursor):  # a door: where it leads, under the cursor
             where = door[0].move(scene.topleft)
-            label = dict(SECTIONS[self.key])[door[1]] if door[1] != "crew" else "The main room"
+            label = dict(SECTIONS[self.key])[door[1]]
             width = fonts["small"].size(label)[0] + 20
             tag = pygame.Rect(where.centerx - width // 2, where.bottom - 38, width, 30).clamp(scene)
             pygame.draw.rect(canvas, PARCHMENT, tag, border_radius=3)
