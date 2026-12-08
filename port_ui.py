@@ -113,8 +113,7 @@ GUESTS = {"merchant": "for a merchant, with news of prices", "sailor": "for a sa
           None: "the near table stands empty"}  # who sits at the back room's table now (Voyage.at_table)
 ROUNDS = {"merchant": "Wine", "sailor": "Ale", "seadog": "A cup", "seadog-2": "A cup",
           None: "No one"}  # the round's row, by who sits there
-# The back room's paintings, by who sits at the table; until the merchant's is painted,
-# the sailor's stands in for them.
+# The back room's paintings, by who sits at the table (the sailor's stands in for one that is missing).
 BACK_ROOMS = {who: f"backroom-north-{who or 'empty'}.png" for who in GUESTS}
 # The inn's doors: a click on the main room's arch goes through to the back room, and back through its arch; in
 # scene pixels of each painting, with the section the door leads to.

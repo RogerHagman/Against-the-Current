@@ -242,4 +242,5 @@ class BackRoom:
 
 
 LIVES = {"inn-north.png": NorthernInn(), "backroom-north-seadog.png": BackRoom(),
-         "backroom-north-seadog-2.png": BackRoom(), "backroom-north-sailor.png": BackRoom()}
+         "backroom-north-seadog-2.png": BackRoom(), "backroom-north-sailor.png": BackRoom(),
+         "backroom-north-merchant.png": BackRoom(), "backroom-north-empty.png": BackRoom()}
