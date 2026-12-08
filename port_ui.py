@@ -108,12 +108,12 @@ SECTIONS = {"market": (("wares", "Wares"), ("provisions", "Provisions"), ("rates
 # section's rows on its own.
 SPLIT = {"market", "shipwright", "inn", "guildhall"}
 EMPTY = {"guildhall:yours": "No jobs in hand", "guildhall:posted": "Nothing posted"}  # an empty section's one row
-GUESTS = {"merchant": "a merchant, with news of prices", "sailor": "a sailor, home from the sea",
-          "seadog": "an old seadog, full of tales", "seadog-2": "an old seadog, full of tales",
-          None: "the table stands empty"}  # who sits at the back room's table now (Voyage.at_table)
-ROUNDS = {"merchant": "Wine for the merchant", "sailor": "Ale for the sailor", "seadog": "A cup for the seadog",
-          "seadog-2": "A cup for the seadog", None: "An empty table"}  # the round's row, by who sits there
-# The back room's paintings, by who sits at the table; until the merchant's and the empty table's are painted,
+GUESTS = {"merchant": "for a merchant, with news of prices", "sailor": "for a sailor, home from the sea",
+          "seadog": "for an old seadog, full of tales", "seadog-2": "for an old seadog, full of tales",
+          None: "the near table stands empty"}  # who sits at the back room's table now (Voyage.at_table)
+ROUNDS = {"merchant": "Wine", "sailor": "Ale", "seadog": "A cup", "seadog-2": "A cup",
+          None: "No one"}  # the round's row, by who sits there
+# The back room's paintings, by who sits at the table; until the merchant's is painted,
 # the sailor's stands in for them.
 BACK_ROOMS = {who: f"backroom-north-{who or 'empty'}.png" for who in GUESTS}
 # The inn's doors: a click on the main room's arch goes through to the back room, and back through its arch; in
