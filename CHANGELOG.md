@@ -4,17 +4,24 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.40.0 — in progress: The warehouse and twenty new goods
+## 0.40.0 — 2026-12-08: The warehouse and twenty new goods
 
 ### Playing
 
 - **The house's warehouse:** a fourth section of the counting house, Warehouse, in every port with a counting house. Store wares from the hold there (the lot chips pick 1, 5, 10 or All), and take them back later, as many as the hold has room for. What they cost you goes in and comes out with them, so the market still reckons your profit right. The house keeps up to 200 bales a port and charges 0.2 coins a bale a day (1.4 a week), running each dawn; the rent is paid when you next take anything out, and nothing leaves until it is. A guild's promised bales stay aboard. Storing and taking spend time in port like loading at the market. Buy cheap and wait for a better price, or leave a cargo in the port where it will sell.
+- **Twenty new goods,** each with Roger's painting and a merchant's line, made in some ports and wanted in others:
+  - Foodstuffs: **stockfish** (Lübeck, Visby; wanted in Biscay and Galicia), **honey** (Riga, Kalmar, Visby), **cheese and butter** (Bremen, Copenhagen), **rice** (Cartagena, Massawa).
+  - Textiles: **linen** (Bremen, Harfleur; wanted in Iberia), **cotton** (Suakin, Quseir, Ceuta; wanted in Seville).
+  - Raw materials: **copper** (Stockholm, Kalmar), **tin** (Bristol, Southampton), **lead** (Bristol, London), **alum** (Cartagena, Quseir; wanted in Brugge), **woad** (Bordeaux, Harfleur and the Biscay ports; wanted by the Flemish and English looms), **tar and pitch** (Danzig, Stockholm), **hemp and rope** (Riga), **cork** (Lisbon, Porto, Lagos).
+  - Luxuries: **sugar** (Málaga, Salé, Quseir), **saffron** (Cartagena, Málaga), **amber** (Danzig, Riga), **indigo** (Aden), **pearls** (Massawa, Aden), **myrrh** (Aden, Suakin).
+- **A market now lists up to nine wares** (it was seven), and its table's rows sit a little closer so all nine fit.
 - With four sections, the counting house's chips are a little narrower.
 
 ### Under the hood
 
 - `[warehouse]` in `data/economy.toml` (`rent`, `room`). `Voyage.stored`, `stored_paid` and `rent` (saved); `kept`, `warehouse_room`, `rent_due`, `store`, `take`. `PortScreen.bank_warehouse_rows` and `warehouse_wares`; the time a haul takes now counts the warehouse's bales too.
-- **Tests:** `tests/test_warehouse.py`: in and out with what they cost, kept by port, rent at each dawn and paid first, the room and a guild's bales, the hold's room, saving, and the section on screen.
+- **The goods:** twenty tables in `data/goods.toml` (`requires` left empty for now: no town industry makes them yet), `assets/goods/<key>.png`, `market_ui.WORDS`. A good's painting now stands in for a drawn hold icon, so a good needs one or the other. `market.MOST_WARES` is 9; `market_ui.PITCH` 80.
+- **Tests:** `tests/test_warehouse.py`: in and out with what they cost, kept by port, rent at each dawn and paid first, the room and a guild's bales, the hold's room, saving, and the section on screen. The data tests allow nine wares and a painted icon; the merchant ships' tests send them to Quseir before they buy. 602 tests.
 
 ## 0.39.1 — 2026-12-08: The merchant in the back room
 

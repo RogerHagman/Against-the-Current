@@ -36,7 +36,7 @@ from ships import FULL_SAIL
 from vessels import LUMBER_PRICE, RAFT, SAILOR_WAGE, trade_in
 
 SCENE_SIZE = (420, 576)
-ROWS = 9  # a market's food, water and up to seven wares
+ROWS = 9  # rows a tab shows: a market's wares (up to nine), or its provisions
 PITCH = 74  # from one row to the next
 YARD_PORTRAIT_HEIGHT = 290  # the most room the yard's picture of a ship takes
 # Detailed paintings, put onto the game's 3-pixel grid by tools/paint_scene.py at a third of the scene's size (or

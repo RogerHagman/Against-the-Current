@@ -14,7 +14,7 @@ from ui import (BRASS, BRASS_DARK, BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_S
                 PARCHMENT_SHADE, RUBRIC, text, wrap)
 
 TABLE_WIDTH = 640
-PITCH = 92  # from one row of the table to the next
+PITCH = 80  # from one row of the table to the next: nine wares fit
 HEADER = 50  # the table's heading band
 TOP = {"rates": 282}  # where each section's table starts below the panel's top; the others at 220
 DETAIL_TOP = 212
@@ -46,6 +46,26 @@ WORDS = {
     "leather": "Tanned hides, ready for the saddler and the shoemaker.",
     "ale": "Brewed this week. It won't keep long, so sell it near home.",
     "aqua_vitae": "Burnt wine, strong enough to warm a crew through a northern winter.",
+    "stockfish": "Cod dried on the racks till it's hard as a board. Keeps for years, and the south eats it all Lent.",
+    "honey": "Wild honey from the forests of the east. Every mead-hall and kitchen wants it.",
+    "cheese": "Round cheeses and casks of salt butter from the meadows. A ship's cook will take all you have.",
+    "rice": "Rice from the irrigated fields, dry and sound. It keeps, and it feeds a town when the wheat fails.",
+    "linen": "Bleached linen, fine and strong. Shirts, sheets and sailcloth, wherever you sell it.",
+    "cotton": "Soft cotton from the south. The looms that know it pay well for it.",
+    "copper": "Plates of copper from the great mine. For bells, brass and the coin of half the north.",
+    "tin": "Tin from the stannaries, coined and stamped. Mix it with copper and you have bronze.",
+    "lead": "Pigs of lead from the mines. Every church roof and every glazier needs it.",
+    "alum": "Alum, to fix a dye in the cloth. Without it, the dyers' blue washes out in the first rain.",
+    "woad": "Balls of woad from the fields. The weavers of Flanders want nothing else for their blues.",
+    "tar": "Pine tar and pitch, black and thick. No hull is caulked and no rope is laid without it.",
+    "hemp": "Hemp, spun and laid into rope. A ship needs miles of it.",
+    "cork": "Cork bark from the oak woods. Floats, stoppers, soles: it is light, and it is cheap.",
+    "sugar": "Sugar in loaves, white as snow. The apothecaries call it a medicine and charge accordingly.",
+    "saffron": "Saffron, picked thread by thread. Dearer than pepper, ounce for ounce.",
+    "amber": "Amber from the Baltic shore. Every rosary bead in Christendom started on that beach.",
+    "indigo": "Indigo from the Indies. A bluer blue than any woad, and the dyers know it.",
+    "pearls": "Pearls from the divers of the islands, matched by the string. A lady's ransom in a purse.",
+    "myrrh": "Myrrh, the bitter sister of frankincense. Physicians and priests both ask for it.",
 }
 
 

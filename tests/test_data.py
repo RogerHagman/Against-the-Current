@@ -17,12 +17,14 @@ PORT_NAMES = [port.name for sea in SEAS for port in sea.ports]
 
 class Goods(unittest.TestCase):
     def test_each_good_is_complete(self):
+        import goods_art
         import town
         from ui import ICON_ROWS
         for key, good in GOODS.items():
             self.assertIn(good.kind, ("provision", "ware"), key)
             self.assertGreater(good.base_price, 0, key)
-            self.assertIn(good.icon, ICON_ROWS, f"{key}: no icon called {good.icon!r} in ui.py")
+            painted = (goods_art.ART / f"{key}.png").is_file()  # a painting stands in for a drawn icon
+            self.assertTrue(good.icon in ICON_ROWS or painted, f"{key}: no icon called {good.icon!r} in ui.py")
             for industry in good.requires:
                 self.assertIn(industry, town.INDUSTRY, f"{key} requires an unknown industry, {industry!r}")
             if good.provision:
@@ -114,9 +116,9 @@ class Economy(unittest.TestCase):
 
 
 class RegionalGoods(unittest.TestCase):
-    """Each port trades its own wares, at most seven of them, and may keep one special good back."""
+    """Each port trades its own wares, at most nine of them, and may keep one special good back."""
 
-    def test_markets_list_at_most_seven_wares_and_one_special(self):
+    def test_markets_list_at_most_nine_wares_and_one_special(self):
         for port in PORT_NAMES:
             wares = [good for good in WARES if port in WHERE_SOLD[good.key]]
             self.assertLessEqual(len(wares), MOST_WARES, f"{port} lists {len(wares)} wares")

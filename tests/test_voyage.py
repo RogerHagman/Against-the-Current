@@ -6,7 +6,7 @@ from unittest import mock
 
 from pygame import Vector2
 
-from market import CARGO_LIMIT, FOOD, PRODUCTS, SALT, SUPPLY_LIMIT, WATER, Hold, new_markets
+from market import MOST_WARES, CARGO_LIMIT, FOOD, PRODUCTS, SALT, SUPPLY_LIMIT, WATER, Hold, new_markets
 from sailing import LEAK_HULL, ORDERS, READ_WATER_SECONDS, SKILL_RECOVERY_SECONDS, Voyage, load_chart
 
 CHART = load_chart()
@@ -112,7 +112,7 @@ class Ports(unittest.TestCase):
     def test_every_port_sells_provisions_first_then_its_own_wares(self):
         for market in new_markets().values():
             self.assertEqual(tuple(market)[:2], PRODUCTS[:2])
-            self.assertLessEqual(len(market) - 2, 6)
+            self.assertLessEqual(len(market) - 2, MOST_WARES)
 
 
 class Hold_(unittest.TestCase):

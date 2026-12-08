@@ -109,11 +109,12 @@ class Shares(unittest.TestCase):
         quseir = next(port for port in CHART.ports if port.name == "Quseir")
         ship.port = aden
         traffic.random = Random(1)
+        traffic.ports = [aden, quseir]  # bound for Quseir, so she buys what pays there
         traffic.depart(ship, markets)
-        ship.destination = quseir
-        # Aden's cheap spice is what pays in Quseir.
+        # She buys in Aden what Quseir's market takes off her hands.
         product, bales, cost = ship.cargo
-        self.assertEqual(product, SPICES)
+        self.assertIn(product, markets["Quseir"])
+        self.assertIn(product, markets["Aden"])
         self.assertGreater(bales, 0)
         ship.port = quseir
         voyage.account.shares[ship.venture.name] = 10
