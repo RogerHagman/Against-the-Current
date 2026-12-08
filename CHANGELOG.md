@@ -4,6 +4,18 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.40.0 — in progress: The warehouse and twenty new goods
+
+### Playing
+
+- **The house's warehouse:** a fourth section of the counting house, Warehouse, in every port with a counting house. Store wares from the hold there (the lot chips pick 1, 5, 10 or All), and take them back later, as many as the hold has room for. What they cost you goes in and comes out with them, so the market still reckons your profit right. The house keeps up to 200 bales a port and charges 0.2 coins a bale a day (1.4 a week), running each dawn; the rent is paid when you next take anything out, and nothing leaves until it is. A guild's promised bales stay aboard. Storing and taking spend time in port like loading at the market. Buy cheap and wait for a better price, or leave a cargo in the port where it will sell.
+- With four sections, the counting house's chips are a little narrower.
+
+### Under the hood
+
+- `[warehouse]` in `data/economy.toml` (`rent`, `room`). `Voyage.stored`, `stored_paid` and `rent` (saved); `kept`, `warehouse_room`, `rent_due`, `store`, `take`. `PortScreen.bank_warehouse_rows` and `warehouse_wares`; the time a haul takes now counts the warehouse's bales too.
+- **Tests:** `tests/test_warehouse.py`: in and out with what they cost, kept by port, rent at each dawn and paid first, the room and a guild's bales, the hold's room, saving, and the section on screen.
+
 ## 0.39.1 — 2026-12-08: The merchant in the back room
 
 - **The merchant's own painting:** when a merchant sits at the back room's near table, the room shows Roger's painting of him, in his fur-trimmed gown with a glass of wine and his book, instead of the sailor's.

@@ -211,6 +211,8 @@ class InvestingOnScreen(unittest.TestCase):
         self.assertIn("off", port.rows(voyage, ventures)[0].yours)
         port.sections["bank"] = 0
         port.switch_section(-1)
+        self.assertEqual(port.section, "warehouse")  # [ wraps round to the last section
+        port.switch_section(-1)
         self.assertEqual(port.section, "shares")
         self.assertEqual(port.rows(voyage, ventures)[0].name, ventures[0].name)
         port.lot = 0

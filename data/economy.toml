@@ -301,6 +301,13 @@ steal_coins = 18      # and coins from your purse, while there are any
 
 # ---------------------------------------------------------------- the counting house
 
+# The house's warehouse (the counting house's Warehouse section; Voyage.store and take): wares left in a port
+# for later, so you can buy cheap and wait, or leave a cargo where it will sell. Rent runs each dawn on what lies
+# there and is paid before anything comes out.
+[warehouse]
+rent = 0.2     # coins a day for each bale stored (about one and a half a week)
+room = 200     # bales the house will keep for you in each port
+
 [bank]
 deposit_rate = 0.006  # added each day to the deposits of a ship that flies no flag (0.6%)...
 loan_rate = 0.015     # ...and to her debt (1.5%). Under a flag, the nation's rates (nations.toml).

@@ -24,7 +24,7 @@ from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image, percent
 from officers import JOBS, SKILL_INFO
 import contracts
 import goods_art
-from sailing import AWNING, BOOK, RUTTER, GOSSIP_PRICE, MORALE, PORT_TIME, INDUSTRY_RULES, STORES
+from sailing import AWNING, BOOK, RUTTER, GOSSIP_PRICE, WAREHOUSE, MORALE, PORT_TIME, INDUSTRY_RULES, STORES
 from rations_ui import easing
 from trades import TRADES
 from seas import NATION_OF
@@ -90,6 +90,7 @@ LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "shipwright": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "inn": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "bank": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
+        "bank:warehouse": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),  # bales stored or taken
         "chancery": (),  # the report is bought whole
         "charthouse": (),  # a book is bought whole
         "market:rates": (),  # the bookkeeper's ledger trades nothing
@@ -102,7 +103,7 @@ LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
 SECTIONS = {"market": (("wares", "Wares"), ("provisions", "Provisions"), ("rates", "Market Rates")),
             "shipwright": (("ships", "Ships"), ("yard", "The yard")),
             "inn": (("crew", "Common room"), ("back", "Back room")),
-            "bank": (("account", "Account"), ("industry", "Industry"), ("shares", "Shares")),
+            "bank": (("account", "Account"), ("industry", "Industry"), ("shares", "Shares"), ("warehouse", "Warehouse")),
             "guildhall": (("posted", "Posted"), ("yours", "Yours"))}
 # Tabs whose sections are views of one list of rows, split by members(): the counting house instead builds each
 # section's rows on its own.
@@ -239,8 +240,11 @@ class PortScreen:
         """The section chips of the open tab, left to right under the title."""
         _, _, _, rows, _ = self.layout()
         width, height = SECTION_CHIP
+        count = len(SECTIONS.get(self.key, ()))
+        if count > 3:  # four chips, narrower, so they stay clear of the lot chips
+            width = 160
         return [pygame.Rect(rows[0].x + index * (width + 12), self.rect().y + 146, width, height)
-                for index in range(len(SECTIONS.get(self.key, ())))]
+                for index in range(count)]
 
     @staticmethod
     def buttons(row):
@@ -491,6 +495,30 @@ class PortScreen:
         ]
         return rows
 
+    @staticmethod
+    def warehouse_wares(voyage):
+        """The wares the Warehouse section lists: those aboard or stored here, in the market's order."""
+        kept = voyage.kept()
+        return [product for product in WARES if voyage.hold.wares.get(product, 0) or kept.get(product, 0)]
+
+    def bank_warehouse_rows(self, voyage, ventures):
+        fonts = self.fonts
+        kept = voyage.kept()
+        room = voyage.warehouse_room()
+        space = voyage.hold.cargo_limit - voyage.hold.cargo
+        due = voyage.rent_due()
+        rows = []
+        for product in self.warehouse_wares(voyage):
+            aboard = voyage.hold.wares.get(product, 0)
+            free = aboard - voyage.hold.reserved.get(product, 0)
+            stored = kept.get(product, 0)
+            rows.append(Row(product.icon, product.name, [(262, f"{aboard} aboard", fonts["italic"], INK_SOFT)],
+                            (Button("Store", free > 0 and room > 0, False),
+                             Button("Take", stored > 0 and space > 0 and voyage.hold.coins >= due, False)),
+                            "", str(stored)))
+        return rows or [Row(None, "Nothing to store", [(262, "buy wares at the market, then leave them here",
+                                                           fonts["italic"], INK_SOFT)], (None, None))]
+
     def bank_shares_rows(self, voyage, ventures):
         fonts, rows = self.fonts, []
         account = voyage.account
@@ -653,6 +681,7 @@ class PortScreen:
                 "bank:account": ((70, "Account"), (262, "Terms"), (665, "In"), (861, "Out"), (1070, "Yours")),
                 "bank:industry": ((70, "Industry"), (262, "What it makes, and how far along"), (665, "Begin / Add"),
                                   (1070, "Yours")),
+                "bank:warehouse": ((70, "Ware"), (262, "Aboard"), (665, "Store"), (861, "Take"), (1070, "Stored")),
                 "bank:shares": ((70, "Ship"), (262, "Her latest news"), (665, "Buy"), (861, "Sell"),
                                 (1070, "Yours")),
                 "chancery": ((70, "Letters"), (262, "Covering"), (665, "Buy"), (1070, "Yours")),
@@ -991,6 +1020,11 @@ class PortScreen:
             return (f"{realm.called}'s {industry.name.lower()} is building, {entry[4] - voyage.day} days more. You "
                     f"put in {entry[3]:,} of its {voyage.industry_price(industry):,}: once it stands, "
                     f"{product.called} here is cheaper to you by that share of the most.")
+        if self.section == "warehouse":
+            due, room = voyage.rent_due(), voyage.warehouse_room()
+            rent = f" {due} coins of rent owed, paid when you take anything out." if due else ""
+            return (f"{WAREHOUSE['rent'] * 7:g} coins a bale a week; {room} of {WAREHOUSE['room']} bales of room "
+                    f"left.{rent}")
         if self.section == "shares":
             if focus >= len(ventures):
                 return "Each sea's merchant ships sell shares at its counting houses."
@@ -1013,7 +1047,7 @@ class PortScreen:
         self.do(voyage, ventures, index, which, every)
         if self.business(voyage) != before and not voyage.sleeping:
             hours = PORT_TIME.get(self.key, 0.0)
-            if self.key == "market":  # loading or landing a haul: longer for more, but not in step with it
+            if self.key == "market" or self.view == "bank:warehouse":  # a haul: longer for more, not in step
                 hours += PORT_TIME["bales"] * sqrt(abs(self.bales(voyage) - bales))
             voyage.spend(hours)
 
@@ -1026,7 +1060,7 @@ class PortScreen:
     def business(voyage):
         """What business in port changes: coins, hands, officers, the hull, jobs and the ship herself."""
         return (voyage.hold.coins, voyage.crew, len(voyage.officers), voyage.hull, voyage.lumber, len(voyage.jobs),
-                voyage.vessel.key, voyage.account.deposit, voyage.account.debt)
+                voyage.vessel.key, voyage.account.deposit, voyage.account.debt, PortScreen.bales(voyage))
 
     def do(self, voyage, ventures, index, which, every=False):
         key = self.view
@@ -1105,6 +1139,10 @@ class PortScreen:
                     voyage.invest(industry, voyage.industry_price(industry) if quantity is None else quantity)
                 else:
                     voyage.add_to_industry(index, quantity)
+        elif key == "bank:warehouse":
+            listed = self.warehouse_wares(voyage)
+            if index < len(listed):
+                (voyage.take if which else voyage.store)(listed[index], quantity)
         elif key == "bank:shares":
             if index < len(ventures):
                 (voyage.sell_shares if which else voyage.buy_shares)(ventures[index], quantity)

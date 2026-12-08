@@ -21,7 +21,7 @@ RATIONS = ECONOMY["rations"]
 MORALE = ECONOMY["morale"]
 ORDERS = ECONOMY["officers"]["orders"]  # the officers' active skills
 AWNING = ECONOMY["shipyard"]["awning"]
-from market import (DRIFT, RARITY, SPECIALS, SUPPLIES, WARES, Hold, Product, best_ware, new_markets,
+from market import (DRIFT, GOODS, RARITY, SPECIALS, SUPPLIES, WARES, Hold, Product, best_ware, new_markets,
                     rare_listing, with_customs)
 from nations import NATIONS, RULES as NATION_RULES, UPKEEP, Crown, percent, standing
 import officers as people
@@ -127,6 +127,7 @@ CHART_HOUSE_NAMES = {"north": "chart house", "south": "casa de cartas", "levant"
 STYLE_OF = {port.name: port.look or sea.style for sea in SEAS for port in sea.ports}  # how each port is drawn
 CHART_HOUSE_OF = {port.name: CHART_HOUSE_NAMES[STYLE_OF[port.name]] for sea in SEAS for port in sea.ports
                   if "charthouse" in port.amenities}
+WAREHOUSE = ECONOMY["warehouse"]  # the house's warehouses: rent and room
 LORE = load("lore")  # what the inn's sailors and seadogs tell (Voyage.sea_talk)
 SEADOGS = ("seadog", "seadog-2")  # the two old seadogs of the back room (assets/scenes/backroom-north-<one>.png)
 TABLE = LORE["table"]  # who comes to the back room's table, and when (Voyage.at_table)
@@ -340,6 +341,11 @@ class Voyage:
     account: Account = field(default_factory=Account)
     inns: dict[str, int] = None
     sold: dict[str, int] = field(default_factory=dict)  # units of wares you've sold in each port
+    # The house's warehouses (Voyage.store, take): by port, the wares you've left there, by good's key, and what
+    # they cost you; and the rent run up in each since you last paid it.
+    stored: dict = field(default_factory=dict)
+    stored_paid: dict = field(default_factory=dict)
+    rent: dict = field(default_factory=dict)
     opened: set[str] = field(default_factory=set)  # ports whose merchants have shown you their special good
     rare: dict[str, dict] = field(default_factory=dict)  # by port, what you've sold of wares its market doesn't list
     # You, with your skills (officers.py), and the officers aboard; whoever knows a skill best does that work.
@@ -1595,6 +1601,71 @@ class Voyage:
         self.account.deposit += amount
         self.notice = f"Deposited {amount:,} coins with the house."
 
+    # --- the house's warehouse ([warehouse] in economy.toml)
+    def kept(self, port=None):
+        """What lies in the house's warehouse at a port (the docked one by default), as {product: units}."""
+        port = port or (self.docked.name if self.docked else None)
+        return {GOODS[key]: units for key, units in self.stored.get(port, {}).items() if units and key in GOODS}
+
+    def warehouse_room(self, port=None):
+        """Bales of room left in the warehouse at a port."""
+        return WAREHOUSE["room"] - sum(self.kept(port).values())
+
+    def rent_due(self, port=None):
+        """Whole coins of rent owed on the warehouse at a port."""
+        return ceil(self.rent.get(port or (self.docked.name if self.docked else None), 0.0) - 1e-9)
+
+    def store(self, product, quantity=None):
+        """Put wares from the hold into the house's warehouse here: up to quantity, None for all you may.
+        A guild's promised bales stay aboard. What they cost you goes with them, for when they come back."""
+        port = self.ashore("bank")
+        if port is None or product not in WARES:
+            return
+        free = self.hold.wares.get(product, 0) - self.hold.reserved.get(product, 0)
+        units = min(free, self.warehouse_room(port), free if quantity is None else quantity)
+        if units <= 0:
+            self.notice = ("The warehouse is full." if free > 0 else
+                           f"You have no {product.called} aboard to store." if not self.hold.wares.get(product)
+                           else f"The {product.called} aboard is promised to a guild.")
+            return
+        cost = self.hold.paid.get(product, 0.0) * units / self.hold.wares[product]
+        self.hold.wares[product] -= units
+        self.hold.paid[product] = self.hold.paid.get(product, 0.0) - cost
+        kept = self.stored.setdefault(port, {})
+        kept[product.key] = kept.get(product.key, 0) + units
+        paid = self.stored_paid.setdefault(port, {})
+        paid[product.key] = paid.get(product.key, 0.0) + cost
+        self.notice = (f"Stored {units} bale{'s' * (units != 1)} of {product.called} in the house's warehouse; "
+                       f"rent {WAREHOUSE['rent'] * 7 * units:g} coins a week.")
+
+    def take(self, product, quantity=None):
+        """Take wares from the house's warehouse here back into the hold, once the rent here is paid."""
+        port = self.ashore("bank")
+        if port is None:
+            return
+        kept = self.stored.get(port, {}).get(product.key, 0)
+        due = self.rent_due(port)
+        if due and self.hold.coins < due:
+            self.notice = f"The house wants its rent, {due} coins, before anything leaves the warehouse."
+            return
+        room = self.hold.cargo_limit - self.hold.cargo
+        units = min(kept, room, kept if quantity is None else quantity)
+        if units <= 0:
+            self.notice = "Your cargo hold is full." if kept else f"You have no {product.called} stored here."
+            return
+        if due:
+            self.hold.coins -= due
+        self.rent.pop(port, None)
+        cost = self.stored_paid.get(port, {}).get(product.key, 0.0) * units / kept
+        self.stored[port][product.key] = kept - units
+        self.stored_paid[port][product.key] -= cost
+        if not self.stored[port][product.key]:
+            del self.stored[port][product.key], self.stored_paid[port][product.key]
+        self.hold.wares[product] = self.hold.wares.get(product, 0) + units
+        self.hold.paid[product] = self.hold.paid.get(product, 0.0) + cost
+        paid = f", after {due} coins of rent" if due else ""
+        self.notice = f"Took {units} bale{'s' * (units != 1)} of {product.called} from the warehouse{paid}."
+
     def withdraw(self, quantity):
         if self.ashore("bank") is None:
             return
@@ -1701,6 +1772,10 @@ class Voyage:
             self.inns[port.name] = max(0, round(self.inns.get(port.name, 0) * (1 - back) + usual * back
                                                 + self.random.randint(-jitter, jitter)))
         self.account.accrue(self.rates())
+        for port, kept in self.stored.items():  # the house's rent on what lies in its warehouses
+            bales = sum(kept.values())
+            if bales:
+                self.rent[port] = self.rent.get(port, 0.0) + WAREHOUSE["rent"] * bales
         self.work_projects()
         self.pay_wages(notices)
         self.overdue_jobs(notices)
