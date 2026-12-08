@@ -36,6 +36,7 @@ from ships import FULL_SAIL
 from vessels import LUMBER_PRICE, RAFT, SAILOR_WAGE, trade_in
 
 SCENE_SIZE = (420, 576)
+TRADE_ORDER = {key: index for index, key in enumerate(TRADES)}  # the trades in the board's order
 ROWS = 9  # rows a tab shows: a market's wares (up to nine), or its provisions
 PITCH = 74  # from one row to the next
 YARD_PORTRAIT_HEIGHT = 290  # the most room the yard's picture of a ship takes
@@ -242,7 +243,7 @@ class PortScreen:
         rows = [pygame.Rect(left, top + row * pitch, panel.right - 60 - left, pitch - 12) for row in range(ROWS)]
         lots = [pygame.Rect(panel.right - 70 - (4 - index) * 112, panel.y + 128, 100, 46) for index in range(4)]
         if self.key == "market":  # a table beside a panel on the chosen good, which holds the lots
-            rows, lots = market_ui.row_rects(self, ROWS), market_ui.lot_rects(self)
+            rows, lots = list(market_ui.row_rects(self, ROWS).values()), market_ui.lot_rects(self)
         return panel, close, tabs, rows, lots
 
     def section_rects(self):
@@ -286,11 +287,22 @@ class PortScreen:
             if self.lot_sizes:  # a section without lots keeps the one chosen for the others
                 self.lot = max(0, min(self.lot, len(self.lot_sizes) - 1))
 
+    @staticmethod
+    def market_goods(voyage):
+        """The market tab's whole list, as (product, listing) pairs: what the market here offers, then each ware you
+        have come across elsewhere that it doesn't trade, read by the price a rare buyer here would pay."""
+        port = voyage.docked.name
+        offered = list(voyage.on_offer(port).items())
+        known = {product for product, _ in offered}
+        others = sorted(voyage.discovered() - known, key=lambda product: (TRADE_ORDER.get(product.category, 99),
+                                                                          product.name))
+        return offered + [(product, voyage.rate_listing(port, product)) for product in others]
+
     def show_rates(self, voyage, ventures, product=None):
         """Open Market Rates on a good: from the Wares panel's link."""
         self.sections["market"] = [key for key, _ in SECTIONS["market"]].index("rates")
         self.category = None
-        offered = list(voyage.on_offer(voyage.docked.name))
+        offered = [product for product, _ in self.market_goods(voyage)]
         members = self.members(voyage, ventures)
         whole = offered.index(product) if product in offered else -1
         self.selected[self.view] = members.index(whole) if whole in members else 0
@@ -333,9 +345,11 @@ class PortScreen:
         """Which of a split tab's rows its open section shows, as indexes into the tab's whole list."""
         section = self.section
         if self.key == "market":
-            if section == "rates":  # the wares, by the trade the category chip picks
-                return [index for index, product in enumerate(voyage.on_offer(voyage.docked.name))
-                        if product in WARES and self.category in (None, product.category)]
+            if section == "rates":  # every ware you know of, by trade and name, as far as the category chip picks
+                goods = self.market_goods(voyage)
+                return sorted((index for index, (product, _) in enumerate(goods)
+                               if product in WARES and self.category in (None, product.category)),
+                              key=lambda index: (TRADE_ORDER.get(goods[index][0].category, 99), goods[index][0].name))
             return [index for index, product in enumerate(voyage.on_offer(voyage.docked.name))
                     if (product in WARES) == (section == "wares")]
         if self.key == "shipwright":
@@ -361,9 +375,9 @@ class PortScreen:
     def market_rows(self, voyage, ventures):
         fonts, rows = self.fonts, []
         port = voyage.docked.name
-        listings = voyage.on_offer(port)
         hold = voyage.hold
-        for product, listing in listings.items():
+        sold = voyage.on_offer(port)
+        for product, listing in self.market_goods(voyage):
             demand = ("Wanted" if listing.stock < listing.demand * WANTED
                       else "Glutted" if listing.stock > listing.demand * GLUTTED else "Steady")
             mood = demand
@@ -371,7 +385,10 @@ class PortScreen:
                 mood = f"{demand} ({listing.rate(product)})"
             colour = RUBRIC if demand == "Wanted" else GREEN_INK if demand == "Glutted" else INK_SOFT
             buy, sell = voyage.prices(port, product, listing)
-            if product in WARES:
+            if product not in sold:  # known from elsewhere: not sold here, but a rare buyer would take it
+                buttons = (Button("—", False, False), Button(str(sell), not hold.sell_blocker(product)))
+                note, yours = "", str(hold.owned(product))
+            elif product in WARES:
                 buttons = (Button(str(buy), not hold.buy_blocker(product, listing)),
                            Button(str(sell), not hold.sell_blocker(product)))
                 note, yours = "", str(hold.owned(product))

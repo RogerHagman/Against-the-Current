@@ -2639,6 +2639,27 @@ class Voyage:
                              f"{job.heads} off. Stay at anchor.",
                     "rough": f"It blows too hard to put a boat over to {job.who}. Ride it out at anchor."}[stage]
 
+    def discovered(self):
+        """The wares you have come across: in the markets of the ports you have visited, in your hold and in
+        your warehouses."""
+        seen = {product for place in self.visited if place.name in self.markets
+                for product in self.on_offer(place.name) if product in WARES}
+        if self.docked is not None and self.docked.name in self.markets:
+            seen |= {product for product in self.on_offer(self.docked.name) if product in WARES}
+        seen |= {product for product, units in self.hold.wares.items() if units and product in WARES}
+        seen |= {GOODS[key] for kept in self.stored.values() for key, units in kept.items()
+                 if units and key in GOODS and GOODS[key] in WARES}
+        return seen
+
+    def rate_listing(self, port, product):
+        """A listing to read a ware's rate by in a port: its market's own, or for one it doesn't trade, its rare
+        buyer's, as the hold would sell to it (looked at, not set up)."""
+        listing = self.markets[port].get(product) or self.rare.get(port, {}).get(product)
+        if listing is None:
+            listing = rare_listing(product, self.sea.port(port).faith, port)
+            listing.level = trades.good_resting(self.trades[port][product.category])
+        return listing
+
     # --- each port's special good
     def on_offer(self, port):
         """The listings a port's market shows you: all it trades, less a special good it hasn't shown you yet."""

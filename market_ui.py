@@ -16,6 +16,8 @@ from ui import (BRASS, BRASS_DARK, BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_S
 TABLE_WIDTH = 640
 PITCH = 80  # from one row of the table to the next: nine wares fit
 HEADER = 50  # the table's heading band
+RATES_PITCH = 56  # Market Rates' rows: no pictures, so closer
+PAGE = 12  # Market Rates' rows a page; the pager beside the category chip turns them
 TOP = {"rates": 282}  # where each section's table starts below the panel's top; the others at 220
 DETAIL_TOP = 212
 SELL_RED = (128, 40, 30)
@@ -74,11 +76,42 @@ def table_top(screen):
     return screen.rect().y + TOP.get(screen.section, 220)
 
 
+def pitch(screen):
+    return RATES_PITCH if screen.section == "rates" else PITCH
+
+
+def page(screen, rows):
+    """The page of the table shown, and how many there are: Market Rates turns its rows a page of PAGE at a time,
+    the page that holds the chosen row."""
+    if screen.section != "rates":
+        return 0, 1
+    pages = max(1, -(-rows // PAGE))
+    return min(screen.selected[screen.view] // PAGE, pages - 1), pages
+
+
+def shown(screen, rows):
+    """The indexes of the rows on the page shown."""
+    if screen.section != "rates":
+        return range(rows)
+    number, _ = page(screen, rows)
+    return range(number * PAGE, min(rows, (number + 1) * PAGE))
+
+
 def row_rects(screen, rows):
-    """The table's rows, below its heading band."""
+    """The rows on the page shown, below the table's heading band, as {row index: rect}."""
     left = screen.layout_left()
     top = table_top(screen) + HEADER
-    return [pygame.Rect(left, top + index * PITCH, TABLE_WIDTH, PITCH) for index in range(rows)]
+    return {index: pygame.Rect(left, top + place * pitch(screen), TABLE_WIDTH, pitch(screen))
+            for place, index in enumerate(shown(screen, rows))}
+
+
+def pager_rects(screen):
+    """Market Rates' pager, right of the category chip: the back arrow, the page's number, the next arrow."""
+    chip = category_rect(screen)
+    right = screen.layout_left() + TABLE_WIDTH
+    back = pygame.Rect(right - 172, chip.y, 48, chip.height)
+    ahead = pygame.Rect(right - 48, chip.y, 48, chip.height)
+    return back, pygame.Rect(back.right, chip.y, ahead.x - back.right, chip.height), ahead
 
 
 def detail_rect(screen):
@@ -115,7 +148,7 @@ def category_rect(screen):
 
 def categories(voyage):
     """The trades of the wares on offer here, in the board's order: what the category chip steps through."""
-    present = {product.category for product in voyage.on_offer(voyage.docked.name) if product in WARES}
+    present = {product.category for product in voyage.discovered()}
     return [None, *[key for key in TRADES if key in present]]
 
 
@@ -124,7 +157,7 @@ def chosen(screen, voyage, ventures):
     """The good the panel shows: (product, listing, row), or None."""
     rows = screen.rows(voyage, ventures)
     index = screen.selected[screen.view]
-    offered = list(voyage.on_offer(voyage.docked.name).items())
+    offered = screen.market_goods(voyage)
     whole = screen.whole_index(voyage, ventures, index)
     if whole >= len(offered) or not rows:
         return None
@@ -158,13 +191,15 @@ def draw(screen, canvas, voyage, ventures, cursor):
     rects = row_rects(screen, len(rows))
     selected = min(screen.selected[screen.view], max(0, len(rows) - 1))
     screen.selected[screen.view] = selected
-    offered = list(voyage.on_offer(voyage.docked.name).items())
+    offered = screen.market_goods(voyage)
+    sold = voyage.on_offer(voyage.docked.name)
     if rates:
         draw_category(screen, canvas, voyage, cursor)
+        draw_pager(screen, canvas, len(rows), cursor)
 
     # The table.
     left = screen.layout_left()
-    table = pygame.Rect(left, table_top(screen), TABLE_WIDTH, HEADER + PITCH * max(1, len(rows)) + 8)
+    table = pygame.Rect(left, table_top(screen), TABLE_WIDTH, HEADER + pitch(screen) * max(1, len(rects)) + 8)
     pygame.draw.rect(canvas, CARD, table, border_radius=4)
     pygame.draw.rect(canvas, PARCHMENT_EDGE, table, 2, border_radius=4)
     band = pygame.Rect(table.x, table.y, table.width, HEADER)
@@ -180,7 +215,9 @@ def draw(screen, canvas, voyage, ventures, cursor):
                    (612, "Sell", "midright"))
     for offset, title, anchor in columns:
         text(canvas, fonts["small"], title, (table.x + offset, band.centery), INK_SOFT, anchor)
-    for index, (row, rect) in enumerate(zip(rows, rects)):
+    last = max(rects, default=0)
+    for index, rect in rects.items():
+        row = rows[index]
         whole = screen.whole_index(voyage, ventures, index)
         if whole >= len(offered):  # an empty section's one row
             text(canvas, fonts["italic"], row.name, (rect.x + 24, rect.centery), INK_FAINT, "midleft")
@@ -190,15 +227,19 @@ def draw(screen, canvas, voyage, ventures, cursor):
             pygame.draw.rect(canvas, BRASS_LIGHT, rect.inflate(-4, -4), border_radius=3)
         elif rect.collidepoint(cursor):
             pygame.draw.rect(canvas, PARCHMENT_SHADE, rect.inflate(-4, -4), border_radius=3)
-        if index < len(rows) - 1:
+        if index < last:
             pygame.draw.line(canvas, PARCHMENT_EDGE, (rect.x + 10, rect.bottom), (rect.right - 10, rect.bottom), 2)
         buy, sell = row.buttons
         if rates:
             book = voyage.reading(voyage.docked.name, product, listing)
             name_font = fonts["bold"] if fonts["bold"].size(row.name)[0] < 180 else fonts["small"]
             text(canvas, name_font, row.name, (rect.x + 20, rect.centery), INK, "midleft")
-            text(canvas, fonts["body"], TRADES.get(product.category, ""), (rect.x + 210, rect.centery), INK,
-                 "midleft")
+            stranger = product not in sold  # known from elsewhere; not traded here
+            text(canvas, fonts["body"], TRADES.get(product.category, ""),
+                 (rect.x + 210, rect.centery - (11 if stranger else 0)), INK, "midleft")
+            if stranger:
+                text(canvas, fonts["italic"], "not traded here", (rect.x + 210, rect.centery + 15), INK_FAINT,
+                     "midleft")
             rate = str(listing.rate(product)) if book else "—"
             text(canvas, fonts["bold"], rate, (rect.x + 470, rect.centery), INK if book else INK_FAINT, "midright")
             text(canvas, fonts["bold"], buy.label, (rect.x + 552, rect.centery), INK, "midright")
@@ -313,6 +354,22 @@ def draw_category(screen, canvas, voyage, cursor):
     pygame.draw.polygon(canvas, INK, ((x - 9, y - 5), (x + 9, y - 5), (x, y + 6)))
 
 
+def draw_pager(screen, canvas, rows, cursor):
+    number, pages = page(screen, rows)
+    if pages < 2:
+        return
+    fonts = screen.fonts
+    back, middle, ahead = pager_rects(screen)
+    for rect, enabled, way in ((back, number > 0, -1), (ahead, number < pages - 1, 1)):
+        lit = enabled and rect.collidepoint(cursor)
+        pygame.draw.rect(canvas, BRASS_LIGHT if lit else PARCHMENT, rect, border_radius=4)
+        pygame.draw.rect(canvas, INK_SOFT if enabled else INK_FAINT, rect, 2, border_radius=4)
+        x, y = rect.center
+        pygame.draw.polygon(canvas, INK if enabled else INK_FAINT,
+                            ((x + 8 * way, y), (x - 6 * way, y - 10), (x - 6 * way, y + 10)))
+    text(canvas, fonts["body"], f"{number + 1} / {pages}", middle.center, INK, "center")
+
+
 def draw_ledger(screen, canvas, voyage, detail, product, listing, row):
     fonts = screen.fonts
     port = voyage.docked.name
@@ -345,6 +402,14 @@ def draw_ledger(screen, canvas, voyage, detail, product, listing, row):
     pygame.draw.rect(canvas, PARCHMENT, box, border_radius=4)
     pygame.draw.rect(canvas, INK_SOFT, box, 2, border_radius=4)
     buy, sell = voyage.prices(port, product, listing)
+    if product not in voyage.on_offer(port):  # known from elsewhere: only a rare buyer here
+        text(canvas, fonts["title"], f"Sell {sell}", (box.centerx, box.y + 52), INK, "center")
+        text(canvas, fonts["italic"], "Not traded here: a buyer takes a few", (box.centerx, box.y + 100),
+             INK_SOFT, "center")
+        note = ("Bookkeeper's figures are available while hired." if book else
+                "Hire a bookkeeper at the inn to read these figures.")
+        text(canvas, fonts["italic"], note, (detail.centerx, box.bottom + 24), INK_SOFT, "midtop")
+        return
     if product in WARES:
         text(canvas, fonts["title"], f"Buy {buy}", (box.x + box.width // 4 + 10, box.y + 52), INK, "center")
         text(canvas, fonts["title"], f"Sell {sell}", (box.right - box.width // 4 - 10, box.y + 52), INK, "center")
@@ -360,12 +425,20 @@ def draw_ledger(screen, canvas, voyage, detail, product, listing, row):
 def handle_click(screen, position, every, voyage, ventures):
     """A click on the market tab's own parts. True when it was one of them."""
     rows = screen.rows(voyage, ventures)
+    if screen.section == "rates":
+        number, pages = page(screen, len(rows))
+        back, _, ahead = pager_rects(screen)
+        for rect, step in ((back, -1), (ahead, 1)):
+            if pages > 1 and rect.collidepoint(position):
+                if 0 <= number + step < pages:
+                    screen.selected[screen.view] = (number + step) * PAGE
+                return True
     if screen.section == "rates" and category_rect(screen).collidepoint(position):
         steps = categories(voyage)
         screen.category = steps[(steps.index(screen.category) + 1) % len(steps)] if screen.category in steps else None
         screen.selected[screen.view] = 0
         return True
-    for index, rect in enumerate(row_rects(screen, len(rows))):
+    for index, rect in row_rects(screen, len(rows)).items():
         if rect.collidepoint(position):
             screen.selected[screen.view] = index
             return True

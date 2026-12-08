@@ -17,6 +17,7 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - **A market now lists up to nine wares** (it was seven), and its table's rows sit a little closer so all nine fit.
 - With four sections, the counting house's chips are a little narrower.
 - **The warehouse's own paintings** (Roger's, for the north, the south and the Red Sea): the store fills up in the picture as you fill it, low-stock under a third of its 200 bales, well-stocked under two thirds, then fully-stocked.
+- **Market Rates lists every ware you know:** every ware you have met in the markets of the ports you have visited, in your hold or in your warehouses, by trade and then name, twelve to a page with ◀ ▶ arrows beside the Category chip (Roger's ask). A ware this market doesn't trade reads "not traded here", with no buy price and what a rare buyer here would pay.
 - **Older saves get the new goods:** a saved game used to keep its markets exactly as saved, so the twenty new goods never showed up in it. Now a loaded game's markets gain any good their port should sell, fresh, beside what the save kept.
 
 ### Under the hood
