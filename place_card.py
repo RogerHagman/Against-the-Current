@@ -37,6 +37,8 @@ ABOUT = {
                  "rescue, and contracts that build your name.",
     "chancery": "The realm's chancery. Its clerks sell reports on every nation's standing, its garrisons and "
                 "its people.",
+    "charthouse": "Where charts, rutters and the books of the learned are copied and sold, and where one "
+                  "town a year has Aristotle's Meteorologica on its shelves.",
     "church": "The town's church, its tower the first thing a ship sees from the sea.",
     "mosque": "The town's mosque, its minaret the first thing a ship sees from the sea.",
     "crane": "A treadwheel crane on the quay, for lifting heavy cargo in and out of ships' holds.",
@@ -133,11 +135,11 @@ class PlaceCard:
         style = building.style
         key = building.kind
         path = None
-        if key in ("chandler", "guildhall", "chancery"):  # their painted rooms, where there are some
+        if key in ("chandler", "guildhall", "chancery", "charthouse"):  # their painted rooms, where there are some
             from port_ui import PAINTED, PAINTINGS
             name = PAINTED.get((key, style, voyage.level(port))) or PAINTED.get((key, style))
             path = PAINTINGS / name if name and (PAINTINGS / name).is_file() else None
-        if path is None and key not in ("chandler", "guildhall", "chancery"):
+        if path is None and key not in ("chandler", "guildhall", "chancery", "charthouse"):
             path = closeup_file(key, style)
         cache = (str(path), key, style)
         if cache not in self.pictures:

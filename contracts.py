@@ -58,6 +58,8 @@ class Job:
     goods: int = 0  # supply: the wares' standard price at the guild's port, paid in the fee as it stands
     due: int = -1  # once taken: the last day it may be done in time
     aboard: bool = False  # rescue: whether her people are aboard yet
+    worked: float = 0.0  # rescue: the hours the boats have worked at the wreck so far
+    stage: str = ""  # rescue: what you were last told at the wreck ("anchor", "boats", "rough"), so it is said once
     tag: str = ""  # "port:period:index", so a job you take isn't posted to you again
 
     @property

@@ -1,5 +1,6 @@
 """The weather on the chart: the light dims under a gale's and a storm's cloud, rain streaks across it slanting
-with the wind, dust blows across it in a warm sea's gale, and lightning flashes in a storm.
+with the wind, snow drifts down and across it in freezing air, dust blows across it in a warm sea's gale, and
+lightning flashes in a storm.
 
 The sky itself (what it is, and how wet and dark) is weather.sky(); this only draws it, over the chart or the
 close view, after everything else on them.
@@ -12,10 +13,28 @@ TILE = 256  # the rain and dust are drawn on a square this wide, repeated across
 RAIN = (188, 204, 226)
 DUST = (226, 196, 140)
 HAZE = (252, 226, 184)  # the light through blowing dust: warmer, a little dimmer
+SNOW = (240, 244, 252)
 RAIN_FALL = 900  # pixels a second the rain falls down the chart
+SNOW_FALL = 110  # and the snow, drifting down
+SNOW_DRIFT = 60  # and blown along by each unit of the wind's east-west push
 DUST_DRIFT = 420  # and the dust blows downwind
 FLASHES = (0.0, 0.08, 0.2, 0.26)  # within each lightning beat, the flash's on and off times, in seconds
 BEAT = 7.3  # seconds between flashes
+
+
+def flakes():
+    """One tile of snowflakes, seamless when repeated: small squares on the game's grid, some larger and
+    brighter (nearer), some smaller and fainter."""
+    tile = pygame.Surface((TILE, TILE), pygame.SRCALPHA)
+    random = Random(41)
+    for _ in range(70):
+        x, y = random.randrange(0, TILE, 3), random.randrange(0, TILE, 3)
+        size = random.choice((3, 3, 3, 6))
+        alpha = random.randint(150, 230) if size == 6 else random.randint(110, 190)
+        for dx in (-TILE, 0, TILE):
+            for dy in (-TILE, 0, TILE):
+                tile.fill((*SNOW, alpha), (x + dx, y + dy, size, size))
+    return tile
 
 
 def streaks(kind, slant):
@@ -48,7 +67,7 @@ class WeatherLayer:
 
     def tile(self, kind, slant):
         if (kind, slant) not in self.tiles:
-            self.tiles[kind, slant] = streaks(kind, slant)
+            self.tiles[kind, slant] = flakes() if kind == "snow" else streaks(kind, slant)
         return self.tiles[kind, slant]
 
     def draw(self, scene, voyage, elapsed):
@@ -66,17 +85,26 @@ class WeatherLayer:
                 tile = self.tile("dust", slant)
                 way = wind.normalize() if wind.length_squared() else pygame.Vector2(1, 0)
                 ox, oy = elapsed * DUST_DRIFT * way.x, elapsed * DUST_DRIFT * way.y
+            elif overhead.snow:
+                tile = self.tile("snow", 0)
+                oy = elapsed * SNOW_FALL * (1 + 0.5 * min(2.0, wind.length()))
+                ox = elapsed * SNOW_DRIFT * wind.x  # the wind carries it across
             else:
                 slant = max(-2, min(2, round(wind.x)))  # the rain leans the way the wind blows it
                 tile = self.tile("rain", slant)
                 oy = elapsed * RAIN_FALL
                 ox = oy * slant * 0.35 / 1.0
             tile.set_alpha(round(255 * min(1.0, amount)))
+            # Thick snow falls in layers, the nearer faster, so a blizzard fills the air.
+            layers = 1 + (overhead.snow and amount > 0.3) + (overhead.snow and amount > 0.6)
             width, height = scene.get_size()
-            start_x, start_y = int(ox) % TILE - TILE, int(oy) % TILE - TILE
-            for y in range(start_y, height, TILE):
-                for x in range(start_x, width, TILE):
-                    scene.blit(tile, (x, y))
+            for layer in range(layers):
+                pace = 1 + 0.6 * layer
+                start_x = int(ox * pace + layer * 97) % TILE - TILE
+                start_y = int(oy * pace + layer * 151) % TILE - TILE
+                for y in range(start_y, height, TILE):
+                    for x in range(start_x, width, TILE):
+                        scene.blit(tile, (x, y))
         if overhead.lightning and flashing(elapsed):
             scene.fill((70, 70, 84), special_flags=pygame.BLEND_RGB_ADD)
 

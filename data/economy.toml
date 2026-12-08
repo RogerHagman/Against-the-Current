@@ -701,7 +701,9 @@ envoy_per_tile = 2.4
 rescue_heads = [3, 10]
 rescue_head = 10
 rescue_per_tile = 0.35
-rescue_reach = 1.6    # tiles from the wreck within which you take them off
+rescue_reach = 1.6    # tiles from the wreck within which you take them off, once you anchor there
+rescue_hours = 1.0    # the boats' work at the wreck, in hours: this much, plus
+rescue_hour_per_head = 0.3  # this much for each soul taken off; in a gale or worse no boat can go over
 
 # Your name with each realm, from `lowest` to `highest`, starting at 0: a kept job raises it, a broken one
 # lowers it, and it eases back toward 0 a little each dawn. Each point shows you half a job more (or fewer),

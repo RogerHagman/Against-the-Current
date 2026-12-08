@@ -1,0 +1,78 @@
+# Aristotle's Meteorologica, as the game's copy has it: the pages you read in the ledger's Books page once
+# the book is aboard (see [nao.book] in weather.toml). Each page has a heading, a passage after Aristotle, and
+# a gloss: the notes a navigator copied into the margin, which say plainly how the sea's weather works in
+# the game. Two pages make a spread; the book is read spread by spread.
+#
+# Keep the glosses true to data/weather.toml: they are the player's guide to it.
+
+title = "Aristotle's Meteorologica"
+glossator = "with the notes of a master of the Brugge chart house"
+
+[[pages]]
+heading = "Of the winds"
+figure = "rose"          # drawn under the gloss: see ledger_ui.LedgerPanel.draw_figure
+text = """Wind is not a single body of air moving, as some have said, but many exhalations rising from the earth \
+and the sea, each moving the air above its own region. So it is that the same hour brings a north wind to one \
+coast and a west wind to another."""
+gloss = """Every stretch of sea keeps its own wind for a spell of four to twelve hours, then it shifts. Where \
+two stretches meet, the wind is a blend of both. A foul wind in the Sound is no proof of a foul wind off \
+Skagen: sail on, and look again."""
+
+[[pages]]
+heading = "Of making way"
+figure = "beat"
+text = """A ship that has way upon her keeps it for a time, as a thrown stone keeps its motion after it has \
+left the hand. The wind that is behind her gives most; the wind that is against her takes."""
+gloss = """A fair wind gives the most way. A ship carries her way into a head or beam wind for a while, and \
+through a turn, so do not come about in a lull. Into a headwind, beat: tack across it rather than into it."""
+
+[[pages]]
+heading = "Of the seasons"
+text = """When the sun draws near, the air is warmed and the exhalations are gentle; when it withdraws, the \
+cold presses the vapours together, and they break out in violent winds."""
+gloss = """Summer is the season for sailing: lighter winds, and gales and storms rare. Winter brings two or \
+three times the gales in the Channel, the Baltic and above all the Bay of Biscay. The Baltic is the coldest \
+sea. By the Red Sea the winter is mild and the summer a furnace."""
+
+[[pages]]
+heading = "Of snow and hail"
+text = """Snow is cloud frozen before it becomes rain, and falls the more softly for it. Where the air is \
+warm, the same cloud gives rain; where it is cold, snow."""
+gloss = """When the air at sea is at freezing or colder, squalls come down as snow: light snow, snow squalls, \
+and in a storm the blizzard, when you can barely see your own bow. It is a sign of the cold more than a \
+danger in itself."""
+
+[[pages]]
+heading = "Of the turning of the years"
+figure = "years"
+text = """The winters are not all alike. In some the west winds prevail and the air is wet and mild; in \
+others the north and east winds hold, and the cold is great. The cause lies in the great vapours of the \
+outer sea, which wax and wane over years."""
+gloss = """The Atlantic seas share one temper each winter. In a wild year the westerly gales come one on \
+another in the north, mild but rough, and the south stays dry and quiet. In a hard year the north freezes \
+under steady east winds, and the storms are driven south onto Biscay and Iberia. A year tends to follow the \
+one before it, and the greater swing runs over a lifetime."""
+
+[[pages]]
+heading = "Of dearth and plenty"
+text = """A hard winter is the mother of dearth. The cold keeps the ships in port and the carts from the \
+roads, and what is needed most is found least."""
+gloss = """In a hard northern winter, grain, food, furs, timber, ale, aqua vitae, wax and herring grow dear \
+in the north, and a little in the south too. In a mild one they grow cheaper. The north feels it most, the \
+Baltic above all. Word of a hard winter elsewhere is worth a cargo."""
+
+[[pages]]
+heading = "Of the signs"
+text = """Those who watch the birds, the beasts and the fruit of the trees may know the winter before it \
+comes, for these feel the change in the air before we do."""
+gloss = """From the first of October, the talk at the inn turns to the coming winter: the geese, the rowan, \
+the herring, the swallows. Most of what is said is true, but not all. A navigator who has studied this book \
+reads the signs truly, and tells you which winter is coming."""
+
+[[pages]]
+heading = "Of this book"
+text = """Let this suffice for the things of the upper air, which lie nearer to us than the stars and yet \
+are less understood."""
+gloss = """Only a navigator who knows the sea well (level 5) can master this book. They study it over two \
+weeks, at sea or in port. The learning stays with them, so if they leave the ship, it goes with them. The \
+book stays aboard for the next reader."""

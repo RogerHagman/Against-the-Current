@@ -365,8 +365,10 @@ class Screens(unittest.TestCase):
                 port.selected[port.view] = row
                 port.draw(canvas, voyage, (), (0, 0))
         self.assertEqual(port.section, "officers")
-        waiting = people[1][1]
-        port.act(voyage, (), 1, False)  # the first waiting, below your carpenter
+        # The first waiting who isn't a carpenter (you keep one of each job; the inn's recruits are random).
+        row = next(row for row, (kind, person, _) in enumerate(people) if kind == "waiting" and person.job != "carpenter")
+        waiting = people[row][1]
+        port.act(voyage, (), row, False)
         self.assertIn(waiting, voyage.officers)
         port.act(voyage, (), 0, True)  # pay off the carpenter
         self.assertEqual(voyage.officers, [waiting])

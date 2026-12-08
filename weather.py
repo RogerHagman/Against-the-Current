@@ -31,12 +31,32 @@ class Climate:
     storms: float
     temperature: float  # °C, the day through
     swing: float  # how much warmer the afternoon is than the small hours
+    easterly: float = 0.0  # the chance a spell blows from the east instead (a hard northern winter)
 
 
 CLIMATES = {key: Climate(float(sea["from"]), float(sea["spread"]), float(sea["strength"]), float(sea["variability"]),
                          float(sea["gusts"]), float(sea["gales"]), float(sea["storms"]), float(sea["temperature"]),
                          float(sea["swing"]))
             for key, sea in WEATHER["seas"].items()}
+
+
+def climate_for(key, day, nao=0.0):
+    """A sea's climate on a voyage's day, turned by the season and bent by the year's North Atlantic
+    Oscillation index (almanac.py)."""
+    import almanac  # almanac reads this module's WEATHER
+    base = CLIMATES[key]
+    felt = almanac.nao_felt(nao, day)
+    bent = almanac.NAO["seas"].get(key, {})
+    least = almanac.NAO["least"]
+    share = lambda what: max(least, 1 + bent.get(what, 0.0) * felt)
+    return Climate(base.bearing, base.spread,
+                   base.strength * almanac.seasonal(key, day, "strength") * (1 + bent.get("strength", 0.0) * felt),
+                   base.variability, base.gusts, base.gales * almanac.seasonal(key, day, "gales") * share("gales"),
+                   base.storms * almanac.seasonal(key, day, "storms") * share("storms"),
+                   base.temperature + almanac.seasonal(key, day, "warmth") + bent.get("warmth", 0.0) * felt,
+                   base.swing, max(0.0, -felt) * bent.get("easterly", 0.0))
+
+
 SKY = WEATHER["sky"]
 WARMTH = WEATHER["warmth"]
 
@@ -58,13 +78,17 @@ class Sky:
     rain: float  # 0 dry to 1 a downpour
     gloom: float  # how far the light is darkened, 0 to SKY["gloom"]
     dust: bool = False  # a warm sea's gale blows dust, not rain
+    snow: bool = False  # freezing air: what falls is snow
     lightning: bool = False
 
 
-def sky(strength, warm, hour):
+def sky(strength, warm, hour, freezing=False):
     """The sky over a sea, warm or not, in a wind of this strength at this hour of the day. Its rain follows
-    the same rule as the rain the ship's audio plays: squalls in a cold sea's gale, a downpour in any storm."""
+    the same rule as the rain the ship's audio plays: squalls in a cold sea's gale, a downpour in any storm.
+    In freezing air it falls as snow, and an overcast sky lets fall a light snow too."""
     night = hour >= SKY["night"][0] or hour < SKY["night"][1]
+    if freezing and not warm:
+        return snowy(strength, night)
     downpour = ramp(STORM - 0.25, STORM, strength)
     squalls = 0.0 if warm else ramp(GALE - 0.2, GALE, strength) * (1 - downpour)
     gale = ramp(GALE - 0.2, GALE, strength)
@@ -77,6 +101,22 @@ def sky(strength, warm, hour):
         return Sky("Squalls of rain", "rain", squalls, gloom)
     if strength >= SKY["overcast"]:
         return Sky("Overcast", "cloud", 0.0, 0.0)
+    if strength >= SKY["cloudy"]:
+        return Sky("Fair, some cloud", "moon_cloud" if night else "sun_cloud", 0.0, 0.0)
+    return Sky("Clear" if night else "Fair", "moon" if night else "sun", 0.0, 0.0)
+
+
+def snowy(strength, night):
+    """The sky in freezing air: a blizzard in a storm, snow squalls in a gale, light snow under an overcast."""
+    downpour = ramp(STORM - 0.25, STORM, strength)
+    gale = ramp(GALE - 0.2, GALE, strength)
+    gloom = SKY["gloom"] * max(downpour, gale * 0.5)
+    if strength >= STORM - 0.25:
+        return Sky("Blizzard", "snow", max(0.6, downpour), gloom, snow=True)
+    if strength >= GALE - 0.2:
+        return Sky("Snow squalls", "snow", max(0.4, gale * (1 - downpour)), gloom, snow=True)
+    if strength >= SKY["overcast"]:
+        return Sky("Light snow", "snow", SKY["light_snow"], 0.0, snow=True)
     if strength >= SKY["cloudy"]:
         return Sky("Fair, some cloud", "moon_cloud" if night else "sun_cloud", 0.0, 0.0)
     return Sky("Clear" if night else "Fair", "moon" if night else "sun", 0.0, 0.0)
@@ -136,7 +176,12 @@ def new_spell(random, climate):
         strength = climate.strength * exp(random.gauss(0, climate.variability))
         strength = min(STRONG, max(SPELLS["lightest"], strength))
         hours = random.uniform(*SPELLS["hours"])
-    bearing = climate.bearing + random.gauss(0, climate.spread)
+    off = random.gauss(0, 1)
+    bearing = climate.bearing + off * climate.spread
+    # In a hard northern winter some spells blow from the east, off the blocking high. The choice is read from
+    # the roll already made (its far digits), so a winter's weather draws no more chances than any other's.
+    if climate.easterly and (roll * 1000) % 1 < climate.easterly:
+        bearing = SPELLS["easterly"] + off * SPELLS["easterly_spread"]
     return blowing_from(bearing, strength), hours
 
 
