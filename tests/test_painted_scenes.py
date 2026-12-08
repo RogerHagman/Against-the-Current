@@ -5,6 +5,7 @@ import pygame
 
 import ui
 from port_ui import PAINTED, PAINTINGS, SCENE_SIZE, PortScreen
+from tests.test_economy import docked
 
 
 class PaintedScenes(unittest.TestCase):
@@ -68,6 +69,30 @@ class PaintedScenes(unittest.TestCase):
                                   for level in ("poor", "steady", "rich"))
             self.assertEqual(len({pygame.image.tobytes(s, "RGB") for s in (poor, steady, rich)}), 3, style)
             self.assertIs(screen.scene("chancery", port, style, ("england",), "ruined"), poor)
+
+    def test_chart_house_renders_each_region_and_standing_at_full_size(self):
+        screen = PortScreen(ui.Desk())
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        regions = (("north", "London"), ("south", "Seville"), ("levant", "Aden"))
+        grades = (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
+                  ("thriving", "prosperous"), ("rich", "prosperous"))
+        pictures = set()
+        for style, port in regions:
+            voyage = docked(port)
+            screen.visit(voyage)
+            screen.tab = [key for key, _ in screen.tabs].index("charthouse")
+            panel = screen.layout()[0]
+            rect = pygame.Rect((panel.x + 48, panel.y + 48), SCENE_SIZE)
+            for level, grade in grades:
+                with self.subTest(port=port, level=level):
+                    voyage.level = lambda _port: level
+                    screen.draw(canvas, voyage, (), (0, 0))
+                    asset = pygame.image.load(PAINTINGS / f"charthouse-{style}-{grade}.png")
+                    self.assertEqual(asset.get_size(), SCENE_SIZE)
+                    expected = pygame.image.tobytes(asset, "RGB")
+                    self.assertEqual(pygame.image.tobytes(canvas.subsurface(rect), "RGB"), expected)
+                    pictures.add(expected)
+        self.assertEqual(len(pictures), 9)
 
     def test_the_northern_inn_lives_without_its_light_pulsing(self):
         import scene_life

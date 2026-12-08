@@ -65,6 +65,10 @@ PAINTED = {("shipwright", "north"): "shipyard-north.png",
            **{("chancery", style, level): f"chancery-{style}-{painting}.png" for style in ("north", "south", "levant")
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
                                       ("thriving", "prosperous"), ("rich", "prosperous"))},
+           # the chart house in every sea, at the same three standings
+           **{("charthouse", style, level): f"charthouse-{style}-{painting}.png" for style in ("north", "south", "levant")
+              for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
+                                      ("thriving", "prosperous"), ("rich", "prosperous"))},
            ("inn", "north"): "inn-north.png",  # alive: see scene_life
            # the counting house of the north, at the same three standings
            **{("bank", "north", level): f"bank-north-{painting}.png"
@@ -1148,7 +1152,7 @@ class PortScreen:
 
     @staticmethod
     def chart_room(image, style):
-        """The chart house, drawn until its paintings come: the counting room's shelves of books, with a sea chart
+        """The fallback chart house: the counting room's shelves of books, with a sea chart
         spread over the table under a compass rose's rhumb lines, and a basket of rolled charts on the floor."""
         table = pygame.Rect(40, 380, 340, 52) if style != "levant" else pygame.Rect(150, 372, 200, 40)
         chart = table.inflate(-24, -10)
