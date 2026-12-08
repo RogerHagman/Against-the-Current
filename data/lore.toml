@@ -1,12 +1,19 @@
-# What the inn's people tell you over a round (Voyage.gossip): the merchant talks prices (by code, from the
-# markets); a sailor tells you about the sea round here (`sailors`); and now and then (`seadog_chance` of
-# rounds) an old seadog at the corner table tells one of his tales (`tales`), the best and most useful talk in
-# the house, shown on a card with his portrait (assets/people/seadog.png).
+# What the back room's guests tell you over a round (Voyage.gossip): a merchant talks prices (by code, from the
+# markets); a sailor tells you about the sea round here (`sailors`); an old seadog tells one of his tales
+# (`tales`), the best and most useful talk in the house, shown on a card with his face.
 #
 # A sailor's line or a tale with `seas` is told only in those seas; without, anywhere. A tale is told once per
-# voyage; when a sea's tales are all told, the seadog only nods into his ale.
+# voyage, one a visit; when a sea's tales are all told, the seadog only nods into his ale.
 
-seadog_chance = 0.10
+# Who sits at the back room's table (Voyage.table_visits), hour by hour; a day runs from 2 in the morning.
+[table]
+opens = 8              # the first guest may come in at 8 in the morning...
+closes = 26            # ...and the last leaves by 2 at night
+stay = [1, 3]          # a merchant or a sailor stays this many hours
+empty = 0.3            # the chance the table stands empty a while between guests...
+empty_most = 2         # ...for up to this many hours
+seadog_from = [19, 23] # one of the old seadogs comes in between 7 and 11 at night...
+seadog_stay = [1, 2]   # ...and stays an hour or two
 
 [[sailors]]
 seas = ["narrow_seas"]

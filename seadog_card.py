@@ -1,8 +1,8 @@
-"""The old seadog's tale: now and then (data/lore.toml, `seadog_chance`) a round at the inn brings an old seadog
-over from the corner table, and his tale shows on a card with his portrait, over whatever is on screen. His tales
-are the inn's best talk: true, and useful to a captain. A click, Enter, Space or Esc puts it away.
+"""The old seadog's tale: when an old seadog sits at the back room's table (Voyage.at_table), a round brings
+his tale, shown on a card with his face over whatever is on screen. His tales are the inn's best talk: true, and
+useful to a captain. A click, Enter, Space or Esc puts it away.
 
-His portrait is assets/people/seadog.png; without it, a drawn one (portrait()) stands in.
+His face is cut from his back room painting (assets/scenes/backroom-north-<seadog>.png).
 """
 from pathlib import Path
 
@@ -12,64 +12,20 @@ from ui import INK, INK_FAINT, INK_SOFT, PARCHMENT_EDGE, PIXEL, RUBRIC, framed_p
 
 WIDTH = 1000
 BORDER = 60
-PORTRAIT = 216  # drawn at this size
-PICTURE = Path(__file__).parent / "assets" / "people" / "seadog.png"
-
-# A drawn stand-in, 36 by 36 on the game's grid: a weathered old sailor in a knitted cap, his beard grey, a gold
-# ring in his ear and a scar over one eye, his jerkin's collar turned up against the wind.
-PALETTE = {".": (58, 46, 40), "c": (122, 52, 42), "C": (92, 38, 32), "s": (206, 154, 116), "S": (172, 120, 88),
-           "w": (214, 210, 200), "W": (168, 164, 156), "e": (40, 30, 26), "r": (150, 70, 58), "g": (226, 180, 72),
-           "j": (70, 84, 96), "J": (48, 58, 68), "b": (238, 232, 220)}
-FACE = (
-    "....................................",
-    "....................................",
-    ".............cccccccccccc...........",
-    "...........ccCcccCcccCcccCc.........",
-    "..........cccccccccccccccccc........",
-    ".........cCcccCcccCcccCcccCcc.......",
-    ".........cccccccccccccccccccc.......",
-    ".........CCCCCCCCCCCCCCCCCCCC.......",
-    ".........WwsssssssssssssssswW.......",
-    ".........WsssssssssssssssssssW......",
-    "........wWsssSSsssssssSSsssssW......",
-    "........wWssrrrrsssssrrrrsssW.......",
-    "........WssseeesssssssreeessW.......",
-    ".......gWsssssssssssssrsssssW.......",
-    ".......gWssssssssSssssssssssW.......",
-    "........WssssssssSSsssssssssW.......",
-    "........WsssssssSSSSsssssssWw.......",
-    ".........SssssssssssssssssSW........",
-    ".........wwwwsssrrrrrssswwww........",
-    ".........wWwwwwwwwwwwwwwwwWw........",
-    "........wwWwwwWwwwwwwwWwwwwww.......",
-    "........wwwwwwwwwwwwwwwwwwwWw.......",
-    ".........wWwwwwwWwwwwwWwwwww........",
-    "..........wwwwwwwwwwwwwwwww.........",
-    "...........wwWwwwwwwwwWwww..........",
-    "............wwwwwwwwwwww............",
-    "........JJJJJwwwwwwwwwwJJJJJ........",
-    "......JJjjjjJJwwwwwwwJJjjjjJJJ......",
-    ".....JjjjjjjjjJJwwwJJjjjjjjjjjJ.....",
-    "....JjjjjjjjjjjjJJJjjjjjjjjjjjjJ....",
-    "...JjjjjjjjjjjjjjjjjjjjjjjjjjjjjJ...",
-    "...JjjjjbjjjjjjjjjjjjjjjjjjbjjjjJ...",
-    "..JjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjJ..",
-    "..JjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjJ..",
-    "..JjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjJ..",
-    "..JjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjJ..",
-)
+PORTRAIT = 240  # drawn at this size
+FACE = (164, 222, 172, 172)  # where his head and shoulders are, in the painting's scene pixels
+ROOM = Path(__file__).parent / "assets" / "scenes"
 
 
-def portrait():
-    """The seadog: his painted portrait if there is one, else the drawn stand-in, at PORTRAIT pixels square."""
-    if PICTURE.is_file():
-        image = pygame.image.load(PICTURE)
-        return pygame.transform.smoothscale(image, (PORTRAIT, PORTRAIT))
-    art = pygame.Surface((len(FACE[0]), len(FACE)))
-    for y, row in enumerate(FACE):
-        for x, mark in enumerate(row):
-            art.set_at((x, y), PALETTE[mark])
-    return pygame.transform.scale(art, (PORTRAIT, PORTRAIT))
+def who(voyage):
+    """The painting of the seadog telling the tale on the card."""
+    return f"backroom-north-{voyage.seadog[2] if len(voyage.seadog) > 2 else 'seadog'}.png"
+
+
+def portrait(name):
+    """His face, cut from his painting at PORTRAIT pixels square."""
+    painting = pygame.image.load(ROOM / name)
+    return pygame.transform.smoothscale(painting.subsurface(FACE), (PORTRAIT, PORTRAIT))
 
 
 class SeadogCard:
@@ -77,7 +33,7 @@ class SeadogCard:
         self.desk = desk
         self.fonts = desk.fonts
         self.frames = {}
-        self.picture = None
+        self.faces = {}
 
     @staticmethod
     def open(voyage):
@@ -119,8 +75,9 @@ class SeadogCard:
         size = self.size(voyage)
         if size not in self.frames:
             self.frames[size] = framed_panel(size, 61, border=6)[0]
-        if self.picture is None:
-            self.picture = portrait()
+        name = who(voyage)
+        if name not in self.faces:
+            self.faces[name] = portrait(name)
         shade = pygame.Surface(canvas.get_size(), pygame.SRCALPHA)
         shade.fill((8, 14, 20, 140))
         canvas.blit(shade, (0, 0))
@@ -128,11 +85,11 @@ class SeadogCard:
         canvas.blit(self.frames[size], panel)
         left, right = panel.x + BORDER, panel.right - BORDER
         top = panel.y + 48
-        text(canvas, fonts["heading"], "At the inn, an old seadog's tale", (left + 4, top), RUBRIC)
+        text(canvas, fonts["heading"], "In the back room, an old seadog's tale", (left + 4, top), RUBRIC)
         text(canvas, fonts["market_title"], voyage.seadog[0], (left, top + 26))
         y = top + 122
         pygame.draw.line(canvas, PARCHMENT_EDGE, (left, y - 12), (right, y - 12), 2)
-        canvas.blit(self.picture, (left, y + 4))
+        canvas.blit(self.faces[name], (left, y + 4))
         pygame.draw.rect(canvas, INK, (left - 2, y + 2, PORTRAIT + 4, PORTRAIT + 4), 2)
         column = left + PORTRAIT + 30
         text(canvas, fonts["small"], "He sets down his cup and leans in:", (column, y), INK_SOFT)

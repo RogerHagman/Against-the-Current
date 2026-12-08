@@ -328,7 +328,7 @@ def main(sea=None, autopilot=None, saving=None):
     card = ShipCard(desk)  # a merchant ship's card, opened with a click on her
     place = PlaceCard(desk)  # a building's card, opened with a click on it in the close view
     jobs_card = JobCard(desk)  # shown over everything when a guildhall job is done
-    seadog = SeadogCard(desk)  # and an old seadog's tale at the inn
+    seadog = SeadogCard(desk)  # an old seadog's tale in the back room
     clock = pygame.time.Clock()
     log = ui.ShipLog()
     book.log = log

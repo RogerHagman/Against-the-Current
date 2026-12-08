@@ -4,6 +4,7 @@ from itertools import combinations
 from math import atan2, ceil, copysign, cos, degrees, exp, floor, radians
 from pathlib import Path
 from random import Random
+from zlib import crc32
 
 from pygame import Vector2
 
@@ -127,6 +128,13 @@ STYLE_OF = {port.name: port.look or sea.style for sea in SEAS for port in sea.po
 CHART_HOUSE_OF = {port.name: CHART_HOUSE_NAMES[STYLE_OF[port.name]] for sea in SEAS for port in sea.ports
                   if "charthouse" in port.amenities}
 LORE = load("lore")  # what the inn's sailors and seadogs tell (Voyage.sea_talk)
+SEADOGS = ("seadog", "seadog-2")  # the two old seadogs of the back room (assets/scenes/backroom-north-<one>.png)
+TABLE = LORE["table"]  # who comes to the back room's table, and when (Voyage.at_table)
+
+
+def teller(title):
+    """Which old seadog tells this tale: always the same man."""
+    return SEADOGS[crc32(title.encode()) % len(SEADOGS)]
 RUTTER = load("rutter")  # the pilot's rutter: its price and where it is sold, and its pages
 SNOW_BELOW = weather.SKY["snow_below"]  # °C: in air this cold, what falls is snow
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
@@ -297,6 +305,7 @@ class Voyage:
     water_read_time: float = 0.0
     tales: list = field(default_factory=list)  # the seadogs' tales heard (data/lore.toml), by title
     seadog: tuple | None = None  # a tale just told, (title, words), for its card; not saved
+    tale_told: tuple | None = None  # (port, day, seadog) of the last tale told, one a visit; not saved
     rutter: bool = False  # the pilot's rutter is aboard (data/rutter.toml): it marks the races on the chart
     race: str = ""  # the tidal race she is caught in, by name, or "" (not saved: a reload sets it again)
     race_harm: float = 0.0  # the overfalls' strain on her hull short of a whole point
@@ -1466,24 +1475,32 @@ class Voyage:
                     "Cargo and stores went with her")
 
     def gossip(self):
-        """Buy a round at the inn and hear what another port is paying."""
+        """Buy a round in the inn's back room for whoever sits at the table (at_table): a merchant tells what
+        another port is paying, a sailor of the sea round here, an old seadog one of his tales."""
         port = self.ashore("inn")
         if port is None:
             return
         if self.hold.coins < GOSSIP_PRICE:
             self.notice = "You can't stand a round."
             return
+        guest = self.at_table(port)
+        if guest is None:
+            self.notice = "The back room's table stands empty. Nobody to stand a round for; come back in a while."
+            return
         self.hold.coins -= GOSSIP_PRICE
-        here = self.on_offer(port)
-        elsewhere = [name for name in self.markets if name != port]
-        other = self.random.choice(elsewhere)
-        product, gap = best_ware(here, self.on_offer(other))
-        if product is not None and gap > 0:
-            _, sell = self.markets[other][product].prices(product)
-            self.tell("rumour", f"A merchant from {other} says {product.name.lower()} sells there for {sell}, "
-                                f"{gap} more than it costs in {port}.")
+        if guest == "merchant":
+            here = self.on_offer(port)
+            elsewhere = [name for name in self.markets if name != port]
+            other = self.random.choice(elsewhere)
+            product, gap = best_ware(here, self.on_offer(other))
+            if product is not None and gap > 0:
+                _, sell = self.markets[other][product].prices(product)
+                self.tell("rumour", f"A merchant from {other} says {product.name.lower()} sells there for {sell}, "
+                                    f"{gap} more than it costs in {port}.")
+            else:
+                self.tell("rumour", f"A merchant from {other} grumbles that nothing from {port} pays there this week.")
         else:
-            self.tell("rumour", f"A merchant from {other} grumbles that nothing from {port} pays there this week.")
+            self.notice = ""
         weather = self.weather_wise()
         if weather:
             self.tell("rumour", weather, show=False)
@@ -1497,24 +1514,74 @@ class Voyage:
         heard = self.hearsay("A sailor at the inn")
         if heard:
             self.notice = f"{self.notice} {heard}"
-        self.sea_talk(port)
+        self.sea_talk(port, guest)
+        self.notice = self.notice.strip()
 
-    def sea_talk(self, port):
-        """A sailor's word on the sea round here (data/lore.toml), and now and then an old seadog's tale, shown on
-        his card. Drawn from chances of the hour's own, so a round costs the voyage's chances nothing more."""
+    def table_day(self, hours=None):
+        """The back room's day and the hour in it: a day runs from 2 in the morning to 2 the next, so a late
+        evening's company stays past midnight."""
+        hours = self.hours if hours is None else hours
+        day = int((hours - 2) // 24)
+        return day, hours - 24 * day
+
+    def table_visits(self, port, day):
+        """Who comes to the back room's table on a day, as (from, to, who) in hours of that day (data/lore.toml
+        [table]): one of the old seadogs for an hour or two of the evening, and between the opening and the
+        closing hour merchants and sailors by turns, each for an hour or more, with the table now and then
+        empty between them. Drawn from the day's own chances, so it costs the voyage's chances nothing."""
+        chances = Random(day * 7919 + crc32(port.encode()))
+        start = chances.randint(*TABLE["seadog_from"])
+        visits = [(start, start + chances.randint(*TABLE["seadog_stay"]), chances.choice(SEADOGS))]
+        hour = TABLE["opens"]
+        while hour < TABLE["closes"]:
+            if chances.random() < TABLE["empty"]:
+                hour += chances.randint(1, TABLE["empty_most"])
+                continue
+            stay = chances.randint(*TABLE["stay"])
+            visits.append((hour, min(hour + stay, TABLE["closes"]), chances.choice(("merchant", "sailor"))))
+            hour += stay
+        return visits
+
+    def at_table(self, port, hours=None):
+        """Who sits at the back room's table now: "merchant", "sailor", one of SEADOGS, or None. A seadog's visit
+        comes before anyone else's."""
+        day, hour = self.table_day(hours)
+        here = [who for start, end, who in self.table_visits(port, day) if start <= hour < end]
+        seadogs = [who for who in here if who in SEADOGS]
+        return (seadogs or here or [None])[0]
+
+    def wait_at_inn(self):
+        """Sit an hour in the back room and see who comes in."""
+        if self.ashore("inn") is None or self.port_hours > 0:
+            return
+        self.spend(1.0)
+        self.notice = "You sit an hour over a cup and watch the door."
+
+    def sea_talk(self, port, guest):
+        """What the guest at the table tells with your round, besides the merchant's prices: a sailor's word on
+        the sea round here (data/lore.toml), or an old seadog's tale, one a visit and each once a voyage, shown
+        on his card (seadog_card.py)."""
         chances = Random(int(self.hours * 3600) + 7919 * len(port))
         sea = self.sea.key
-        lines = [line["words"] for line in LORE["sailors"] if sea in line.get("seas", (sea,))]
-        if lines:
-            words = chances.choice(lines)
-            self.tell("rumour", words, show=False)
-            self.notice = f"{self.notice} {words}"
+        if guest == "sailor":
+            lines = [line["words"] for line in LORE["sailors"] if sea in line.get("seas", (sea,))]
+            if lines:
+                words = chances.choice(lines)
+                self.tell("rumour", words, show=False)
+                self.notice = f"{self.notice} {words}"
+            return
+        if guest not in SEADOGS:
+            return
         untold = [tale for tale in LORE["tales"] if sea in tale.get("seas", (sea,)) and tale["title"] not in self.tales]
-        if untold and chances.random() < LORE["seadog_chance"]:
-            tale = chances.choice(untold)
-            self.tales.append(tale["title"])
-            self.seadog = (tale["title"], " ".join(tale["words"].split()))
-            self.tell("rumour", f"An old seadog's tale, {tale['title']}: {self.seadog[1]}", show=False)
+        visit = (port, self.table_day()[0], guest)
+        if not untold or self.tale_told == visit:
+            self.notice = f"{self.notice} The old seadog nods to you over his cup; he has no new tale for you tonight."
+            return
+        tale = chances.choice(untold)
+        self.tales.append(tale["title"])
+        self.tale_told = visit
+        self.seadog = (tale["title"], " ".join(tale["words"].split()), guest)
+        self.tell("rumour", f"An old seadog's tale, {tale['title']}: {self.seadog[1]}", show=False)
 
     def deposit(self, quantity):
         if self.ashore("bank") is None:

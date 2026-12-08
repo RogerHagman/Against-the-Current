@@ -6,7 +6,7 @@ from pygame import Vector2
 
 import save
 import waters
-from sailing import LORE, RUTTER
+from sailing import LORE, RUTTER, SEADOGS
 from tests.test_economy import docked
 
 
@@ -159,26 +159,50 @@ class Rutter(unittest.TestCase):
 class TheInn(unittest.TestCase):
     def test_a_merchant_talks_prices_and_a_sailor_the_sea(self):
         voyage = docked("Southampton")
-        voyage.gossip()
-        told = [words for _, _, words in voyage.news]
-        self.assertTrue(any(words.startswith("A merchant from") for words in told))
-        self.assertTrue(any(words in told for words in (line["words"] for line in LORE["sailors"])))
-
-    def test_an_old_seadog_tells_a_tale_now_and_then_and_never_the_same_twice(self):
-        voyage = docked("Southampton")
-        rounds = told = 0
-        for hour in range(400):
-            voyage.hours = hour + 0.37
-            voyage.hold.coins = 20000
+        for who in ("merchant", "sailor"):
+            voyage.hours = next(24 * 5 + hour for hour in range(8, 26)
+                                if voyage.at_table("Southampton", 24 * 5 + hour) == who)
+            voyage.news.clear()
             voyage.gossip()
-            rounds += 1
-            if voyage.seadog is not None:
-                told += 1
-                voyage.seadog = None
+            told = [words for _, _, words in voyage.news]
+            if who == "merchant":
+                self.assertTrue(any(words.startswith("A merchant from") for words in told))
+            else:
+                self.assertTrue(any(words in told for words in (line["words"] for line in LORE["sailors"])))
+
+    def test_the_table_has_its_comings_and_goings_and_a_seadog_each_evening(self):
+        voyage = docked("Southampton")
+        for day in range(60):
+            seen = [voyage.at_table("Southampton", 24 * day + hour) for hour in range(2, 26)]
+            seadogs = [who for who in seen if who in SEADOGS]
+            self.assertIn(len(seadogs), (1, 2))  # an hour or two of an evening
+            self.assertTrue(all(who is None for who in seen[:6]))  # nobody in the small hours
+            for start, end, who in voyage.table_visits("Southampton", day):
+                self.assertGreaterEqual(end - start, 1)  # everyone stays an hour at least
+        hours = [voyage.at_table("Southampton", 24 * day + hour) for day in range(60) for hour in range(8, 26)]
+        self.assertTrue({"merchant", "sailor", None} <= set(hours))  # and now and then the table is empty
+        voyage.hours = next(24 * 7 + hour for hour in range(8, 26) if voyage.at_table("Southampton", 24 * 7 + hour) is None)
+        coins = voyage.hold.coins
+        voyage.gossip()
+        self.assertEqual(voyage.hold.coins, coins)  # no round for an empty table
+        voyage.wait_at_inn()
+        self.assertEqual(voyage.port_hours, 1.0)
+
+    def test_an_old_seadog_tells_a_tale_a_visit_and_never_the_same_twice(self):
+        voyage = docked("Southampton")
+        told = 0
+        for day in range(40):
+            for hour in range(18, 26):
+                voyage.hours = 24 * day + hour + 0.25
+                voyage.hold.coins = 20000
+                voyage.gossip()
+                if voyage.seadog is not None:
+                    self.assertEqual(voyage.at_table("Southampton"), voyage.seadog[2])
+                    told += 1
+                    voyage.seadog = None
         tales = [tale["title"] for tale in LORE["tales"] if "narrow_seas" in tale.get("seas", ("narrow_seas",))]
         self.assertEqual(sorted(voyage.tales), sorted(tales))  # each told once, then no more
         self.assertEqual(told, len(tales))
-        self.assertEqual(len(set(voyage.tales)), len(voyage.tales))
         self.assertEqual(save.to_voyage(save.voyage(voyage)).tales, voyage.tales)
 
     def test_the_seadog_s_card_shows_his_tale_and_goes_on_a_key(self):
@@ -190,7 +214,34 @@ class TheInn(unittest.TestCase):
         voyage = docked("Southampton")
         card = SeadogCard(ui.Desk())
         self.assertFalse(card.open(voyage))
-        voyage.seadog = (LORE["tales"][0]["title"], LORE["tales"][0]["words"])
+        voyage.seadog = (LORE["tales"][0]["title"], LORE["tales"][0]["words"], "seadog-2")
         card.draw(pygame.Surface(ui.CANVAS_SIZE), voyage)
         self.assertTrue(card.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN), voyage))
         self.assertFalse(card.open(voyage))
+
+    def test_the_arch_leads_to_the_back_room_and_back(self):
+        import scene_life
+        import ui
+        from port_ui import DOORS, PortScreen
+        pygame.display.init()
+        pygame.font.init()
+        pygame.display.set_mode((1, 1))
+        voyage = docked("London")
+        voyage.hours = 24 * 3 + 21
+        screen = PortScreen(ui.Desk())
+        screen.visit(voyage)
+        screen.tab = [key for key, _ in screen.tabs].index("inn")
+        panel = screen.layout()[0]
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        arch = DOORS["inn-north.png"][0].move(panel.x + 48, panel.y + 48).center
+        screen.handle_click(arch, False, voyage, ())
+        self.assertEqual(screen.section, "back")
+        name = screen.painting_name(voyage, "London")
+        self.assertTrue(name.startswith("backroom-north-"))
+        self.assertIn(name, scene_life.LIVES)
+        screen.draw(canvas, voyage, (), arch)
+        self.assertEqual([row.name for row in screen.rows(voyage, ())], ["A round"])
+        back = DOORS[name][0].move(panel.x + 48, panel.y + 48).center
+        screen.handle_click(back, False, voyage, ())
+        self.assertEqual(screen.section, "crew")
+        self.assertNotIn("A round", [row.name for row in screen.rows(voyage, ())])

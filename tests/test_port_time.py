@@ -78,7 +78,7 @@ class PortTime(unittest.TestCase):
         voyage.hours = 20.0  # eight in the evening of the first day
         coins = voyage.hold.coins
         self.open("inn", 0)
-        self.port.act(voyage, (), 2, 0)  # A night's rest
+        self.port.act(voyage, (), 1, 0)  # A night's rest
         self.assertEqual(coins - voyage.hold.coins, PORT_TIME["bed"] + 6 * PORT_TIME["hammock"])
         self.assertEqual(voyage.port_hours, HOURS_PER_DAY - 20 + PORT_TIME["dawn"])  # to six the next morning
         while voyage.port_hours:
@@ -98,7 +98,7 @@ class PortTime(unittest.TestCase):
     def test_the_inn_lists_the_night_s_rest_and_the_officers_after_it(self):
         self.open("inn", 0)
         names = [row.name for row in self.port.rows(self.voyage, ())]
-        self.assertEqual(names, ["Sailors", "A round", "A night's rest", "Make amends"])
+        self.assertEqual(names, ["Sailors", "A night's rest", "Make amends"])  # the round is in the back room
         self.port.draw(pygame.Surface(ui.CANVAS_SIZE), self.voyage, (), (0, 0))
 
     def test_time_owed_is_saved(self):
