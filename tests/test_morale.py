@@ -137,7 +137,7 @@ class Rations(unittest.TestCase):
             fees.append(voyage.signing_fee)
         self.assertEqual(fees, [65, 60, 55, 50, 45, 40, 70])
 
-    def test_a_short_payday_keeps_heart_from_returning_till_paid(self):
+    def test_a_short_payday_keeps_heart_from_returning_till_amends_are_made(self):
         voyage = crewed()
         voyage.hold.coins = 0
         voyage.new_day()
@@ -147,8 +147,35 @@ class Rations(unittest.TestCase):
         voyage.new_day()
         self.assertLessEqual(voyage.morale, low + 1e-9)
         voyage.day, voyage.hours = PAYDAY, PAYDAY * HOURS_PER_DAY + 6
+        voyage.new_day()  # this week paid in full, but last week's still owed
+        self.assertLessEqual(voyage.morale, low + 1e-9)
+
+    def test_making_amends_pays_what_is_owed_with_interest_and_lifts_the_freeze(self):
+        voyage = crewed()
+        voyage.hold.coins = 0
+        voyage.new_day()
+        self.assertEqual(voyage.owed, voyage.wages)
+        voyage.hold.coins = coins = 10**6
+        voyage.make_amends()
+        self.assertEqual(coins - voyage.hold.coins, round(voyage.wages * (1 + MORALE["amends_interest"])))
+        self.assertEqual(voyage.owed, 0)
+        low = voyage.morale  # the freeze lifted, but no heart yet
+        voyage.day, voyage.hours = 0, 6.0  # a Monday: nothing due, and nothing owed now
         voyage.new_day()
         self.assertGreater(voyage.morale, low)
+
+    def test_generous_amends_win_heart_back_at_once(self):
+        plain, generous = crewed(), crewed()
+        for voyage in (plain, generous):
+            voyage.hold.coins = 0
+            voyage.new_day()
+            voyage.hold.coins = 10**6
+        before = plain.morale
+        plain.make_amends()
+        generous.make_amends(generous=True)
+        self.assertEqual(plain.morale, before)
+        self.assertEqual(generous.morale, before + MORALE["amends"])
+        self.assertEqual(10**6 - generous.hold.coins, round(generous.wages * (1 + MORALE["amends_generous"])))
 
 class Drink(unittest.TestCase):
     def test_a_tot_at_dawn_cheers_the_crew(self):

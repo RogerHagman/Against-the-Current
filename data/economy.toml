@@ -276,7 +276,11 @@ unpaid = 25           # lost at a dawn the purse can't pay the ship's company, b
 short_grace = 24      # game hours on short rations the crew takes without complaint...
 short = 1.0           # ...then lost an hour, by the worst shortfall over half a ration (out of food or
                       # water counts as a whole ration short: twice this)
-content = 4           # regained at a dawn when everyone was paid and nobody went short the day before
+content = 4           # regained at a dawn when everyone was paid and nobody went short the day before; while
+                      # wages are owed, no dawn brings any back
+amends_interest = 0.25 # making amends pays the wages owed and this share more, so heart can come back...
+amends_generous = 0.5  # ...or this share more...
+amends = 6             # ...to win back this much heart at once
 generous = 0.4        # regained an hour at sea for each full ration's worth above a full ration
 tot_hours = 3         # a tot of drink at dawn takes this many hours' issue of the best drink aboard
                       # (stores.<key>.cheer), at its ration, and cheers the crew by its cheer x ration

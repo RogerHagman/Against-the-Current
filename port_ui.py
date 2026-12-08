@@ -24,7 +24,7 @@ from nations import ALIEN, NATIONS, RULES as NATION_RULES, flag_image, percent
 from officers import JOBS, SKILL_INFO
 import contracts
 import goods_art
-from sailing import AWNING, GOSSIP_PRICE, PORT_TIME, INDUSTRY_RULES, STORES
+from sailing import AWNING, GOSSIP_PRICE, MORALE, PORT_TIME, INDUSTRY_RULES, STORES
 from rations_ui import easing
 from trades import TRADES
 from seas import NATION_OF
@@ -303,7 +303,7 @@ class PortScreen:
             ships = len(voyage.shipwright())
             return list(range(ships)) if section == "ships" else list(range(ships, ships + 4))
         if self.key == "inn":
-            return [0, 1, 2] if section == "crew" else list(range(3, 3 + len(self.inn_people(voyage))))
+            return [0, 1, 2, 3] if section == "crew" else list(range(4, 4 + len(self.inn_people(voyage))))
         if self.key == "guildhall":
             want = "hand" if section == "yours" else "posted"
             return [index for index, (kind, _) in enumerate(self.guildhall_jobs(voyage)) if kind == want]
@@ -415,6 +415,12 @@ class PortScreen:
                                               fonts["italic"], INK_SOFT)],
                 (Button(str(voyage.bed_price()), voyage.hold.coins >= voyage.bed_price() and not voyage.port_hours),
                  None), "", ""),
+            Row("coins", "Make amends", [(262, f"{voyage.owed:,} in wages owed" if voyage.owed else "no wages owed",
+                                         fonts["italic"], INK_SOFT)],
+                (Button(str(voyage.amends_price()) if voyage.owed else "-",
+                        bool(voyage.owed) and voyage.hold.coins >= voyage.amends_price()),
+                 Button(str(voyage.amends_price(True)) if voyage.owed else "-",
+                        bool(voyage.owed) and voyage.hold.coins >= voyage.amends_price(True))), "", ""),
             *[self.officer_row(voyage, kind, person) for kind, person, _ in self.inn_people(voyage)],
         ]
 
@@ -424,7 +430,7 @@ class PortScreen:
         as (kind, person, index among the inn's recruits), as many as the rows hold."""
         aboard = [("aboard", officer, None) for officer in voyage.officers]
         waiting = [("waiting", person, index) for index, person in voyage.recruits()]
-        return (aboard + waiting)[:ROWS - 3]
+        return (aboard + waiting)[:ROWS]
 
     def officer_row(self, voyage, kind, person):
         fonts = self.fonts
@@ -812,10 +818,16 @@ class PortScreen:
                 return (f"{lodging['room']} for you and hammocks for your hands, till {PORT_TIME['dawn']:02}:00: "
                         f"the crew {rest}{cheer}. Richer towns keep better inns, at a price. "
                         f"Business in port takes time too, but looking about takes none.")
+            if focus == 3:
+                if not voyage.owed:
+                    return "Your crew is owed nothing. Wages left unpaid keep their heart from coming back."
+                return (f"You owe the crew {voyage.owed:,} coins in wages. Pay them with "
+                        f"{MORALE['amends_interest']:.0%} for the wait and their heart can come back again; pay "
+                        f"{MORALE['amends_generous']:.0%} more and they take heart at once.")
             people = self.inn_people(voyage)
-            if focus - 3 >= len(people):
+            if focus - 4 >= len(people):
                 return ""
-            kind, person, _ = people[focus - 3]
+            kind, person, _ = people[focus - 4]
             skills = ", ".join(f"{SKILL_INFO[skill]['name']} {level}" for skill, level in person.strongest())
             knows = f"{skills}." if skills else "No skill yet: a learner, who learns from all the work aboard."
             if kind == "aboard":
@@ -947,10 +959,12 @@ class PortScreen:
                 self.buy_round(voyage)
             elif index == 2 and not which:
                 voyage.sleep_at_inn()
-            elif index >= 3:
+            elif index == 3:
+                voyage.make_amends(generous=bool(which))
+            elif index >= 4:
                 people = self.inn_people(voyage)
-                if index - 3 < len(people):
-                    kind, person, recruit = people[index - 3]
+                if index - 4 < len(people):
+                    kind, person, recruit = people[index - 4]
                     if kind == "aboard" and which:
                         voyage.dismiss_officer(person)
                     elif kind == "waiting" and not which:

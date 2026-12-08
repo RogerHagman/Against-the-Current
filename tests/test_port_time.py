@@ -98,7 +98,7 @@ class PortTime(unittest.TestCase):
     def test_the_inn_lists_the_night_s_rest_and_the_officers_after_it(self):
         self.open("inn", 0)
         names = [row.name for row in self.port.rows(self.voyage, ())]
-        self.assertEqual(names, ["Sailors", "A round", "A night's rest"])
+        self.assertEqual(names, ["Sailors", "A round", "A night's rest", "Make amends"])
         self.port.draw(pygame.Surface(ui.CANVAS_SIZE), self.voyage, (), (0, 0))
 
     def test_time_owed_is_saved(self):

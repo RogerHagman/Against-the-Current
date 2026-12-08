@@ -271,8 +271,9 @@ class Voyage:
     morale: float = MORALE["start"]
     short_hours: float = 0.0
     short_day: bool = False
-    # Whether the last payday left sailors unpaid: till the next is paid in full, no dawn brings heart back.
-    arrears: bool = False
+    # Wages the purse couldn't pay, in coins: while any are owed, no dawn brings heart back. Making amends pays them,
+    # with interest ([morale] amends_interest).
+    owed: int = 0
     sail: int = len(SAIL_SETTINGS) - 1  # the setting ordered, an index into SAIL_SETTINGS
     spread: float = 1.0  # the sail actually set, as a share of full sail; the crew brings it to the order
     account: Account = field(default_factory=Account)
@@ -1171,15 +1172,37 @@ class Voyage:
             paid = min(self.crew, self.hold.coins // SAILOR_WAGE)
             self.hold.coins -= paid * SAILOR_WAGE
             unpaid += (self.crew - paid) * SAILOR_WAGE
-            self.arrears = paid < self.crew
+        self.owed += unpaid
         if unpaid:
             when = "on payday" if payday else "at dawn"
             notices.append(f"Your purse couldn't pay {unpaid:,} coins of the crew's wages {when}: they lose heart.")
             self.dishearten(MORALE["unpaid"] * unpaid / due, notices)
-        elif self.company and not self.short_day and not self.arrears:
+        elif self.company and not self.short_day and not self.owed:
             self.hearten(MORALE["content"])
         self.short_day = False
         self.tot()
+
+    def amends_price(self, generous=False):
+        """What making amends costs: the wages owed, and interest on them, more if generous."""
+        return ceil(self.owed * (1 + MORALE["amends_generous" if generous else "amends_interest"]))
+
+    def make_amends(self, generous=False):
+        """Pay the crew the wages they were owed, with interest: their heart can come back again. Generous
+        amends win some back at once."""
+        if not self.owed:
+            self.notice = "The crew is owed nothing."
+            return
+        price = self.amends_price(generous)
+        if self.hold.coins < price:
+            self.notice = f"Making amends costs {price:,} coins: the {self.owed:,} owed and interest."
+            return
+        self.hold.coins -= price
+        self.owed = 0
+        if generous:
+            self.hearten(MORALE["amends"])
+            self.notice = f"You pay the crew what they were owed and half again, {price:,} coins. They take heart."
+        else:
+            self.notice = f"You pay the crew what they were owed, {price:,} coins with interest. The grumbling stops."
 
     def tot(self):
         """A tot of the best drink aboard, at its ration, to cheer the crew at dawn."""
@@ -1274,7 +1297,7 @@ class Voyage:
                                               ECONOMY["start"]["supplies"].get(product.key, 0))
         self.stores, self.store_time, self.tots = {}, {}, {}
         self.lumber = min(self.lumber, 2)
-        self.morale, self.short_hours, self.short_day = MORALE["start"], 0.0, False
+        self.morale, self.short_hours, self.short_day, self.owed = MORALE["start"], 0.0, False, 0
         if where is None:
             self.stop()
         said = (f"Mutiny! The crew took your {lost} and sailed off, leaving you the raft on the quay at {where}."

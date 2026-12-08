@@ -562,6 +562,8 @@ def caution_note(voyage):
     if voyage.hold.coins < voyage.wages_to_payday:
         when = "dawn's" if voyage.hold.coins < voyage.dawn_wages else "Sunday's"
         return f"Can't pay {when} wages  ·  {'Sell, or draw coin' if voyage.docked else 'Unpaid, they lose heart'}"
+    if voyage.owed and voyage.company:
+        return f"Wages owed  ·  {'Make amends at the inn' if voyage.docked else 'Their heart won' + chr(39) + 't mend'}"
     if voyage.company and voyage.morale <= MORALE["steal"]:
         return "Crew sullen  ·  Deserters will rob you"
     if voyage.company and voyage.morale <= MORALE["desert"]:
