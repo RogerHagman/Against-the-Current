@@ -21,6 +21,10 @@ entry, Page Up and Page Down a spread, Home back to the latest.
 The Crew page shows you and your officers (officers.py): on the left, each of the nine skills with your level
 and how near the next, and who aboard knows it best and so does that work; on the right, each officer with his
 job, level, wage and skills, and the berths still free.
+
+Once a book is aboard (the Meteorologica, bought at a chart house), a Books page follows: the book open across
+the spread, two of its pages at a time (data/meteorologica.toml), each a passage after the author and a
+navigator's gloss on how the weather works. Up and Down, or Page Up and Page Down, turn its leaves.
 """
 import re
 
@@ -29,6 +33,7 @@ import pygame
 import contracts
 import ledger
 import ui
+from gamedata import load
 from market import SUPPLIES
 from nations import NATIONS, percent
 from seas import NATION_OF
@@ -43,6 +48,8 @@ MOST_WARES, MOST_SHARES = 5, 3  # rows of each before the rest are summed in one
 FEWEST_WARES = 2  # a crowded page sums the wares down to this many rows before it sums the shares
 ROW, NOTED, WARE_ROW = 52, 78, 44  # heights: a row, a row with a note under it, a ware's row
 PAGES = ("Assets", "Investments", "Crew", "Jobs", "Log", "News")  # the ledger's tabs, in order
+BOOKS = "Books"  # the last tab, once a book is aboard
+METEOROLOGICA = load("meteorologica")
 FILTERS = (None, "news", "ventures", "rumour", "secret")  # the News page's filters, on keys 1 to 5
 FILTER_NAMES = {None: "All", "news": "News", "ventures": "Ventures", "rumour": "Rumours", "secret": "Trade secrets"}
 TAG_COLOURS = {"news": INK, "ventures": GREEN_INK, "rumour": WIND_BLUE, "secret": RUBRIC}
@@ -140,6 +147,7 @@ class LedgerPanel:
         self.spans = {"Log": 1, "News": 1}  # how many entries each spread last held, for paging
         self.filter = None  # the News page's tag, or None for all
         self.chips = []  # (rect, tag) of each filter drawn, for the mouse
+        self.leaf = 0  # the Books page's open spread: its left page's index, counted by two
 
     # --- layout
     def rect(self):
@@ -158,12 +166,30 @@ class LedgerPanel:
         self.open = not self.open
         self.chosen = None
 
-    def turn(self, step=1):
-        self.page = PAGES[(PAGES.index(self.page) + step) % len(PAGES)]
+    @staticmethod
+    def shown(voyage):
+        """The ledger's tabs: Books only once there is a book aboard."""
+        return PAGES + ((BOOKS,) if voyage is not None and voyage.book else ())
+
+    def turn(self, step=1, voyage=None):
+        pages = self.shown(voyage)
+        self.page = pages[(pages.index(self.page) + step) % len(pages) if self.page in pages else 0]
+
+    def turn_leaf(self, step):
+        """Turn the open book a spread forward or back."""
+        last = (len(METEOROLOGICA["pages"]) - 1) // 2 * 2
+        self.leaf = max(0, min(last, self.leaf + 2 * step))
 
     def handle_key(self, event, voyage):
         if event.key in (pygame.K_TAB, pygame.K_RIGHT, pygame.K_LEFT):
-            self.turn(-1 if event.key == pygame.K_LEFT else 1)
+            self.turn(-1 if event.key == pygame.K_LEFT else 1, voyage)
+            return
+        if self.page == BOOKS:
+            step = {pygame.K_UP: -1, pygame.K_PAGEUP: -1, pygame.K_DOWN: 1, pygame.K_PAGEDOWN: 1}.get(event.key)
+            if step:
+                self.turn_leaf(step)
+            elif event.key == pygame.K_HOME:
+                self.leaf = 0
             return
         if self.page in self.tops:
             filters = {pygame.K_1 + index: tag for index, tag in enumerate(FILTERS)}
@@ -202,6 +228,9 @@ class LedgerPanel:
         if not self.rect().collidepoint(position):
             self.open = False
             return
+        if self.page == BOOKS:  # a click on the right page turns forward, on the left back
+            self.turn_leaf(1 if position[0] >= self.rect().centerx else -1)
+            return
         if self.page == "News":
             for chip, tag in self.chips:
                 if chip.collidepoint(position):
@@ -239,7 +268,9 @@ class LedgerPanel:
             canvas.blit(shade, (left.right - 1 - step, left.y))
             canvas.blit(shade, (right.x + step, right.y))
         pygame.draw.rect(canvas, WOOD_DARK, (left.right, left.y, 12, left.height))
-        self.draw_tabs(canvas, book)
+        if self.page not in self.shown(voyage):  # the book went (a ship lost, a new voyage)
+            self.page = PAGES[0]
+        self.draw_tabs(canvas, book, voyage)
 
         reckoning = ledger.reckon(voyage)
         if self.page == "Assets":
@@ -262,6 +293,10 @@ class LedgerPanel:
             self.draw_jobs(canvas, left, voyage)
             self.draw_names(canvas, right, voyage)
             hint = "Tab turns the page   ·   L or Esc closes the ledger"
+        elif self.page == BOOKS:
+            self.spots = []
+            self.draw_book(canvas, left, right)
+            hint = "Up / Down or a click turn the leaves   ·   Tab turns the page   ·   L or Esc closes the ledger"
         else:
             self.spots = []
             self.draw_entries(canvas, left, right, voyage)
@@ -341,11 +376,11 @@ class LedgerPanel:
         text(canvas, fonts["small"], f"Entries {top + 1}–{top + shown} of {len(entries)}",
              (right.right - PAD, right.bottom - 60), INK_SOFT, "topright")
 
-    def draw_tabs(self, canvas, book):
+    def draw_tabs(self, canvas, book, voyage=None):
         """The tabs along the top of the book: the open page's red, the others brown."""
         self.tabs = []
         x = book.x + 90
-        for page in PAGES:
+        for page in self.shown(voyage):
             label = self.fonts["heading"].render(page, True, PARCHMENT if page == self.page else BRASS_LIGHT)
             tab = pygame.Rect(x, book.y - 52, label.get_width() + 48, 68)
             colour = RUBRIC if page == self.page else WOOD
@@ -354,6 +389,87 @@ class LedgerPanel:
             canvas.blit(label, label.get_rect(center=(tab.centerx, tab.y + 30)))
             self.tabs.append((tab, page))
             x = tab.right + 12
+
+    # --- the Books page
+    def draw_book(self, canvas, left, right):
+        """The Meteorologica open across the spread: on each page a heading, the passage in italic, and the
+        navigator's gloss under a rule, with the leaf's number at its foot."""
+        fonts, pages = self.fonts, METEOROLOGICA["pages"]
+        for side, (page, index) in enumerate(((left, self.leaf), (right, self.leaf + 1))):
+            width = page.width - 2 * PAD
+            y = page.y + PAD - 10
+            if index == 0:
+                text(canvas, fonts["heading"], METEOROLOGICA["title"], (page.x + PAD, y), RUBRIC)
+                y += fonts["heading"].get_linesize()
+                text(canvas, fonts["italic"], METEOROLOGICA["glossator"], (page.x + PAD, y), INK_SOFT)
+                y += fonts["italic"].get_linesize() + 24
+            if index >= len(pages):
+                continue
+            leaf = pages[index]
+            text(canvas, fonts["heading"], leaf["heading"], (page.x + PAD, y), INK)
+            y += fonts["heading"].get_linesize() + 12
+            for line in ui.wrap(fonts["italic"], leaf["text"], width):
+                text(canvas, fonts["italic"], line, (page.x + PAD, y), INK)
+                y += fonts["italic"].get_linesize()
+            y += 18
+            pygame.draw.line(canvas, PARCHMENT_EDGE, (page.x + PAD, y), (page.x + PAD + 160, y), 2)
+            y += 18
+            for line in ui.wrap(fonts["body"], leaf["gloss"], width):
+                text(canvas, fonts["body"], line, (page.x + PAD, y), INK_SOFT)
+                y += fonts["body"].get_linesize()
+            if leaf.get("figure"):
+                self.draw_figure(canvas, leaf["figure"], pygame.Rect(page.x + PAD, y + 40, width, page.bottom - 140 - y))
+            folio = f"{index + 1}"
+            spot = (page.x + PAD, page.bottom - 60) if side == 0 else (page.right - PAD, page.bottom - 60)
+            text(canvas, fonts["small"], folio, spot, INK_FAINT, "topleft" if side == 0 else "topright")
+
+    # The twelve winds of Aristotle's rose, from the north round by the east.
+    WINDS = ("Aparctias", "Meses", "Caecias", "Apeliotes", "Eurus", "Phoenicias", "Notus", "Leuconotus", "Lips",
+             "Zephyrus", "Argestes", "Thrascias")
+
+    def draw_figure(self, canvas, figure, box):
+        """A pen drawing in the book, in its ink and red: the rose of the winds, a ship beating to windward, or
+        the winters' swing over the years."""
+        fonts = self.fonts
+        if box.height < 160:
+            return
+        if figure == "rose":
+            centre, radius = pygame.Vector2(box.centerx, box.y + box.height // 2), min(box.width, box.height) // 2 - 50
+            pygame.draw.circle(canvas, INK_SOFT, centre, radius, 2)
+            pygame.draw.circle(canvas, RUBRIC, centre, 8)
+            for index, name in enumerate(self.WINDS):
+                spoke = pygame.Vector2(0, -1).rotate(index * 30)
+                pygame.draw.line(canvas, RUBRIC if index % 3 == 0 else INK_FAINT, centre, centre + spoke * radius, 2)
+                anchor = "midbottom" if spoke.y < -0.5 else "midtop" if spoke.y > 0.5 else (
+                    "midleft" if spoke.x > 0 else "midright")
+                text(canvas, fonts["small"], name, centre + spoke * (radius + 10), INK if index % 3 == 0 else INK_SOFT,
+                     anchor)
+        elif figure == "beat":
+            top, bottom = box.y + 40, box.bottom - 30
+            wind = (box.centerx, top - 10)
+            pygame.draw.line(canvas, RUBRIC, (box.centerx, top - 30), (box.centerx, top + 50), 3)
+            pygame.draw.polygon(canvas, RUBRIC, ((box.centerx - 12, top + 40), (box.centerx + 12, top + 40),
+                                                 (box.centerx, top + 60)))
+            text(canvas, fonts["small"], "the wind", (wind[0] + 20, wind[1]), RUBRIC, "midleft")
+            legs = 4
+            points = [(box.centerx + (90 if leg % 2 else -90) * (leg not in (0, legs)),
+                       bottom - leg * (bottom - top - 80) / legs) for leg in range(legs + 1)]
+            pygame.draw.lines(canvas, INK, False, points, 3)
+            for point in points[1:-1]:
+                pygame.draw.circle(canvas, INK, point, 5)
+            text(canvas, fonts["small"], "beating: tack by tack", (box.centerx, bottom + 8), INK_SOFT, "midtop")
+        elif figure == "years":
+            middle = box.y + box.height // 2
+            pygame.draw.line(canvas, INK_FAINT, (box.x, middle), (box.right, middle), 2)
+            text(canvas, fonts["small"], "wild, westerly winters", (box.x, box.y + 4), INK_SOFT)
+            text(canvas, fonts["small"], "hard, easterly winters", (box.x, box.bottom - 30), INK_SOFT)
+            import math
+            points = []
+            for step in range(61):
+                x = box.x + step * box.width / 60
+                swing = 0.55 * math.sin(step / 60 * 2 * math.pi) + 0.35 * math.sin(step * 1.7) * math.cos(step * 0.6)
+                points.append((x, middle - swing * box.height * 0.38))
+            pygame.draw.lines(canvas, RUBRIC, False, points, 3)
 
     # --- the left page: what you own and owe
     def draw_assets(self, canvas, page, voyage, reckoning):

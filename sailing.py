@@ -68,7 +68,7 @@ SKILL_RECOVERY_SECONDS = 12.0
 CALM_CURRENT_SPEED = 0.07
 HOURS_PER_DAY = 24
 AMENITY_NAMES = {"market": "market", "chandler": "chandler", "shipwright": "shipyard", "inn": "inn", "bank": "counting house",
-                 "chancery": "chancery", "guildhall": "guildhall"}
+                 "chancery": "chancery", "guildhall": "guildhall", "charthouse": "chart house"}
 JOBS_RULES = contracts.RULES
 GOSSIP_PRICE = ECONOMY["crew"]["round_of_drinks"]
 PORT_TIME = ECONOMY["port_time"]
@@ -120,6 +120,10 @@ SIGNS = {"hard": ("the geese went south early this year", "the rowan hangs heavy
                   "the gulls still sit out on the water", "the Biscay men say the Azores wind has failed them")}
 BOOK = almanac.NAO["book"]
 SEA_OF_PORT = {port.name: sea.key for sea in SEAS for port in sea.ports}
+# The chart house, where books and charts are sold, by what its town calls it.
+CHART_HOUSE_NAMES = {"north": "chart house", "south": "casa de cartas", "levant": "warrāq"}
+CHART_HOUSE_OF = {port.name: CHART_HOUSE_NAMES[port.look or sea.style] for sea in SEAS for port in sea.ports
+                  if "charthouse" in port.amenities}
 SNOW_BELOW = weather.SKY["snow_below"]  # °C: in air this cold, what falls is snow
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
 RAFT_WINDAGE = 0.45  # how hard the wind shoves the raft bodily
@@ -1405,11 +1409,14 @@ class Voyage:
             self.tell("rumour", f"A sailor from {other} grumbles that nothing from {port} pays there this week.")
         weather = self.weather_wise()
         if weather:
-            self.tell("rumour", weather)
+            self.tell("rumour", weather, show=False)
+            self.notice = f"{self.notice} {weather}"
         where = self.book_port()
         if where and where != port and self.atlantic.random() < BOOK["rumour"]:
-            self.tell("rumour", f"A clerk in his cups says the chancery at {where} has a copy of {BOOK['title']} "
-                                f"to sell: the learning of the weather, for a navigator who can read it.")
+            clerk = (f"A clerk in his cups says the {CHART_HOUSE_OF.get(where, 'chart house')} at {where} has a copy "
+                     f"of {BOOK['title']} to sell: the learning of the weather, for a navigator who can read it.")
+            self.tell("rumour", clerk, show=False)
+            self.notice = f"{self.notice} {clerk}"  # heard with the sailor's word, not over it
         heard = self.hearsay("A sailor at the inn")
         if heard:
             self.notice = f"{self.notice} {heard}"
@@ -1600,19 +1607,20 @@ class Voyage:
         return ports[hash((almanac.nao_year(self.day), len(ports))) % len(ports)]
 
     def buy_book(self):
-        """Buy the Meteorologica at the chancery that has it this year."""
-        port = self.ashore("chancery")
+        """Buy the Meteorologica at the chart house that has it this year."""
+        port = self.ashore("charthouse")
         if port is None or self.book_port() != port:
             return
         if self.hold.coins < BOOK["price"]:
-            self.notice = f"The chancery's copy of {BOOK['title']} costs {BOOK['price']:,} coins. You're short."
+            self.notice = f"The {CHART_HOUSE_OF[port]}'s copy of {BOOK['title']} costs {BOOK['price']:,} coins. You're short."
             return
         self.hold.coins -= BOOK["price"]
         self.book = True
         reader = self.student()
-        self.notice = (f"You buy the chancery's copy of {BOOK['title']}. " +
+        self.notice = (f"You buy the {CHART_HOUSE_OF[port]}'s copy of {BOOK['title']}. " +
                        (f"{'You begin' if reader.captain else reader.name + ' begins'} to study it." if reader else
-                        f"Only a navigator of level {BOOK['study_level']} can make sense of it."))
+                        f"Only a navigator of level {BOOK['study_level']} can make sense of it.") +
+                       " Read it in your ledger (L), on the Books page.")
 
     def student(self):
         """Who aboard can study the book: the best navigator, if they know navigation well enough."""

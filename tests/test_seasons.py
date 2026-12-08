@@ -176,7 +176,7 @@ class Meteorology(unittest.TestCase):
         voyage.captain.experience["navigation"] = LEVELS[level]
         return voyage
 
-    def test_the_book_is_sold_at_one_chancery_a_year(self):
+    def test_the_book_is_sold_at_one_chart_house_a_year(self):
         voyage = self.voyage_with_navigator(5)
         self.assertIn(voyage.book_port(), almanac.NAO["book"]["ports"])
 
@@ -200,7 +200,7 @@ class Meteorology(unittest.TestCase):
         self.assertTrue(told)
         self.assertTrue(all("hard winter" in words and words.startswith("You hear") for words in told))
 
-    def test_buying_the_book_at_its_chancery(self):
+    def test_buying_the_book_at_its_chart_house(self):
         voyage = self.voyage_with_navigator(5)
         port = voyage.book_port()
         from tests.test_economy import docked
@@ -210,3 +210,70 @@ class Meteorology(unittest.TestCase):
         self.assertTrue(voyage.book)
         self.assertEqual(voyage.hold.coins, 5000 - almanac.NAO["book"]["price"])
         self.assertIsNone(voyage.book_port())
+
+
+class ChartHouse(unittest.TestCase):
+    def test_every_book_port_keeps_a_chart_house_under_its_own_name(self):
+        from sailing import CHART_HOUSE_OF, SEAS
+        ports = {port.name: port for sea in SEAS for port in sea.ports}
+        for name in almanac.NAO["book"]["ports"]:
+            self.assertIn("charthouse", ports[name].amenities, name)
+        self.assertEqual(CHART_HOUSE_OF["London"], "chart house")
+        self.assertEqual(CHART_HOUSE_OF["Lisbon"], "casa de cartas")
+        self.assertEqual(CHART_HOUSE_OF["Jeddah"], "warrāq")
+        self.assertNotIn("charthouse", ports["Calais"].amenities)
+
+    def test_the_book_is_not_sold_where_there_is_no_chart_house(self):
+        from tests.test_economy import docked
+        voyage = docked("Southampton")
+        voyage.hold.coins = 5000
+        voyage.buy_book()
+        self.assertFalse(voyage.book)
+
+    def test_the_port_screen_shows_the_tab_by_its_local_name(self):
+        import pygame
+        import ui
+        from port_ui import PortScreen
+        from tests.test_economy import docked
+        pygame.init()
+        screen = PortScreen(ui.Desk())
+        for port, label, title in (("London", "Chart house", "The chart house of"),
+                                   ("Seville", "Casa de cartas", "The casa de cartas of"),
+                                   ("Aden", "Warrāq", "The warrāq of")):
+            voyage = docked(port)
+            screen.visit(voyage)
+            keys = dict(screen.tabs)
+            self.assertEqual(keys["charthouse"], label)
+            screen.tab = [key for key, _ in screen.tabs].index("charthouse")
+            self.assertEqual(screen.title(voyage), title)
+        voyage = docked("Bristol")
+        screen.visit(voyage)
+        self.assertNotIn("charthouse", dict(screen.tabs))
+
+
+class TheBookAboard(unittest.TestCase):
+    def test_the_ledger_has_a_books_page_once_the_book_is_aboard_and_its_leaves_turn(self):
+        import pygame
+        import ui
+        from ledger_ui import BOOKS, METEOROLOGICA, LedgerPanel
+        from tests.test_economy import docked
+        pygame.display.init()
+        pygame.font.init()
+        pygame.display.set_mode((1, 1))
+        voyage = docked("London")
+        book = LedgerPanel(ui.Desk())
+        self.assertNotIn(BOOKS, book.shown(voyage))
+        voyage.book = True
+        self.assertEqual(book.shown(voyage)[-1], BOOKS)
+        book.page = BOOKS
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        for _ in range(len(METEOROLOGICA["pages"])):
+            book.draw(canvas, voyage, (0, 0))
+            book.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN), voyage)
+        self.assertEqual(book.leaf, (len(METEOROLOGICA["pages"]) - 1) // 2 * 2)
+        book.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_HOME), voyage)
+        self.assertEqual(book.leaf, 0)
+        voyage.book = False  # the book lost with a ship: the ledger opens at Assets
+        book.draw(canvas, voyage, (0, 0))
+        self.assertEqual(book.page, "Assets")
+        self.assertTrue(all(page["heading"] and page["text"] and page["gloss"] for page in METEOROLOGICA["pages"]))

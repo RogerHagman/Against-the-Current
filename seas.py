@@ -17,8 +17,8 @@ from vessels import BALINGER, CARAVEL, COG, HULK, JALBA, MARKAB, NEF, SUNBUQ, VE
 
 ROOT = Path(__file__).parent
 # The port screen's tabs, in order, and what each place is called on the quay.
-AMENITIES = ("market", "chandler", "shipwright", "inn", "bank", "chancery")
-EVERYTHING = AMENITIES
+AMENITIES = ("market", "chandler", "shipwright", "inn", "bank", "chancery", "charthouse")
+EVERYTHING = AMENITIES[:6]  # a port that lists none has all but a chart house, which only a few towns keep
 
 
 @dataclass(frozen=True)
@@ -118,7 +118,7 @@ def read_ports():
                      tuple(VESSELS[key] for key in port.get("shipwright", ())),
                      Town(port["town"]["radius"], colours(port["town"]["colours"], palettes),
                           port["town"].get("tower"), port["town"]["houses"]),
-                     tuple(port.get("amenities", EVERYTHING)), tuple(port.get("landmarks", ())),
+                     tuple(port.get("amenities", EVERYTHING)) + ("charthouse",) * port.get("chart_house", False), tuple(port.get("landmarks", ())),
                      tuple(port.get("label_offset", (0, 48))), port.get("look"), port.get("faith", "christian"),
                      port["nation"], port["population"])
             for port in ports)

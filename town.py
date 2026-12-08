@@ -28,7 +28,10 @@ SHADOW = (0, 0, 0, 70)
 
 # What a player sees named over each building in the close view.
 AMENITY_LABELS = {"market": "Market", "chandler": "Chandler", "shipwright": "Shipyard", "bank": "Counting house",
-                  "inn": "Inn", "chancery": "Chancery", "guildhall": "Guildhall"}
+                  "inn": "Inn", "chancery": "Chancery", "guildhall": "Guildhall",
+                  "charthouse": "Chart house"}
+# The chart house's own name in each style of town: the casa de cartas of Iberia, the warrāq of the Red Sea.
+CHART_HOUSE_LABELS = {"north": "Chart house", "south": "Casa de cartas", "levant": "Warrāq"}
 STYLES = {
     # Ground, paving, stone, plaster, timber, roof tiles, awnings, and the colour of the town's signs.
     "levant": {"ground": (214, 194, 152), "paving": (226, 212, 178), "stone": (232, 224, 204),
@@ -108,6 +111,7 @@ ICONS = {
     "key": (".##..", "#..#.", ".##..", "..#..", "..###"),
     "anchor": ("..#..", ".###.", "..#..", "#.#.#", ".###."),
     "scroll": ("####.", "#ooo#", "#####", "#ooo#", ".####"),
+    "compass": ("..o..", ".#o#.", "oo#oo", ".#o#.", "..o.."),
 }
 
 
@@ -516,6 +520,35 @@ def chancery(surface, b, ox, oy):
         for fy, row in enumerate(flag):
             for fx, colour in enumerate(row):
                 surface.fill(colour, (pole + 1 + fx, y - h - 22 + fy, 1, 1))
+
+
+def chart_house(surface, b, ox, oy):
+    """The chart house: a narrow, tall house of three floors for the light the copyists need, rows of windows,
+    and a compass rose on its sign. In the north it stands under a steep gable; elsewhere under a flat roof
+    with a little loggia on top, where charts are dried."""
+    x, y = round(b.x - ox), round(b.y - oy)
+    style = STYLES[b.style]
+    left, w, h = x - 7, 13, 17
+    cast_shadow(surface, left, left + w, y, h + 6)
+    wall = (222, 206, 170) if b.style == "north" else style["stone"]
+    block(surface, wall, (left, y - h, w, h + 1))
+    if b.style == "north":
+        for tx in (left + 1, left + w - 2):
+            pygame.draw.line(surface, style["timber"], (tx, y - h + 1), (tx, y - 1))
+        for row in (y - h + 5, y - h + 10):
+            pygame.draw.line(surface, style["timber"], (left + 1, row), (left + w - 2, row))
+        poly(surface, style["roof"], ((left - 1, y - h), (x - 1, y - h - 10), (left + w, y - h)))
+        surface.fill(DARK, (x - 2, y - h - 5, 2, 2))
+    else:
+        block(surface, shade(wall, -0.08), (left + 2, y - h - 5, w - 4, 5), lit=False)
+        for cx in (left + 4, left + 7):  # the loggia's openings
+            surface.fill(DARK, (cx, y - h - 3, 2, 3))
+        pygame.draw.line(surface, INK, (left, y - h), (left + w - 1, y - h))
+    for row in (y - h + 2, y - h + 7):
+        window_row(surface, left + 3, left + w - 2, row, step=4)
+    window_row(surface, left + 3, left + 5, y - h + 12)  # beside the door
+    surface.fill((54, 38, 30), (x - 1, y - 4, 3, 4))  # the door
+    sign(surface, left + w, y - h + 4, "compass", style["sign"])
 
 
 def inn(surface, b, ox, oy):
@@ -1032,7 +1065,7 @@ def fishery(surface, b, ox, oy):
 BUILDINGS = {
     "lot": (lot, 18), "pier": (pier, 120), "house": (house, 12),
     "market": (market, 18), "shipyard": (shipyard, 34), "bank": (counting_house, 20), "inn": (inn, 22),
-    "chancery": (chancery, 24), "chandler": (chandler, 16), "guildhall": (guildhall, 30),
+    "chancery": (chancery, 24), "chandler": (chandler, 16), "charthouse": (chart_house, 30), "guildhall": (guildhall, 30),
     "church": (church, 24), "mosque": (mosque, 22), "crane": (crane, 22), "castle": (castle, 22),
     "windmill": (windmill, 20), "sheepfold": (sheepfold, 18), "salt_pans": (salt_pans, 16),
     "lumber_camp": (lumber_camp, 16), "mine": (mine, 18), "quarry": (quarry, 18), "vineyard": (vineyard, 20),
@@ -1177,6 +1210,10 @@ def lay_out(chart, sea, port, prosperity=None, invested=()):
         if tile:
             place("chancery", tile, "Dīwān" if style == "levant" else AMENITY_LABELS["chancery"],
                   flag=NATIONS[info.nation].pixels())
+    if "charthouse" in info.amenities:
+        tile = take(coast=False) or take()
+        if tile:
+            place("charthouse", tile, CHART_HOUSE_LABELS.get(style, AMENITY_LABELS["charthouse"]))
     for landmark in info.landmarks:
         if landmark == "crane":
             continue

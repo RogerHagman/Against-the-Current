@@ -335,7 +335,7 @@ bands = [-1.0, -0.4, 0.4, 1.0]   # the index's bounds between a hard, cold, ordi
 truth = 0.75                     # the share of the inn's weather-wise talk that reads the coming winter right
 
 # Meteorology, an expert's learning: Aristotle's Meteorologica, read in Latin in the north and in Arabic in
-# the south. Each Atlantic year one copy is for sale at one of `ports`' chanceries (the inn's talk says where);
+# the south. Each Atlantic year one copy is for sale at one of `ports`' chart houses (each must keep one: chart_house in ports.toml) (the inn's talk says where);
 # bought, it is read by a navigator of `study_level` in navigation (you or an officer) over `study_days`, and
 # whoever has read it reads the coming winter truly. The learning goes with them if they leave the ship.
 [nao.book]

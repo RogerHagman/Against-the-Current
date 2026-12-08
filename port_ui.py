@@ -71,10 +71,15 @@ PAINTED = {("shipwright", "north"): "shipyard-north.png",
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
                                       ("thriving", "prosperous"), ("rich", "prosperous"))}}
 TABS = (("market", "Market"), ("chandler", "Chandler"), ("shipwright", "Shipwright"), ("inn", "Inn"),
-        ("bank", "Counting house"), ("chancery", "Chancery"), ("guildhall", "Guildhall"))
+        ("bank", "Counting house"), ("chancery", "Chancery"), ("charthouse", "Chart house"),
+        ("guildhall", "Guildhall"))
 TITLES = {"market": "The market of", "chandler": "The ship chandler of", "shipwright": "The shipwrights of",
           "chancery": "The chancery of", "guildhall": "The guildhall of"}  # the inn and bank are named by the sea
 GUILDHALL_TITLES = {"levant": "The wakala of"}  # the merchants' agency house of the Red Sea's ports
+# The chart house goes by its town's own word: the casa de cartas of Iberia, the warrāq (stationer and copyist)
+# of the Red Sea. The tab carries the same name.
+CHART_HOUSE_TABS = {"north": "Chart house", "south": "Casa de cartas", "levant": "Warrāq"}
+CHART_HOUSE_TITLES = {"north": "The chart house of", "south": "The casa de cartas of", "levant": "The warrāq of"}
 # Lot sizes: what each chip moves, per tab. None takes as much as possible.
 LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "chandler": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
@@ -82,6 +87,7 @@ LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "inn": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "bank": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
         "chancery": (),  # the report is bought whole
+        "charthouse": (),  # a book is bought whole
         "market:rates": (),  # the bookkeeper's ledger trades nothing
         "guildhall": (),  # a job is taken whole
         "bank:industry": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
@@ -268,6 +274,9 @@ class PortScreen:
         amenities = voyage.sea.port(voyage.docked.name).amenities
         # Every port with a market has a guildhall, where its merchants and guilds post their jobs.
         tabs = tuple(tab for tab in TABS if tab[0] in amenities or (tab[0] == "guildhall" and "market" in amenities))
+        style = voyage.sea.look(voyage.docked.name)
+        tabs = tuple((key, CHART_HOUSE_TABS.get(style, name)) if key == "charthouse" else (key, name)
+                     for key, name in tabs)
         if tabs != self.tabs:
             key = self.key
             self.tabs = tabs
@@ -280,6 +289,8 @@ class PortScreen:
     def title(self, voyage):
         if self.key == "guildhall":
             return GUILDHALL_TITLES.get(voyage.sea.look(voyage.docked.name), TITLES["guildhall"])
+        if self.key == "charthouse":
+            return CHART_HOUSE_TITLES.get(voyage.sea.look(voyage.docked.name), CHART_HOUSE_TITLES["north"])
         return {"inn": voyage.sea.inn, "bank": voyage.sea.house}.get(self.key) or TITLES[self.key]
 
     # --- what each tab shows
@@ -580,12 +591,22 @@ class PortScreen:
         rows = [Row("coins", "Report", [(262, "on every realm's standing", self.fonts["italic"], INK_SOFT)],
                     (Button("Bought", False, False) if fresh else Button(str(price), voyage.hold.coins >= price),
                      None), "", dated)]
-        if voyage.book_port() == voyage.docked.name:
-            book = BOOK["price"]
-            rows.append(Row("ledger", "Meteorologica", [(262, "Aristotle on the weather", self.fonts["italic"],
-                                                         INK_SOFT)],
-                            (Button(f"{book:,}", voyage.hold.coins >= book), None), "", ""))
         return rows
+
+    def charthouse_rows(self, voyage, ventures):
+        """The Books: for now the one book there is, Aristotle's Meteorologica, sold at one chart house a year."""
+        italic = self.fonts["italic"]
+        if voyage.book:
+            reader = voyage.forecaster()
+            yours = "Read" if reader else "Aboard"
+            return [Row("ledger", "Meteorologica", [(262, "Aristotle on the weather", italic, INK_SOFT)],
+                        (Button("Yours", False, False), None), "", yours)]
+        if voyage.book_port() == voyage.docked.name:
+            price = BOOK["price"]
+            return [Row("ledger", "Meteorologica", [(262, "Aristotle on the weather", italic, INK_SOFT)],
+                        (Button(f"{price:,}", voyage.hold.coins >= price), None), "", "")]
+        return [Row("ledger", "Meteorologica", [(262, "no copy on these shelves this year", italic, INK_SOFT)],
+                    (None, None), "", "")]
 
     def headers(self):
         return {"market:wares": ((70, "Ware"), (262, "Demand"), (452, "In stock"), (665, "Buy"), (861, "Sell"),
@@ -605,6 +626,7 @@ class PortScreen:
                 "bank:shares": ((70, "Ship"), (262, "Her latest news"), (665, "Buy"), (861, "Sell"),
                                 (1070, "Yours")),
                 "chancery": ((70, "Letters"), (262, "Covering"), (665, "Buy"), (1070, "Yours")),
+                "charthouse": ((70, "Book"), (262, "Of what"), (665, "Buy"), (1070, "Yours")),
                 "guildhall:posted": ((70, "Job"), (262, "What, where, and the days it allows"), (665, "Take"),
                                      (1070, "Pays")),
                 "guildhall:yours": ((70, "Job"), (262, "What, where, and the days left"), (665, "Hand over"),
@@ -636,6 +658,8 @@ class PortScreen:
                     self.officers_word(voyage)]
         if self.key == "guildhall":
             return self.guildhall_word(voyage)
+        if self.key == "charthouse":
+            return self.charthouse_word(voyage)
         if self.key == "chancery":
             return ["The clerks copy every letter that comes in from the courts of the world.",
                     f"For {NATION_RULES['report_price']} coins they'll read you how every realm's treasury "
@@ -643,6 +667,20 @@ class PortScreen:
         return ["The house keeps your account in every port of the sea.",
                 f"Shares pay out when a ship comes in. The house will lend you up to {voyage.credit_limit():,}.",
                 "Or help the crown build the town a mill, a vineyard, a fishery: it remembers its friends."]
+
+    @staticmethod
+    def charthouse_word(voyage):
+        """What the keeper of the chart house says, in the north, in Iberia and by the Red Sea."""
+        style = voyage.sea.look(voyage.docked.name)
+        first = {"north": "Charts of every coast from here to the Sound, and the books the learned swear by.",
+                 "south": "Cartas de marear, rutters of the Biscay shore, and books from Toledo and Salamanca.",
+                 "levant": "Paper, copyists, and the books of the learned, bound in leather from Ta'if."}[style]
+        if voyage.book:
+            return [first, f"You already own {BOOK['title']}. There is little more I can teach your navigator."]
+        if voyage.book_port() == voyage.docked.name:
+            return [first, f"This year I have a copy of {BOOK['title']}, the learning of the winds and seasons.",
+                    f"Only a navigator who knows the sea well (level {BOOK['study_level']}) can make sense of it."]
+        return [first, f"No copy of {BOOK['title']} this year. Ask at the inns: a clerk somewhere will know."]
 
     @staticmethod
     def guildhall_word(voyage):
@@ -857,11 +895,21 @@ class PortScreen:
                     else f"{left} days left")
             return (f"{job.terms(True)} {when}; pays {job.pay(voyage.day):,} more "
                     f"if done today. Given up, it costs you {job.advance + job.forfeit:,}.")
+        if key == "charthouse":
+            reader = voyage.forecaster()
+            if reader:
+                who = "You have" if reader.captain else f"{reader.name} has"
+                return f"{who} read {BOOK['title']}, and can read the coming winter truly from the signs."
+            if voyage.book:
+                student = voyage.student()
+                done = min(100, round(100 * voyage.studied / (BOOK["study_days"] * 24)))
+                if student is None:
+                    return f"Only a navigator of level {BOOK['study_level']} can make sense of {BOOK['title']}."
+                return f"{'You are' if student.captain else student.name + ' is'} {done}% through {BOOK['title']}."
+            return (f"{BOOK['title']}, the learning of the winds, rain and seasons. A navigator of level "
+                    f"{BOOK['study_level']} studies it in {BOOK['study_days']} days and reads the coming "
+                    f"winter truly. One copy is for sale each year, at one chart house.")
         if key == "chancery":
-            if focus == 1 and voyage.book_port() == voyage.docked.name:
-                return (f"{BOOK['title']}, the learning of the winds, rain and seasons. A navigator of level "
-                        f"{BOOK['study_level']} studies it in {BOOK['study_days']} days and reads the coming "
-                        f"winter truly. The only copy for sale this year.")
             report = voyage.report
             if report is None:
                 return "Buy the report to read every realm's treasury, customs and news."
@@ -982,7 +1030,8 @@ class PortScreen:
         elif key == "chancery":
             if index == 0 and not which:
                 voyage.buy_report()
-            elif index == 1 and not which:
+        elif key == "charthouse":
+            if index == 0 and not which:
                 voyage.buy_book()
         elif key == "guildhall":
             jobs = self.guildhall_jobs(voyage)
@@ -1093,7 +1142,43 @@ class PortScreen:
             return image
         if key == "guildhall":
             return self.notice_board(SCENES[style]["bank"](SCENE_SIZE, port).copy())
+        if key == "charthouse":
+            return self.chart_room(SCENES[style]["bank"](SCENE_SIZE, port).copy(), style)
         return SCENES[style][key](SCENE_SIZE, port)
+
+    @staticmethod
+    def chart_room(image, style):
+        """The chart house, drawn until its paintings come: the counting room's shelves of books, with a sea chart
+        spread over the table under a compass rose's rhumb lines, and a basket of rolled charts on the floor."""
+        table = pygame.Rect(40, 380, 340, 52) if style != "levant" else pygame.Rect(150, 372, 200, 40)
+        chart = table.inflate(-24, -10)
+        sheet = pygame.Surface(chart.size)
+        sheet.fill(PARCHMENT)
+        centre = (chart.width * 2 // 3, chart.height // 2)
+        for spoke in range(16):  # the rhumb lines, every second one in red as on a portolan
+            end = Vector2(chart.width, 0).rotate(spoke * 22.5) + centre
+            pygame.draw.line(sheet, RUBRIC if spoke % 2 else INK_FAINT, centre, end, 1)
+        image.blit(sheet, chart)
+        pygame.draw.rect(image, PARCHMENT_EDGE, chart.inflate(6, 6), 3)
+        rose = (chart.x + centre[0], chart.y + centre[1])
+        coast = [(chart.x + 6, chart.y + 4)]
+        for step in range(1, 9):  # a ragged coast down the sheet's left
+            coast.append((chart.x + 12 + (step * 37) % 23 + step * 6, chart.y + 4 + step * (chart.height - 8) // 8))
+        pygame.draw.lines(image, INK, False, coast, 2)
+        pygame.draw.circle(image, RUBRIC, rose, 5)
+        pygame.draw.circle(image, INK, rose, 5, 1)
+        basket = pygame.Rect(SCENE_SIZE[0] - 140, 476, 96, 70) if style != "levant" else pygame.Rect(40, 450, 84, 62)
+        for index in range(5):  # rolled charts standing in the basket
+            x = basket.x + 10 + index * (basket.width - 20) // 4
+            roll = pygame.Rect(x - 7, basket.y - 34 - (index * 13) % 20, 14, 60)
+            pygame.draw.rect(image, PARCHMENT_SHADE if index % 2 else PARCHMENT, roll)
+            pygame.draw.rect(image, PARCHMENT_EDGE, roll, 2)
+            pygame.draw.line(image, RUBRIC, (roll.x, roll.y + 14), (roll.right - 1, roll.y + 14), 3)
+        pygame.draw.rect(image, WOOD_DARK, basket)
+        for y in range(basket.y + 8, basket.bottom, 12):
+            pygame.draw.line(image, WOOD, (basket.x + 4, y), (basket.right - 5, y), 3)
+        pygame.draw.rect(image, INK, basket, 2)
+        return image
 
     @staticmethod
     def notice_board(image):
@@ -1127,8 +1212,10 @@ class PortScreen:
             inner = rect.inflate(-12, -6).move(0, 3)
             fill = PARCHMENT if chosen else BRASS_LIGHT if hover else PARCHMENT_SHADE
             pygame.draw.rect(canvas, fill, inner, border_top_left_radius=6, border_top_right_radius=6)
-            text(canvas, fonts["bold"] if chosen else fonts["body"], name, inner.center, RUBRIC if chosen else INK,
-                 "center")
+            font = fonts["bold"] if chosen else fonts["body"]
+            if font.size(name)[0] > inner.width - 8:  # eight tabs in a port with everything: the long names shrink
+                font = fonts["small"]
+            text(canvas, font, name, inner.center, RUBRIC if chosen else INK, "center")
         canvas.blit(self.panel_art, panel)
         open_tab = tabs[self.tab].inflate(-12, 0)
         pygame.draw.rect(canvas, PARCHMENT, (open_tab.x, panel.y, open_tab.width, 21))
@@ -1242,8 +1329,7 @@ class PortScreen:
     def draw_report(self, canvas, voyage, row_rects, cursor):
         """The chancery's report: a ledger of every realm, under the row that buys it."""
         fonts = self.fonts
-        rows = 1 + (voyage.book_port() == voyage.docked.name)
-        top, left, right = row_rects[rows].y, row_rects[0].x, row_rects[0].right
+        top, left, right = row_rects[1].y, row_rects[0].x, row_rects[0].right
         report = voyage.report
         self.ledger_focus = None
         if report is None:

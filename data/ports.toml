@@ -21,6 +21,8 @@
 #                 "market", "chandler" (ship's stores: economy.toml, [stores]), "shipwright", "inn",
 #                 "bank" (the counting house) and "chancery" (where the clerks sell news of every
 #                 realm). Left out: all six.
+#   chart_house   true: it keeps a chart house (a "casa de cartas" in Iberia, a "warrāq" by the Red
+#                 Sea), where books and charts are sold. The Meteorologica is sold at one a year.
 #   landmarks     scenery on the skyline: "church", "mosque", "castle", "crane"
 #   look          draw its scenes in another style than its sea's: "levant", "north" or "south"
 #   town          how it is drawn on the chart:
@@ -51,6 +53,7 @@ nation = "mamluks"
 population = 10000
 shipwright = ["sunbuq", "jalba", "markab"]
 landmarks = ["mosque"]
+chart_house = true
 town = { radius = 15, colours = "coral", tower = "minaret", houses = "flat" }
 label_offset = [150, 42]
 
@@ -101,6 +104,7 @@ nation = "rasulids"
 population = 20000
 shipwright = ["sunbuq", "jalba", "markab"]
 landmarks = ["mosque"]
+chart_house = true
 town = { radius = 14, colours = [[226, 214, 190], [196, 178, 146], [110, 80, 56]], tower = "minaret", houses = "flat" }
 label_offset = [0, -60]
 
@@ -117,6 +121,7 @@ nation = "england"
 population = 40000
 shipwright = ["faering", "balinger", "cog"]
 landmarks = ["church", "crane"]
+chart_house = true
 town = { radius = 15, colours = "brick", tower = "spire", houses = "gabled" }
 label_offset = [-40, -56]
 
@@ -130,6 +135,7 @@ nation = "flanders"
 population = 45000
 shipwright = ["faering", "cog", "hulk"]
 landmarks = ["church", "crane"]
+chart_house = true
 town = { radius = 14, colours = [[132, 58, 42], [204, 176, 136], [84, 58, 40]], tower = "spire", houses = "gabled" }
 label_offset = [70, 46]
 
@@ -213,6 +219,7 @@ nation = "hanse"
 population = 20000
 shipwright = ["faering", "cog", "hulk"]
 landmarks = ["church", "crane"]
+chart_house = true
 town = { radius = 15, colours = "hanse", tower = "spire", houses = "gabled" }
 label_offset = [-90, 40]
 
@@ -334,6 +341,7 @@ nation = "england"
 population = 30000
 shipwright = ["pescareza", "cog"]
 landmarks = ["church", "crane"]
+chart_house = true
 town = { radius = 14, colours = [[150, 80, 56], [214, 196, 160], [92, 66, 46]], tower = "spire", houses = "gabled" }
 label_offset = [-100, 20]
 
@@ -403,6 +411,7 @@ nation = "portugal"
 population = 35000
 shipwright = ["pescareza", "caravel", "nef"]
 landmarks = ["church", "castle"]
+chart_house = true
 town = { radius = 14, colours = "white", tower = "spire", houses = "flat" }
 label_offset = [-110, 10]
 
@@ -430,6 +439,7 @@ nation = "castile"
 population = 25000
 shipwright = ["pescareza", "nef", "caravel"]
 landmarks = ["church", "castle"]
+chart_house = true
 town = { radius = 15, colours = "white", tower = "spire", houses = "flat" }
 label_offset = [110, 0]
 
