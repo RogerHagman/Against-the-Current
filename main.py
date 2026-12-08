@@ -25,6 +25,8 @@ from place_card import PlaceCard, building_at
 from ship_card import ShipCard, picked
 from terrain import TILE, Camera, WaterMotion, chart_point, paint_chart
 
+PORT_HOURS_A_FRAME = 2.0  # how fast the hours your business in port takes run by, a frame at a time
+
 TITLE = "Against the Current"
 LABEL_FLAGS = {}  # each nation's flag at the size port labels show it
 
@@ -579,8 +581,12 @@ def main(sea=None, autopilot=None, saving=None):
             keys = pygame.key.get_pressed()
             if seconds:
                 steering = not (port_open or hold.open or book.open or card.open or place.open or rations.open)
-                # The game itself runs on game hours, at the game speed, in short steps.
-                for hours in game_steps(seconds):
+                # The game itself runs on game hours, at the game speed, in short steps. In port the clock stands
+                # still but for the hours your business there takes, run a couple at a time so you see them pass.
+                passing = game_steps(seconds)
+                if voyage.docked is not None:
+                    passing = game_steps(voyage.pass_port_time(PORT_HOURS_A_FRAME), speed=1.0)
+                for hours in passing:
                     voyage.update(hours, (int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT])) * steering,
                                   keys[pygame.K_UP] and steering, keys[pygame.K_DOWN] and steering)
                     for traffic in traffics.values():

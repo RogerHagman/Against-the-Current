@@ -6,7 +6,7 @@ from pygame import Vector2
 
 from market import SALT, WATER
 from sailing import MAX_HULL, Voyage, load_chart
-from vessels import (BALINGER, CARAVEL, JALBA, MARKAB, RAFT, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE, SIGNING_FEE, SUNBUQ, crew_factor,
+from vessels import (BALINGER, CARAVEL, JALBA, MARKAB, RAFT, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE, SIGNING_DAY, SUNBUQ, crew_factor,
                      polar, trade_in)
 
 CHART = load_chart()
@@ -75,7 +75,8 @@ class Rigs(unittest.TestCase):
         sunbuq.buy_vessel(SUNBUQ)
         jalba.buy_vessel(JALBA)
         sunbuq.crew, jalba.crew = SUNBUQ.crew_min, JALBA.crew_min
-        self.assertGreater(sail(sunbuq, 118, Vector2(1.0, 0), 2), sail(jalba, 118, Vector2(1.0, 0), 2) * 1.5)
+        # Square rigs beat better than they did, but the lateen still points higher.
+        self.assertGreater(sail(sunbuq, 118, Vector2(1.0, 0), 2), sail(jalba, 118, Vector2(1.0, 0), 2) * 1.2)
 
     def test_up_and_down_reef_and_shake_out(self):
         ship = docked()
@@ -177,7 +178,7 @@ class Crew(unittest.TestCase):
         waiting = voyage.inns["Jeddah"]
         voyage.hire(None)
         self.assertEqual(voyage.crew, SUNBUQ.crew_max)
-        self.assertEqual(coins - voyage.hold.coins, SUNBUQ.crew_max * SIGNING_FEE)
+        self.assertEqual(coins - voyage.hold.coins, SUNBUQ.crew_max * (SAILOR_WAGE + 6 * SIGNING_DAY))  # a Monday
         self.assertEqual(voyage.inns["Jeddah"], waiting - SUNBUQ.crew_max)
         voyage.dismiss(3)
         self.assertEqual((voyage.crew, voyage.inns["Jeddah"]), (SUNBUQ.crew_max - 3, waiting - SUNBUQ.crew_max + 3))
@@ -193,9 +194,13 @@ class Crew(unittest.TestCase):
         voyage.buy_vessel(JALBA)
         voyage.hire(10)
         voyage.hold.coins = 1000
-        voyage.update(24, 0, False, False)  # 06:00 to 06:00 the next day
+        voyage.update(24 * 5, 0, False, False)  # Monday 06:00 to Saturday 06:00: no pay till Sunday
+        self.assertEqual(voyage.hold.coins, 1000)
+        voyage.update(24, 0, False, False)  # to Sunday 06:00: payday
         self.assertEqual(voyage.hold.coins, 1000 - 10 * SAILOR_WAGE)
         voyage.hold.coins, heart = 4 * SAILOR_WAGE, voyage.morale
+        voyage.hours -= 24  # back a day, to Saturday, so the next dawn is payday again
+        voyage.day -= 1
         voyage.update(24, 0, False, False)
         self.assertEqual((voyage.crew, voyage.hold.coins), (10, 0))  # nobody deserts on the spot
         self.assertLess(voyage.morale, heart)

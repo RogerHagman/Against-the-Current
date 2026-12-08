@@ -14,7 +14,8 @@ from math import inf
 import pygame
 
 from market import SUPPLIES
-from sailing import RATIONS, STORES
+from sailing import MORALE, RATIONS, STORES
+from vessels import GOING_RATE, PAY_RANGE
 from ui import (BRASS_LIGHT, GREEN_INK, INK, INK_FAINT, INK_SOFT, PARCHMENT, PARCHMENT_EDGE, PARCHMENT_SHADE,
                 PIXEL, RUBRIC, framed_panel, text)
 
@@ -32,6 +33,19 @@ WORRYING = 0.25  # from here the words are in red
 # the crew: up to each bound.
 EASING_WORDS = ((0.2, "takes the edge off the {}"), (0.4, "eases the {}"), (0.6, "keeps much of the {} off them"),
                 (inf, "keeps the worst of the {} off them"))
+
+
+def pay_note(pay):
+    """What the sailors make of their pay, in words, and its colour."""
+    if pay <= MORALE["robbed_at"]:
+        return "Paltry: disloyal, deserters rob you", RUBRIC
+    if pay < GOING_RATE:
+        return "Below the going rate: less loyal", INK_SOFT
+    if pay == GOING_RATE:
+        return "The going rate", INK_SOFT
+    if pay < MORALE["honest_from"]:
+        return "Above the going rate: they hold heart", GREEN_INK
+    return "Handsome: loyal, deserters never rob", GREEN_INK
 
 
 def easing(spared, against):
@@ -61,8 +75,8 @@ class RationsPanel:
     # --- what the menu lists
     @staticmethod
     def keys():
-        """Food and water, then the stores in the chandler's order."""
-        return [product.key for product in SUPPLIES] + list(STORES)
+        """The sailors' pay, food and water, then the stores in the chandler's order."""
+        return ["pay"] + [product.key for product in SUPPLIES] + list(STORES)
 
     @staticmethod
     def adjustable(key):
@@ -71,7 +85,10 @@ class RationsPanel:
 
     @staticmethod
     def row(voyage, key):
-        """(icon, name, aboard, how long it lasts at sea, a note and its colour) for one row."""
+        """(icon, name, aboard, how long it lasts at sea, a note and its colour) for one row. The pay row
+        has the sailors aboard, and the week's wages where the others say how long they last."""
+        if key == "pay":
+            return "coins", "Pay", voyage.crew, f"{voyage.wages:,} a week", pay_note(voyage.pay)
         product = next((product for product in SUPPLIES if product.key == key), None)
         if product is not None:
             units = voyage.hold.owned(product)
@@ -130,7 +147,9 @@ class RationsPanel:
     # --- input
     def step(self, voyage, index, step):
         key = self.keys()[index]
-        if self.adjustable(key):
+        if key == "pay":
+            voyage.set_pay(step)
+        elif self.adjustable(key):
             voyage.set_ration(key, step)
 
     def handle_key(self, event, voyage):
@@ -190,16 +209,19 @@ class RationsPanel:
             missing = INK if units else RUBRIC if key in ("food", "water") else INK_FAINT
             text(canvas, fonts["body"], str(units), (left + COLUMNS[1][1], middle), missing, "midleft")
             if self.adjustable(key):
-                ration = voyage.ration(key)
-                steps = RATIONS["provisions"] if key in ("food", "water") else RATIONS["extras"]
+                if key == "pay":
+                    ration, steps = voyage.pay, PAY_RANGE
+                else:
+                    ration = voyage.ration(key)
+                    steps = RATIONS["provisions"] if key in ("food", "water") else RATIONS["extras"]
                 buttons = self.stepper_rects(rect)
                 for button, (_, label), live in zip(buttons, STEPPERS, (ration > steps[0], ration < steps[-1])):
                     hover = live and button.collidepoint(cursor)
                     pygame.draw.rect(canvas, BRASS_LIGHT if hover else PARCHMENT, button, border_radius=3)
                     pygame.draw.rect(canvas, INK if live else INK_FAINT, button, 3, border_radius=3)
                     text(canvas, fonts["bold"], label, button.center, INK if live else INK_FAINT, "center")
-                short = key in ("food", "water") and ration < 1
-                text(canvas, fonts["bold"], f"{ration:.0%}", ((buttons[0].right + buttons[1].left) // 2, middle),
+                short = key in ("food", "water") and ration < 1 or key == "pay" and ration < GOING_RATE
+                text(canvas, fonts["bold"], f"{ration} a day" if key == "pay" else f"{ration:.0%}", ((buttons[0].right + buttons[1].left) // 2, middle),
                      RUBRIC if short else INK, "center")
             else:
                 text(canvas, fonts["italic"], "as needed", (left + COLUMNS[2][1], middle), INK_SOFT, "midleft")

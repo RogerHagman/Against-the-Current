@@ -13,6 +13,7 @@ import ui
 from market import FOOD, WATER
 from port_ui import PortScreen
 from rations_ui import RationsPanel, easing, lasting
+from vessels import GOING_RATE
 from sailing import AWNING, RATIONS, STORES, SUPPLY_RULES
 from seas import NARROW_SEAS
 from tests.test_data import docked_at
@@ -252,9 +253,13 @@ class Screens(unittest.TestCase):
         panel.open = True
         keys = panel.keys()
         press = lambda key: panel.handle_key(SimpleNamespace(key=key, mod=0), ship)
-        press(pygame.K_LEFT)  # food, the first row
+        press(pygame.K_LEFT)  # the sailors' pay, the first row
+        self.assertEqual(ship.pay, GOING_RATE - 1)
+        self.assertEqual(panel.row(ship, "pay")[4][0], "Below the going rate: less loyal")
+        press(pygame.K_DOWN)
+        press(pygame.K_LEFT)  # food
         self.assertEqual(ship.ration("food"), 0.9)
-        for _ in range(keys.index("wine")):
+        for _ in range(keys.index("wine") - 1):
             press(pygame.K_DOWN)
         press(pygame.K_RIGHT)
         self.assertEqual(ship.ration("wine"), 1.25)

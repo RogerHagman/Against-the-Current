@@ -15,6 +15,58 @@ day_seconds = 60    # real seconds a game day lasts; the game speed follows: 30 
                     # 120 half as fast. Everything keeps pace together (ships, weather, meals, wages),
                     # so only how long the game takes in real time changes. Between 6 and 96.
 
+# In port the clock stands still while you look about: time passes only for what you do there, and a night's
+# sleep at the inn takes you to the next morning. Hours each kind of business takes, by the tab it's done in.
+[port_time]
+market = 0.25       # a deal struck at the market, and loading or landing what you dealt in:
+bales = 0.25        # this many hours times the square root of the bales, so a big haul takes longer, not in step
+chandler = 0.25     # stores bought
+shipwright = 3.0    # a ship bought, timber, repairs, papers or an awning
+inn = 0.5           # hands hired or paid off, a round, an officer signed on or let go
+bank = 0.25         # money in or out, a share in an industry or a venture
+chancery = 1.0      # the report read
+guildhall = 0.5     # a job taken, handed over or given up
+dawn = 6            # the hour you wake at the inn
+bed = 4             # coins for your room...
+hammock = 1         # ...and for each of your hands' hammocks, in a steady town; the town's lodging scales both
+
+# The inn's lodging by the town's prosperity: what the night is called, what it costs against a steady town's
+# (price), how much of the crew's fatigue it sleeps off (rest), and how much it lifts their spirits (morale).
+[port_time.lodging.ruined]
+room = "Straw in the loft"
+cheer = "a cold hearth"
+price = 0.5
+rest = 0.6
+morale = 0
+
+[port_time.lodging.poor]
+room = "A shared room"
+cheer = "thin ale"
+price = 0.75
+rest = 0.8
+morale = 2
+
+[port_time.lodging.steady]
+room = "A clean room"
+cheer = "a fiddler"
+price = 1.0
+rest = 1.0
+morale = 5
+
+[port_time.lodging.thriving]
+room = "A good room"
+cheer = "music and supper"
+price = 1.6
+rest = 1.0
+morale = 10
+
+[port_time.lodging.rich]
+room = "A fine chamber"
+cheer = "a feast and minstrels"
+price = 2.5
+rest = 1.0
+morale = 16
+
 
 # ---------------------------------------------------------------- a new voyage
 
@@ -199,8 +251,12 @@ about = "salves, herbs and bandages"
 
 
 [crew]
-wage = 6              # coins per sailor per day. Unpaid, they lose heart ([morale]).
-signing_fee = 12      # coins to sign on each sailor at the inn
+wage = 35             # coins per sailor per week, paid at dawn on payday. Unpaid, they lose heart ([morale]).
+payday = 6            # the day of the week wages are paid: 0 Monday ... 6 Sunday (day 1 is a Monday)
+pay = [2, 8]          # the daily pay you may set for your sailors (the rations menu, P); the going rate is
+                      # wage / 7. Paid better, they hold their heart and stay; paid worse, the reverse ([morale])
+signing_day = 5       # coins to sign on each sailor at the inn: a week's wage, and this much for each day left
+                      # until payday
 mess = 4              # sailors who eat and drink as much as you do: provisions go
                       # 1 + crew / mess times as fast
 round_of_drinks = 8   # coins for a round at the inn, and a sailor's tip about another port's prices
@@ -222,7 +278,16 @@ unpaid = 25           # lost at a dawn the purse can't pay the ship's company, b
 short_grace = 24      # game hours on short rations the crew takes without complaint...
 short = 1.0           # ...then lost an hour, by the worst shortfall over half a ration (out of food or
                       # water counts as a whole ration short: twice this)
-content = 4           # regained at a dawn when everyone was paid and nobody went short the day before
+content = 4           # regained at a dawn when everyone was paid and nobody went short the day before; while
+                      # wages are owed, no dawn brings any back
+amends_interest = 0.25 # making amends pays the wages owed and this share more, so heart can come back...
+amends_generous = 0.5  # ...or this share more...
+amends = 6             # ...to win back this much heart at once
+pay_steadies = 0.1     # each coin a day above the going rate lessens heart lost by this share, while no wages
+                       # are owed (below it, more is lost)
+pay_loyalty = 0.15     # and each coin a day above it lessens the chance of desertion by this share
+robbed_at = 3          # sailors paid this or less a day always rob you when they desert...
+honest_from = 7        # ...and paid this or more, never
 generous = 0.4        # regained an hour at sea for each full ration's worth above a full ration
 tot_hours = 3         # a tot of drink at dawn takes this many hours' issue of the best drink aboard
                       # (stores.<key>.cheer), at its ration, and cheers the crew by its cheer x ration
@@ -533,8 +598,9 @@ beat_overstand = 10      # degrees past it a navigator of level 0 holds on, fall
 beat_lookout = 1.5       # tiles ahead he watches for the coast...
 beat_lookout_level = 0.5 # ...and this many more a level
 beat_settle = 0.5        # game hours after a tack before he'll tack again
+tack_way = 0.25          # he tacks only with this share of her full way on; slower, he bears away to gather way
 beat_call = 1.0          # fatigue setting the crew to the beat...
-beat_fatigue = 0.5       # ...and an hour working up to the mark, tack by tack
+beat_fatigue = 0.25      # ...and an hour working up to the mark, tack by tack
 # All hands (Q), command: the watch below called up to work her.
 hands_hours = 2          # how long they stay on deck...
 hands_hours_level = 0.4  # ...and this many hours more a level

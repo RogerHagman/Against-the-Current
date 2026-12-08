@@ -81,7 +81,7 @@ class Reckoning(unittest.TestCase):
         voyage.hire(10)
         voyage.borrow(1000)
         costs = dict(ledger.daily_costs(voyage))
-        self.assertEqual(costs["Wages for 10 sailors"], -60)
+        self.assertEqual(costs["Wages for 10 sailors"], -50)  # 35 a week each
         bookkeeper = voyage.officer("bookkeeper")
         self.assertEqual(costs[f"{bookkeeper.name}, bookkeeper"], -bookkeeper.wage)
         self.assertLess(costs["Interest on the loan"], 0)

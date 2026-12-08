@@ -13,7 +13,8 @@ from officers import standard
 from sailing import MORALE, SAILOR_WAGE, STORES
 from tests.test_data import docked_at
 from tests.test_nations import Quiet
-from vessels import MARKAB, RAFT
+from sailing import HOURS_PER_DAY
+from vessels import MARKAB, PAYDAY, RAFT
 
 FOOD, WATER = SUPPLIES
 
@@ -26,6 +27,7 @@ def crewed(vessel=MARKAB, coins=200000):
     for product in SUPPLIES:
         voyage.hold.supplies[product] = voyage.hold.supply_limit
     voyage.said.clear()
+    voyage.day, voyage.hours = PAYDAY, PAYDAY * HOURS_PER_DAY + 6  # payday's dawn: new_day pays the sailors' week
     return voyage
 
 
@@ -48,7 +50,7 @@ class Wages(unittest.TestCase):
 
     def test_unpaid_wages_cost_heart_by_the_share_unpaid(self):
         voyage = crewed()
-        voyage.hold.coins = voyage.dawn_wages // 2
+        voyage.hold.coins = voyage.wages // 2
         voyage.new_day()
         self.assertEqual(voyage.crew, MARKAB.crew_max)  # nobody walks off at dawn
         self.assertAlmostEqual(voyage.morale, MORALE["start"] - MORALE["unpaid"] * 0.5, delta=1.0)
@@ -116,6 +118,64 @@ class Rations(unittest.TestCase):
         voyage.new_day()
         self.assertEqual(voyage.morale, 40.0)
 
+
+    def test_sailors_are_paid_only_on_sunday(self):
+        voyage = crewed()
+        voyage.day, voyage.hours = 2, 2 * HOURS_PER_DAY + 6  # a Wednesday
+        coins = voyage.hold.coins
+        voyage.new_day()
+        self.assertEqual(voyage.hold.coins, coins)
+        voyage.day, voyage.hours = PAYDAY, PAYDAY * HOURS_PER_DAY + 6
+        voyage.new_day()
+        self.assertEqual(voyage.hold.coins, coins - voyage.wages)
+
+    def test_signing_on_costs_a_week_and_five_a_day_till_payday(self):
+        voyage = crewed()
+        fees = []
+        for day in range(7):
+            voyage.hours = day * HOURS_PER_DAY + 12
+            fees.append(voyage.signing_fee)
+        self.assertEqual(fees, [65, 60, 55, 50, 45, 40, 70])
+
+    def test_a_short_payday_keeps_heart_from_returning_till_amends_are_made(self):
+        voyage = crewed()
+        voyage.hold.coins = 0
+        voyage.new_day()
+        low = voyage.morale
+        voyage.hold.coins = 10**6
+        voyage.day, voyage.hours = 0, 6.0  # Monday: nothing due, but the week is owed
+        voyage.new_day()
+        self.assertLessEqual(voyage.morale, low + 1e-9)
+        voyage.day, voyage.hours = PAYDAY, PAYDAY * HOURS_PER_DAY + 6
+        voyage.new_day()  # this week paid in full, but last week's still owed
+        self.assertLessEqual(voyage.morale, low + 1e-9)
+
+    def test_making_amends_pays_what_is_owed_with_interest_and_lifts_the_freeze(self):
+        voyage = crewed()
+        voyage.hold.coins = 0
+        voyage.new_day()
+        self.assertEqual(voyage.owed, voyage.wages)
+        voyage.hold.coins = coins = 10**6
+        voyage.make_amends()
+        self.assertEqual(coins - voyage.hold.coins, round(voyage.wages * (1 + MORALE["amends_interest"])))
+        self.assertEqual(voyage.owed, 0)
+        low = voyage.morale  # the freeze lifted, but no heart yet
+        voyage.day, voyage.hours = 0, 6.0  # a Monday: nothing due, and nothing owed now
+        voyage.new_day()
+        self.assertGreater(voyage.morale, low)
+
+    def test_generous_amends_win_heart_back_at_once(self):
+        plain, generous = crewed(), crewed()
+        for voyage in (plain, generous):
+            voyage.hold.coins = 0
+            voyage.new_day()
+            voyage.hold.coins = 10**6
+        before = plain.morale
+        plain.make_amends()
+        generous.make_amends(generous=True)
+        self.assertEqual(plain.morale, before)
+        self.assertEqual(generous.morale, before + MORALE["amends"])
+        self.assertEqual(10**6 - generous.hold.coins, round(generous.wages * (1 + MORALE["amends_generous"])))
 
 class Drink(unittest.TestCase):
     def test_a_tot_at_dawn_cheers_the_crew(self):
@@ -194,6 +254,59 @@ class Desertion(unittest.TestCase):
         self.assertIn("taking", voyage.notice)
         self.assertEqual(ledger.shown(voyage)[-1]["title"], "Deserters robbed you")
 
+
+    def test_the_ill_paid_always_rob_you_and_the_well_paid_never(self):
+        for pay, morale, robbed in ((2, 40.0, True), (3, 40.0, True), (5, 40.0, False), (5, 20.0, True),
+                                    (7, 20.0, False), (8, 20.0, False)):
+            voyage = crewed()
+            voyage.pay, voyage.morale = pay, morale
+            voyage.random = Quiet(0.0)
+            coins = voyage.hold.coins
+            landfall(voyage)
+            self.assertLess(voyage.crew, MARKAB.crew_max, pay)
+            self.assertEqual(voyage.hold.coins < coins, robbed, pay)
+
+
+class Pay(unittest.TestCase):
+    def test_pay_is_set_a_coin_at_a_time_between_two_and_eight(self):
+        voyage = crewed()
+        for _ in range(10):
+            voyage.set_pay(1)
+        self.assertEqual(voyage.pay, 8)
+        for _ in range(10):
+            voyage.set_pay(-1)
+        self.assertEqual(voyage.pay, 2)
+        self.assertEqual(voyage.wages, voyage.crew * 14)
+
+    def test_payday_pays_the_week_at_the_pay_set(self):
+        voyage = crewed()
+        voyage.pay, coins = 8, voyage.hold.coins
+        voyage.new_day()
+        self.assertEqual(coins - voyage.hold.coins, voyage.crew * 56)
+
+    def test_the_well_paid_lose_heart_slower_while_paid(self):
+        hearts = {}
+        for pay in (2, 5, 8):
+            voyage = crewed()
+            voyage.pay = pay
+            voyage.dishearten(10)
+            hearts[pay] = voyage.morale
+        self.assertLess(hearts[2], hearts[5])
+        self.assertLess(hearts[5], hearts[8])
+        owed = crewed()
+        owed.pay, owed.owed = 8, 100
+        owed.dishearten(10)
+        self.assertEqual(owed.morale, hearts[5])  # owed their wages, good pay is no comfort
+
+    def test_the_well_paid_are_more_loyal(self):
+        stayed = {}
+        for pay in (2, 8):
+            voyage = crewed()
+            voyage.pay, voyage.morale = pay, 40.0
+            voyage.random = Quiet(0.5)
+            landfall(voyage)
+            stayed[pay] = voyage.crew == MARKAB.crew_max
+        self.assertEqual(stayed, {2: False, 8: True})
 
 class Mutiny(unittest.TestCase):
     def test_at_nothing_the_crew_takes_the_ship_and_leaves_you_the_raft(self):

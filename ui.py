@@ -16,7 +16,7 @@ from nations import NATIONS, flag_image, percent
 from sailing import CALM_CURRENT_SPEED, MAX_FATIGUE, MAX_HEALTH, MAX_HULL, MORALE, current_at
 from ship_fx import trim_of
 from terrain import FONT_DIR, TILE
-from vessels import SAIL_SETTINGS, SAIL_SPREAD
+from vessels import SAIL_SETTINGS, SAIL_SPREAD, WEEKDAYS
 from weather import GALE, STORM, compass, name_for
 
 PIXEL = 3
@@ -49,6 +49,7 @@ SEA_INK = (36, 82, 104)
 GREEN_INK = (56, 104, 62)
 LIGHT_TEXT = (232, 216, 180)
 WIND_BLUE = (52, 112, 150)
+PREDICTED_BLUE = (104, 156, 192)  # the wind a navigator reads ahead, dotted in the compass
 CURRENT_TEAL = (40, 132, 120)
 DEBT = (232, 112, 88)  # a loan outstanding, and what it costs, on the title bar's dark wood
 HOT = (250, 124, 60)  # the temperature on the title bar, past the comfortable range...
@@ -66,7 +67,7 @@ def clock(hours):
     total = int(round(hours * 60, 6))  # whole minutes, so 23:59.9999 isn't shown as 24:00
     day, minutes = divmod(total, 24 * 60)
     minutes -= minutes % CLOCK_STEP
-    return f"Day {day + 1}", f"{minutes // 60:02}:{minutes % 60:02}"
+    return f"{WEEKDAYS[day % 7][:3]}, day {day + 1}", f"{minutes // 60:02}:{minutes % 60:02}"
 
 
 ICON_ADVANCE = 36  # from an icon's left edge to the figure beside it
@@ -558,8 +559,11 @@ def caution_note(voyage):
             return f"{what} foreseen from the {where}  ·  {advice}"
     if stores_hours(voyage) < LOW_STORES:
         return f"Stores for under a day  ·  {'Buy at the market (T)' if voyage.docked else 'Make port'}"
-    if voyage.hold.coins < voyage.dawn_wages:
-        return f"Can't pay dawn's wages  ·  {'Sell, or draw coin' if voyage.docked else 'Unpaid, they lose heart'}"
+    if voyage.hold.coins < voyage.wages_to_payday:
+        when = "dawn's" if voyage.hold.coins < voyage.dawn_wages else "Sunday's"
+        return f"Can't pay {when} wages  ·  {'Sell, or draw coin' if voyage.docked else 'Unpaid, they lose heart'}"
+    if voyage.owed and voyage.company:
+        return f"Wages owed  ·  {'Make amends at the inn' if voyage.docked else 'Their heart won' + chr(39) + 't mend'}"
     if voyage.company and voyage.morale <= MORALE["steal"]:
         return "Crew sullen  ·  Deserters will rob you"
     if voyage.company and voyage.morale <= MORALE["desert"]:
@@ -729,10 +733,20 @@ class Dial:
         self.letters = [(letter, fonts["small"].render(letter, True, RUBRIC if letter == "N" else INK))
                         for letter in "NESW"]
 
-    def draw(self, surface, center, heading, wind, current):
+    def draw(self, surface, center, heading, wind, current, predicted=None):
         s, c = self.SIZE, self.SIZE // 2
         art = self.face.copy()
         mid = Vector2(c, c)
+        # The predicted wind, as the navigator reads it ahead: a pale dotted arrow under the wind's own.
+        if predicted is not None and predicted.length_squared():
+            direction = predicted.normalize()
+            across = Vector2(-direction.y, direction.x)
+            head = mid + direction * (c - 4)
+            for step in range(-(c - 6), c - 9, 4):
+                spot = mid + direction * step
+                pygame.draw.line(art, PREDICTED_BLUE, spot, spot + direction * 2)
+            pygame.draw.polygon(art, PREDICTED_BLUE, (head, head - direction * 5 + across * 3,
+                                                     head - direction * 5 - across * 3), 1)
         # Wind: a blue arrow on the rim, pointing the way the wind blows.
         if wind.length_squared():
             direction = wind.normalize()
@@ -1111,7 +1125,8 @@ class Desk:
         # how she sails, or in red what's wrong and what to do.
         y = self.section(canvas, self.paper.y + 4, "Navigation", rope=False) + 10
         current = current_at(voyage.position, voyage.sea.currents) if voyage.water_read_time > 0 else None
-        self.dial.draw(canvas, (x + 112, y + 120), voyage.heading, voyage.wind, current)
+        predicted = voyage.predicted_wind()
+        self.dial.draw(canvas, (x + 112, y + 120), voyage.heading, voyage.wind, current, predicted)
         column = x + 250
         bearing = round(voyage.heading + 90) % 360
         heading = Vector2(1, 0).rotate(voyage.heading)
@@ -1128,12 +1143,14 @@ class Desk:
         else:
             current_text, current_color = f"Sets {compass(current)}, {current.length() * 1.5:.1f} kn", CURRENT_TEAL
         rows = (("Heading", f"{bearing:03}°  {compass(heading)}", INK),
-                (f"Wind from {compass(-voyage.wind)}", breeze, WIND_BLUE),
+                (f"Wind {compass(-voyage.wind)}, ahead {compass(-predicted)}" if predicted
+                 else f"Wind from {compass(-voyage.wind)}", breeze, WIND_BLUE),
                 ("Current", current_text, current_color),
                 ("Speed", f"{voyage.speed_knots:.1f} knots", INK))
         for index, (name, value, color) in enumerate(rows):
             row_y = y + index * 60
-            text(canvas, fonts["small"], name, (column, row_y), INK_SOFT)
+            label = fonts["small"] if fonts["small"].size(name)[0] <= right - column else fonts["tiny"]
+            text(canvas, label, name, (column, row_y + (0 if label is fonts["small"] else 4)), INK_SOFT)
             fits = fonts["body"].size(value)[0] <= right - column
             text(canvas, fonts["body"] if fits else fonts["small"], value, (column, row_y + (22 if fits else 26)), color)
         y += 262  # clear of the dial's S
@@ -1241,7 +1258,7 @@ class Desk:
             drive = voyage.sail_drive() if under_way else 0.0
             pressure = voyage.pressure() if under_way else 0.0
             gauge(canvas, pygame.Rect(column, y + 76, (right - column) // PIXEL * PIXEL, 9), drive, WIND_BLUE)
-            note = "short-handed" if short else f"wages {voyage.wages} a day" if voyage.crew else ""
+            note = "short-handed" if short else f"wages {voyage.wages} a week" if voyage.crew else ""
             text(canvas, fonts["tiny"], f"sails drawing {round(drive * 100)}%", (column, y + 90), INK_SOFT)
             if under_way:  # the press on her rig: over 100%, reef
                 warn = ", straining!" if voyage.strain >= 30 else ", overpressed" if pressure > 1 else ""
@@ -1261,7 +1278,7 @@ class Desk:
         width = right - x - 92
         for index, (hours, entry) in enumerate(log.entries):
             day, hour = clock(hours)
-            stamp = f"D{day[4:]} {hour}"
+            stamp = f"D{day.split()[-1]} {hour}"
             color = INK if index == 0 else INK_SOFT if index < 3 else INK_FAINT
             font = fonts["small"] if index else fonts["body"]
             lines = wrap(font, entry, width) if index == 0 else [clipped(font, entry, width)]

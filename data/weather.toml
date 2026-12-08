@@ -33,10 +33,10 @@ scale = [
 # ---------------------------------------------------------------- spells
 
 [spells]
-hours = [10, 30]        # a spell of ordinary weather lasts between these many game hours
+hours = [4, 12]         # a spell of ordinary weather lasts between these many game hours
 gale_hours = [8, 18]    # a gale's spell
 storm_hours = [6, 14]   # a storm's spell; it takes some hours to build and to blow itself out
-ease = 0.15             # share of the gap to the spell's wind the wind closes each hour
+ease = 0.25             # share of the gap to the spell's wind the wind closes each hour
 turn = 12.0             # and it veers or backs at most this many degrees an hour
 gale = [1.95, 2.45]     # a gale blows between these strengths
 storm = [2.6, 3.3]      # and a storm between these
@@ -44,6 +44,27 @@ lightest = 0.1          # no ordinary spell is quieter than this,
 strongest = 1.9         # nor stronger than this: anything more is a gale
 gust_hours = 0.8        # how quickly gusts come and go
 
+
+
+# ---------------------------------------------------------------- zones
+#
+# The wind is not one wind for the whole sea. The world is cut into zones of `lon` by `lat` degrees (about
+# 200 km across in the north), and each keeps its own spells, drawn from the climate of the sea it lies in, so
+# a headwind in the Channel can be a fair wind off Brittany. Between zones' centres the wind is blended, so it
+# shifts gradually as you sail from one into the next. A new spell leans `cohesion` of the way toward its
+# neighbours' winds, so the zones hang together like weather and don't jump about like dice.
+# Only the zones near the ship are watched; the rest wait until she comes near.
+# A navigator reads the wind ahead and the compass shows it as the predicted wind: the wind `sight` zones on
+# along her heading at level 1, `sight_per_level` zones further for each level above it, up to `sight_most`.
+
+[zones]
+lon = 3.0
+lat = 2.0
+cohesion = 0.35
+watched = 3             # zones out from hers in each direction that keep their weather going
+sight = 1
+sight_per_level = 0.5
+sight_most = 3
 
 # ---------------------------------------------------------------- each sea's climate
 #
@@ -169,7 +190,7 @@ exposure_fatigue = 0.05 # each point of either: the crew tires this much more an
 
 [sail]
 overpressed_drive = 2.0   # overpressed, drive falls by press to this power: 1.25 overpressed gives 64%
-strain_from = 1.4         # the rig strains above this press...
+strain_from = 1.7         # the rig strains above this press...
 strain_rate = 22.0        # ...gaining this much strain an hour per point of press above it. At 100,
                           # something gives: a cog at full sail in a fresh breeze holds about 19 hours,
                           # in a strong breeze about 5.
@@ -183,17 +204,27 @@ mast_price = 0.08         # a shipwright's price for a new mast, as a share of t
 
 # The wind's bodily shove on hull and rigging. In a storm it overpowers any sail: no ship can make
 # ground against one.
-windage = 0.2             # push per unit of wind, with all sail set...
+windage = 0.15            # push per unit of wind, with all sail set...
 windage_bare = 0.5        # ...of which bare poles still feel this share
 storm_windage = 2.0       # and above a strong breeze, this much more per unit of wind beyond it
+storm_luff = 0.8          # and above a strong breeze, the drive to windward of the beam falls by this share per unit
+                          # of wind beyond it, the seas knocking her head off: no ship beats against a storm
 storm_leeway = 2.0        # and the keel's grip falls by this much per unit of wind beyond it, as
                           # the seas knock her bodily to leeward
 
+# A fair wind drives her harder, and she carries the way it gives her: turned up into a side or head wind,
+# she slows gently instead of stopping short, so a run before the wind buys ground to windward.
+fair_gain = 0.3           # drive this share stronger running dead before the wind...
+fair_to = 100             # ...falling to nothing by this many degrees off it
+carry = 0.45              # faster than the wind now drives her, the water drags her this share as hard
+turn_carry = 0.7          # and turning, she swings this share of her way round with her heading,
+turn_carry_to = 110       # while her point of sail is below this (0 running, 180 head to wind): 70° or more off the wind
+
 # Fatigue, per game hour.
 windward_from = 95        # working to windward, closer than this many degrees off the wind,
-windward_fatigue = 1.2    # tires the crew this much an hour per unit of wind once close-hauled: a
-                          # day beating into a moderate breeze tires a full crew by about a quarter
-overpressed_fatigue = 6.0 # fighting an overpressed ship, per point of press above 1
+windward_fatigue = 0.4    # tires the crew this much an hour per unit of wind once close-hauled: a
+                          # day beating into a moderate breeze tires a full crew by about a tenth
+overpressed_fatigue = 4.0 # fighting an overpressed ship, per point of press above 1
 reef_fatigue = 8.0        # going aloft to reef or shake out: per full sail handled, per unit of wind
 storm_fatigue = 3.0       # riding out a gale or storm under way
 recovery = 3.0            # easy sailing lets the crew rest this much an hour

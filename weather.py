@@ -3,7 +3,7 @@
 The numbers are data, in data/weather.toml, which explains them.
 """
 from dataclasses import dataclass
-from math import atan2, cos, degrees, exp, pi, radians, sin, sqrt
+from math import atan2, cos, degrees, exp, floor, pi, radians, sin, sqrt
 
 from pygame import Vector2
 
@@ -17,6 +17,7 @@ HARBOUR = WEATHER["harbour"]
 GALE = SPELLS["gale"][0]  # from this strength the wind is a gale
 STORM = SPELLS["storm"][0]  # and from this, a storm
 STRONG = SPELLS["strongest"]  # the strongest ordinary wind
+ZONES = WEATHER["zones"]
 
 
 @dataclass(frozen=True)
@@ -205,3 +206,67 @@ def strength_band(strength):
 # Where the log's bands begin: past a moderate breeze, past a fresh one, a gale, a storm.
 BANDS = (dict((name, limit) for limit, name in SCALE)["Moderate breeze"],
          dict((name, limit) for limit, name in SCALE)["Fresh breeze"], GALE, STORM)
+
+
+# --- zones: the wind of each part of the sea (data/weather.toml [zones])
+@dataclass
+class Zone:
+    """One zone's weather: its spell's wind, the wind easing toward it, the hours the spell holds, and the
+    next spell once it is settled."""
+    goal: Vector2
+    mean: Vector2
+    time: float
+    next: tuple | None = None
+
+    def saved(self):
+        return [self.goal.x, self.goal.y, self.mean.x, self.mean.y, self.time,
+                None if self.next is None else [self.next[0].x, self.next[0].y, self.next[1]]]
+
+    @staticmethod
+    def restored(data):
+        after = data[5]
+        return Zone(Vector2(data[0], data[1]), Vector2(data[2], data[3]), data[4],
+                    None if after is None else (Vector2(after[0], after[1]), after[2]))
+
+
+def zone_of(lon, lat):
+    """The zone a point lies in, as (column, row) of the world's grid of zones."""
+    return floor(lon / ZONES["lon"]), floor(lat / ZONES["lat"])
+
+
+def zone_centre(key):
+    """A zone's centre, in degrees of longitude and latitude."""
+    return (key[0] + 0.5) * ZONES["lon"], (key[1] + 0.5) * ZONES["lat"]
+
+
+def corners(lon, lat):
+    """The four zones whose centres surround a point, each with its share of the point's wind."""
+    x, y = lon / ZONES["lon"] - 0.5, lat / ZONES["lat"] - 0.5
+    column, row = floor(x), floor(y)
+    across, up = x - column, y - row
+    return [((column, row), (1 - across) * (1 - up)), ((column + 1, row), across * (1 - up)),
+            ((column, row + 1), (1 - across) * up), ((column + 1, row + 1), across * up)]
+
+
+def blend(winds):
+    """The wind where zones meet, from (wind, share) pairs: their directions averaged by share, at the
+    shares' average strength, so two zones meeting don't cancel to a calm."""
+    direction = sum((wind * share for wind, share in winds), Vector2())
+    strength = sum(wind.length() * share for wind, share in winds)
+    if not direction.length_squared():
+        direction = max(winds, key=lambda pair: pair[1])[0]
+    return direction.normalize() * strength if direction.length_squared() else Vector2()
+
+
+def cohere(wind, near):
+    """A new spell's wind, leaning toward its neighbours' winds as they blow now."""
+    if not near:
+        return wind
+    around = sum(near, Vector2()) / len(near)
+    return wind * (1 - ZONES["cohesion"]) + around * ZONES["cohesion"]
+
+
+def neighbours(key, reach=1):
+    column, row = key
+    return [(column + dx, row + dy) for dx in range(-reach, reach + 1) for dy in range(-reach, reach + 1)
+            if dx or dy]

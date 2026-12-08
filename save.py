@@ -31,6 +31,7 @@ import contracts
 import fortunes
 import trades
 import wars
+import weather
 from __version__ import __version__
 from bank import Account, Venture
 from market import PRODUCTS, Hold, Listing, base_price, rarity
@@ -188,6 +189,15 @@ CODECS = {
     "wind_next": (lambda spell: [*vector(spell[0]), spell[1]] if spell else None,
                   lambda data: (to_vector(data[:2]), data[2])),
     "wind_mean": (vector, to_vector),
+    "wind_own": (lambda wind: vector(wind) if wind is not None else None,
+                 lambda data: to_vector(data) if data is not None else None),
+    "wind_zone": (lambda key: list(key) if key is not None else None,
+                  lambda data: tuple(data) if data is not None else None),
+    "zones": (lambda zones: {f"{key[0]},{key[1]}": zone.saved() for key, zone in zones.items()},
+              lambda data: {tuple(int(part) for part in key.split(",")): weather.Zone.restored(zone)
+                            for key, zone in data.items()}),
+    "skies": (lambda skies: random_state(skies) if skies is not None else None,
+              lambda data: to_random(data) if data is not None else None),
     "course": (lambda mark: vector(mark) if mark is not None else None, to_vector),
     "route": (lambda marks: [vector(mark) for mark in marks], lambda marks: [to_vector(mark) for mark in marks]),
     "hold": (hold, to_hold),
@@ -230,7 +240,7 @@ CODECS = {
         "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time", "bowline_time", "beating", "beat_tacked",
         "tack_to", "tack_crisp", "tack_time", "hands_time",
         "skill_recovery", "hours", "crew", "sail", "spread", "flag", "home", "report", "last_market", "awning",
-        "recruit_seed", "foretold", "morale", "short_hours", "short_day")},
+        "recruit_seed", "foretold", "morale", "short_hours", "short_day", "owed", "pay", "port_hours", "sleeping")},
 }
 SPECIAL = {"chart", "visited", "docked", "ventures",
            "_notice", "said", "jobs_done"}  # the notice is saved by its property's name; what was said waits for the log,

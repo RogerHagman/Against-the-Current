@@ -100,7 +100,7 @@ class Play(unittest.TestCase):
         self.assertIs(voyage.vessel, SUNBUQ)
         self.assertEqual(voyage.crew, 4)
         self.assertIn("A sailor from", text)
-        self.assertEqual(round(voyage.account.deposit), 1000)
+        self.assertAlmostEqual(voyage.account.deposit, 1000, delta=20)  # a dawn's interest, if business ran past one
         self.assertEqual(sum(voyage.account.shares.values()), 1)
         self.assertIsNone(voyage.docked)
         self.assertEqual(voyage.sail, 2)
