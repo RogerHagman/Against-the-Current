@@ -96,23 +96,23 @@ LOTS = {"market": ((1, "1"), (5, "5"), (10, "10"), (None, "All")),
         "guildhall": (),  # a job is taken whole
         "bank:industry": ((100, "100"), (500, "500"), (1000, "1,000"), (None, "All")),
         "shipwright:ships": (),  # a ship is bought whole
-        "inn:officers": (),  # an officer is signed on alone
-        "inn:back": ()}  # a round is bought for the room
+        "inn:back": ()}  # a round is bought for the room, an officer signed on alone
 # Sections: a tab with more than its rows hold splits them under a strip of section chips under the title, each a
 # view of its own ("tab:section" in LOTS, when it trades in other lots). [ and ] or a click switch sections.
 SECTIONS = {"market": (("wares", "Wares"), ("provisions", "Provisions"), ("rates", "Market Rates")),
             "shipwright": (("ships", "Ships"), ("yard", "The yard")),
-            "inn": (("crew", "Crew"), ("officers", "Officers"), ("back", "Back room")),
+            "inn": (("crew", "Crew"), ("back", "Back room")),
             "bank": (("account", "Account"), ("industry", "Industry"), ("shares", "Shares")),
             "guildhall": (("posted", "Posted"), ("yours", "Yours"))}
 # Tabs whose sections are views of one list of rows, split by members(): the counting house instead builds each
 # section's rows on its own.
 SPLIT = {"market", "shipwright", "inn", "guildhall"}
-EMPTY = {"guildhall:yours": "No jobs in hand", "guildhall:posted": "Nothing posted",
-         "inn:officers": "No officers"}  # the one row of an empty section
+EMPTY = {"guildhall:yours": "No jobs in hand", "guildhall:posted": "Nothing posted"}  # an empty section's one row
 GUESTS = {"merchant": "a merchant, with news of prices", "sailor": "a sailor, home from the sea",
           "seadog": "an old seadog, full of tales", "seadog-2": "an old seadog, full of tales",
           None: "the table stands empty"}  # who sits at the back room's table now (Voyage.at_table)
+ROUNDS = {"merchant": "Wine for the merchant", "sailor": "Ale for the sailor", "seadog": "A cup for the seadog",
+          "seadog-2": "A cup for the seadog", None: "An empty table"}  # the round's row, by who sits there
 # The back room's paintings, by who sits at the table; until the merchant's and the empty table's are painted,
 # the sailor's stands in for them.
 BACK_ROOMS = {who: f"backroom-north-{who or 'empty'}.png" for who in GUESTS}
@@ -330,9 +330,9 @@ class PortScreen:
             ships = len(voyage.shipwright())
             return list(range(ships)) if section == "ships" else list(range(ships, ships + 4))
         if self.key == "inn":
-            if section == "back":  # the round, bought in the back room
-                return [1]
-            return [0, 2, 3] if section == "crew" else list(range(4, 4 + len(self.inn_people(voyage))))
+            if section == "back":  # the round at the near table, and the officers at the back table
+                return [1, *range(4, 4 + len(self.inn_people(voyage)))]
+            return [0, 2, 3]
         if self.key == "guildhall":
             want = "hand" if section == "yours" else "posted"
             return [index for index, (kind, _) in enumerate(self.guildhall_jobs(voyage)) if kind == want]
@@ -438,7 +438,7 @@ class PortScreen:
             Row("health", "Sailors", [(262, f"{waiting} seeking a berth", fonts["italic"], INK_SOFT)],
                 (Button(str(voyage.signing_fee), bool(room and waiting) and voyage.hold.coins >= voyage.signing_fee),
                  Button("Pay off", voyage.crew > 0, False)), "", crew),
-            Row("water", "A round", [(262, GUESTS[voyage.at_table(port)], fonts["italic"], INK_SOFT)],
+            Row("water", ROUNDS[voyage.at_table(port)], [(262, GUESTS[voyage.at_table(port)], fonts["italic"], INK_SOFT)],
                 (Button(str(GOSSIP_PRICE), voyage.hold.coins >= GOSSIP_PRICE and voyage.at_table(port) is not None),
                  Button("Wait", not voyage.port_hours, False)), "", ""),
             Row("sun", "A night's rest", [(262, "{}, {}".format(voyage.lodging()["room"].lower(), voyage.lodging()["cheer"]),
@@ -649,9 +649,8 @@ class PortScreen:
                                      (1070, "Price")),
                 "shipwright:yard": ((70, "Work"), (262, "What it does"), (665, "Cost"), (1070, "Yours")),
                 "inn:crew": ((70, "Hands"), (262, "Tonight"), (665, "Hire"), (861, "Pay off"), (1070, "Aboard")),
-                "inn:officers": ((70, "Officer"), (262, "Who, and how able"), (665, "Sign on"), (861, "Pay off"),
-                                 (1070, "Wage")),
-                "inn:back": ((70, "Here"), (262, "At the table now"), (665, "Buy"), (861, "Sit an hour")),
+                "inn:back": ((70, "At the tables"), (262, "Who sits there"), (665, "Buy / Sign on"),
+                             (861, "Wait / Pay off"), (1070, "Wage")),
                 "bank:account": ((70, "Account"), (262, "Terms"), (665, "In"), (861, "Out"), (1070, "Yours")),
                 "bank:industry": ((70, "Industry"), (262, "What it makes, and how far along"), (665, "Begin / Add"),
                                   (1070, "Yours")),
@@ -688,14 +687,15 @@ class PortScreen:
                            "now."}.get(
                         voyage.at_table(port), "Through the arch it's quieter. An old seadog has the near table."),
                     "They come and go all day: merchants and sailors, and of an evening, for an hour or two, one of "
-                    "the old seadogs, who've a tale worth the hearing. Sit an hour and see who comes in."]
+                    "the old seadogs, who've a tale worth the hearing. Sit an hour and see who comes in.",
+                    self.officers_word(voyage)]
         if self.key == "inn":
             waiting = voyage.inns.get(port, 0)
             return [f"Sit, eat. {waiting} sailors are looking for a berth tonight." if waiting
                     else "The yard's quiet tonight; every sailor in town has found a berth.",
                     f"Each signs for {voyage.signing_fee} coins and wants {voyage.weekly_pay} a week, paid Sunday at dawn"
                     f" ({voyage.days_to_payday} day{'s' * (voyage.days_to_payday > 1)} off).",
-                    self.officers_word(voyage)]
+                    "Officers wanting a berth sit in the back room, through the arch."]
         if self.key == "guildhall":
             return self.guildhall_word(voyage)
         if self.key == "charthouse":
@@ -747,7 +747,7 @@ class PortScreen:
         if not jobs:
             return "No officer seeks a berth here this week."
         listed = ", ".join(f"a {job}" for job in jobs[:-1]) + (" and " if len(jobs) > 1 else "") + f"a {jobs[-1]}"
-        return f"Over by the fire, {listed} {'want' if len(jobs) > 1 else 'wants'} an officer's berth."
+        return f"At the back table, {listed} {'want' if len(jobs) > 1 else 'wants'} an officer's berth."
 
     def buy_round(self, voyage):
         """Stand a round, and keep what it was told to show in the inn: the talk is filed in the ledger's
@@ -893,8 +893,12 @@ class PortScreen:
                 return (f"A {vessel.name.lower()} sails best with {vessel.crew_min} to {vessel.crew_max} hands. "
                         f"Each four sailors eat and drink as much as you do.")
             if focus == 1:
-                return ("A round for whoever sits at the table: a merchant tells what another port is paying, a "
-                        "sailor of the sea round here, an old seadog one of his tales. Wait sits an hour.")
+                return {"merchant": "Stand the merchant a cup of wine and he'll tell you what another port is paying.",
+                        "sailor": "Stand the sailor an ale and he'll tell you of the sea round here.",
+                        None: "Nobody sits at the near table just now. Wait an hour and see who comes in."}.get(
+                    voyage.at_table(voyage.docked.name),
+                    "Stand the old seadog a cup and he may tell you one of his tales, the best talk in the house. "
+                    "One a visit.")
             if focus == 2:
                 lodging = voyage.lodging()
                 rest = ("sleeps off every ache" if lodging["rest"] >= 1

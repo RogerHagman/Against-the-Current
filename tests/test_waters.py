@@ -240,8 +240,11 @@ class TheInn(unittest.TestCase):
         self.assertTrue(name.startswith("backroom-north-"))
         self.assertIn(name, scene_life.LIVES)
         screen.draw(canvas, voyage, (), arch)
-        self.assertEqual([row.name for row in screen.rows(voyage, ())], ["A round"])
+        from port_ui import ROUNDS
+        names = [row.name for row in screen.rows(voyage, ())]
+        self.assertEqual(names[0], ROUNDS[voyage.at_table("London")])  # the round, named for who sits there
+        self.assertEqual(len(names), 1 + len(screen.inn_people(voyage)))  # and the officers at the back table
         back = DOORS[name][0].move(panel.x + 48, panel.y + 48).center
         screen.handle_click(back, False, voyage, ())
         self.assertEqual(screen.section, "crew")
-        self.assertNotIn("A round", [row.name for row in screen.rows(voyage, ())])
+        self.assertFalse(set(ROUNDS.values()) & {row.name for row in screen.rows(voyage, ())})
