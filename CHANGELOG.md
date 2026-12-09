@@ -24,7 +24,7 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 
 - `tools/north_sea.py`, `tools/ireland.py`, `tools/gulf.py` and `tools/western_med.py` draw `maps/north_sea.txt`, `maps/ireland.txt`, `maps/gulf.txt` and `maps/western_med.txt` on the European grid. The Narrow Seas and Baltic charts kept their tiles: only the new channels' water and the new markers were merged in. Port markers now run `1` to `9` and then `0`.
 - `seas.py`: `NORTH_SEA`, `IRELAND`, `GULF`, `WESTERN_MED`, with their currents, merchant ships, labels and colours; `PortInfo.paintings` (`paintings = "mediterranean"` in `ports.toml`) and `Sea.paintings(port)`. `port_ui.painted()` finds a painting by look and level; `BACK_ROOM_LOOKS` and the back room's door per look.
-- `data/`: the new ports, realms (`nations.toml`, `people.toml` with the Italian and Russian tongues), rivals and martial temper (`economy.toml`), the new seas' weather, fog, seasons and NAO (`weather.toml`), and the goods. `assets/goods/` has the twenty new goods' icons, cut from Roger's preview sheet until the full-size paintings come.
+- `data/`: the new ports, realms (`nations.toml`, `people.toml` with the Italian and Russian tongues), rivals and martial temper (`economy.toml`), the new seas' weather, fog, seasons and NAO (`weather.toml`), and the goods. `assets/goods/` has the twenty new goods' paintings (Roger's, 256 x 256).
 - **Tests:** crossings into each new sea; nine uniques and seventy wares; the ledger names up to 30 shares and sums the rest. 615 tests.
 
 ## 0.40.0 — 2026-12-08: The warehouse and twenty new goods
