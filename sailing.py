@@ -113,8 +113,8 @@ WINTER_TEMPER = {
               "ordinary": "",
               "mild": "a dry, quiet winter",
               "wild": "a dry, still winter, the storms all gone north"}}
-NORTH = {"narrow_seas", "baltic"}
-SOUTH = {"biscay", "iberia"}
+NORTH = {"narrow_seas", "baltic", "north_sea", "ireland", "gulf"}
+SOUTH = {"biscay", "iberia", "western_med"}
 # The signs old sailors read in the autumn, by what they foretell: a hard winter or a soft one.
 SIGNS = {"hard": ("the geese went south early this year", "the rowan hangs heavy with berries",
                   "the herring ran deep and early", "the Icelanders' ships came home with frost in their rigging"),

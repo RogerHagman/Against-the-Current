@@ -273,7 +273,7 @@ class PreciousAndUnique(unittest.TestCase):
     def test_each_unique_good_is_made_in_one_port_only(self):
         from market import GOODS, SPECIALS, WHERE_SOLD
         uniques = [good for good in GOODS.values() if good.tier == "unique"]
-        self.assertEqual(len(uniques), 5)
+        self.assertEqual(len(uniques), 9)
         for good in uniques:
             self.assertEqual(len(WHERE_SOLD[good.key]), 1, good.key)
             port = next(iter(WHERE_SOLD[good.key]))
@@ -297,10 +297,10 @@ class PreciousAndUnique(unittest.TestCase):
 
 
 class WarGoods(unittest.TestCase):
-    def test_five_war_goods_make_fifty_wares(self):
+    def test_five_war_goods_and_the_new_seas_make_seventy_wares(self):
         from market import WARES
         self.assertEqual(len([good for good in WARES if good.category == "arms"]), 5)
-        self.assertEqual(len(WARES), 50)
+        self.assertEqual(len(WARES), 70)
 
     def test_a_war_lifts_the_arms_trade(self):
         import tomllib

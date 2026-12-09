@@ -93,7 +93,7 @@ colours = { W = [244, 238, 222], K = [40, 34, 32] }  # nor of Suakin's: the game
 name = "the Kingdom of England"
 adjective = "English"
 tax = 0.04  # tunnage and poundage; aliens paid more under the Carta Mercatoria
-treasury = 118000
+treasury = 151000
 loan_rate = 0.018  # the Italian houses lend warily to a king who broke the Bardi
 deposit_rate = 0.006
 flag = ["WWWWRRWWWW",
@@ -138,7 +138,7 @@ colours = { Y = [228, 188, 52], K = [36, 32, 30] }  # or, a lion sable
 name = "the towns of the Hanse"
 adjective = "Hanseatic"
 tax = 0.02  # the Pfundzoll: a few pennies in the pound
-treasury = 44000
+treasury = 51000
 loan_rate = 0.012
 deposit_rate = 0.005
 flag = ["WWWWWWWWWW",
@@ -168,7 +168,7 @@ colours = { R = [190, 30, 44], W = [244, 240, 232] }  # the Dannebrog
 name = "the Kingdom of Sweden"
 adjective = "Swedish"
 tax = 0.04
-treasury = 10000
+treasury = 12000
 loan_rate = 0.016
 deposit_rate = 0.005
 flag = ["BBBBBBBBBB",
@@ -183,7 +183,7 @@ colours = { B = [36, 70, 140], Y = [230, 190, 56] }  # the three crowns
 name = "the Teutonic Order"
 adjective = "Teutonic"
 tax = 0.03
-treasury = 10000
+treasury = 17000
 loan_rate = 0.013
 deposit_rate = 0.005
 flag = ["WWWWKKWWWW",
@@ -268,3 +268,127 @@ flag = ["RRRRRRRRRR",
         "RRRRYYRRRR",
         "RRRRRRRRRR"]
 colours = { R = [160, 30, 34], Y = [226, 184, 56] }  # after later pictures of their banner
+
+
+# ------------------------------------------------------------ The North Sea, Ireland, the Gulf and the
+# Western Mediterranean, c. 1350
+
+[scotland]
+name = "the Kingdom of Scotland"
+adjective = "Scottish"
+tax = 0.04  # the great custom on wool, hides and woolfells
+treasury = 11000
+loan_rate = 0.02  # a poor crown still paying King David's ransom
+deposit_rate = 0.007
+flag = ["BWBBBBBBWB",
+        "BBWBBBBWBB",
+        "BBBWWWWBBB",
+        "BBBWWWWBBB",
+        "BBWBBBBWBB",
+        "BWBBBBBBWB"]
+colours = { B = [36, 70, 150], W = [240, 236, 224] }  # St Andrew's saltire
+
+[norway]
+name = "the Kingdom of Norway"
+adjective = "Norwegian"
+tax = 0.04  # the king's toll at Bergen; the Hanse's Kontor took the real profit
+treasury = 10000
+loan_rate = 0.018
+deposit_rate = 0.006
+flag = ["RRRRRRRRRR",
+        "RRRRYYRRRR",
+        "RRRYYYYRRR",
+        "RRRRYYRRRR",
+        "RRRYRRYRRR",
+        "RRRRRRRRRR"]
+colours = { R = [176, 34, 38], Y = [226, 184, 56] }  # gules, a lion or with an axe
+
+[novgorod]
+name = "the Republic of Novgorod"
+adjective = "Novgorodian"
+tax = 0.03  # Lord Novgorod the Great wanted the Germans' silver and cloth
+treasury = 31000
+loan_rate = 0.015
+deposit_rate = 0.006
+flag = ["WWWWWWWWWW",
+        "WWWWRRWWWW",
+        "WWWRRRRWWW",
+        "WWWWRRWWWW",
+        "WRRRRRRRRW",
+        "WWWWWWWWWW"]
+colours = { W = [240, 236, 224], R = [176, 34, 38] }  # Saint Sophia's cross
+
+[aragon]
+name = "the Crown of Aragon"
+adjective = "Aragonese"
+tax = 0.04  # the Barcelona consulate's dues and the king's lleuda
+treasury = 83000
+loan_rate = 0.014  # Barcelona's taula de canvi
+deposit_rate = 0.006
+flag = ["YRYRYRYRYR",
+        "YRYRYRYRYR",
+        "YRYRYRYRYR",
+        "YRYRYRYRYR",
+        "YRYRYRYRYR",
+        "YRYRYRYRYR"]
+colours = { Y = [226, 184, 56], R = [184, 36, 36] }  # the four pallets of Barcelona
+
+[provence]
+name = "the County of Provence"
+adjective = "Provençal"
+tax = 0.04
+treasury = 24000
+loan_rate = 0.016
+deposit_rate = 0.006
+flag = ["BBBBBBBBBB",
+        "BYBBYBBYBB",
+        "BBBBBBBBBB",
+        "RRRRRRRRRR",
+        "BBYBBYBBYB",
+        "BBBBBBBBBB"]
+colours = { B = [38, 60, 140], Y = [226, 184, 56], R = [184, 36, 36] }  # the Angevin lilies and label
+
+[genoa]
+name = "the Republic of Genoa"
+adjective = "Genoese"
+tax = 0.03  # the denaro del mare, and the Casa's gabelles
+treasury = 62000
+loan_rate = 0.012  # the cheapest money in the Mediterranean
+deposit_rate = 0.005
+flag = ["WWWWRRWWWW",
+        "WWWWRRWWWW",
+        "RRRRRRRRRR",
+        "RRRRRRRRRR",
+        "WWWWRRWWWW",
+        "WWWWRRWWWW"]
+colours = { W = [244, 240, 230], R = [196, 30, 40] }  # Saint George's cross, Genoa's long before England's
+
+[pisa]
+name = "the Republic of Pisa"
+adjective = "Pisan"
+tax = 0.04
+treasury = 36000
+loan_rate = 0.015
+deposit_rate = 0.006
+flag = ["RRRRRRRRRR",
+        "RWRRWWRRWR",
+        "RRWWWWWWRR",
+        "RRRWWWWRRR",
+        "RWRRWWRRWR",
+        "RRRRRRRRRR"]
+colours = { R = [176, 30, 40], W = [244, 240, 230] }  # the Pisan cross, pommetty
+
+[hafsids]
+name = "the Hafsid Sultanate"
+adjective = "Hafsid"
+tax = 0.10  # the tithe on Christian merchants at the Tunis customs house
+treasury = 139000
+loan_rate = 0.018
+deposit_rate = 0.006
+flag = ["WWWWWWWWWW",
+        "WWWWYYWWWW",
+        "WWWYWWYWWW",
+        "WWWWYYWWWW",
+        "WWWWWWWWWW",
+        "WWWWWWWWWW"]
+colours = { W = [244, 240, 230], Y = [204, 156, 44] }  # the Hafsids' white standard with its crescent

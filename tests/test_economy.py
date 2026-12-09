@@ -129,7 +129,9 @@ class Investing(unittest.TestCase):
         industries = voyage.realm_industries(realm)
         self.assertEqual(voyage.raised().get("London", 0), 0)
         industry, _ = voyage.investable("London")[0]
+        others = {name: level for name, level in voyage.prosperity.items() if name != "London"}
         standing_in(voyage, "London", industry)
+        voyage.prosperity.update(others)  # the realm's other towns as they were, so only London's change counts
         self.assertEqual(voyage.raised()["London"], INDUSTRY_RULES["prosperity"])
         self.assertGreaterEqual(voyage.realm_industries(realm), industries + 1)
         import ledger

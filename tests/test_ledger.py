@@ -324,9 +324,13 @@ class Investments(unittest.TestCase):
             book.draw(canvas, voyage, (0, 0))
         finally:
             ledger_ui.text = real
-        self.assertEqual(len(ledger.holdings(voyage)), 30)
-        for venture in voyage.ventures:
-            self.assertIn(venture.name, drawn)
+        from seas import SEAS
+        self.assertEqual(len(ledger.holdings(voyage)), 6 * len(SEAS))
+        # Each ship by name while the page holds them; the last place sums the rest, so none goes uncounted.
+        named = [venture.name for venture in voyage.ventures if venture.name in drawn]
+        rest = next(int(value.split()[1]) for value in drawn if isinstance(value, str) and value.startswith("and "))
+        self.assertEqual(len(named) + rest, len(voyage.ventures))
+        self.assertGreater(len(named), 30)
 
 
 class TheFooterFits(unittest.TestCase):

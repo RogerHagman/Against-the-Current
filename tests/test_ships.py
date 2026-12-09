@@ -339,7 +339,7 @@ class Seas(unittest.TestCase):
 
     def test_sailing_off_a_chart_edge_into_the_next_sea(self):
         from sailing import chart_for
-        from seas import BALTIC, BISCAY, NARROW_SEAS, RED_SEA
+        from seas import BALTIC, BISCAY, GULF, IBERIA, IRELAND, NARROW_SEAS, NORTH_SEA, RED_SEA, WESTERN_MED
         from vessels import COG
 
         def run(sea, lon, lat, heading, seconds=8.0):
@@ -367,8 +367,14 @@ class Seas(unittest.TestCase):
         # North out of the Narrow Seas by Jutland comes out in the Baltic's overlapping corner, and back.
         self.assertIs(run(NARROW_SEAS, 7.6, 55.2, 270).sea, BALTIC)
         self.assertIs(run(BALTIC, 6.8, 54.6, 180).sea, NARROW_SEAS)
+        # West out of the Skagerrak into the North Sea; west out of the Narrow Seas into Ireland's chart; east
+        # out of the Baltic up the Gulf of Finland; and east out of Iberia into the Western Mediterranean.
+        self.assertIs(run(BALTIC, 6.6, 57.0, 180).sea, NORTH_SEA)
+        self.assertIs(run(NARROW_SEAS, -6.3, 51.5, 180).sea, IRELAND)
+        self.assertIs(run(BALTIC, 24.8, 59.8, 0).sea, GULF)
+        self.assertIs(run(IBERIA, 4.2, 38.0, 0).sea, WESTERN_MED)
         # Where no chart lies beyond, the edge holds, as it always has.
-        self.assertIs(run(BALTIC, 6.6, 57.0, 180).sea, BALTIC)
+        self.assertIs(run(BALTIC, 19.5, 61.4, 270).sea, BALTIC)
         red = run(RED_SEA, 34.5, 27.6, 270)
         self.assertIs(red.sea, RED_SEA)
 

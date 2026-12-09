@@ -793,6 +793,13 @@ rivals = [
     ["castile", "granada"],    # the Reconquista's long border war
     ["castile", "marinids"],   # the Battle of Río Salado, 1340
     ["portugal", "marinids"],  # Portugal fought at Río Salado too
+    ["scotland", "norway"],    # Largs, 1263, and the long quarrel over the isles
+    ["sweden", "novgorod"],    # the long war over Karelia and the Neva
+    ["teutonic", "novgorod"],  # the Livonian knights against Novgorod, Pskov and the Russian border
+    ["genoa", "pisa"],         # Meloria, 1284, and the struggle for Corsica and Sardinia
+    ["aragon", "genoa"],       # the war for Sardinia, 1351-1354
+    ["aragon", "hafsids"],     # Aragonese raids and tribute on the Barbary coast
+    ["genoa", "hafsids"],      # the Genoese sack of Tripoli, 1355
 ]
 
 # A crisis: what the news says befell the realm, how long it lasts, its levy, a one-off outlay in days of
@@ -850,3 +857,7 @@ suakin = 1.5
 dahlak = 1.5
 flanders = 0.7
 hanse = 0.8
+scotland = 1.5
+hafsids = 1.3
+genoa = 0.9
+pisa = 0.8

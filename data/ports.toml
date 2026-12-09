@@ -5,7 +5,8 @@
 #
 # Each sea is an array of tables, [[sea_key]], one per port, in order: the first is where a new
 # voyage is first told to head. The sea keys are those of seas.py (red_sea, narrow_seas, baltic,
-# biscay, iberia), where the rest of a sea lives: currents, merchant ships, chart labels, colours.
+# biscay, iberia, north_sea, ireland, gulf, western_med), where the rest of a sea lives: currents,
+# merchant ships, chart labels, colours.
 #
 #   name          the port's name; it must be unique across every sea
 #   marker        the character marking its anchorage on the sea's chart (maps/*.txt)
@@ -25,6 +26,7 @@
 #                 Sea), where books and charts are sold. The Meteorologica is sold at one a year.
 #   landmarks     scenery on the skyline: "church", "mosque", "castle", "crane"
 #   look          draw its scenes in another style than its sea's: "levant", "north" or "south"
+#   paintings     hang paintings of another look in its buildings, where there are some: "mediterranean"
 #   town          how it is drawn on the chart:
 #                   radius   its size in art pixels
 #                   colours  roof, wall and timber: a palette name from [palettes] below, or three
@@ -206,6 +208,48 @@ landmarks = ["church"]
 town = { radius = 11, colours = "brick", tower = "spire", houses = "gabled" }
 label_offset = [-20, -56]
 
+# Newcastle on the Tyne: sea coal for London, wool and hides from the Border.
+[[narrow_seas]]
+name = "Newcastle"
+marker = "8"
+sailors = 14
+faith = "christian"
+nation = "england"
+population = 4000
+shipwright = ["faering", "balinger", "cog"]
+amenities = ["market", "chandler", "shipwright", "inn"]
+landmarks = ["church", "castle"]
+town = { radius = 10, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [-110, 10]
+
+# Dublin, the English crown's town in Ireland: frieze mantles, hides and Chester's trade.
+[[narrow_seas]]
+name = "Dublin"
+marker = "9"
+sailors = 16
+faith = "christian"
+nation = "england"
+population = 8000
+shipwright = ["faering", "balinger", "cog"]
+amenities = ["market", "chandler", "shipwright", "inn", "bank"]
+landmarks = ["church", "castle"]
+town = { radius = 11, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [60, -40]
+
+# Chester on the Dee, the Irish Sea's English port: Welsh slate, Irish hides, Cheshire salt.
+[[narrow_seas]]
+name = "Chester"
+marker = "0"
+sailors = 10
+faith = "christian"
+nation = "england"
+population = 3000
+shipwright = ["faering", "balinger"]
+amenities = ["market", "chandler", "shipwright", "inn"]
+landmarks = ["church", "castle"]
+town = { radius = 9, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [60, 30]
+
 
 # ------------------------------------------------------------ The Baltic, c. 1350
 
@@ -301,6 +345,19 @@ amenities = ["market", "chandler", "shipwright", "inn"]
 landmarks = ["castle"]
 town = { radius = 9, colours = [[140, 66, 48], [204, 184, 150], [88, 62, 44]], tower = "spire", houses = "gabled" }
 label_offset = [-90, 0]
+
+# Hamburg on the Elbe, Lübeck's twin on the North Sea side: its hopped beer goes everywhere.
+[[baltic]]
+name = "Hamburg"
+marker = "8"
+sailors = 22
+faith = "christian"
+nation = "hanse"
+population = 8000
+shipwright = ["faering", "cog", "hulk"]
+landmarks = ["church", "crane"]
+town = { radius = 12, colours = "hanse", tower = "spire", houses = "gabled" }
+label_offset = [-20, -56]
 
 
 # ------------------------------------------------------------ The Bay of Biscay, c. 1350
@@ -498,3 +555,279 @@ landmarks = ["mosque"]
 look = "levant"
 town = { radius = 11, colours = "moorish", tower = "minaret", houses = "flat" }
 label_offset = [-80, -30]
+
+
+# ------------------------------------------------------------ The North Sea, c. 1350
+
+# Leith, Edinburgh's port on the Forth: Scotland's wool, hides and salmon go out, wine and cloth come in.
+[[north_sea]]
+name = "Leith"
+marker = "1"
+sailors = 18
+faith = "christian"
+nation = "scotland"
+population = 6000
+shipwright = ["faering", "balinger", "cog"]
+landmarks = ["church", "castle"]
+town = { radius = 11, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [-40, -56]
+
+# Aberdeen between the Dee and the Don: salmon, hides and wool.
+[[north_sea]]
+name = "Aberdeen"
+marker = "2"
+sailors = 12
+faith = "christian"
+nation = "scotland"
+population = 3000
+shipwright = ["faering", "balinger"]
+amenities = ["market", "chandler", "shipwright", "inn"]
+landmarks = ["church"]
+town = { radius = 10, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [-110, 10]
+
+# Kirkwall in Orkney, under the Norwegian crown: a cathedral, fish and the seaway west.
+[[north_sea]]
+name = "Kirkwall"
+marker = "3"
+sailors = 8
+faith = "christian"
+nation = "norway"
+population = 1000
+shipwright = ["faering"]
+amenities = ["market", "chandler", "shipwright", "inn"]
+landmarks = ["church"]
+town = { radius = 8, colours = "hanse", tower = "spire", houses = "gabled" }
+label_offset = [-110, 10]
+
+# Bergen and its Hanse Kontor: stockfish, train oil and whetstones go south, grain and beer come north.
+[[north_sea]]
+name = "Bergen"
+marker = "4"
+sailors = 26
+faith = "christian"
+nation = "norway"
+population = 7000
+shipwright = ["faering", "cog"]
+landmarks = ["church", "crane"]
+town = { radius = 13, colours = "hanse", tower = "spire", houses = "gabled" }
+label_offset = [90, -40]
+
+
+# ------------------------------------------------------------ Ireland, c. 1350
+
+# Waterford on the Suir, Ireland's busiest port: salmon, hides and Gascon wine.
+[[ireland]]
+name = "Waterford"
+marker = "1"
+sailors = 16
+faith = "christian"
+nation = "england"
+population = 4000
+shipwright = ["faering", "balinger", "cog"]
+amenities = ["market", "chandler", "shipwright", "inn", "bank"]
+landmarks = ["church", "castle"]
+town = { radius = 10, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [60, 30]
+
+# Cork in its great harbour: hides, salt beef and butter.
+[[ireland]]
+name = "Cork"
+marker = "2"
+sailors = 12
+faith = "christian"
+nation = "england"
+population = 3000
+shipwright = ["faering", "balinger"]
+amenities = ["market", "chandler", "shipwright", "inn"]
+landmarks = ["church"]
+town = { radius = 9, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [70, 20]
+
+# Limerick on the Shannon, King John's castle over the river.
+[[ireland]]
+name = "Limerick"
+marker = "3"
+sailors = 10
+faith = "christian"
+nation = "england"
+population = 3000
+shipwright = ["faering", "balinger"]
+amenities = ["market", "chandler", "shipwright", "inn"]
+landmarks = ["church", "castle"]
+town = { radius = 9, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [0, -56]
+
+# Galway, the tribes' town on its bay: Spanish wine in, hides and salmon out.
+[[ireland]]
+name = "Galway"
+marker = "4"
+sailors = 12
+faith = "christian"
+nation = "england"
+population = 3000
+shipwright = ["faering", "balinger"]
+amenities = ["market", "chandler", "shipwright", "inn", "bank"]
+landmarks = ["church"]
+town = { radius = 9, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [0, -56]
+
+
+# ------------------------------------------------------------ The Gulf of Finland, c. 1350
+
+# Reval under Toompea: the Hanse's gate to Novgorod. Flax, wax and furs come through it.
+[[gulf]]
+name = "Reval"
+marker = "1"
+sailors = 16
+faith = "christian"
+nation = "teutonic"
+population = 5000
+shipwright = ["faering", "cog"]
+landmarks = ["church", "castle"]
+town = { radius = 11, colours = "hanse", tower = "spire", houses = "gabled" }
+label_offset = [0, 56]
+
+# Narva, the Order's border castle facing Ivangorod: flax, and the road to Pskov.
+[[gulf]]
+name = "Narva"
+marker = "2"
+sailors = 10
+faith = "christian"
+nation = "teutonic"
+population = 1500
+shipwright = ["faering", "cog"]
+amenities = ["market", "chandler", "shipwright", "inn"]
+landmarks = ["castle"]
+town = { radius = 9, colours = "hanse", tower = "spire", houses = "gabled" }
+label_offset = [0, 56]
+
+# Novgorod's goods come down the Volkhov and the Neva to the Hanse's ships here: furs, wax, walrus ivory, caviar.
+[[gulf]]
+name = "Novgorod"
+marker = "3"
+sailors = 20
+faith = "christian"
+nation = "novgorod"
+population = 30000
+shipwright = ["faering"]
+landmarks = ["church"]
+town = { radius = 13, colours = "hanse", tower = "spire", houses = "gabled" }
+label_offset = [-40, -56]
+
+# Viborg castle, Sweden's watch on Karelia: tar, potash and furs.
+[[gulf]]
+name = "Viborg"
+marker = "4"
+sailors = 10
+faith = "christian"
+nation = "sweden"
+population = 2000
+shipwright = ["faering", "cog"]
+amenities = ["market", "chandler", "shipwright", "inn"]
+landmarks = ["castle"]
+town = { radius = 9, colours = "hanse", tower = "spire", houses = "gabled" }
+label_offset = [0, -56]
+
+
+# ------------------------------------------------------------ The Western Mediterranean, c. 1350
+
+# Barcelona, the count-king's city: coral, cloth and the Consolat de Mar.
+[[western_med]]
+name = "Barcelona"
+marker = "1"
+sailors = 30
+faith = "christian"
+nation = "aragon"
+population = 40000
+shipwright = ["pescareza", "nef", "caravel"]
+landmarks = ["church", "crane"]
+paintings = "mediterranean"
+chart_house = true
+town = { radius = 14, colours = "spanish", tower = "spire", houses = "flat" }
+label_offset = [-120, 0]
+
+# Marseille, the Angevins' port: soap, wine and the road up the Rhône.
+[[western_med]]
+name = "Marseille"
+marker = "2"
+sailors = 20
+faith = "christian"
+nation = "provence"
+population = 20000
+shipwright = ["pescareza", "nef"]
+landmarks = ["church"]
+paintings = "mediterranean"
+town = { radius = 12, colours = "spanish", tower = "spire", houses = "flat" }
+label_offset = [0, -56]
+
+# Genoa the Superb: bankers, carracks and every trade from Bruges to Caffa.
+[[western_med]]
+name = "Genoa"
+marker = "3"
+sailors = 34
+faith = "christian"
+nation = "genoa"
+population = 60000
+shipwright = ["pescareza", "nef", "caravel"]
+landmarks = ["church", "crane"]
+paintings = "mediterranean"
+chart_house = true
+town = { radius = 15, colours = "spanish", tower = "spire", houses = "flat" }
+label_offset = [0, -56]
+
+# Pisa at Porto Pisano, past its prime after Meloria: Carrara marble and Tuscan cloth.
+[[western_med]]
+name = "Pisa"
+marker = "4"
+sailors = 18
+faith = "christian"
+nation = "pisa"
+population = 30000
+shipwright = ["pescareza", "nef"]
+landmarks = ["church", "castle"]
+paintings = "mediterranean"
+town = { radius = 12, colours = "spanish", tower = "spire", houses = "flat" }
+label_offset = [90, 0]
+
+# Tunis, the Hafsids' capital, with its Christian funduqs: gold dust from the desert, coral, wool and grain.
+[[western_med]]
+name = "Tunis"
+marker = "5"
+sailors = 26
+faith = "islam"
+nation = "hafsids"
+population = 60000
+shipwright = ["pescareza", "caravel"]
+landmarks = ["mosque"]
+look = "levant"
+town = { radius = 14, colours = "moorish", tower = "minaret", houses = "flat" }
+label_offset = [0, 56]
+
+# Bougie under its kasbah: gold dust, wax and the candles named after it.
+[[western_med]]
+name = "Bougie"
+marker = "6"
+sailors = 14
+faith = "islam"
+nation = "hafsids"
+population = 20000
+shipwright = ["pescareza", "caravel"]
+amenities = ["market", "chandler", "shipwright", "inn", "bank"]
+landmarks = ["mosque", "castle"]
+look = "levant"
+town = { radius = 11, colours = "moorish", tower = "minaret", houses = "flat" }
+label_offset = [-90, 30]
+
+# Valencia and its huerta: paper from Xàtiva, rice, sugar and dried fruit.
+[[western_med]]
+name = "Valencia"
+marker = "7"
+sailors = 22
+faith = "christian"
+nation = "aragon"
+population = 30000
+shipwright = ["pescareza", "nef", "caravel"]
+landmarks = ["church"]
+town = { radius = 12, colours = "white", tower = "spire", houses = "flat" }
+label_offset = [90, 0]

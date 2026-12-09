@@ -50,6 +50,18 @@ given = ["Juan", "Pedro", "Diego", "Rodrigo", "Gonzalo", "Alfonso", "Fernão", "
 family = ["Díaz", "Pérez", "Gomes", "de Lugo", "Pinto", "Álvarez", "Coelho", "Ruiz", "de Sousa", "Vaz",
           "Ortiz", "Cabral", "Medina", "Lopes"]
 
+[tongues.italian]
+given = ["Giovanni", "Pietro", "Lanfranco", "Simone", "Ugolino", "Bartolomeo", "Andrea", "Nicolò", "Luca",
+         "Guido", "Benedetto", "Matteo", "Iacopo", "Antonio"]
+family = ["Doria", "Spinola", "Grimaldi", "Gattilusio", "Gambacorta", "da Noli", "Lomellini", "Cattaneo",
+          "Pinelli", "Lercari", "Salviati", "Upezzinghi"]
+
+[tongues.russian]
+given = ["Ivan", "Fyodor", "Onfim", "Yakov", "Mikhail", "Dmitri", "Semyon", "Vasily", "Grigori", "Stepan",
+         "Luka", "Kirill"]
+family = ["Ivanov", "Kirillov", "Fyodorov", "Mishinich", "Yakunov", "Sidorov", "Ontsiforov", "Stepanov",
+          "Lukin", "Zakharov"]
+
 [realms]
 mamluks = "arabic"
 rasulids = "arabic"
@@ -67,3 +79,11 @@ denmark = "norse"
 sweden = "norse"
 castile = "iberian"
 portugal = "iberian"
+scotland = "english"
+norway = "norse"
+novgorod = "russian"
+aragon = "iberian"
+provence = "french"
+genoa = "italian"
+pisa = "italian"
+hafsids = "arabic"
