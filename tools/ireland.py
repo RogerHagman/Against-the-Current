@@ -2,8 +2,9 @@
 with the open Atlantic beyond.
 
 It lies directly west of the Narrow Seas, sharing the 6.5 W line, where Ireland's east coast runs on
-into the Narrow Seas chart (Dublin is there); its south edge, 49.6 N, opens on nothing: a ship bound for Biscay goes by the Narrow Seas. Channels
-are carved up the Suir to Waterford, into Cork harbour, up the Shannon to Limerick and into Galway Bay.
+into the Narrow Seas chart (Dublin is there). Its south edge, 49.6 N, opens on nothing: a ship bound
+for Biscay goes by the Narrow Seas. Channels are carved up the Suir to Waterford, into Cork harbour,
+up the Shannon to Limerick and into Galway Bay.
 """
 from europe import Section, box
 
