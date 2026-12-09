@@ -52,7 +52,8 @@ def picture(icon, side):
 def install(icons, large):
     """Put the pictures in the desk's icons (small) and large icons, by icon name."""
     from market import GOODS, SPECIALS
-    pictures = {product.icon: ART / f"{product.key}.png" for product in GOODS.values()}
+    pictures = {product.icon: ART / f"{product.key}.png" for product in GOODS.values()
+                if (ART / f"{product.key}.png").is_file()}  # a good with a stand-in icon keeps the other's picture
     pictures.update({special_icon(port): ART / "specials" / f"{slug(port)}.png" for port in SPECIALS})
     for name, path in pictures.items():
         if path.is_file():

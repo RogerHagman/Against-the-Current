@@ -242,6 +242,7 @@ class MerchantShips(unittest.TestCase):
         rasulids, mamluks = voyage.crowns["rasulids"], voyage.crowns["mamluks"]
         before = rasulids.treasury
         traffic.random = Random(1)
+        traffic.ports = [aden, quseir]  # bound for Quseir, so she buys what pays there
         traffic.depart(ship, markets, voyage.crowns)
         self.assertIsNotNone(ship.cargo)
         self.assertGreater(rasulids.treasury, before)

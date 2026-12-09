@@ -85,3 +85,55 @@ class MarketTab(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MarketRatesListsWhatYouKnow(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pygame.display.init()
+        pygame.font.init()
+        pygame.display.set_mode((1, 1))
+
+    def rates(self, visit_all=True):
+        import port_ui
+        voyage = docked("London")
+        if visit_all:
+            voyage.visited |= set(voyage.chart.ports)
+        screen = PortScreen(ui.Desk())
+        screen.visit(voyage)
+        screen.tab = [key for key, _ in screen.tabs].index("market")
+        screen.sections["market"] = [key for key, _ in port_ui.SECTIONS["market"]].index("rates")
+        return voyage, screen
+
+    def test_every_ware_met_in_another_port_is_listed_even_where_it_is_not_traded(self):
+        voyage, screen = self.rates()
+        listed = {product for product, _ in screen.market_goods(voyage)}
+        self.assertTrue(voyage.discovered() <= listed)
+        elsewhere = voyage.discovered() - set(voyage.on_offer("London"))
+        self.assertTrue(elsewhere)  # the Narrow Seas trade more than London does
+        rows = screen.rows(voyage, ())
+        self.assertEqual(len(rows), len(voyage.discovered()))
+        stranger = next(iter(elsewhere))
+        listing = voyage.rate_listing("London", stranger)
+        self.assertGreater(voyage.prices("London", stranger, listing)[1], 0)  # a rare buyer would pay for it
+
+    def test_a_ware_you_have_never_met_is_not_listed(self):
+        voyage, screen = self.rates(visit_all=False)
+        voyage.visited = set()
+        self.assertNotIn(GOODS["pearls"], {product for product, _ in screen.market_goods(voyage)})
+
+    def test_the_pager_turns_the_pages(self):
+        voyage, screen = self.rates()
+        for product in WARES:  # a hold that has met every ware
+            voyage.hold.wares[product] = 1
+        rows = len(screen.rows(voyage, ()))
+        self.assertGreater(rows, market_ui.PAGE)
+        self.assertEqual(market_ui.page(screen, rows), (0, -(-rows // market_ui.PAGE)))
+        screen.draw(pygame.Surface(ui.CANVAS_SIZE), voyage, (), (0, 0))
+        back, _, ahead = market_ui.pager_rects(screen)
+        screen.handle_click(ahead.center, False, voyage, ())
+        self.assertEqual(screen.selected["market:rates"], market_ui.PAGE)
+        self.assertEqual(list(market_ui.row_rects(screen, rows))[0], market_ui.PAGE)
+        screen.draw(pygame.Surface(ui.CANVAS_SIZE), voyage, (), (0, 0))
+        screen.handle_click(back.center, False, voyage, ())
+        self.assertEqual(screen.selected["market:rates"], 0)

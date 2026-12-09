@@ -10,7 +10,8 @@
 #   kind      "provision": carried for the voyage, eaten on the way, never sold back. Every port
 #             must sell each provision, or a ship could starve in harbour.
 #             "ware": cargo, bought in one port to sell in another.
-#   category  its trade: "provisions", "foodstuffs", "textiles", "raw materials" or "luxuries"
+#   category  its trade: "provisions", "foodstuffs", "textiles", "raw materials", "luxuries" or "arms"
+#             (war goods: dear while their realm is at war or its lords revolt)
 #             (economy.toml, [trades]). Each port keeps a level for each trade: a boom, a slump,
 #             a famine or a heavy duty moves the trade, and the trade carries part of that to each
 #             of its goods there; a run on one good carries part of it back to its trade. Merchant
@@ -53,7 +54,15 @@
 # Both are in lots; each lot is economy.toml's market.depth units in the game. A port that is not
 # listed does not trade the good at all. Port names must match ports.toml.
 #
-# A market lists at most seven wares, its special good among them; food and water come besides.
+#   tier      optional: "precious" for the rarest luxuries (where no port of the sea lists one, it is precious, not
+#             exotic), or "unique" for a good made in one port of the world only, under its special
+#             conditions; anywhere else it is unique (economy.toml, [rarity]). A unique good is on offer only
+#             while its conditions hold, never just because the town flourishes.
+#   special conditions also take:
+#               season = "winter"     only in this season (or a list of seasons; weather.toml's calendar)
+#               level = "thriving"    the town is at this level of prosperity or above (economy.toml, [towns])
+#
+# A market lists at most ten wares, its special good among them; food and water come besides.
 # A port keeps back at most one special good.
 
 
@@ -398,6 +407,7 @@ price = 130
 icon = "ivory"
 about = "Tusks from the Ethiopian interior, shipped from Massawa and Suakin to Egypt and India."
 requires = []
+tier = "precious"
 abroad = 1.0
 
 [ivory.markets]
@@ -621,6 +631,7 @@ price = 140
 icon = "silk"
 about = "Nasrid silk from Málaga's looms: the dearest thing in the West's markets."
 requires = []
+tier = "precious"
 abroad = 1.0
 
 [silk.markets]
@@ -687,3 +698,521 @@ Bordeaux      = { stock = 6, demand = 5 }
 "La Rochelle" = { stock = 4, demand = 5 }
 # Iberia and the Strait
 Lisbon = { stock = 3, demand = 5 }
+
+# --- Twenty more goods (0.40): Roger's paintings in assets/goods. Their hold icons are those paintings, shrunk.
+
+[stockfish]
+name = "Stockfish"
+called = "stockfish"
+kind = "ware"
+category = "foodstuffs"
+price = 34
+about = "Cod dried hard on the racks of Lofoten, shipped through Bergen by the Hanse. Keeps for years; Lent's fare."
+requires = []
+abroad = 0.6
+
+[stockfish.markets]
+# The Baltic
+"Lübeck" = { stock = 30, demand = 10 }
+Visby  = { stock = 24, demand = 10 }
+# The Bay of Biscay
+"La Rochelle" = { stock = 3, demand = 12 }
+Bilbao        = { stock = 3, demand = 12 }
+# Iberia and the Strait
+"A Coruña" = { stock = 3, demand = 12 }
+Porto      = { stock = 4, demand = 12 }
+
+[honey]
+name = "Honey"
+called = "honey"
+kind = "ware"
+category = "foodstuffs"
+price = 44
+about = "Wild honey from the forests of Livonia and Prussia, and the mead and sweetness of every northern table."
+requires = []
+abroad = 0.7
+
+[honey.markets]
+# The Baltic
+Riga   = { stock = 28, demand = 10 }
+Kalmar = { stock = 20, demand = 10 }
+Visby  = { stock = 12, demand = 10 }
+# The Narrow Seas and the Bay of Biscay
+Calais = { stock = 3, demand = 10 }
+Nantes = { stock = 3, demand = 10 }
+
+[cheese]
+name = "Cheese and butter"
+called = "cheese"
+kind = "ware"
+category = "foodstuffs"
+price = 40
+about = "Cheese and salted butter from the polders of Holland, Frisia and the Danish meadows."
+requires = []
+abroad = 0.6
+
+[cheese.markets]
+# The Narrow Seas
+Bremen = { stock = 28, demand = 10 }
+# The Baltic
+Copenhagen = { stock = 24, demand = 10 }
+# The Narrow Seas
+Calais = { stock = 4, demand = 12 }
+
+[rice]
+name = "Rice"
+called = "rice"
+kind = "ware"
+category = "foodstuffs"
+price = 38
+about = "Grown in the irrigated huerta of Valencia and Murcia since the Moors, and brought up the Red Sea from India."
+requires = []
+abroad = 0.6
+
+[rice.markets]
+# Iberia and the Strait
+Cartagena = { stock = 30, demand = 10 }
+Lagos     = { stock = 3, demand = 10 }
+Ceuta     = { stock = 3, demand = 10 }
+# The Red Sea
+Massawa = { stock = 24, demand = 10 }
+Jeddah  = { stock = 3, demand = 14 }
+
+[linen]
+name = "Linen"
+called = "linen"
+kind = "ware"
+category = "textiles"
+price = 58
+about = "Bleached linen from the flax of Westphalia, Saxony and Normandy, for shirts, sheets and sailcloth."
+requires = []
+abroad = 0.8
+
+[linen.markets]
+# The Narrow Seas
+Bremen   = { stock = 26, demand = 10 }
+Harfleur = { stock = 22, demand = 10 }
+# Iberia and the Strait
+"A Coruña" = { stock = 3, demand = 10 }
+Lisbon     = { stock = 3, demand = 12 }
+"Salé"       = { stock = 2, demand = 10 }
+
+[cotton]
+name = "Cotton"
+called = "cotton"
+kind = "ware"
+category = "textiles"
+price = 54
+about = "Raw cotton and cotton cloth from Egypt and the Sudan, and in Seville the looms of Andalusia want it."
+requires = []
+abroad = 0.8
+
+[cotton.markets]
+# The Red Sea
+Suakin  = { stock = 26, demand = 10 }
+Quseir  = { stock = 14, demand = 10 }
+# Iberia and the Strait
+Seville = { stock = 3, demand = 12 }
+Ceuta   = { stock = 10, demand = 10 }
+
+[copper]
+name = "Copper"
+called = "copper"
+kind = "ware"
+category = "raw materials"
+price = 72
+about = "Copper of the great mountain at Falun, carried down to Stockholm and shipped through Lübeck for bells and brass."
+requires = []
+abroad = 0.7
+
+[copper.markets]
+# The Baltic
+Stockholm = { stock = 30, demand = 10 }
+Kalmar    = { stock = 10, demand = 10 }
+"Lübeck"    = { stock = 8, demand = 12 }
+# The Bay of Biscay
+Bilbao = { stock = 3, demand = 12 }
+
+[tin]
+name = "Tin"
+called = "tin"
+kind = "ware"
+category = "raw materials"
+price = 80
+about = "Cornish and Devon tin, coined at the stannary towns, wanted for pewter and bronze across Christendom."
+requires = []
+abroad = 0.8
+
+[tin.markets]
+# The Narrow Seas
+Bristol     = { stock = 28, demand = 10 }
+Southampton = { stock = 16, demand = 10 }
+# The Bay of Biscay
+Bordeaux = { stock = 3, demand = 12 }
+
+[lead]
+name = "Lead"
+called = "lead"
+kind = "ware"
+category = "raw materials"
+price = 44
+about = "Pigs of lead from the Mendips and the Peak, for roofs, gutters and the glazier's cames."
+requires = []
+abroad = 0.6
+
+[lead.markets]
+# The Narrow Seas
+Bristol = { stock = 26, demand = 10 }
+London  = { stock = 16, demand = 10 }
+Calais  = { stock = 3, demand = 12 }
+
+[alum]
+name = "Alum"
+called = "alum"
+kind = "ware"
+category = "raw materials"
+price = 66
+about = "The mordant that fixes a dye in the cloth: from Mazarrón by Cartagena, and from Egypt by way of Quseir."
+requires = []
+abroad = 0.9
+
+[alum.markets]
+# Iberia and the Strait
+Cartagena = { stock = 26, demand = 10 }
+# The Narrow Seas
+Brugge = { stock = 3, demand = 14 }
+# The Red Sea
+Quseir = { stock = 22, demand = 10 }
+
+[woad]
+name = "Woad"
+called = "woad"
+kind = "ware"
+category = "raw materials"
+price = 50
+about = "Balls of crushed woad leaves from Toulouse and Picardy, the blue dye of the Flemish and English looms."
+requires = []
+abroad = 0.8
+
+[woad.markets]
+# The Bay of Biscay
+Bordeaux      = { stock = 28, demand = 10 }
+"La Rochelle" = { stock = 12, demand = 10 }
+Nantes        = { stock = 10, demand = 10 }
+# The Narrow Seas
+Harfleur = { stock = 18, demand = 10 }
+Brugge   = { stock = 3, demand = 14 }
+London   = { stock = 3, demand = 12 }
+
+[tar]
+name = "Tar and pitch"
+called = "tar"
+kind = "ware"
+category = "raw materials"
+price = 32
+about = "Pine tar and pitch burnt in the Prussian and Swedish forests, for every hull and rope afloat."
+requires = []
+abroad = 0.7
+
+[tar.markets]
+# The Baltic
+Danzig    = { stock = 30, demand = 10 }
+Stockholm = { stock = 22, demand = 10 }
+# The Bay of Biscay
+Bayonne = { stock = 3, demand = 12 }
+
+[hemp]
+name = "Hemp and rope"
+called = "hemp"
+kind = "ware"
+category = "raw materials"
+price = 36
+about = "Hemp from Livonia and Lithuania, spun into cordage on the ropewalks of every shipbuilding town."
+requires = []
+abroad = 0.7
+
+[hemp.markets]
+# The Baltic
+Riga       = { stock = 30, demand = 10 }
+Copenhagen = { stock = 3, demand = 10 }
+# The Bay of Biscay
+Bayonne = { stock = 3, demand = 12 }
+
+[cork]
+name = "Cork"
+called = "cork"
+kind = "ware"
+category = "raw materials"
+price = 30
+about = "Bark of the Alentejo's cork oaks, for floats, stoppers and the soles of shoes."
+requires = []
+abroad = 0.6
+
+[cork.markets]
+# Iberia and the Strait
+Lisbon = { stock = 28, demand = 10 }
+Porto  = { stock = 20, demand = 10 }
+Lagos  = { stock = 22, demand = 10 }
+# The Narrow Seas
+Southampton = { stock = 3, demand = 10 }
+
+[sugar]
+name = "Sugar"
+called = "sugar"
+kind = "ware"
+category = "luxuries"
+price = 110
+about = "Loaves of cane sugar from the coast of Granada, the Sous of Morocco and Upper Egypt: a spice, a medicine and a show of wealth."
+requires = []
+abroad = 1.0
+
+[sugar.markets]
+# Iberia and the Strait
+"Málaga"  = { stock = 24, demand = 8 }
+Seville = { stock = 3, demand = 10 }
+"Salé"    = { stock = 18, demand = 8 }
+# The Red Sea
+Quseir = { stock = 16, demand = 8 }
+
+[saffron]
+name = "Saffron"
+called = "saffron"
+kind = "ware"
+category = "luxuries"
+price = 200
+about = "The red threads of the crocus, picked by hand in La Mancha and Valencia: dearer than pepper, weight for weight."
+requires = []
+tier = "precious"
+abroad = 1.0
+
+[saffron.markets]
+# Iberia and the Strait
+Cartagena = { stock = 20, demand = 6 }
+"Málaga"    = { stock = 8, demand = 6 }
+# The Narrow Seas
+Southampton = { stock = 2, demand = 8 }
+
+[amber]
+name = "Amber"
+called = "amber"
+kind = "ware"
+category = "luxuries"
+price = 150
+about = "Gathered on the Samland shore and held by the Teutonic Order, for paternoster beads from Brugge to Seville."
+requires = []
+tier = "precious"
+abroad = 1.0
+
+[amber.markets]
+# The Baltic
+Danzig = { stock = 24, demand = 6 }
+Riga   = { stock = 10, demand = 6 }
+# Iberia and the Strait
+Seville = { stock = 2, demand = 8 }
+
+[indigo]
+name = "Indigo"
+called = "indigo"
+kind = "ware"
+category = "luxuries"
+price = 170
+about = "Cakes of indigo from Gujarat, landed at Aden: a bluer blue than any woad."
+requires = []
+tier = "precious"
+abroad = 1.0
+
+[indigo.markets]
+# The Red Sea
+Aden   = { stock = 22, demand = 6 }
+Suakin = { stock = 2, demand = 8 }
+
+[pearls]
+name = "Pearls"
+called = "pearls"
+kind = "ware"
+category = "luxuries"
+price = 220
+about = "Pearls dived for off the Dahlak islands and in the Gulf, sold by the string in Aden and Jeddah."
+requires = []
+tier = "precious"
+abroad = 1.0
+
+[pearls.markets]
+# The Red Sea
+Massawa = { stock = 18, demand = 6 }
+Aden    = { stock = 8, demand = 6 }
+Jeddah  = { stock = 2, demand = 8 }
+
+[myrrh]
+name = "Myrrh"
+called = "myrrh"
+kind = "ware"
+category = "luxuries"
+price = 140
+about = "The bitter resin of the Somali and Arabian thornbush, frankincense's sister, for physicians, embalmers and the Church."
+requires = []
+tier = "precious"
+abroad = 1.0
+
+[myrrh.markets]
+# The Red Sea
+Aden   = { stock = 20, demand = 6 }
+Suakin = { stock = 12, demand = 6 }
+Jeddah = { stock = 3, demand = 8 }
+
+
+# ---------------------------------------------------------------- unique goods
+# Each is made in one port of the world, and only while its circumstances hold: a handful of bales at a time.
+
+[tapestry]
+name = "Arras tapestry"
+called = "tapestry"
+kind = "ware"
+category = "textiles"
+price = 260
+about = "Wall hangings woven at Arras with gold thread, sold through Brugge to every court in Europe."
+requires = ["tenter_yard"]
+tier = "unique"
+abroad = 1.0
+
+[tapestry.markets]
+Brugge = { stock = 2, demand = 1, rarity = "scarce", special = { industry = "tenter_yard", level = "thriving" } }
+
+[insect_amber]
+name = "Amber with a fly"
+called = "amber with a fly in it"
+kind = "ware"
+category = "luxuries"
+price = 300
+about = "A lump of Baltic amber with an insect caught inside, thrown up by the autumn storms and polished at Danzig."
+requires = []
+tier = "unique"
+abroad = 1.0
+
+[insect_amber.markets]
+Danzig = { stock = 2, demand = 1, rarity = "scarce", special = { season = "autumn", sold = 60 } }
+
+[ambergris]
+name = "Ambergris"
+called = "ambergris"
+kind = "ware"
+category = "luxuries"
+price = 280
+about = "Grey, waxy lumps from the sperm whale, brought in by the Basque whalers of Bayonne in the winter hunt. Perfumers pay in gold."
+requires = ["fishery"]
+tier = "unique"
+abroad = 1.0
+
+[ambergris.markets]
+Bayonne = { stock = 2, demand = 1, rarity = "scarce", special = { season = "winter", industry = "fishery" } }
+
+[cordovan]
+name = "Cordovan leather"
+called = "cordovan"
+kind = "ware"
+category = "textiles"
+price = 160
+about = "Goatskin tanned the Moorish way, tooled and gilded: the cordwain every shoemaker in Christendom names his guild after."
+requires = []
+tier = "unique"
+abroad = 1.0
+
+[cordovan.markets]
+Seville = { stock = 2, demand = 1, rarity = "scarce", special = { level = "thriving", sold = 40 } }
+
+[balm_of_mecca]
+name = "Balm of Mecca"
+called = "balm of Mecca"
+kind = "ware"
+category = "luxuries"
+price = 320
+about = "The balsam of the Hejaz, bled from a few thorny trees and sealed in glass. Sultans send it to kings as a gift."
+requires = []
+tier = "unique"
+abroad = 1.0
+
+[balm_of_mecca.markets]
+Jeddah = { stock = 2, demand = 1, rarity = "scarce", special = { level = "thriving", sold = 50 } }
+
+# ---------------------------------------------------------------- war goods
+# Their trade, arms, rises when a realm goes to war or its lords revolt (economy.toml, [wars]).
+[bowstaves]
+name = "Yew bowstaves"
+called = "bowstaves"
+kind = "ware"
+category = "arms"
+price = 48
+about = "Staves of mountain yew, split and seasoned, shipped from the Baltic to the bowyers of England for the longbow."
+requires = []
+abroad = 0.8
+
+[bowstaves.markets]
+Kalmar = { stock = 24, demand = 6 }
+Stockholm = { stock = 20, demand = 6 }
+London = { stock = 4, demand = 14 }
+Bristol = { stock = 3, demand = 10 }
+Southampton = { stock = 3, demand = 10 }
+
+[armour]
+name = "Mail and plate"
+called = "armour"
+kind = "ware"
+category = "arms"
+price = 120
+about = "Hauberks of riveted mail and plates for the breast and limbs, from the armourers of Rouen up the Seine."
+requires = []
+abroad = 0.8
+
+[armour.markets]
+Harfleur = { stock = 20, demand = 6 }
+Calais = { stock = 3, demand = 10 }
+Copenhagen = { stock = 3, demand = 10 }
+Bordeaux = { stock = 3, demand = 10 }
+
+[blades]
+name = "Swords and blades"
+called = "blades"
+kind = "ware"
+category = "arms"
+price = 95
+about = "Swords and long knives of Basque and Granadan steel, the best edges in the west."
+requires = []
+abroad = 0.8
+
+[blades.markets]
+Bilbao = { stock = 20, demand = 6 }
+"Málaga" = { stock = 16, demand = 6 }
+Lisbon = { stock = 3, demand = 10 }
+"La Rochelle" = { stock = 3, demand = 10 }
+Nantes = { stock = 3, demand = 10 }
+
+[crossbows]
+name = "Crossbows and bolts"
+called = "crossbows"
+kind = "ware"
+category = "arms"
+price = 85
+about = "Crossbows of horn and yew with their windlasses, and chests of bolts, from the workshops of the Biscay coast."
+requires = []
+abroad = 0.8
+
+[crossbows.markets]
+Bayonne = { stock = 18, demand = 6 }
+"A Coruña" = { stock = 16, demand = 6 }
+Nantes = { stock = 3, demand = 10 }
+Ceuta = { stock = 3, demand = 10 }
+
+[naphtha]
+name = "Naphtha"
+called = "naphtha"
+kind = "ware"
+category = "arms"
+price = 70
+about = "Black naphtha from the seeps of Egypt, for the fire-throwers of the sultan's army and fleet."
+requires = []
+abroad = 0.8
+
+[naphtha.markets]
+Quseir = { stock = 20, demand = 6 }
+Aden = { stock = 3, demand = 10 }
+Suakin = { stock = 3, demand = 10 }

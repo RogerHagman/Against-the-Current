@@ -223,6 +223,14 @@ class TheInn(unittest.TestCase):
         self.assertTrue(card.handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN), voyage))
         self.assertFalse(card.open(voyage))
 
+    def test_every_guest_has_a_living_painting_of_their_own(self):
+        import scene_life
+        from port_ui import BACK_ROOMS, PAINTINGS
+        self.assertEqual(len(set(BACK_ROOMS.values())), len(BACK_ROOMS))  # one each
+        for who, name in BACK_ROOMS.items():
+            self.assertTrue((PAINTINGS / name).is_file(), who)
+            self.assertIn(name, scene_life.LIVES, who)
+
     def test_the_arch_leads_to_the_back_room_and_back(self):
         import scene_life
         import ui

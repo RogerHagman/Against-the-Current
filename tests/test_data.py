@@ -17,12 +17,14 @@ PORT_NAMES = [port.name for sea in SEAS for port in sea.ports]
 
 class Goods(unittest.TestCase):
     def test_each_good_is_complete(self):
+        import goods_art
         import town
         from ui import ICON_ROWS
         for key, good in GOODS.items():
             self.assertIn(good.kind, ("provision", "ware"), key)
             self.assertGreater(good.base_price, 0, key)
-            self.assertIn(good.icon, ICON_ROWS, f"{key}: no icon called {good.icon!r} in ui.py")
+            painted = any((goods_art.ART / f"{name}.png").is_file() for name in (key, good.icon))  # a painting will do
+            self.assertTrue(good.icon in ICON_ROWS or painted, f"{key}: no icon called {good.icon!r} in ui.py")
             for industry in good.requires:
                 self.assertIn(industry, town.INDUSTRY, f"{key} requires an unknown industry, {industry!r}")
             if good.provision:
@@ -114,9 +116,9 @@ class Economy(unittest.TestCase):
 
 
 class RegionalGoods(unittest.TestCase):
-    """Each port trades its own wares, at most seven of them, and may keep one special good back."""
+    """Each port trades its own wares, at most nine of them, and may keep one special good back."""
 
-    def test_markets_list_at_most_seven_wares_and_one_special(self):
+    def test_markets_list_at_most_nine_wares_and_one_special(self):
         for port in PORT_NAMES:
             wares = [good for good in WARES if port in WHERE_SOLD[good.key]]
             self.assertLessEqual(len(wares), MOST_WARES, f"{port} lists {len(wares)} wares")
@@ -128,12 +130,14 @@ class RegionalGoods(unittest.TestCase):
         for good in WARES:
             ratios = [stock / demand for stock, demand in WHERE_SOLD[good.key].values()]
             self.assertTrue(ratios, good.key)
+            if good.tier == "unique":  # made in one port, wanted as a rarity everywhere else
+                continue
             self.assertGreater(max(ratios), 1, f"nowhere has a surplus of {good.key}")
             self.assertLess(min(ratios), 1, f"nowhere wants {good.key}")
 
     def test_goods_have_categories(self):
         for good in GOODS.values():
-            self.assertIn(good.category, ("provisions", "foodstuffs", "textiles", "raw materials", "luxuries"),
+            self.assertIn(good.category, ("provisions", "foodstuffs", "textiles", "raw materials", "luxuries", "arms"),
                           good.key)
 
     def test_best_ware_only_weighs_wares_both_markets_trade(self):
@@ -271,7 +275,7 @@ class RareWares(unittest.TestCase):
         voyage.hold.wares[silk] = 40
         coins = voyage.hold.coins
         first = voyage.buyer("Jeddah", silk).prices(silk)[1]
-        self.assertIn(voyage.buyer("Jeddah", silk).rarity, ("rare", "exotic"))
+        self.assertIn(voyage.buyer("Jeddah", silk).rarity, ("rare", "exotic", "precious"))
         self.assertGreater(first, silk.base_price * silk.abroad * ECONOMY["market"]["sell_markdown"])
         voyage.trade(silk, False)
         paid = with_customs((0, first), voyage.customs("Jeddah"))[1]  # less the customs
@@ -338,3 +342,16 @@ class ShortCoins(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShipPortraits(unittest.TestCase):
+    def test_every_ship_has_its_painted_card_portrait(self):
+        import pygame
+        import ship_card
+        from vessels import VESSELS
+        pygame.display.init()
+        pygame.display.set_mode((1, 1))
+        for key in VESSELS:
+            painting = ship_card.painted(key)
+            self.assertIsNotNone(painting, key)
+            self.assertEqual(painting.get_size(), ship_card.PORTRAIT, key)

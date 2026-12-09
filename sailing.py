@@ -21,7 +21,7 @@ RATIONS = ECONOMY["rations"]
 MORALE = ECONOMY["morale"]
 ORDERS = ECONOMY["officers"]["orders"]  # the officers' active skills
 AWNING = ECONOMY["shipyard"]["awning"]
-from market import (DRIFT, RARITY, SPECIALS, SUPPLIES, WARES, Hold, Product, best_ware, new_markets,
+from market import (DRIFT, GOODS, RARITY, SPECIALS, SUPPLIES, WARES, Hold, Product, best_ware, new_markets,
                     rare_listing, with_customs)
 from nations import NATIONS, RULES as NATION_RULES, UPKEEP, Crown, percent, standing
 import officers as people
@@ -127,6 +127,7 @@ CHART_HOUSE_NAMES = {"north": "chart house", "south": "casa de cartas", "levant"
 STYLE_OF = {port.name: port.look or sea.style for sea in SEAS for port in sea.ports}  # how each port is drawn
 CHART_HOUSE_OF = {port.name: CHART_HOUSE_NAMES[STYLE_OF[port.name]] for sea in SEAS for port in sea.ports
                   if "charthouse" in port.amenities}
+WAREHOUSE = ECONOMY["warehouse"]  # the house's warehouses: rent and room
 LORE = load("lore")  # what the inn's sailors and seadogs tell (Voyage.sea_talk)
 SEADOGS = ("seadog", "seadog-2")  # the two old seadogs of the back room (assets/scenes/backroom-north-<one>.png)
 TABLE = LORE["table"]  # who comes to the back room's table, and when (Voyage.at_table)
@@ -340,6 +341,11 @@ class Voyage:
     account: Account = field(default_factory=Account)
     inns: dict[str, int] = None
     sold: dict[str, int] = field(default_factory=dict)  # units of wares you've sold in each port
+    # The house's warehouses (Voyage.store, take): by port, the wares you've left there, by good's key, and what
+    # they cost you; and the rent run up in each since you last paid it.
+    stored: dict = field(default_factory=dict)
+    stored_paid: dict = field(default_factory=dict)
+    rent: dict = field(default_factory=dict)
     opened: set[str] = field(default_factory=set)  # ports whose merchants have shown you their special good
     rare: dict[str, dict] = field(default_factory=dict)  # by port, what you've sold of wares its market doesn't list
     # You, with your skills (officers.py), and the officers aboard; whoever knows a skill best does that work.
@@ -1475,8 +1481,9 @@ class Voyage:
                     "Cargo and stores went with her")
 
     def gossip(self):
-        """Buy a round in the inn's back room for whoever sits at the table (at_table): a merchant tells what
-        another port is paying, a sailor of the sea round here, an old seadog one of his tales."""
+        """Buy a round in the inn's back room for whoever sits at the table (at_table), and hear only from them: a
+        merchant tells what another port is paying (and now and then of a book for sale), a sailor the
+        weather, the sea's news and its lore, an old seadog one of his tales."""
         port = self.ashore("inn")
         if port is None:
             return
@@ -1499,21 +1506,23 @@ class Voyage:
                                     f"{gap} more than it costs in {port}.")
             else:
                 self.tell("rumour", f"A merchant from {other} grumbles that nothing from {port} pays there this week.")
+            where = self.book_port()
+            if where and where != port and self.atlantic.random() < BOOK["rumour"]:
+                clerk = (f"The merchant adds that the {CHART_HOUSE_OF.get(where, 'chart house')} at "
+                         f"{where} has a copy of {BOOK['title']} to sell: the learning of the weather, for a "
+                         f"navigator who can read it.")
+                self.tell("rumour", clerk, show=False)
+                self.notice = f"{self.notice} {clerk}"
         else:
             self.notice = ""
-        weather = self.weather_wise()
-        if weather:
-            self.tell("rumour", weather, show=False)
-            self.notice = f"{self.notice} {weather}"
-        where = self.book_port()
-        if where and where != port and self.atlantic.random() < BOOK["rumour"]:
-            clerk = (f"A clerk in his cups says the {CHART_HOUSE_OF.get(where, 'chart house')} at {where} has a copy "
-                     f"of {BOOK['title']} to sell: the learning of the weather, for a navigator who can read it.")
-            self.tell("rumour", clerk, show=False)
-            self.notice = f"{self.notice} {clerk}"  # heard with the sailor's word, not over it
-        heard = self.hearsay("A sailor at the inn")
-        if heard:
-            self.notice = f"{self.notice} {heard}"
+        if guest == "sailor":  # only the one in the chair talks: a sailor's weather and the sea's news
+            weather = self.weather_wise()
+            if weather:
+                self.tell("rumour", weather, show=False)
+                self.notice = f"{self.notice} {weather}"
+            heard = self.hearsay("A sailor at the inn")
+            if heard:
+                self.notice = f"{self.notice} {heard}"
         self.sea_talk(port, guest)
         self.notice = self.notice.strip()
 
@@ -1594,6 +1603,71 @@ class Voyage:
         self.hold.coins -= amount
         self.account.deposit += amount
         self.notice = f"Deposited {amount:,} coins with the house."
+
+    # --- the house's warehouse ([warehouse] in economy.toml)
+    def kept(self, port=None):
+        """What lies in the house's warehouse at a port (the docked one by default), as {product: units}."""
+        port = port or (self.docked.name if self.docked else None)
+        return {GOODS[key]: units for key, units in self.stored.get(port, {}).items() if units and key in GOODS}
+
+    def warehouse_room(self, port=None):
+        """Bales of room left in the warehouse at a port."""
+        return WAREHOUSE["room"] - sum(self.kept(port).values())
+
+    def rent_due(self, port=None):
+        """Whole coins of rent owed on the warehouse at a port."""
+        return ceil(self.rent.get(port or (self.docked.name if self.docked else None), 0.0) - 1e-9)
+
+    def store(self, product, quantity=None):
+        """Put wares from the hold into the house's warehouse here: up to quantity, None for all you may.
+        A guild's promised bales stay aboard. What they cost you goes with them, for when they come back."""
+        port = self.ashore("bank")
+        if port is None or product not in WARES:
+            return
+        free = self.hold.wares.get(product, 0) - self.hold.reserved.get(product, 0)
+        units = min(free, self.warehouse_room(port), free if quantity is None else quantity)
+        if units <= 0:
+            self.notice = ("The warehouse is full." if free > 0 else
+                           f"You have no {product.called} aboard to store." if not self.hold.wares.get(product)
+                           else f"The {product.called} aboard is promised to a guild.")
+            return
+        cost = self.hold.paid.get(product, 0.0) * units / self.hold.wares[product]
+        self.hold.wares[product] -= units
+        self.hold.paid[product] = self.hold.paid.get(product, 0.0) - cost
+        kept = self.stored.setdefault(port, {})
+        kept[product.key] = kept.get(product.key, 0) + units
+        paid = self.stored_paid.setdefault(port, {})
+        paid[product.key] = paid.get(product.key, 0.0) + cost
+        self.notice = (f"Stored {units} bale{'s' * (units != 1)} of {product.called} in the house's warehouse; "
+                       f"rent {WAREHOUSE['rent'] * 7 * units:g} coins a week.")
+
+    def take(self, product, quantity=None):
+        """Take wares from the house's warehouse here back into the hold, once the rent here is paid."""
+        port = self.ashore("bank")
+        if port is None:
+            return
+        kept = self.stored.get(port, {}).get(product.key, 0)
+        due = self.rent_due(port)
+        if due and self.hold.coins < due:
+            self.notice = f"The house wants its rent, {due} coins, before anything leaves the warehouse."
+            return
+        room = self.hold.cargo_limit - self.hold.cargo
+        units = min(kept, room, kept if quantity is None else quantity)
+        if units <= 0:
+            self.notice = "Your cargo hold is full." if kept else f"You have no {product.called} stored here."
+            return
+        if due:
+            self.hold.coins -= due
+        self.rent.pop(port, None)
+        cost = self.stored_paid.get(port, {}).get(product.key, 0.0) * units / kept
+        self.stored[port][product.key] = kept - units
+        self.stored_paid[port][product.key] -= cost
+        if not self.stored[port][product.key]:
+            del self.stored[port][product.key], self.stored_paid[port][product.key]
+        self.hold.wares[product] = self.hold.wares.get(product, 0) + units
+        self.hold.paid[product] = self.hold.paid.get(product, 0.0) + cost
+        paid = f", after {due} coins of rent" if due else ""
+        self.notice = f"Took {units} bale{'s' * (units != 1)} of {product.called} from the warehouse{paid}."
 
     def withdraw(self, quantity):
         if self.ashore("bank") is None:
@@ -1701,6 +1775,10 @@ class Voyage:
             self.inns[port.name] = max(0, round(self.inns.get(port.name, 0) * (1 - back) + usual * back
                                                 + self.random.randint(-jitter, jitter)))
         self.account.accrue(self.rates())
+        for port, kept in self.stored.items():  # the house's rent on what lies in its warehouses
+            bales = sum(kept.values())
+            if bales:
+                self.rent[port] = self.rent.get(port, 0.0) + WAREHOUSE["rent"] * bales
         self.work_projects()
         self.pay_wages(notices)
         self.overdue_jobs(notices)
@@ -2564,19 +2642,42 @@ class Voyage:
                              f"{job.heads} off. Stay at anchor.",
                     "rough": f"It blows too hard to put a boat over to {job.who}. Ride it out at anchor."}[stage]
 
+    def discovered(self):
+        """The wares you have come across: in the markets of the ports you have visited, in your hold and in
+        your warehouses."""
+        seen = {product for place in self.visited if place.name in self.markets
+                for product in self.on_offer(place.name) if product in WARES}
+        if self.docked is not None and self.docked.name in self.markets:
+            seen |= {product for product in self.on_offer(self.docked.name) if product in WARES}
+        seen |= {product for product, units in self.hold.wares.items() if units and product in WARES}
+        seen |= {GOODS[key] for kept in self.stored.values() for key, units in kept.items()
+                 if units and key in GOODS and GOODS[key] in WARES}
+        return seen
+
+    def rate_listing(self, port, product):
+        """A listing to read a ware's rate by in a port: its market's own, or for one it doesn't trade, its rare
+        buyer's, as the hold would sell to it (looked at, not set up)."""
+        listing = self.markets[port].get(product) or self.rare.get(port, {}).get(product)
+        if listing is None:
+            listing = rare_listing(product, self.sea.port(port).faith, port)
+            listing.level = trades.good_resting(self.trades[port][product.category])
+        return listing
+
     # --- each port's special good
     def on_offer(self, port):
         """The listings a port's market shows you: all it trades, less a special good it hasn't shown you yet."""
         listings = self.markets[port]
         special = SPECIALS.get(port)
-        if special is None or port in self.opened or self.flourishing(port):
+        if special is None or not self.unmet(port):
             return listings
         return {product: listing for product, listing in listings.items() if product is not special[0]}
 
     def unmet(self, port):
         """What still keeps a port's special good off the market, as (condition, wanted, have) triples."""
-        if port not in SPECIALS or port in self.opened or self.flourishing(port):
+        if port not in SPECIALS:
             return []
+        if SPECIALS[port][0].tier != "unique" and (port in self.opened or self.flourishing(port)):
+            return []  # a special good, once shown, stays; a unique one only while its circumstances hold
         missing = []
         for condition, wanted in SPECIALS[port][1].items():
             if condition == "sold" and self.sold.get(port, 0) < wanted:
@@ -2585,6 +2686,12 @@ class Voyage:
                 missing.append((condition, wanted, self.prosperity.get(port, 0)))
             elif condition == "industry" and wanted not in self.industries(port):
                 missing.append((condition, wanted, None))
+            elif condition == "level" and (fortunes.LEVEL_NAMES.index(self.level(port))
+                                           < fortunes.LEVEL_NAMES.index(wanted)):
+                missing.append((condition, wanted, self.level(port)))
+            elif condition == "season" and almanac.season(self.day) not in ([wanted] if isinstance(wanted, str)
+                                                                            else wanted):
+                missing.append((condition, wanted, almanac.season(self.day)))
         return missing
 
     def industries(self, port):
@@ -2773,7 +2880,13 @@ class Voyage:
 
     def offer_special(self, port):
         """Bring a port's special good to market once its conditions are met, and say so."""
-        if port not in SPECIALS or port in self.opened or self.unmet(port):
+        if port not in SPECIALS:
+            return
+        if self.unmet(port):
+            if SPECIALS[port][0].tier == "unique":
+                self.opened.discard(port)  # its season past: told again when it comes back
+            return
+        if port in self.opened:
             return
         self.opened.add(port)
         good = SPECIALS[port][0]
