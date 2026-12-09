@@ -446,7 +446,7 @@ class TheNews(unittest.TestCase):
         voyage = docked_at("Jeddah")
         voyage.unheard = [(voyage.day, "Fire swept through Visby, and 300 died.", "Visby"),
                          (voyage.day - 30, "Famine in Riga: 900 dead of hunger.", "Riga")]  # too stale to tell
-        sit_with(voyage, "merchant")
+        sit_with(voyage, "sailor")  # the sea's news is a sailor's to tell
         voyage.gossip()
         self.assertEqual([tag for _, tag, _ in voyage.news].count("news"), 1)
         self.assertIn("Visby", voyage.notice)
@@ -469,10 +469,12 @@ class TheNews(unittest.TestCase):
         self.assertLess(voyage.hold.coins, coins)
         talk = port.talk_tonight(voyage)
         self.assertTrue(talk[0].startswith("A merchant from"))
-        self.assertIn("Visby", talk[1])
+        self.assertFalse(any("Visby" in line for line in talk))  # only the one in the chair talks
         sit_with(voyage, "sailor")
         port.buy_round(voyage)
-        self.assertTrue(any(line.startswith("A sailor says") for line in port.talk_tonight(voyage)))
+        talk = port.talk_tonight(voyage)
+        self.assertTrue(any("Visby" in line for line in talk))
+        self.assertTrue(any(line.startswith("A sailor says") for line in talk))
         port.draw(pygame.Surface(ui.CANVAS_SIZE), voyage, (), (0, 0))
         port.buy_round(voyage)
         self.assertFalse(any("Visby" in line for line in port.talk_tonight(voyage)))  # word from abroad told once
@@ -504,7 +506,7 @@ class TheNews(unittest.TestCase):
         voyage.random = Random(1)
         voyage.hold.coins = 5000
         heard = ""
-        sit_with(voyage, "merchant")
+        sit_with(voyage, "sailor")
         for _ in range(20):  # a sailor at the inn tells the freshest word first
             voyage.gossip()
             heard += voyage.notice
@@ -581,7 +583,7 @@ class TheNews(unittest.TestCase):
         self.assertIn(f"The {ship.venture.name} lost her cargo on a reef off Aden", talk[1])
         voyage.toggle_dock()
         voyage.random = Random(1)
-        sit_with(voyage, "merchant")
+        sit_with(voyage, "sailor")
         voyage.gossip()
         self.assertIn(f"A sailor at the inn brings word: The {ship.venture.name}", voyage.notice)
 
@@ -623,3 +625,19 @@ class TheNews(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OnlyTheOneInTheChair(unittest.TestCase):
+    def test_a_merchant_tells_prices_and_a_sailor_the_news_never_both(self):
+        voyage = docked_at("Jeddah")
+        voyage.unheard = [(voyage.day, "Fire swept through Visby, and 300 died.", "Visby")]
+        sit_with(voyage, "merchant")
+        voyage.gossip()
+        tags = [tag for _, tag, _ in voyage.news]
+        self.assertNotIn("news", tags)
+        self.assertIn("rumour", tags)
+        merchants = sum(words.startswith("A merchant from") for _, _, words in voyage.news)
+        sit_with(voyage, "sailor")
+        voyage.gossip()
+        self.assertEqual(sum(words.startswith("A merchant from") for _, _, words in voyage.news), merchants)
+        self.assertIn("news", [tag for _, tag, _ in voyage.news])

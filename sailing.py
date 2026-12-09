@@ -1481,8 +1481,9 @@ class Voyage:
                     "Cargo and stores went with her")
 
     def gossip(self):
-        """Buy a round in the inn's back room for whoever sits at the table (at_table): a merchant tells what
-        another port is paying, a sailor of the sea round here, an old seadog one of his tales."""
+        """Buy a round in the inn's back room for whoever sits at the table (at_table), and hear only from them: a
+        merchant tells what another port is paying (and now and then of a book for sale), a sailor the
+        weather, the sea's news and its lore, an old seadog one of his tales."""
         port = self.ashore("inn")
         if port is None:
             return
@@ -1505,21 +1506,23 @@ class Voyage:
                                     f"{gap} more than it costs in {port}.")
             else:
                 self.tell("rumour", f"A merchant from {other} grumbles that nothing from {port} pays there this week.")
+            where = self.book_port()
+            if where and where != port and self.atlantic.random() < BOOK["rumour"]:
+                clerk = (f"The merchant adds that the {CHART_HOUSE_OF.get(where, 'chart house')} at "
+                         f"{where} has a copy of {BOOK['title']} to sell: the learning of the weather, for a "
+                         f"navigator who can read it.")
+                self.tell("rumour", clerk, show=False)
+                self.notice = f"{self.notice} {clerk}"
         else:
             self.notice = ""
-        weather = self.weather_wise()
-        if weather:
-            self.tell("rumour", weather, show=False)
-            self.notice = f"{self.notice} {weather}"
-        where = self.book_port()
-        if where and where != port and self.atlantic.random() < BOOK["rumour"]:
-            clerk = (f"A clerk in his cups says the {CHART_HOUSE_OF.get(where, 'chart house')} at {where} has a copy "
-                     f"of {BOOK['title']} to sell: the learning of the weather, for a navigator who can read it.")
-            self.tell("rumour", clerk, show=False)
-            self.notice = f"{self.notice} {clerk}"  # heard with the sailor's word, not over it
-        heard = self.hearsay("A sailor at the inn")
-        if heard:
-            self.notice = f"{self.notice} {heard}"
+        if guest == "sailor":  # only the one in the chair talks: a sailor's weather and the sea's news
+            weather = self.weather_wise()
+            if weather:
+                self.tell("rumour", weather, show=False)
+                self.notice = f"{self.notice} {weather}"
+            heard = self.hearsay("A sailor at the inn")
+            if heard:
+                self.notice = f"{self.notice} {heard}"
         self.sea_talk(port, guest)
         self.notice = self.notice.strip()
 
