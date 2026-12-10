@@ -4,7 +4,7 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.41.1 — 2026-12-10: Casting off bow to the sea, and lists in pages
+## 0.41.1 — 2026-12-10: Casting off bow to the sea, lists in pages, and open inlets
 
 - **Casting off bow to the sea** (Roger): when you leave a port your ship is turned about alongside the quay, so she sails out the way she came in, instead of clawing round in the harbour and hitting the quay doing it. If her way in doesn't lead back to open water (she came in at an angle), she takes the nearest heading that does.
 - **The chancery's report in pages:** with nine seas it holds more realms than fit, and ran over the news line and the footer. It now shows as many as fit, with ◀ ▶ arrows and "Realms 1–16 of 24" under them.
@@ -12,7 +12,12 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
   - **Port tabs:** lists were cut off at nine rows. Now the warehouse (one row per ware, so it can run long), the guildhall, the inn's officers, the counting house's industries and its shares turn pages, with the arrows at the foot by the town's line.
   - **The hold:** with many kinds aboard, its rows used to close up until they were unreadable. They keep their size now, and turn pages.
   - **The ledger:** the Investments page's ships page through two columns at a time, where the last place used to sum "and N more". The Jobs page's realms that know you page too. "Sea by sea" goes one line a sea when nine don't fit with notes.
-- **Under the hood:** `Voyage.seaward()` gives the heading she casts off on. A test casts off from every port in the world and checks she has a clear run ahead; `PortScreen.report_page`, `report_pager` and `report_bottom`; `PortScreen.page`, `pager_rects`, `turn_page`; `HoldPanel.entries`, `per_page`; `LedgerPanel.draw_pager`, `shares_page`, `name_page`. 620 tests.
+- **Inlets you can sail into** (Roger: "places you can't get in, like where Oslo will one day be"): a pass over every chart for firths, fjords and sounds that opened on the sea but were too narrow for a ship. Now open:
+  - **The Baltic:** the Oslofjord up to where Oslo will stand, the Little Belt past Middelfart, Smålandsfarvandet between Lolland and Zealand, the Strelasund behind Rügen, the Moonsund behind Muhu, and the Ems mouth.
+  - **The North Sea:** the inner Moray Firth towards Inverness, the Firth of Tay past Dundee, and the upper Forth towards Stirling.
+  - **The Narrow Seas:** the Humber up to Hull, the Ems into the Dollart, and the Elbe mouth past Cuxhaven.
+  - Lakes stay closed as they should: Vänern, Vättern, Mälaren, Ladoga, Peipus and Ilmen. So do Loch Linnhe and the Clyde, which the North Sea chart only shows the far ends of.
+- **Under the hood:** `Voyage.seaward()` gives the heading she casts off on. A test casts off from every port in the world and checks she has a clear run ahead; `PortScreen.report_page`, `report_pager` and `report_bottom`; `PortScreen.page`, `pager_rects`, `turn_page`; `HoldPanel.entries`, `per_page`; `LedgerPanel.draw_pager`, `shares_page`, `name_page`. The new channels are in tools/baltic.py, north_sea.py and narrow_seas.py, carved into the existing maps without re-rolling the land; a test checks every inlet joins the open sea. 621 tests.
 
 ## 0.41.0 — 2026-12-09: The new seas
 

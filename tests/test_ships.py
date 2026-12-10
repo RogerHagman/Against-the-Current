@@ -405,3 +405,48 @@ class CastingOff(unittest.TestCase):
         voyage.heading = 190.0
         voyage.toggle_dock()
         self.assertEqual(voyage.heading, 10.0)  # simply turned about, back down the Thames
+
+
+class Inlets(unittest.TestCase):
+    """Firths, fjords and sounds that open on the sea can be sailed into, not only looked at."""
+
+    INLETS = {
+        "baltic": [("Oslofjord", 10.72, 59.85), ("Moonsund", 22.7, 58.72), ("Smålandsfarvandet", 11.7, 55.04),
+                   ("Strelasund", 13.1, 54.4), ("Little Belt", 9.78, 55.54)],
+        "north_sea": [("Moray Firth", -4.05, 57.62), ("Firth of Tay", -3.0, 56.45), ("upper Forth", -3.8, 56.16)],
+        "narrow_seas": [("Humber", -0.2, 53.68), ("Dollart", 7.05, 53.55), ("Elbe", 9.0, 53.85)],
+    }
+
+    def test_inlets_join_the_open_sea(self):
+        from collections import deque
+        from sailing import WATER_TILES, chart_for
+        from seas import SEAS
+        for sea in SEAS:
+            if sea.key not in self.INLETS:
+                continue
+            chart = chart_for(sea)
+            width, height = chart.size
+
+            def centre(tile):
+                return Vector2(tile[0] + 0.5, tile[1] + 0.5)
+
+            start = (int(chart.ports[0].position.x), int(chart.ports[0].position.y))
+            start = min(((x, y) for y in range(height) for x in range(width)
+                         if chart.is_navigable(centre((x, y)), edge=False)),
+                        key=lambda t: (Vector2(t) - Vector2(start)).length_squared())
+            seen, queue = {start}, deque([start])
+            while queue:
+                x, y = queue.popleft()
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        step = (x + dx, y + dy)
+                        if (step not in seen and 0 <= step[0] < width and 0 <= step[1] < height
+                                and chart.rows[step[1]][step[0]] in WATER_TILES
+                                and chart.is_navigable(centre(step), edge=False)
+                                and chart.can_sail_between(centre((x, y)), centre(step))):
+                            seen.add(step)
+                            queue.append(step)
+            for name, lon, lat in self.INLETS[sea.key]:
+                spot = sea.tile(lon, lat, chart.size)
+                near = any(abs(x + 0.5 - spot.x) <= 1.5 and abs(y + 0.5 - spot.y) <= 1.5 for x, y in seen)
+                self.assertTrue(near, f"{name} ({sea.name}) cannot be reached from the open sea")
