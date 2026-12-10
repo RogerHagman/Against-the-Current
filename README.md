@@ -171,6 +171,9 @@ Trade in lots of 1, 5, 10, or All (in the counting house, 100, 500, or 1,000 coi
 `python main.py --test-4x` plays the Red Sea on tiles a quarter the size (maps/red_sea_4x.txt, enlarged from map.txt by tools/upscale_map.py), so voyages take about four times as long. It saves in a "4x test" folder inside the usual saves folder and paints into its own cache, so your own voyage is never read or written. Ship speeds, stores and deadlines are as in the normal game.
 
 On this branch every chart is painted in blocks of 64 x 64 tiles (chart_blocks.py), kept on disk and held in memory only around the view; noise, terrain borders and props are placed by their place in the world, not by a seed. Saves keep places in degrees of longitude and latitude (save format 2), so a voyage survives a change of grid. The game needs numpy (`pip install numpy`).
+
+**The chart table (M).** On the 4x test, M opens the chart table: the whole sea on vellum with a wind rose and its 32 rhumb lines. Press 1 for the straightedge and click to lay marks: a leg near a rhumb line is laid along it and named (NE, NbE...), and each leg shows its miles and hours. A leg into the wind shows the boards the marteloio works out for it, in red. Press 2 for the dividers, click a point and they read the miles and hours to wherever you point. The ship's track is pricked each hour, and a dotted ring shows how far your reckoning may be out, widening the longer you are away from a port. Right-click takes up the last mark. Sail a route laid here in no more than a quarter over the hours reckoned, and the crew takes heart and your navigator learns from it. The instruments are drawn in code until the paintings are in.
+
 ## The captain's ledger
 
 Press L to open the ledger, and L or Esc to close it. Time runs on while it is open, and the ship holds her course. Its first page, Assets, reckons what you own and owe:
