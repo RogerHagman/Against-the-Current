@@ -631,27 +631,11 @@ WATER_CELL = 240  # painted pixels along a side of the cells moving water is fil
 class WaterMotion:
     """Wave crests that come and go on open water, and foam that shows the current when read."""
 
-    def __init__(self, chart, painted):
-        width, height = painted.size
-        random = Random(53)
+    def __init__(self, chart, blocks):
         self.frames = crest_frames()
-        self.crests = []
-        for gy in range(2, height - 2, 6):
-            for gx in range(2, width - 6, 9):
-                x, y = gx + random.randint(-3, 3), gy + random.randint(-2, 2)
-                if not (0 <= x < width - 5 and 0 <= y < height):
-                    continue
-                band = painted.water_band[y * width + x]
-                if band <= 2 and painted.water_band[y * width + x + 4] <= 2:
-                    self.crests.append((x * PAINT_PIXEL, y * PAINT_PIXEL, random.random() * 6.28, random.uniform(0.6, 1.1)))
-        self.surf = []
-        for y in range(height):
-            for x in range(width):
-                if painted.water_band[y * width + x] == 4 and random.random() < 0.05:
-                    if any(painted.kinds[(y + dy) * width + x + dx] for dx, dy in ((0, -2), (0, 2), (-2, 0), (2, 0))
-                           if 0 <= x + dx < width and 0 <= y + dy < height):
-                        continue
-                    self.surf.append((x * PAINT_PIXEL, y * PAINT_PIXEL, random.random() * 6.28))
+        self.blocks = blocks
+        self.by_block = {}  # (bx, by) -> (crests, surf), worked out when the block is first in view
+        random = Random(53)
         self.foam = []
         cols, rows = chart.size
         for y in range(1, rows, 2):
@@ -665,26 +649,55 @@ class WaterMotion:
                 direction = current.normalize()
                 if chart.can_sail_between(point - direction * 1.5, point + direction * 1.0):
                     self.foam.append((point, current, direction, random.random()))
-        # Crests and surf by square cells of the painted chart, so each frame visits only those in view.
-        self.crest_cells, self.surf_cells = {}, {}
-        for crest in self.crests:
-            self.crest_cells.setdefault((crest[0] // WATER_CELL, crest[1] // WATER_CELL), []).append(crest)
-        for spot in self.surf:
-            self.surf_cells.setdefault((spot[0] // WATER_CELL, spot[1] // WATER_CELL), []).append(spot)
 
-    @staticmethod
-    def in_view(cells, offset, size, margin):
+    def water_of(self, bx, by):
+        """A block's wave crests and surf, in chart pixels: crests on a grid of 9 x 6 art pixels over open
+        water, nudged by a hash of their place; surf flecks on reef flats away from the shore."""
+        key = (bx, by)
+        if key not in self.by_block:
+            from chart_blocks import BLOCK_ART, hashed, unit_hash
+            from chart_blocks import world_origin
+            _, kinds, bands = self.blocks.block(bx, by)
+            ox, oy = world_origin(self.blocks.chart)
+            x0, y0 = bx * BLOCK_ART, by * BLOCK_ART
+            gx0, gy0 = x0 + ox * FINE, y0 + oy * FINE
+            crests = []
+            for gy in range(gy0 - gy0 % 6, gy0 + BLOCK_ART, 6):
+                for gx in range(gx0 - gx0 % 9, gx0 + BLOCK_ART, 9):
+                    h = int(hashed(gx, gy, 21))
+                    x, y = gx + (h % 7) - 3 - gx0, gy + ((h >> 8) % 5) - 2 - gy0
+                    if 0 <= x < BLOCK_ART - 4 and 0 <= y < BLOCK_ART and bands[y, x] <= 2 and bands[y, x + 4] <= 2:
+                        crests.append(((x + x0) * PAINT_PIXEL, (y + y0) * PAINT_PIXEL,
+                                       ((h >> 16) % 628) / 100, 0.6 + ((h >> 26) % 50) / 100))
+            surf = []
+            reef = bands == 4
+            if reef.any():
+                gy, gx = numpy.mgrid[gy0:gy0 + BLOCK_ART, gx0:gx0 + BLOCK_ART]
+                chance = unit_hash(gx, gy, 22)
+                padded = numpy.pad(kinds, 2)
+                near_land = ((padded[:-4, 2:-2] > 0) | (padded[4:, 2:-2] > 0) | (padded[2:-2, :-4] > 0)
+                             | (padded[2:-2, 4:] > 0))
+                for y, x in zip(*numpy.nonzero(reef & (chance < 0.05) & ~near_land)):
+                    surf.append(((x + x0) * PAINT_PIXEL, (y + y0) * PAINT_PIXEL,
+                                 float(unit_hash(gx[y, x], gy[y, x], 23)) * 6.28))
+            self.by_block[key] = (crests, surf)
+        return self.by_block[key]
+
+    def in_view(self, which, offset, size, margin):
+        from chart_blocks import BLOCK_PIXELS
         ox, oy = offset
-        for cy in range(int(oy - margin) // WATER_CELL, int(oy + size[1]) // WATER_CELL + 1):
-            for cx in range(int(ox - margin) // WATER_CELL, int(ox + size[0]) // WATER_CELL + 1):
-                yield from cells.get((cx, cy), ())
+        across, down = self.blocks.count
+        for by in range(max(0, int(oy - margin) // BLOCK_PIXELS), min(down, int(oy + size[1]) // BLOCK_PIXELS + 1)):
+            for bx in range(max(0, int(ox - margin) // BLOCK_PIXELS),
+                            min(across, int(ox + size[0]) // BLOCK_PIXELS + 1)):
+                yield from self.water_of(bx, by)[which]
 
     def draw(self, surface, elapsed, raft_position, reading, offset=(0, 0)):
         frames = self.frames
         ox, oy = offset
         width, height = surface.get_size()
         crests = []
-        for x, y, phase, speed in self.in_view(self.crest_cells, offset, (width, height), 16):
+        for x, y, phase, speed in self.in_view(0, offset, (width, height), 16):
             x, y = x - ox, y - oy
             if not (-16 < x < width and -8 < y < height):
                 continue
@@ -692,7 +705,7 @@ class WaterMotion:
             if swell > 0.35:
                 crests.append((frames[min(2, int((swell - 0.35) * 4.6))], (x, y)))
         surface.fblits(crests)
-        for x, y, phase in self.in_view(self.surf_cells, offset, (width, height), 0):
+        for x, y, phase in self.in_view(1, offset, (width, height), 0):
             x, y = x - ox, y - oy
             if 0 <= x < width and 0 <= y < height and sin(elapsed * 2.1 + phase) > 0.55:
                 surface.fill((226, 244, 236), (x, y, PAINT_PIXEL, PAINT_PIXEL))

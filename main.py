@@ -24,7 +24,8 @@ from job_card import JobCard
 from seadog_card import SeadogCard
 from place_card import PlaceCard, building_at
 from ship_card import ShipCard, picked
-from terrain import TILE, Camera, WaterMotion, chart_point, paint_chart
+from chart_blocks import Blocks
+from terrain import TILE, Camera, WaterMotion, chart_point
 
 PORT_HOURS_A_FRAME = 2.0  # how fast the hours your business in port takes run by, a frame at a time
 
@@ -88,25 +89,25 @@ class SeaView:
 
     def __init__(self, chart, fonts, desk, traffic):
         self.chart = chart
-        self.painted = paint_chart(chart, ui.chart_fonts(fonts))
-        self.terrain = self.painted.surface.convert()
-        self.camera = Camera(self.terrain.get_size(), desk.chart_rect.size, chart.sea.bounds)
-        factor = min(desk.chart_rect.width / self.terrain.get_width(),
-                     (desk.chart_rect.height - 90) / self.terrain.get_height())
-        self.overview = pygame.transform.smoothscale_by(self.terrain, factor)
-        self.water = WaterMotion(chart, self.painted)
+        # The chart is painted in blocks kept on disk; only those near the view are held in memory.
+        self.terrain = Blocks(chart, ui.chart_fonts(fonts))
+        width, height = self.terrain.size
+        self.camera = Camera((width, height), desk.chart_rect.size, chart.sea.bounds)
+        factor = min(desk.chart_rect.width / width, (desk.chart_rect.height - 90) / height)
+        self.overview = self.terrain.overview(factor).convert()
+        self.water = WaterMotion(chart, self.terrain)
         self.traffic = traffic
         self.close = None
 
     def close_view(self, prosperity, invested=None):
         if self.close is None:
-            self.close = CloseView(self.chart, self.painted, prosperity, invested)
+            self.close = CloseView(self.chart, self.terrain, prosperity, invested)
         return self.close
 
 
 def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, camera, fx=None):
     offset = camera.offset
-    scene.blit(terrain, (0, 0), (offset, scene.get_size()))
+    terrain.draw(scene, offset)
     water.draw(scene, elapsed, voyage.position, voyage.water_read_time, offset)
     # Each vessel: position, heading, art, how hard it is moving (0-1), and a phase to keep them out of step.
     vessels = [(ship.position, ship.heading, fleet[ship.vessel.key],

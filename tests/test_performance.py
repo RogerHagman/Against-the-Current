@@ -32,13 +32,13 @@ class CloseViewPainting(unittest.TestCase):
     def setUpClass(cls):
         import close
         import sailing
-        import terrain
+        import chart_blocks
         from seas import NARROW_SEAS
         pygame.display.init()
         pygame.font.init()
         pygame.display.set_mode((8, 8))
         chart = sailing.load_chart(NARROW_SEAS)
-        cls.painted = terrain.paint_chart(chart, ui.chart_fonts(ui.load_fonts()))
+        cls.painted = chart_blocks.Blocks(chart, ui.chart_fonts(ui.load_fonts()))
         cls.chart, cls.close = chart, close
 
     def test_a_chunk_painted_in_stages_matches_one_painted_at_once(self):

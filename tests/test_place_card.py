@@ -28,12 +28,12 @@ class PlaceCards(unittest.TestCase):
         self.assertNotEqual(closeup_file("market", "north"), closeup_file("market", "levant"))
 
     def test_a_click_finds_the_building_drawn_there(self):
-        import terrain
+        import chart_blocks
         from close import CloseView
         from place_card import building_at
         from town import CELL
         voyage = docked("London")
-        view = CloseView(voyage.chart, terrain.paint_chart(voyage.chart), voyage.prosperity)
+        view = CloseView(voyage.chart, chart_blocks.Blocks(voyage.chart), voyage.prosperity)
         market = next(b for b in view.towns["London"].buildings if b.kind == "market")
 
         class Looking:  # the view as drawn, one art pixel to a screen pixel from the world's corner
@@ -47,11 +47,11 @@ class PlaceCards(unittest.TestCase):
         self.assertIsNone(building_at(Looking, (2, 2)))
 
     def test_its_card_names_the_port_and_realm(self):
-        import terrain
+        import chart_blocks
         from close import CloseView
         from place_card import PlaceCard
         voyage = docked("London")
-        view = CloseView(voyage.chart, terrain.paint_chart(voyage.chart), voyage.prosperity)
+        view = CloseView(voyage.chart, chart_blocks.Blocks(voyage.chart), voyage.prosperity)
         card = PlaceCard(ui.Desk())
         canvas = pygame.Surface(ui.CANVAS_SIZE)
         kinds = set()
