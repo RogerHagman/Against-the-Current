@@ -440,6 +440,11 @@ def main(sea=None, autopilot=None, saving=None):
                         hold.handle_click(point, voyage)
                     elif desk.hold_rect.collidepoint(point) and not voyage.failed:
                         hold.open = True
+                    elif desk.cabin_rect.collidepoint(point) and not voyage.failed and (not port.open or voyage.docked):
+                        show_overview = not show_overview  # the captain's cabin, as M opens it
+                        table.room = "cabin"
+                        if voyage.docked:
+                            port.open = not show_overview
                     elif port.open and voyage.docked:
                         every = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
                         port.handle_click(point, every, voyage, here.traffic.ventures)

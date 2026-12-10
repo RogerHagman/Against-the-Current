@@ -1203,6 +1203,8 @@ class Desk:
                 self.plates[level, lines] = plate
         self.flags = {}
         self.hold_rect = pygame.Rect(0, 0, 0, 0)  # the sidebar's Hold section, which opens the hold panel
+        self.cabin_rect = pygame.Rect(0, 0, 0, 0)  # the captain's cabin beside it, which opens the cabin (M)
+        self.thumbnails = {}
 
     # --- drawing
     def draw(self, canvas, voyage, log, port_open, fullscreen, bounds, close=False, hold_open=False,
@@ -1475,25 +1477,54 @@ class Desk:
                  RUBRIC if not units or ration < 1 else INK_SOFT)
         y += 86
 
-        # Hold: how full, and what kinds are aboard. The hold panel (H, or a click here) shows the rest.
+        # The ship's rooms (Roger): a row of framed pictures, each opening its part of the ship with a click.
+        # The hold (H) and the captain's cabin (M) now; more rooms join the row later.
         hold = voyage.hold
-        top = y
-        y = self.section(canvas, y, "Hold", f"{hold.cargo} of {hold.cargo_limit} bales")
-        aboard = [product for product in WARES if hold.owned(product)]
-        cx = x
-        if "hold" in self.icons and self.dials is not None:  # the painted hatch, before what's aboard
-            canvas.blit(self.icons["hold"], (cx, y - 2))
-            cx += self.icons["hold"].get_width() + 10
-        for product in aboard[:5]:
-            canvas.blit(self.icons[product.icon], (cx, y))
-            cx += 40
-        if len(aboard) > 5:
-            text(canvas, fonts["small"], f"+{len(aboard) - 5}", (cx, y + 2), INK_SOFT)
-        elif not aboard:
-            text(canvas, fonts["italic"], "Empty", (cx, y - 2), INK_SOFT)
-        text(canvas, fonts["small"], "H  open the hold", (right, y + 2), INK_SOFT, "topright")
-        y += 46
-        self.hold_rect = pygame.Rect(self.paper.x, top, self.paper.width, y - top)
+        if self.dials is not None and "hold" in self.icons:
+            canvas.blit(self.rope, (self.paper.x + 24, y))
+            top = y + 28
+            size = (104, 78)
+            hatch = self.hold_hatch()
+            rooms = []
+            for picture in (None, self.cabin_thumbnail(voyage.vessel, size)):
+                frame = pygame.Rect((x + len(rooms) * (size[0] + 18), top), size)
+                pygame.draw.rect(canvas, BRASS_DARK, frame.inflate(10, 10), border_radius=4)
+                pygame.draw.rect(canvas, BRASS, frame.inflate(6, 6), border_radius=3)
+                if picture is None:  # the hold: the hatch on her dark planking
+                    canvas.fill(WOOD_DARK, frame)
+                    canvas.blit(hatch, hatch.get_rect(center=frame.center))
+                else:
+                    canvas.blit(picture, frame)
+                pygame.draw.rect(canvas, WOOD_DARK, frame, 1)
+                rooms.append(frame.inflate(10, 10))
+            self.hold_rect, self.cabin_rect = rooms
+            # What the hold carries, beside the rooms while there is room for it.
+            text(canvas, fonts["small"], f"{hold.cargo} of {hold.cargo_limit} bales", (right, top + 2), INK_SOFT,
+                 "topright")
+            aboard = [product for product in WARES if hold.owned(product)]
+            cx = right - 40 * min(len(aboard), 3)
+            for product in aboard[:3]:
+                canvas.blit(self.icons[product.icon], (cx, top + 40))
+                cx += 40
+            if not aboard:
+                text(canvas, fonts["italic"], "Empty", (right, top + 36), INK_SOFT, "topright")
+            y = top + size[1] + 16
+        else:
+            top = y
+            y = self.section(canvas, y, "Hold", f"{hold.cargo} of {hold.cargo_limit} bales")
+            aboard = [product for product in WARES if hold.owned(product)]
+            cx = x
+            for product in aboard[:5]:
+                canvas.blit(self.icons[product.icon], (cx, y))
+                cx += 40
+            if len(aboard) > 5:
+                text(canvas, fonts["small"], f"+{len(aboard) - 5}", (cx, y + 2), INK_SOFT)
+            elif not aboard:
+                text(canvas, fonts["italic"], "Empty", (cx, y - 2), INK_SOFT)
+            text(canvas, fonts["small"], "H  open the hold", (right, y + 2), INK_SOFT, "topright")
+            y += 46
+            self.hold_rect = pygame.Rect(self.paper.x, top, self.paper.width, y - top)
+            self.cabin_rect = pygame.Rect(0, 0, 0, 0)
 
         # The ship and her crew: her portrait as she is now, and beside it her crew and how her sails stand.
         vessel = voyage.vessel
@@ -1564,6 +1595,23 @@ class Desk:
                 text(canvas, font, line, (x + 92, y), color)
                 y += font.get_linesize() - 4
             y += 12 if index == 0 else 4
+
+    def hold_hatch(self):
+        """Roger's hold icon, large, for the sidebar's hold and cabin row."""
+        if "hatch" not in self.thumbnails:
+            self.thumbnails["hatch"] = painted("icons/hold.png", (64, 64))
+        return self.thumbnails["hatch"]
+
+    def cabin_thumbnail(self, vessel, size):
+        """The cabin (or open boat's view) the M key opens, small, for the sidebar's row of rooms."""
+        import chart_table  # imported here: the chart table imports this module
+        name = chart_table.cabin_picture(vessel)
+        if (name, size) not in self.thumbnails:
+            image = chart_table.art(name)
+            crop = pygame.Rect(0, 0, image.get_height() * size[0] // size[1], image.get_height())
+            crop.centerx = image.get_width() // 2
+            self.thumbnails[name, size] = pygame.transform.smoothscale(image.subsurface(crop.clip(image.get_rect())), size)
+        return self.thumbnails[name, size]
 
     def draw_badges(self, canvas, voyage, box):
         """Badges down the portrait's left corner for what's working on her now: the bowlines taut (W) and all

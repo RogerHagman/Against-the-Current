@@ -79,6 +79,13 @@ def cabin_tier(vessel):
     return sum(vessel.price > price for price in TIER_PRICES)
 
 
+def cabin_picture(vessel):
+    """The painting M opens for her: an open boat's own view, else her tier's cabin."""
+    if open_boat(vessel):
+        return f"open_boat_chart/{vessel.key}.jpg"
+    return f"cabins/{CABINS[cabin_tier(vessel)]}.jpg"
+
+
 def open_boat(vessel):
     return vessel.key in OPEN_BOATS
 
