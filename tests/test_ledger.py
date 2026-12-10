@@ -322,15 +322,17 @@ class Investments(unittest.TestCase):
         ledger_ui.text = spy
         try:
             book.draw(canvas, voyage, (0, 0))
+            # More ships than two columns hold: a page of them at a time, and the arrows turn to the rest.
+            self.assertTrue(book.share_pager)
+            for _ in range(10):
+                book.handle_click(book.share_pager[1].center)
+                book.draw(canvas, voyage, (0, 0))
         finally:
             ledger_ui.text = real
         from seas import SEAS
         self.assertEqual(len(ledger.holdings(voyage)), 6 * len(SEAS))
-        # Each ship by name while the page holds them; the last place sums the rest, so none goes uncounted.
-        named = [venture.name for venture in voyage.ventures if venture.name in drawn]
-        rest = next(int(value.split()[1]) for value in drawn if isinstance(value, str) and value.startswith("and "))
-        self.assertEqual(len(named) + rest, len(voyage.ventures))
-        self.assertGreater(len(named), 30)
+        named = {venture.name for venture in voyage.ventures if venture.name in drawn}
+        self.assertEqual(len(named), len(voyage.ventures))  # every ship, by name, on one page or another
 
 
 class TheFooterFits(unittest.TestCase):

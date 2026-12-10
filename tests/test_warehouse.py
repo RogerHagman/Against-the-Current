@@ -162,3 +162,78 @@ class ChanceryReportPages(unittest.TestCase):
         port.draw(canvas, voyage, (), (0, 0))
         port.handle_click(back.center, False, voyage, ())
         self.assertEqual(port.report_page, 0)
+
+
+class PortPages(unittest.TestCase):
+    def test_a_long_list_turns_its_pages(self):
+        # Twelve wares aboard: the Warehouse section shows nine, and its pager turns to the rest, whose rows
+        # act on their own wares.
+        import port_ui
+        from market import WARES
+        pygame.display.init()
+        pygame.font.init()
+        pygame.display.set_mode((1, 1))
+        voyage = with_salt()
+        wares = list(WARES)[:12]
+        for product in wares:
+            voyage.hold.wares[product] = 3
+            voyage.hold.paid[product] = 30.0
+        port = PortScreen(ui.Desk())
+        port.visit(voyage)
+        port.tab = [key for key, _ in port.tabs].index("bank")
+        port.sections["bank"] = [key for key, _ in port_ui.SECTIONS["bank"]].index("warehouse")
+        listed = port.warehouse_wares(voyage)
+        self.assertEqual(len(port.rows(voyage, ())), len(listed))
+        self.assertGreater(len(listed), port_ui.ROWS)
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        port.draw(canvas, voyage, (), (0, 0))
+        self.assertEqual(port.page(len(listed)), (0, 2))
+        _, _, ahead = port.pager_rects()
+        port.handle_click(ahead.center, False, voyage, ())
+        self.assertEqual(port.page(len(listed)), (1, 2))
+        port.draw(canvas, voyage, (), (0, 0))
+        row = port.layout()[3][0]  # the first row on the second page
+        store = port.buttons(row)[0]
+        port.handle_click(store.center, True, voyage, ())
+        self.assertEqual(voyage.kept().get(listed[port_ui.ROWS], 0), 3)
+
+    def test_the_hold_turns_its_pages_and_sells_from_the_second(self):
+        from hold_ui import HoldPanel
+        from market import WARES
+        pygame.display.init()
+        pygame.font.init()
+        pygame.display.set_mode((1, 1))
+        voyage = with_salt()
+        for product in list(WARES)[:15]:
+            voyage.hold.wares[product] = 3
+            voyage.hold.paid[product] = 30.0
+        hold = HoldPanel(ui.Desk())
+        hold.open = True
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        hold.draw(canvas, voyage, (0, 0))
+        shown, pages = hold.entries(voyage)
+        self.assertEqual(pages, 2)
+        self.assertTrue(all(rect.bottom <= hold.pager_rects()[0].y for _, _, rect in shown))  # the pager under them
+        hold.handle_click(hold.pager_rects()[2].center, voyage)
+        shown, _ = hold.entries(voyage)
+        kind, index, rect = shown[0]
+        product = hold.lines(voyage)[index].product
+        hold.handle_click(hold.sell_rects(rect)[1].center, voyage)  # Sell all
+        self.assertEqual(voyage.hold.owned(product), 0)
+
+    def test_the_ledger_pages_the_realms_that_know_you(self):
+        from ledger_ui import LedgerPanel
+        from nations import NATIONS
+        pygame.display.init()
+        pygame.font.init()
+        pygame.display.set_mode((1, 1))
+        voyage = with_salt()
+        for realm in NATIONS:
+            voyage.names[realm] = 1.0
+        book = LedgerPanel(ui.Desk())
+        book.toggle()
+        book.page = "Jobs"
+        book.draw(pygame.Surface(ui.CANVAS_SIZE), voyage, (0, 0))
+        self.assertTrue(book.name_pager)
+        book.handle_click(book.name_pager[1].center)
+        self.assertEqual(book.name_page, 1)
