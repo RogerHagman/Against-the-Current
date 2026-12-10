@@ -1247,6 +1247,14 @@ class Desk:
         heat, cold = voyage.exposure()  # past the comfortable range, the figure takes heat's or cold's colour
         place = text(canvas, fonts["italic"], f"{voyage.temperature()}°C", (named.right, middle - 1),
                      HOT if heat else COLD if cold else LIGHT_TEXT, "midleft")
+        # The ship's stores, by icon and figure alone (Roger): lumber now, munitions with the pirates.
+        rule = pygame.Rect(place.right + 26, bar.y + 15, 3, bar.height - 30)
+        canvas.fill(BRASS, rule)
+        canvas.fill(BRASS_DARK, rule.move(3, 0))
+        icon = self.icons["lumber"]
+        canvas.blit(icon, icon.get_rect(midleft=(rule.right + 24, middle)))
+        place = text(canvas, fonts["bold"], f"{voyage.lumber:,}", (rule.right + 24 + icon.get_width() + 10, middle - 2),
+                     DEBT if not voyage.lumber else LIGHT_TEXT, "midleft")
         day, hour = clock(voyage.hours)
         day = f"{day.split(',')[0]} {almanac.date(int(voyage.hours // 24), short=True)}"
         where = f"Docked at {voyage.docked.name}" if voyage.docked else "At anchor" if voyage.anchored else "At sea"
@@ -1437,12 +1445,10 @@ class Desk:
         places = ((x, y, right), (x, y + 50, x + half), (x + half + 20, y + 50, right))
         for (left, row, end), (icon, name, ratio, value, color, note, warn) in zip(places, bars):
             canvas.blit(self.icons[icon], (left, row + 4))
-            if row == y:  # the hull, across the page, with the lumber to mend her beside her figure
+            if row == y:  # the hull, across the page
                 named = text(canvas, fonts["body"], name, (left + 48, row), INK)
                 if note:
                     named = text(canvas, fonts["italic"], note, (named.right + 14, row + 3), RUBRIC)
-                self.draw_lumber(canvas, voyage.lumber, named.right + 16, end - fonts["bold"].size(value)[0] - 24,
-                                 row)
             elif note:
                 text(canvas, fonts["italic"], note.capitalize(), (left + 44, row + 3), RUBRIC)
             else:
@@ -1558,21 +1564,6 @@ class Desk:
                 text(canvas, font, line, (x + 92, y), color)
                 y += font.get_linesize() - 4
             y += 12 if index == 0 else 4
-
-    def draw_lumber(self, canvas, lumber, left, right, y):
-        """The lumber aboard, ending at right: its icon and figure, and the word if there is room after left."""
-        fonts = self.fonts
-        figure = f"{lumber:,}"
-        label = 6 + fonts["tiny"].size("lumber")[0]
-        advance = max(ICON_ADVANCE, self.icons["lumber"].get_width() + 8)
-        width = advance + fonts["bold"].size(figure)[0]
-        if right - width - label >= left:
-            width += label
-        x = right - width
-        canvas.blit(self.icons["lumber"], (x, y + 4))
-        drawn = text(canvas, fonts["bold"], figure, (x + advance, y), RUBRIC if not lumber else INK)
-        if width > advance + drawn.width:
-            text(canvas, fonts["tiny"], "lumber", (drawn.right + 6, y + 10), INK_SOFT)
 
     def draw_badges(self, canvas, voyage, box):
         """Badges down the portrait's left corner for what's working on her now: the bowlines taut (W) and all
