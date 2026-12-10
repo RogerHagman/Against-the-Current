@@ -322,8 +322,10 @@ SKILL_WORDS = {  # each skill in the sidebar's row: its name, its key, and what 
     "all_hands": ("All hands", "Q", "Every hand on deck: sails are handled faster, but the crew tires."),
     "reef": ("Reef", "Up / Down", "Reefs taken in to spare her in a blow; shake them out in fair weather."),
     "anchor": ("Anchor", "Space", "Riding at anchor: she holds her place, and the crew can rest."),
+    "repair": ("Repair", "R", "The carpenter mends the hull over a few hours, even under way; a new mast takes "
+               "most of a day, and only at anchor."),
 }
-SKILLS = ("read_water", "bowlines", "ready_about", "plot_beat", "all_hands", "reef", "anchor")
+SKILLS = ("read_water", "bowlines", "ready_about", "plot_beat", "all_hands", "reef", "anchor", "repair")
 
 
 def load_skill_art(size):
@@ -1784,7 +1786,8 @@ class Desk:
                 ("plot_beat", bool(voyage.beating and voyage.course is not None), 0),
                 ("all_hands", voyage.hands_time > 0, voyage.hands_time),
                 ("reef", bool(voyage.vessel.sails) and voyage.sail < len(SAIL_SETTINGS) - 1, 0),
-                ("anchor", bool(voyage.anchored), 0))
+                ("anchor", bool(voyage.anchored), 0),
+                ("repair", bool(voyage.mending), voyage.mend_left))
 
     def draw_skills(self, canvas, x, right, y, voyage):
         """Roger's row of active skills: small round pictures, dimmed grey while idle, in colour while at work,

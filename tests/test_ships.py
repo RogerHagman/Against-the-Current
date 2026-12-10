@@ -164,7 +164,11 @@ class Shipwright(unittest.TestCase):
         self.assertEqual((voyage.hull, voyage.lumber), (50, 2))
         voyage.lumber = 3
         voyage.repair()
-        self.assertEqual((voyage.hull, voyage.lumber), (MAX_HULL, 0))
+        self.assertEqual((voyage.hull, voyage.lumber), (50, 0))  # the lumber goes in; the work takes hours
+        voyage.mend(voyage.mend_left / 2)
+        self.assertTrue(50 < voyage.hull < MAX_HULL)
+        voyage.mend(voyage.mend_left)
+        self.assertEqual((voyage.hull, voyage.mending), (MAX_HULL, ""))
 
 
 class Crew(unittest.TestCase):

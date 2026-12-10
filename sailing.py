@@ -285,6 +285,10 @@ class Voyage:
     sleeping: bool = False
     strain: float = 0.0  # how near the rig is to giving way, out of 100
     dismasted: bool = False  # the mast went by the board: a scrap of sail on the stump until a new one is stepped
+    mending: str = ""  # the repair at sea under way: "hull" or "mast", else ""
+    mend_left: float = 0.0  # game hours of work it still needs
+    mend_hours: float = 0.0  # and all it needed, for the hull's rise as it goes
+    mend_from: int = 0  # the hull when the work began
     press_warned: float = -99.0  # when the log last warned that she carries too much sail, in voyage hours
     anchored: bool = True
     hull: int = MAX_HULL
@@ -559,31 +563,67 @@ class Voyage:
         self.notice = "Anchor down." if self.anchored else "Anchor raised."
 
     def repair(self):
+        """Set the crew to mending her (R): the hull, which takes a few hours and can go on under way, or a new
+        mast, which takes most of a day and only at anchor. The lumber goes in when the work begins."""
         if self.failed:
+            return
+        if self.mending:
+            what = "stepping the new mast" if self.mending == "mast" else "mending the hull"
+            waiting = " Drop anchor (Space) to go on with it." if self.mending == "mast" and not self.anchored else ""
+            self.notice = f"The crew is {what}: about {ceil(self.mend_left)} h of work left.{waiting}"
             return
         need = self.repair_lumber
         if self.hull == MAX_HULL and self.dismasted:
             need = self.mast_lumber
-            if self.lumber >= need:
+            if not self.anchored:
+                self.notice = "A new mast can only be stepped at anchor. Drop anchor (Space), then R."
+            elif self.lumber >= need:
                 self.lumber -= need
-                self.dismasted, self.strain = False, 0.0
-                self.notice = f"The crew steps a new mast. Used {need} lumber."
-                self.practise("carpentry", EXPERIENCE["mast"])
+                self.start_mending("mast", ORDERS["mast_hours"])
+                self.notice = (f"The crew sets about stepping a new mast, about {ceil(self.mend_left)} h at anchor. "
+                               f"Used {need} lumber.")
             else:
                 self.notice = f"A new mast takes {need} lumber; you have {self.lumber}."
         elif self.hull == MAX_HULL:
             self.notice = f"The {self.ship_name} is already sound."
         elif self.lumber >= need:
             self.lumber -= need
-            mended, self.hull = MAX_HULL - self.hull, MAX_HULL
-            self.notice = f"Hull repaired. Used {'one lumber' if need == 1 else f'{need} lumber'}."
-            self.practise("carpentry", EXPERIENCE["carpentry"] * mended)
-            if self.dismasted:
-                self.notice += f" Press R again to step a new mast ({self.mast_lumber} lumber)."
+            self.start_mending("hull", ORDERS["repair_hours"] + ORDERS["repair_hours_point"] * (MAX_HULL - self.hull))
+            self.notice = (f"The carpenter sets about the hull, about {ceil(self.mend_left)} h of work. "
+                           f"Used {'one lumber' if need == 1 else f'{need} lumber'}.")
         elif self.lumber:
             self.notice = f"The {self.ship_name} needs {need} lumber to repair; you have {self.lumber}."
         else:
             self.notice = "No lumber left for repairs."
+
+    def start_mending(self, what, hours):
+        hours *= self.lessened("repair_time", "carpentry")
+        self.mending, self.mend_left, self.mend_hours, self.mend_from = what, hours, hours, self.hull
+
+    def mend(self, hours):
+        """An hour's work on the repair under way: the hull rises as it goes; the mast is stepped at the end,
+        and only while she rides at anchor."""
+        if self.mending == "mast" and not self.anchored:
+            return
+        work = min(hours, self.mend_left)
+        self.mend_left -= work
+        self.fatigue = min(MAX_FATIGUE, self.fatigue + ORDERS["repair_fatigue"] * work)
+        if self.mending == "hull":
+            done = 1 - self.mend_left / self.mend_hours if self.mend_hours else 1
+            self.hull = max(self.hull, int(self.mend_from + (MAX_HULL - self.mend_from) * done))
+        if self.mend_left > 1e-6:
+            return
+        if self.mending == "hull":
+            self.practise("carpentry", EXPERIENCE["carpentry"] * (MAX_HULL - self.mend_from))
+            self.hull = MAX_HULL
+            self.notice = "The hull is mended."
+            if self.dismasted:
+                self.notice += f" Anchor and press R to step a new mast ({self.mast_lumber} lumber)."
+        else:
+            self.dismasted, self.strain = False, 0.0
+            self.practise("carpentry", EXPERIENCE["mast"])
+            self.notice = "The new mast is stepped and rigged."
+        self.mending, self.mend_left, self.mend_hours = "", 0.0, 0.0
 
     @property
     def repair_lumber(self):
@@ -710,8 +750,8 @@ class Voyage:
         if self.alone() and sail > 0:
             self.notice = "Alone, you can handle her only close-reefed. Sign on hands at an inn."
         elif self.dismasted and sail > 0:
-            self.notice = (f"Dismasted: only a scrap of sail on the stump. R steps a new mast with {self.mast_lumber} "
-                           "lumber, or any shipwright fits one.")
+            self.notice = (f"Dismasted: only a scrap of sail on the stump. At anchor, R steps a new mast with "
+                           f"{self.mast_lumber} lumber, or any shipwright fits one.")
         elif sail != self.sail:
             self.sail = sail
             self.notice = f"{SAIL_SETTINGS[sail]}."
@@ -1209,6 +1249,7 @@ class Voyage:
             self.hold.coins -= cost
             self.vessel, self.hull, self.sail, self.spread = vessel, MAX_HULL, len(SAIL_SETTINGS) - 1, 1.0
             self.dismasted, self.strain = False, 0.0
+            self.mending, self.mend_left, self.mend_hours = "", 0.0, 0.0
             self.awning = False  # it went with the old ship
             self.hold.cargo_limit, self.hold.supply_limit = vessel.cargo, vessel.stores
             self.stores = {key: min(units, vessel.stores) for key, units in self.stores.items()}
@@ -1252,6 +1293,7 @@ class Voyage:
             self.hold.coins -= cost
             mast = " and stepped a new mast" if self.dismasted else ""
             self.hull, self.dismasted, self.strain = MAX_HULL, False, 0.0
+            self.mending, self.mend_left, self.mend_hours = "", 0.0, 0.0  # the yard finished the work
             self.notice = f"The shipwrights made good the hull{mast} for {cost:,} coins."
 
     def hire(self, quantity=1):
@@ -3231,6 +3273,8 @@ class Voyage:
             self.bowline_time = max(0.0, self.bowline_time - seconds)
             if not self.bowline_time:
                 self.notice = "The bowlines have slackened. Press W to haul them taut again."
+        if self.mending:
+            self.mend(seconds)
         if self.hands_time > 0:
             self.hands_time = max(0.0, self.hands_time - seconds)
             if not self.hands_time:
@@ -3404,8 +3448,8 @@ class Voyage:
             if self.failed:
                 self.finish(f"The {self.ship_name}'s mast went by the board and tore her open.")
                 return
-            self.notice = (f"The mast goes by the board! You rig a scrap of sail on the stump. R steps a new mast "
-                           f"({self.mast_lumber} lumber), or any shipwright fits one.")
+            self.notice = (f"The mast goes by the board! You rig a scrap of sail on the stump. Anchor and press R to step "
+                           f"a new mast ({self.mast_lumber} lumber), or any shipwright fits one.")
         else:
             self.fatigue = min(MAX_FATIGUE, self.fatigue + SAIL["split_fatigue"])
             self.notice = "A sail splits with a crack like a gun! The crew bends on a spare, close-reefed."

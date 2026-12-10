@@ -209,6 +209,9 @@ class LearningByDoing(unittest.TestCase):
         ship = under_way(COG)
         ship.hull, ship.lumber = 60, 99
         ship.repair()
+        self.assertEqual(ship.hull, 60)  # the work takes time now (Roger)
+        ship.mend(ship.mend_left)
+        self.assertEqual(ship.hull, MAX_HULL)
         self.assertAlmostEqual(ship.captain.experience["carpentry"], EXPERIENCE["carpentry"] * 40)
 
 
