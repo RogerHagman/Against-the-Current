@@ -161,11 +161,14 @@ class AtTheTable(unittest.TestCase):
         self.assertTrue(chart_table.open_boat(VESSELS["faering"]))
         self.assertFalse(chart_table.open_boat(VESSELS["cog"]))
 
-    def test_an_open_boat_goes_straight_to_the_instruments(self):
+    def test_an_open_boat_has_her_own_view_and_chart_board(self):
         from vessels import VESSELS
         self.voyage.vessel = VESSELS["faering"]
         table = ChartTable()
-        table.click(self.voyage, (0, 0), self.rect, self.overview, self.camera)
+        corners = table.cabin_table(self.rect, self.voyage.vessel)
+        self.assertNotEqual(corners, table.cabin_table(self.rect))
+        middle = (sum(x for x, _ in corners) / 4, sum(y for _, y in corners) / 4)
+        table.click(self.voyage, middle, self.rect, self.overview, self.camera)
         self.assertEqual(table.room, "table")
         self.assertTrue(table.pick_tool("2"))
 
@@ -195,7 +198,14 @@ class AtTheTable(unittest.TestCase):
         self.table.room = "table"
         voyage.vessel, before = __import__("vessels").VESSELS["raft"], voyage.vessel
         self.table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera, self.rect.center)
+        for key in ("faering", "pescareza", "sunbuq"):
+            voyage.vessel = __import__("vessels").VESSELS[key]
+            for room in ("cabin", "table"):
+                self.table.room = room
+                self.table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera,
+                                self.rect.center)
         voyage.vessel = before
+        self.table.room = "table"
         for tool in ("1", "2"):
             self.table.pick_tool(tool)
             self.table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera,

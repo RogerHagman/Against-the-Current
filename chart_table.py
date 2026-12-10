@@ -49,7 +49,12 @@ CABIN_TABLE = ((0.273, 0.414), (0.726, 0.414), (0.793, 0.746), (0.204, 0.746))  
 DESKS = ("03-storm-watch", "02-northern-daylight", "01-candle-watch", "04-merchant-master")  # plainest to finest
 NO_CHART_TABLE = {"raft"}  # a castaway's raft: only the chart in hand, no instruments
 OPEN_BOATS = {"faering", "pescareza", "sunbuq"}  # no cabin: the instruments come out on the chart in the boat
-OPEN_BOAT_DESK = "03-storm-watch"  # stands in until Roger's open-boat painting
+OPEN_BOAT_DESK = "open_boat_chart/open-boat-chart-board.jpg"  # the vellum across a thwart, shared by the open boats
+OPEN_BOAT_VIEWS = {  # each open boat's own view from the stern, and her chart board in it, as parts of the picture
+    "faering": ((0.365, 0.602), (0.631, 0.602), (0.658, 0.779), (0.338, 0.779)),
+    "pescareza": ((0.386, 0.579), (0.613, 0.579), (0.65, 0.744), (0.35, 0.744)),
+    "sunbuq": ((0.391, 0.627), (0.594, 0.627), (0.628, 0.779), (0.357, 0.779)),
+}
 TIER_PRICES = (5000, 10000, 15000)  # a ship dearer than each of these has the next finer cabin
 DIVIDER_TIPS, DIVIDER_HINGE = ((0, 418), (236, 418)), (118, 20)  # in dividers-open.png
 _ART = {}
@@ -179,9 +184,11 @@ class ChartTable:
         return [pygame.Rect(table.x + RESTS[tool].x * art_scale, table.y + RESTS[tool].y * art_scale,
                             RESTS[tool].width * art_scale, RESTS[tool].height * art_scale) for tool, *_ in TOOLS]
 
-    def cabin_table(self, rect):
+    def cabin_table(self, rect, vessel=None):
+        """Where the chart table (or an open boat's chart board) is in the cabin's picture."""
         area, _ = fitted(rect)
-        return [(area.x + x * area.width, area.y + y * area.height) for x, y in CABIN_TABLE]
+        corners = OPEN_BOAT_VIEWS.get(vessel.key, CABIN_TABLE) if vessel is not None else CABIN_TABLE
+        return [(area.x + x * area.width, area.y + y * area.height) for x, y in corners]
 
     def to_canvas(self, tile, area, scale):
         x, y = chart_point(Vector2(tile))
@@ -257,10 +264,8 @@ class ChartTable:
     def click(self, voyage, point, rect, overview, camera, back=False):
         """A click on the table: a tool from the tray, or the tool in hand used on the chart."""
         self.bare = raft(voyage.vessel)
-        if open_boat(voyage.vessel):
-            self.room = "table"  # no cabin to go into
         if self.room == "cabin" and not self.bare:
-            if not back and inside(point, self.cabin_table(rect)):
+            if not back and inside(point, self.cabin_table(rect, voyage.vessel)):
                 self.room = "table"
             return
         vellum, area, scale = self.layout(rect, overview, camera)
@@ -341,8 +346,6 @@ class ChartTable:
     def draw(self, canvas, rect, overview, voyage, traffic, fonts, camera, cursor):
         canvas.fill(ui.NIGHT, rect)
         self.bare = raft(voyage.vessel)
-        if open_boat(voyage.vessel):
-            self.room = "table"
         if self.bare:
             self.draw_bare(canvas, rect, overview, voyage, traffic, fonts, camera, cursor)
             return
@@ -350,7 +353,7 @@ class ChartTable:
             self.draw_cabin(canvas, rect, voyage, fonts, cursor)
             return
         table, area, scale = self.layout(rect, overview, camera)
-        desk = f"chart_table/{OPEN_BOAT_DESK if open_boat(voyage.vessel) else DESKS[cabin_tier(voyage.vessel)]}.jpg"
+        desk = OPEN_BOAT_DESK if open_boat(voyage.vessel) else f"chart_table/{DESKS[cabin_tier(voyage.vessel)]}.jpg"
         key = ("desk", desk, table.size)
         if key not in _ART:
             _ART[key] = pygame.transform.smoothscale(art(desk), table.size)
@@ -394,19 +397,21 @@ class ChartTable:
 
     def draw_cabin(self, canvas, rect, voyage, fonts, cursor):
         area, _ = fitted(rect)
-        name = CABINS[cabin_tier(voyage.vessel)]
+        boat = open_boat(voyage.vessel)
+        name = f"open_boat_chart/{voyage.vessel.key}.jpg" if boat else f"cabins/{CABINS[cabin_tier(voyage.vessel)]}.jpg"
         key = ("cabin", name, area.size)
         if key not in _ART:
-            _ART[key] = pygame.transform.smoothscale(art(f"cabins/{name}.jpg"), area.size)
+            _ART[key] = pygame.transform.smoothscale(art(name), area.size)
         canvas.blit(_ART[key], area)
-        corners = self.cabin_table(rect)
+        corners = self.cabin_table(rect, voyage.vessel)
         if cursor is not None and inside(cursor, corners):
             glow = pygame.Surface(rect.size, pygame.SRCALPHA)
             pygame.draw.polygon(glow, (255, 226, 160, 34), [(x - rect.x, y - rect.y) for x, y in corners])
             canvas.blit(glow, rect)
-            ui.text(canvas, fonts["heading"], "The chart table", (area.x + area.width * 0.497, area.y + area.height * 0.566),
-                    ui.INK, "center")
-        hint = fonts["small"].render("Click the table to lay your course  ·  M to return to the deck", True,
+            centre = (sum(x for x, _ in corners) / 4, sum(y for _, y in corners) / 4)
+            ui.text(canvas, fonts["heading"], "The chart board" if boat else "The chart table", centre, ui.INK, "center")
+        hint = fonts["small"].render(f"Click the {'chart board' if boat else 'table'} to lay your course  ·  "
+                                     "M to return to the deck", True,
                                      ui.PARCHMENT)
         box = hint.get_rect(midbottom=(area.centerx, area.bottom - 16))
         pygame.draw.rect(canvas, (20, 12, 8), box.inflate(24, 8), border_radius=4)
@@ -609,7 +614,8 @@ class ChartTable:
         parts.append(f"her pace about {self.speed(voyage) * KNOTS_PER_TILE_PER_SECOND:.1f} miles an hour")
         lines = ["  ·  ".join(parts),
                  "1 straightedge, 2 dividers  ·  right-click takes up  ·  "
-                 + ("" if open_boat(voyage.vessel) else "Backspace to the cabin  ·  ") + "M to the deck"]
+                 + ("Backspace to the boat  ·  " if open_boat(voyage.vessel) else "Backspace to the cabin  ·  ")
+                 + "M to the deck"]
         scale = table.width / ART_SIZE[0]
         y = table.y + 40 * scale
         for line, font in zip(lines, (fonts["bold"], fonts["small"])):
