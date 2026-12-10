@@ -179,7 +179,7 @@ class AtTheTable(unittest.TestCase):
         self.assertEqual(tiers["balinger"], 0)
         self.assertEqual(tiers["markab"], 3)
         self.assertLess(tiers["caravel"], tiers["cog"])
-        self.assertTrue(chart_table.raft(VESSELS["raft"]))
+        self.assertTrue(chart_table.open_boat(VESSELS["raft"]))
         self.assertTrue(chart_table.open_boat(VESSELS["faering"]))
         self.assertFalse(chart_table.open_boat(VESSELS["cog"]))
 
@@ -193,18 +193,6 @@ class AtTheTable(unittest.TestCase):
         table.click(self.voyage, middle, self.rect, self.overview, self.camera)
         self.assertEqual(table.room, "table")
         self.assertTrue(table.pick_tool("2"))
-
-    def test_a_raft_has_only_the_chart_in_hand(self):
-        from vessels import VESSELS
-        self.voyage.vessel = VESSELS["raft"]
-        table = self.table = ChartTable()
-        table.bare = True
-        self.assertFalse(table.pick_tool("2"))
-        target = Vector2(self.voyage.position) + (-2, 4)
-        table.click(self.voyage, self.point_of(target), self.rect, self.overview, self.camera)
-        self.assertEqual(table.room, "cabin")  # no cabin to leave: the click laid a mark straight away
-        self.assertIsNotNone(self.voyage.course)
-        self.assertIsNone(table.plan)  # and no reckoning to be rewarded for
 
     def test_it_draws(self):
         pygame.display.set_mode((64, 64))

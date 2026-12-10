@@ -47,14 +47,17 @@ CABINS = ("01-working-skippers-cabin", "02-established-captains-cabin", "03-pros
           "04-grand-flagship-cabin")
 CABIN_TABLE = ((0.273, 0.414), (0.726, 0.414), (0.793, 0.746), (0.204, 0.746))  # the table, as parts of the picture
 DESKS = ("03-storm-watch", "02-northern-daylight", "01-candle-watch", "04-merchant-master")  # plainest to finest
-NO_CHART_TABLE = {"raft"}  # a castaway's raft: only the chart in hand, no instruments
-OPEN_BOATS = {"faering", "pescareza", "sunbuq"}  # no cabin: the instruments come out on the chart in the boat
+NO_CHART_TABLE = set()  # ships with only the chart in hand (none now: Roger gave the raft its own rough views)
+OPEN_BOATS = {"raft", "faering", "pescareza", "sunbuq"}  # no cabin: the instruments come out on the chart aboard
 OPEN_BOAT_DESK = "open_boat_chart/open-boat-chart-board.jpg"  # the vellum across a thwart, shared by the open boats
 OPEN_BOAT_VIEWS = {  # each open boat's own view from the stern, and her chart board in it, as parts of the picture
     "faering": ((0.365, 0.602), (0.631, 0.602), (0.658, 0.779), (0.338, 0.779)),
     "pescareza": ((0.386, 0.579), (0.613, 0.579), (0.65, 0.744), (0.35, 0.744)),
     "sunbuq": ((0.391, 0.627), (0.594, 0.627), (0.628, 0.779), (0.357, 0.779)),
+    "raft": ((0.365, 0.602), (0.631, 0.602), (0.658, 0.779), (0.338, 0.779)),  # the færing's, until the raft's art
 }
+STAND_INS = {"open_boat_chart/raft.jpg": "open_boat_chart/faering.jpg",  # until Roger's raft paintings
+             "open_boat_chart/raft-chart-board.jpg": OPEN_BOAT_DESK}
 TIER_PRICES = (5000, 10000, 15000)  # a ship dearer than each of these has the next finer cabin
 DIVIDER_TIPS, DIVIDER_HINGE = ((0, 418), (236, 418)), (118, 20)  # in dividers-open.png
 _ART = {}
@@ -63,7 +66,10 @@ _ART = {}
 def art(name):
     """A painting or instrument, loaded the first time it is drawn."""
     if name not in _ART:
-        image = pygame.image.load(str(ART / name))
+        path = ART / name
+        if not path.exists() and name in STAND_INS:
+            path = ART / STAND_INS[name]
+        image = pygame.image.load(str(path))
         _ART[name] = image.convert_alpha() if name.endswith(".png") else image.convert()
     return _ART[name]
 
@@ -379,7 +385,8 @@ class ChartTable:
             self.draw_cabin(canvas, rect, voyage, fonts, cursor)
             return
         table, area, scale = self.layout(rect, overview, camera)
-        desk = OPEN_BOAT_DESK if open_boat(voyage.vessel) else f"chart_table/{DESKS[cabin_tier(voyage.vessel)]}.jpg"
+        desk = ("open_boat_chart/raft-chart-board.jpg" if voyage.vessel.key == "raft" else OPEN_BOAT_DESK) \
+            if open_boat(voyage.vessel) else f"chart_table/{DESKS[cabin_tier(voyage.vessel)]}.jpg"
         key = ("desk", desk, table.size)
         if key not in _ART:
             _ART[key] = pygame.transform.smoothscale(art(desk), table.size)
@@ -435,7 +442,7 @@ class ChartTable:
             pygame.draw.polygon(glow, (255, 226, 160, 34), [(x - rect.x, y - rect.y) for x, y in corners])
             canvas.blit(glow, rect)
             centre = (sum(x for x, _ in corners) / 4, sum(y for _, y in corners) / 4)
-            ui.text(canvas, fonts["heading"], "The chart board" if boat else "The chart table", centre, ui.INK, "center")
+            ui.text(canvas, fonts["heading"], "The chart" if voyage.vessel.key == "raft" else "The chart board" if boat else "The chart table", centre, ui.INK, "center")
         hint = fonts["small"].render(f"Click the {'chart board' if boat else 'table'} to lay your course  ·  "
                                      "M to return to the deck", True,
                                      ui.PARCHMENT)
