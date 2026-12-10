@@ -273,6 +273,25 @@ def painted(name, size):
     return pygame.transform.smoothscale(image, (round(size[0]), round(size[1])))
 
 
+SKILLS = ("read_water", "bowlines", "ready_about", "plot_beat", "all_hands", "reef", "anchor")
+
+
+def load_skill_art(size):
+    """The round skill pictures at size, each in colour and as a dimmed grey, or {} if any is missing."""
+    art = {}
+    for key in SKILLS:
+        image = painted(f"skills/{key}.png", (size, size))
+        if image is None:
+            return {}
+        grey = pygame.transform.grayscale(image)
+        grey.set_alpha(None)
+        faded = pygame.Surface(grey.get_size(), pygame.SRCALPHA)
+        faded.blit(grey, (0, 0))
+        faded.fill((255, 255, 255, 120), special_flags=pygame.BLEND_RGBA_MULT)
+        art[key, True], art[key, False] = image, faded
+    return art
+
+
 def enlarge(art):
     return pygame.transform.scale(art, (art.get_width() * PIXEL, art.get_height() * PIXEL))
 
@@ -1216,6 +1235,7 @@ class Desk:
         self.hold_rect = pygame.Rect(0, 0, 0, 0)  # the sidebar's Hold section, which opens the hold panel
         self.cabin_rect = pygame.Rect(0, 0, 0, 0)  # the captain's cabin beside it, which opens the cabin (M)
         self.thumbnails = {}
+        self.skill_art = load_skill_art(50)
 
     # --- drawing
     def draw(self, canvas, voyage, log, port_open, fullscreen, bounds, close=False, hold_open=False,
@@ -1264,10 +1284,18 @@ class Desk:
         rule = pygame.Rect(place.right + 26, bar.y + 15, 3, bar.height - 30)
         canvas.fill(BRASS, rule)
         canvas.fill(BRASS_DARK, rule.move(3, 0))
-        icon = self.icons["lumber"]
-        canvas.blit(icon, icon.get_rect(midleft=(rule.right + 24, middle)))
-        place = text(canvas, fonts["bold"], f"{voyage.lumber:,}", (rule.right + 24 + icon.get_width() + 10, middle - 2),
-                     DEBT if not voyage.lumber else LIGHT_TEXT, "midleft")
+        stores = [("lumber", voyage.lumber, not voyage.lumber)]
+        if self.dials is not None:  # with the painted sidebar, the provisions live up here too (Roger)
+            for product in SUPPLIES:
+                units = voyage.hold.owned(product)
+                stores.append((product.icon, units, not units or voyage.ration(product.key) < 1))
+        x = rule.right + 24
+        for name, figure, short in stores:
+            icon = self.icons[name]
+            canvas.blit(icon, icon.get_rect(midleft=(x, middle)))
+            place = text(canvas, fonts["bold"], f"{figure:,}", (x + icon.get_width() + 10, middle - 2),
+                         DEBT if short else LIGHT_TEXT, "midleft")
+            x = place.right + 26
         day, hour = clock(voyage.hours)
         day = f"{day.split(',')[0]} {almanac.date(int(voyage.hours // 24), short=True)}"
         where = f"Docked at {voyage.docked.name}" if voyage.docked else "At anchor" if voyage.anchored else "At sea"
@@ -1469,23 +1497,11 @@ class Desk:
             gauge(canvas, pygame.Rect(left + 48, row + 38, (end - left - 48) // PIXEL * PIXEL, 12), ratio, color)
         y += 104
 
-        # Provisions
-        y = self.section(canvas, y, "Provisions", f"up to {voyage.hold.supply_limit} each")
-        half = (right - x) // 2
-        for index, product in enumerate(SUPPLIES):
-            cx = x + index * (half + 12)
-            units = voyage.hold.owned(product)
-            interval = voyage.ration_hours(product)
-            canvas.blit(self.icons[product.icon], (cx, y + 2))
-            text(canvas, fonts["body"], product.name, (cx + 40, y - 2), INK)
-            text(canvas, fonts["bold"], f"{units}", (cx + half - 12, y - 2), RUBRIC if not units else INK, "topright")
-            ratio = 1 - voyage.supply_time[product] / interval if units else 0
-            gauge(canvas, pygame.Rect(cx, y + 40, (half - 24) // PIXEL * PIXEL, 9), ratio, GREEN_INK)
-            ration = voyage.ration(product.key)
-            given = f"one every {interval:.3g} h" + (f" · {ration:.0%}" if ration != 1 else " at sea")
-            text(canvas, fonts["tiny"], given if units else "none left", (cx, y + 54),
-                 RUBRIC if not units or ration < 1 else INK_SOFT)
-        y += 86
+        # Provisions (the drawn sidebar only: with Roger's painted one they sit in the header)
+        if self.dials is None:
+            y = self.draw_provisions(canvas, x, right, y, voyage)
+        elif self.skill_art:
+            y = self.draw_skills(canvas, x, right, y, voyage)
 
         # The ship's rooms (Roger): a row of framed pictures, each opening its part of the ship with a click.
         # The hold (H) and the captain's cabin (M) now; more rooms join the row later.
@@ -1541,7 +1557,8 @@ class Desk:
         y = self.section(canvas, y, vessel.name, f"{vessel.rig} rig" if vessel.sails else "paddle and mat sail")
         box = pygame.Rect(x, y - 4, *SIDEBAR_PORTRAIT)
         self.draw_portrait(canvas, voyage, box)
-        self.draw_badges(canvas, voyage, box)
+        if not self.skill_art or self.dials is None:  # with the painted sidebar, the skills row shows these
+            self.draw_badges(canvas, voyage, box)
         column = box.right + 16
         if vessel.sails:
             short = voyage.crew < vessel.crew_min
@@ -1605,6 +1622,56 @@ class Desk:
                 text(canvas, font, line, (x + 92, y), color)
                 y += font.get_linesize() - 4
             y += 12 if index == 0 else 4
+
+    def draw_provisions(self, canvas, x, right, y, voyage):
+        fonts = self.fonts
+        y = self.section(canvas, y, "Provisions", f"up to {voyage.hold.supply_limit} each")
+        half = (right - x) // 2
+        for index, product in enumerate(SUPPLIES):
+            cx = x + index * (half + 12)
+            units = voyage.hold.owned(product)
+            interval = voyage.ration_hours(product)
+            canvas.blit(self.icons[product.icon], (cx, y + 2))
+            text(canvas, fonts["body"], product.name, (cx + 40, y - 2), INK)
+            text(canvas, fonts["bold"], f"{units}", (cx + half - 12, y - 2), RUBRIC if not units else INK, "topright")
+            ratio = 1 - voyage.supply_time[product] / interval if units else 0
+            gauge(canvas, pygame.Rect(cx, y + 40, (half - 24) // PIXEL * PIXEL, 9), ratio, GREEN_INK)
+            ration = voyage.ration(product.key)
+            given = f"one every {interval:.3g} h" + (f" · {ration:.0%}" if ration != 1 else " at sea")
+            text(canvas, fonts["tiny"], given if units else "none left", (cx, y + 54),
+                 RUBRIC if not units or ration < 1 else INK_SOFT)
+        y += 86
+        return y
+
+    def active_skills(self, voyage):
+        """Each crew skill in the sidebar's row, whether it's working now, and the hours it still holds."""
+        return (("read_water", voyage.water_read_time > 0, voyage.water_read_time),
+                ("bowlines", voyage.bowline_time > 0, voyage.bowline_time),
+                ("ready_about", voyage.tack_to is not None and voyage.tack_crisp, 0),
+                ("plot_beat", bool(voyage.beating and voyage.course is not None), 0),
+                ("all_hands", voyage.hands_time > 0, voyage.hands_time),
+                ("reef", bool(voyage.vessel.sails) and voyage.sail < len(SAIL_SETTINGS) - 1, 0),
+                ("anchor", bool(voyage.anchored), 0))
+
+    def draw_skills(self, canvas, x, right, y, voyage):
+        """Roger's row of active skills: small round pictures, dimmed grey while idle, in colour while at work,
+        with the hours left under those that wear off."""
+        canvas.blit(self.rope, (self.paper.x + 24, y))
+        top = y + 30
+        skills = self.active_skills(voyage)
+        step = (right - x) / len(skills)
+        size = self.skill_art["bowlines", True].get_width()
+        for index, (key, active, hours) in enumerate(skills):
+            centre = (round(x + step * index + step / 2), top + size // 2)
+            ring = pygame.Rect(0, 0, size + 6, size + 6)
+            ring.center = centre
+            pygame.draw.ellipse(canvas, BRASS_DARK if active else INK_FAINT, ring)
+            pygame.draw.ellipse(canvas, BRASS if active else PARCHMENT, ring.inflate(-2, -2))
+            picture = self.skill_art[key, active]
+            canvas.blit(picture, picture.get_rect(center=centre))
+            if active and hours > 0:
+                text(canvas, self.fonts["tiny"], f"{ceil(hours)}h", (centre[0], ring.bottom + 2), INK_SOFT, "midtop")
+        return top + size + 30
 
     def hold_hatch(self):
         """Roger's hold icon, large, for the sidebar's hold and cabin row."""
