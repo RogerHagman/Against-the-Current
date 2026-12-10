@@ -26,7 +26,7 @@ BLOCK = 64  # tiles along a side of a block
 BLOCK_ART = BLOCK * FINE  # art pixels along a side
 BLOCK_PIXELS = BLOCK * TILE  # screen pixels along a side
 MARGIN = 32  # art pixels painted round a block, so props and shading that cross its edge match the next one
-KEEP = 24  # blocks held in memory at once
+KEEP = 30  # blocks held in memory at once (the view and the ring round it take up to about 20)
 SAND = KINDS.index(".")
 
 
@@ -478,6 +478,26 @@ class Blocks:
                             min(self.count[0], int(ox + width) // BLOCK_PIXELS + 1)):
                 surface = self.block(bx, by)[0]
                 scene.blit(surface, (bx * BLOCK_PIXELS - ox, by * BLOCK_PIXELS - oy))
+
+    def around(self, offset, size, ring=1):
+        """The blocks under the view and ring blocks beyond it, nearest the view's centre first."""
+        ox, oy = offset
+        width, height = size
+        first_x, last_x = int(ox) // BLOCK_PIXELS - ring, int(ox + width) // BLOCK_PIXELS + ring
+        first_y, last_y = int(oy) // BLOCK_PIXELS - ring, int(oy + height) // BLOCK_PIXELS + ring
+        centre = ((ox + width / 2) / BLOCK_PIXELS, (oy + height / 2) / BLOCK_PIXELS)
+        keys = [(bx, by) for by in range(max(0, first_y), min(self.count[1], last_y + 1))
+                for bx in range(max(0, first_x), min(self.count[0], last_x + 1))]
+        return sorted(keys, key=lambda key: (key[0] + 0.5 - centre[0]) ** 2 + (key[1] + 0.5 - centre[1]) ** 2)
+
+    def prefetch(self, offset, size):
+        """Load one block just beyond the view, if one isn't held yet: a block a frame, so the ship never
+        sails into one that has to be loaded while you watch. Returns the block it loaded, or None."""
+        for key in self.around(offset, size):
+            if key not in self.held:
+                self.block(*key)
+                return key
+        return None
 
     def band_at(self, x, y):
         """The water band at chart art pixel x, y (255 on land and beyond the chart)."""

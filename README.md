@@ -165,6 +165,12 @@ In the close view (Z), click a building or an industry to open its card: a paint
 
 Trade in lots of 1, 5, 10, or All (in the counting house, 100, 500, or 1,000 coins, or 1, 5, or 10 shares). Pick a lot with the chips or keys 1 to 4, then press B or S for a row's two actions, or click them. Hold Shift for All. Holding B or S keeps going. Below the table is a quote for your lot, or what the chosen row means.
 
+
+## The 4x test (branch test-4x only)
+
+`python main.py --test-4x` plays the Red Sea on tiles a quarter the size (maps/red_sea_4x.txt, enlarged from map.txt by tools/upscale_map.py), so voyages take about four times as long. It saves in a "4x test" folder inside the usual saves folder and paints into its own cache, so your own voyage is never read or written. Ship speeds, stores and deadlines are as in the normal game.
+
+On this branch every chart is painted in blocks of 64 x 64 tiles (chart_blocks.py), kept on disk and held in memory only around the view; noise, terrain borders and props are placed by their place in the world, not by a seed. Saves keep places in degrees of longitude and latitude (save format 2), so a voyage survives a change of grid. The game needs numpy (`pip install numpy`).
 ## The captain's ledger
 
 Press L to open the ledger, and L or Esc to close it. Time runs on while it is open, and the ship holds her course. Its first page, Assets, reckons what you own and owe:

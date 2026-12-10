@@ -41,7 +41,7 @@ from sailing import HOURS_PER_DAY, PortTraffic, Voyage, chart_for
 from seas import SEAS
 from vessels import VESSELS
 
-FORMAT = 1
+FORMAT = 2  # 2: places on the charts are kept in degrees of longitude and latitude, not tiles
 FILE_NAME = "voyage.json"
 PREVIOUS = "voyage.previous.json"
 EARLIER = "Earlier voyages"  # where a voyage is set aside when a new one begins
@@ -79,6 +79,41 @@ def vector(value):
 
 def to_vector(value):
     return Vector2(value)
+
+
+def place(value, sea):
+    """A point on a sea's chart as [longitude, latitude, x, y, columns, rows]: the place in degrees, which
+    holds whatever the chart's grid, and the exact tiles on the grid it was saved on, so a voyage resumed on
+    the same grid goes on to the last bit as it would have."""
+    size = chart_for(sea).size
+    lon, lat = sea.lonlat(value, size)
+    return [lon, lat, value[0], value[1], size[0], size[1]]
+
+
+def to_place(value, sea):
+    """A saved place back to tiles on the sea's chart as it is drawn now."""
+    size = chart_for(sea).size
+    if len(value) == 6 and tuple(value[4:]) == tuple(size):
+        return [value[2], value[3]]
+    return list(sea.tile(value[0], value[1], size))
+
+
+def in_degrees(data, sea, write):
+    """The voyage's places (where she is, her course and route, the wrecks of rescue jobs) turned by write:
+    place to save them in degrees, to_place to read them back as tiles."""
+    data = dict(data)
+    for name in ("position", "course"):
+        if data.get(name) is not None:
+            data[name] = write(data[name], sea)
+    data["route"] = [write(mark, sea) for mark in data.get("route", [])]
+    jobs = []
+    for job in data.get("jobs", []):
+        job = dict(job)
+        if job.get("spot") is not None and job.get("sea") in SEA:
+            job["spot"] = write(job["spot"], SEA[job["sea"]])
+        jobs.append(job)
+    data["jobs"] = jobs
+    return data
 
 
 def port_ref(port, sea):
@@ -259,6 +294,8 @@ SPECIAL = {"chart", "visited", "docked", "ventures",
 
 def voyage(state):
     data = {name: write(getattr(state, name)) for name, (write, _) in CODECS.items()}
+    data = in_degrees(data, state.sea, place)
+    data["places"] = "degrees"
     data["sea"] = state.sea.key
     data["day"] = state.day
     data["docked"] = port_ref(state.docked, state.sea)
@@ -276,6 +313,8 @@ def visited_ports(state):
 
 def to_voyage(data):
     chart = chart_for(SEA[data["sea"]])
+    if data.get("places") == "degrees":  # older saves kept places in tiles
+        data = in_degrees(data, chart.sea, to_place)
     restored = Voyage(chart, random=to_random(data["random"]))
     for name, (_, read) in CODECS.items():
         if name in data and data[name] is not None:
@@ -314,11 +353,11 @@ def to_voyage(data):
 
 # ---------------------------------------------------------------- the merchant traffic
 
-def traffic(state):
-    return {"random": random_state(state.random), "ships": [{
-        "name": ship.name, "port": ship.port.name, "wait": ship.wait, "position": vector(ship.position),
+def traffic(state, sea):
+    return {"places": "degrees", "random": random_state(state.random), "ships": [{
+        "name": ship.name, "port": ship.port.name, "wait": ship.wait, "position": place(ship.position, sea),
         "heading": ship.heading, "destination": ship.destination.name if ship.destination else None,
-        "waypoints": [vector(point) for point in ship.waypoints],
+        "waypoints": [place(point, sea) for point in ship.waypoints],
         "cargo": [ship.cargo[0].key, ship.cargo[1], ship.cargo[2]] if ship.cargo else None,
         "venture": {"shares": ship.venture.shares, "value": ship.venture.value, "last": ship.venture.last},
     } for ship in state.ships]}
@@ -330,14 +369,15 @@ def to_traffic(chart, data):
     restored = PortTraffic(chart)
     restored.random = to_random(data["random"])  # after building: building draws from it
     ports = {port.name: port for port in chart.ports}
+    where = (lambda value: Vector2(to_place(value, chart.sea))) if data.get("places") == "degrees" else to_vector
     for ship, saved in zip(restored.ships, data["ships"]):
         if saved["name"] != ship.name:
             continue  # the sea's merchants have changed since: let this one start afresh
         ship.port = ports.get(saved["port"], ship.port)
         ship.wait, ship.heading = saved["wait"], saved["heading"]
-        ship.position = to_vector(saved["position"])
+        ship.position = where(saved["position"])
         ship.destination = ports.get(saved["destination"]) if saved["destination"] else None
-        ship.waypoints = deque(to_vector(point) for point in saved["waypoints"])
+        ship.waypoints = deque(where(point) for point in saved["waypoints"])
         if ship.destination is None or not ship.waypoints:
             ship.destination, ship.waypoints = None, deque()
         cargo = saved["cargo"]
@@ -367,7 +407,7 @@ def snapshot(state, home, traffics, log=()):
         "summary": summary_of(state),
         "home": home.key,
         "voyage": voyage(state),
-        "traffic": {key: traffic(value) for key, value in traffics.items()},
+        "traffic": {key: traffic(value, SEA[key]) for key, value in traffics.items()},
         "log": [[hours, notice] for hours, notice in log],
     }
 

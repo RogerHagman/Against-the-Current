@@ -1,7 +1,11 @@
 import os
+import sys
 import warnings
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+if __name__ == "__main__" and "--test-4x" in sys.argv:
+    # The 4x test: read before the seas are built (seas.py), so the Red Sea is the one on tiles a quarter the size.
+    os.environ["AGAINST_THE_CURRENT_TEST_4X"] = "1"
 import pygame
 from pygame import Vector2
 
@@ -132,6 +136,9 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
         if camera.visible(point, margin=120):
             draw_vessel(scene, camera.to_view(point), art, heading, voyage.wind, elapsed, way, phase, flag, fx)
     draw_port_labels(scene, voyage, fonts, camera)
+    # One block beyond the view is readied each frame (painting, then its moving water), ahead of the ship.
+    if terrain.prefetch(offset, scene.get_size()) is None:
+        water.prefetch(offset, scene.get_size())
 
 
 def draw_vessel(surface, point, art, heading, wind, elapsed, way, phase, flag, fx):
@@ -686,6 +693,14 @@ def main(sea=None, autopilot=None, saving=None):
         pygame.quit()
 
 
+def keep_test_apart():
+    """The 4x test saves and paints in folders of its own, inside the usual ones, so the player's own voyage
+    and painted charts are never read or written by it."""
+    import terrain
+    os.environ["AGAINST_THE_CURRENT_SAVES"] = str(save.folder() / "4x test")
+    os.environ["AGAINST_THE_CURRENT_CACHE"] = str(terrain.cache_dir() / "4x test")
+
+
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=TITLE)
@@ -694,7 +709,12 @@ if __name__ == "__main__":
     parser.add_argument("--frames", type=int, default=1700, help="benchmark length in frames")
     parser.add_argument("--headless", action="store_true", help="benchmark without opening a window")
     parser.add_argument("--window", help="benchmark in a window of this size, such as 1920x1080")
+    parser.add_argument("--test-4x", action="store_true",
+                        help="play the 4x test: the Red Sea on tiles a quarter the size, with its own saves "
+                             "(a '4x test' folder beside the usual ones), so your voyage is never touched")
     options = parser.parse_args()
+    if options.test_4x:
+        keep_test_apart()
     if options.benchmark:
         import benchmark
         window = tuple(int(side) for side in options.window.split("x")) if options.window else None

@@ -683,6 +683,14 @@ class WaterMotion:
             self.by_block[key] = (crests, surf)
         return self.by_block[key]
 
+    def prefetch(self, offset, size):
+        """Work out the crests and surf of one block just beyond the view, a block a frame."""
+        for key in self.blocks.around(offset, size):
+            if key not in self.by_block:
+                self.water_of(*key)
+                return key
+        return None
+
     def in_view(self, which, offset, size, margin):
         from chart_blocks import BLOCK_PIXELS
         ox, oy = offset
