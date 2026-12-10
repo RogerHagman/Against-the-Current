@@ -6,6 +6,7 @@ resolution and enlarged 3x, so they share the chart's pixel grid. Text is
 set in EB Garamond at full resolution, like ink on parchment.
 """
 from math import ceil, cos, pi, sin
+from pathlib import Path
 from random import Random
 
 import pygame
@@ -242,6 +243,28 @@ def text(surface, font, value, position, color=INK, anchor="topleft"):
     rect = image.get_rect(**{anchor: position})
     surface.blit(image, rect)
     return rect
+
+
+SIDEBAR_ART = Path(__file__).resolve().parent / "assets" / "sidebar"  # Roger's painted sidebar, where present
+SIDEBAR_ICONS = ("hull", "lumber", "health", "fatigue", "food", "water", "hold", "crew", "sails", "morale")
+_SIDEBAR = {}
+
+
+def sidebar_art(name):
+    """One of the sidebar's paintings, or None if it isn't there (the sidebar is then drawn as before)."""
+    if name not in _SIDEBAR:
+        path = SIDEBAR_ART / name
+        _SIDEBAR[name] = pygame.image.load(str(path)) if path.exists() else None
+    return _SIDEBAR[name]
+
+
+def painted(name, size):
+    image = sidebar_art(name)
+    if image is None:
+        return None
+    if pygame.display.get_surface() is not None:
+        image = image.convert_alpha() if name.endswith(".png") else image.convert()
+    return pygame.transform.smoothscale(image, (round(size[0]), round(size[1])))
 
 
 def enlarge(art):
@@ -736,6 +759,9 @@ class Dial:
             pygame.draw.line(art, INK_SOFT, Vector2(c, c) + direction * inner, Vector2(c, c) + direction * (c - 8))
         pygame.draw.circle(art, BRASS, (c, c), 2)
         self.face = art
+        self.painted_face = painted("compass-dial.png", (s * PIXEL, s * PIXEL))  # Roger's dial, if present
+        if self.painted_face is not None:
+            self.face = pygame.Surface((s, s), pygame.SRCALPHA)  # the arrows and needle only, over the painting
         self.letters = [(letter, fonts["small"].render(letter, True, RUBRIC if letter == "N" else INK))
                         for letter in "NESW"]
 
@@ -777,6 +803,8 @@ class Dial:
         pygame.draw.circle(art, INK, mid, 2)
         image = enlarge(art)
         rect = image.get_rect(center=center)
+        if self.painted_face is not None:
+            surface.blit(self.painted_face, rect)
         surface.blit(image, rect)
         for (letter, rendered), offset in zip(self.letters, ((0, -1), (1, 0), (0, 1), (-1, 0))):
             spot = Vector2(center) + Vector2(offset) * (rect.width / 2 + 16)
@@ -1053,12 +1081,26 @@ class Desk:
         self.sidebar_rect = pygame.Rect(left, TOP, CANVAS_SIZE[0] - 30 - left, chart_size[1] + FRAME * 2)
         self.sidebar_rect.width -= self.sidebar_rect.width % PIXEL
         self.sidebar, self.paper = framed_panel(self.sidebar_rect.size, 11)
-        self.paper.move_ip(self.sidebar_rect.topleft)
         self.rope = rope_divider(self.paper.width - 48)
+        backing = painted("panel-backing.jpg", self.sidebar_rect.size)
+        if backing is not None:  # Roger's painted panel: its paper inside the oak frame and brass corners
+            self.sidebar = backing
+            inset = round(30 * self.sidebar_rect.width / 1002)
+            self.paper = pygame.Rect(inset, inset, self.sidebar_rect.width - inset * 2,
+                                     self.sidebar_rect.height - inset * 2)
+            self.rope = painted("rope-divider.png", (self.paper.width - 48, 20)) or self.rope
+        self.paper.move_ip(self.sidebar_rect.topleft)
         self.icons = {name: make_icon(name) for name in ICON_ROWS}
         self.large_icons = {}  # the goods' paintings, larger, for the market's rows
         import goods_art
         goods_art.install(self.icons, self.large_icons)
+        for name in SIDEBAR_ICONS:  # Roger's painted icons, at the size of the drawn ones they replace
+            height = self.icons[name].get_height() if name in self.icons else 30
+            if name not in self.large_icons:  # a good's icon keeps its size in the market's rows
+                height += 9
+            icon = painted(f"icons/{name}.png", (height, height))
+            if icon is not None:
+                self.icons[name] = icon
         self.dial = Dial(self.fonts)
         self.shade = pygame.Surface(chart_size, pygame.SRCALPHA)
         self.shade.fill((8, 14, 20, 150))
@@ -1071,6 +1113,12 @@ class Desk:
         # The plate under the compass, red or parchment, one line high or two.
         self.plates = {(level, lines): helm_plate((self.paper.width - 48, PLATE_LINE * lines + 24), level)
                        for level in (FINE, CAUTION, TROUBLE) for lines in (1, 2)}
+        for (level, lines) in list(self.plates):  # Roger's brass plate, and its rusted red one for trouble
+            size = self.plates[level, lines].get_size()
+            name = "helm-plate-trouble" if level == TROUBLE else "helm-plate"
+            plate = painted(f"{name}{'-tall' if lines == 2 else ''}.png", size)
+            if plate is not None and level != CAUTION:
+                self.plates[level, lines] = plate
         self.flags = {}
         self.hold_rect = pygame.Rect(0, 0, 0, 0)  # the sidebar's Hold section, which opens the hold panel
 
