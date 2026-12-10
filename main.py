@@ -23,7 +23,7 @@ from ledger_ui import LedgerPanel
 from menu import Menu
 from nations import NATIONS, flag_image
 from port_ui import PortScreen
-from sailing import PortTraffic, Voyage, chart_for, game_steps
+from sailing import KNOTS_PER_TILE_PER_SECOND, PortTraffic, Voyage, chart_for, game_steps
 from job_card import JobCard
 from seadog_card import SeadogCard
 from place_card import PlaceCard, building_at
@@ -149,11 +149,54 @@ def draw_vessel(surface, point, art, heading, wind, elapsed, way, phase, flag, f
         art.draw(surface, point, heading, wind, elapsed, way, phase, flag)
 
 
+def overview_area(rect, overview, camera):
+    """Where the whole chart is drawn on the desk, and how many canvas pixels a chart pixel takes there."""
+    return overview.get_rect(center=rect.center), overview.get_width() / camera.world.x
+
+
+def overview_spot(point, rect, overview, camera):
+    """The chart position (tiles) under a canvas point on the whole chart, or None off it."""
+    area, scale = overview_area(rect, overview, camera)
+    if not area.collidepoint(point):
+        return None
+    return Vector2((point[0] - area.x) / scale / TILE, (point[1] - area.y) / scale / TILE)
+
+
+def plan_on_overview(voyage, spot, back=False):
+    """Plan a route on the whole chart: a click lays the next mark (the first starts the route), on open
+    water only; back (a right-click) takes the last mark up again."""
+    if back:
+        if voyage.route:
+            voyage.route.pop()
+            voyage.notice = "You take up your last mark."
+        elif voyage.course is not None:
+            voyage.clear_course("You take up your mark and take the helm.")
+        return
+    if spot is None:
+        return
+    if not voyage.chart.is_navigable(spot):
+        voyage.notice = "That's ashore, or too close in: lay your mark on open water."
+        return
+    voyage.set_course(spot, add=voyage.course is not None)
+
+
+LEGS_CHECKED = {}  # (chart, the legs) -> which legs run over land: worked out once a route, not every frame
+
+
+def legs_ashore(chart, points):
+    key = (id(chart), tuple((round(p.x, 2), round(p.y, 2)) for p in points))
+    if key not in LEGS_CHECKED:
+        if len(LEGS_CHECKED) > 64:
+            LEGS_CHECKED.clear()
+        LEGS_CHECKED[key] = [not chart.can_sail_between(Vector2(a), Vector2(b)) for a, b in zip(points, points[1:])]
+    return LEGS_CHECKED[key]
+
+
 def draw_overview(canvas, rect, overview, voyage, traffic, fonts, camera):
-    """The whole chart at a glance: ports, ships, and the part of the sea the desk is showing."""
+    """The whole chart at a glance: ports, ships, the part of the sea the desk is showing, and the route you
+    plan on it (a leg that runs over land is drawn in red)."""
     canvas.fill(ui.NIGHT, rect)
-    scale = overview.get_width() / camera.world.x
-    area = overview.get_rect(center=rect.center)
+    area, scale = overview_area(rect, overview, camera)
     canvas.blit(overview, area)
     to_overview = lambda point: (area.x + point[0] * scale, area.y + point[1] * scale)
     x, y = to_overview(camera.offset)
@@ -180,7 +223,23 @@ def draw_overview(canvas, rect, overview, voyage, traffic, fonts, camera):
               Vector2(px, py) - ahead * 10 - across * 10)
     pygame.draw.polygon(canvas, ui.RUBRIC, points)
     pygame.draw.polygon(canvas, ui.INK, points, 3)
-    banner = fonts["heading"].render("The whole chart  ·  M to return", True, ui.PARCHMENT)
+    if voyage.course is not None:
+        marks = [voyage.position, voyage.course, *voyage.route]
+        points = [Vector2(to_overview(chart_point(mark))) for mark in marks]
+        for ashore, start, end in zip(legs_ashore(voyage.chart, marks), points, points[1:]):
+            if ashore:
+                pygame.draw.line(canvas, ui.INK, start, end, 7)
+                pygame.draw.line(canvas, ui.RUBRIC, start, end, 3)
+        ui.draw_course(canvas, points[0], *points[1:])
+        miles = sum(a.distance_to(b) for a, b in zip(marks, marks[1:])) * KNOTS_PER_TILE_PER_SECOND
+        legs = len(marks) - 1
+        plan = f"Your route: {legs} leg{'s' * (legs != 1)}, {miles:,.0f} miles"
+        if any(legs_ashore(voyage.chart, marks)):
+            plan += "  ·  a leg in red runs over land"
+        line = fonts["bold"].render(plan, True, ui.PARCHMENT)
+        canvas.blit(line, line.get_rect(midbottom=(rect.centerx, rect.bottom - 14)))
+    banner = fonts["heading"].render(
+        "The whole chart  ·  click to lay a mark, right-click to take it up  ·  M to return", True, ui.PARCHMENT)
     canvas.blit(banner, banner.get_rect(midtop=(rect.centerx, rect.y + 18)))
 
 
@@ -476,6 +535,8 @@ def main(sea=None, autopilot=None, saving=None):
                     elif port.open and voyage.docked:
                         every = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
                         port.handle_click(point, every, voyage, here.traffic.ventures)
+                    elif show_overview and desk.chart_rect.collidepoint(point) and not voyage.failed:
+                        plan_on_overview(voyage, overview_spot(point, desk.chart_rect, here.overview, here.camera))
                     elif desk.chart_rect.collidepoint(point) and not voyage.failed:
                         ship = picked(here.traffic.ships, ship_places, point)
                         if ship is not None:
@@ -489,7 +550,10 @@ def main(sea=None, autopilot=None, saving=None):
                             voyage.set_course(spot, add=bool(pygame.key.get_mods() & pygame.KMOD_SHIFT))
                 busy = card.open or place.open or book.open or rations.open or hold.open or (port.open and voyage.docked)
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3 and not busy:
-                    voyage.clear_course("You let go of your mark and take the helm.")
+                    if show_overview and not port.open:
+                        plan_on_overview(voyage, None, back=True)
+                    else:
+                        voyage.clear_course("You let go of your mark and take the helm.")
                 if event.type == pygame.MOUSEWHEEL and not busy and voyage.vessel.sails and not voyage.failed:
                     voyage.trim(1 if event.y > 0 else -1)  # the wheel shakes out a reef, or takes one in
                 if event.type != pygame.KEYDOWN:
