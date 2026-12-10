@@ -736,25 +736,29 @@ class DegreeScale:
 # ---------------------------------------------------------------- the helm dial
 
 class PaintedDials:
-    """Roger's three instruments: the course dial with its long red needle (and the current, when read, as a
-    teal arrow across it), the wind as it blows now, and the wind the navigator reads ahead. Faces stand still;
-    only the needle and markers turn, about the shared centre."""
+    """Roger's compass with cardinal windows: the course needle turns over a fixed face, and two insets near its
+    foot show the wind now and the wind the navigator reads ahead, relative to the ship (a still silhouette, bow
+    up), so you see which part of the hull it strikes. The current, when read, is a teal arrow across the face."""
 
-    COURSE, WIND = 176, 112  # screen pixels across
+    SIZE = 240  # screen pixels across
+    ART = 800  # Roger's layout, in pixels of his 800 canvas
+    INSETS = {"wind": (195, 625), "ahead": (605, 625)}
+    INSET = 154
 
     def __init__(self):
-        load = lambda name, size: painted(f"gauges/{name}.png", (size, size))
-        self.faces = {"course": load("course-dial", self.COURSE), "wind": load("current-wind-dial", self.WIND),
-                      "ahead": load("projected-wind-dial", self.WIND)}
-        self.needle = load("course-needle", self.COURSE)
-        self.markers = {"wind": load("current-wind-marker", self.WIND),
-                        "ahead": load("projected-wind-marker", self.WIND)}
+        k = self.SIZE / self.ART
+        load = lambda name, size: painted(f"gauges/inset/{name}.png", (size, size))
+        self.face = load("compass-with-insets", self.SIZE)
+        self.needle = load("course-needle", self.SIZE)
+        small = round(self.INSET * k)
+        self.markers = {"wind": load("current-wind-marker", small), "ahead": load("projected-wind-marker", small)}
+        self.ship = load("wind-ship", small)
 
     @staticmethod
     def present():
-        return all(sidebar_art(f"gauges/{name}.png") is not None for name in
-                   ("course-dial", "course-needle", "current-wind-dial", "projected-wind-dial",
-                    "current-wind-marker", "projected-wind-marker"))
+        return all(sidebar_art(f"gauges/inset/{name}.png") is not None for name in
+                   ("compass-with-insets", "course-needle", "current-wind-marker", "projected-wind-marker",
+                    "wind-ship"))
 
     @staticmethod
     def turned(image, bearing, center):
@@ -762,23 +766,30 @@ class PaintedDials:
         turned = pygame.transform.rotozoom(image, -bearing, 1)
         return turned, turned.get_rect(center=center)
 
-    def draw(self, surface, course_at, wind_at, ahead_at, heading, wind, current, predicted):
-        surface.blit(self.faces["course"], self.faces["course"].get_rect(center=course_at))
+    def inset(self, centre, key):
+        k = self.SIZE / self.ART
+        x, y = self.INSETS[key]
+        return (round(centre[0] + (x - self.ART / 2) * k), round(centre[1] + (y - self.ART / 2) * k))
+
+    def draw(self, surface, centre, heading, wind, current, predicted):
+        surface.blit(self.face, self.face.get_rect(center=centre))
         if current is not None and current.length_squared():
             direction = current.normalize()
             across = Vector2(-direction.y, direction.x)
-            mid = Vector2(course_at)
-            head = mid + direction * (self.COURSE * 0.3)
+            mid = Vector2(centre)
+            head = mid + direction * (self.SIZE * 0.22)
             pygame.draw.line(surface, CURRENT_TEAL, mid, head, 4)
             pygame.draw.polygon(surface, CURRENT_TEAL, (head + direction * 8, head - direction * 6 + across * 7,
                                                         head - direction * 6 - across * 7))
-        surface.blit(*self.turned(self.needle, (heading + 90) % 360, course_at))
-        for key, at, vector in (("wind", wind_at, wind), ("ahead", ahead_at, predicted)):
-            surface.blit(self.faces[key], self.faces[key].get_rect(center=at))
+        bearing = (heading + 90) % 360
+        surface.blit(*self.turned(self.needle, bearing, centre))
+        for key, vector in (("wind", wind), ("ahead", predicted)):
+            at = self.inset(centre, key)
             if vector is not None and vector.length_squared():
-                # The markers point inward from the side the wind comes from; drawn as from the north.
+                # Wind-from bearing less the ship's heading: 0 on the bow, 90 starboard, 270 port (Roger's notes).
                 source = (degrees_of(-vector) + 90) % 360
-                surface.blit(*self.turned(self.markers[key], source, at))
+                surface.blit(*self.turned(self.markers[key], (source - bearing) % 360, at))
+            surface.blit(self.ship, self.ship.get_rect(center=at))
 
 
 def degrees_of(vector):
@@ -1348,34 +1359,33 @@ class Desk:
         return breeze
 
     def draw_dials(self, canvas, x, right, y, voyage, current, predicted):
-        """Roger's dials: the course dial large at the left with heading and speed under it; the wind now and
-        the wind ahead side by side at the right, named beneath, and the current below them."""
+        """Roger's compass at the left, its insets showing the wind on the hull now and ahead; at the right the
+        heading and speed, the wind in words, and the current."""
         fonts, dials = self.fonts, self.dials
-        course_at = (x + dials.COURSE // 2 - 4, y + dials.COURSE // 2)
-        wind_at = (right - dials.WIND * 3 // 2 - 10, y + dials.WIND // 2)
-        ahead_at = (right - dials.WIND // 2, y + dials.WIND // 2)
-        dials.draw(canvas, course_at, wind_at, ahead_at, voyage.heading, voyage.wind, current, predicted)
+        centre = (x + dials.SIZE // 2 - 10, y + dials.SIZE // 2)
+        dials.draw(canvas, centre, voyage.heading, voyage.wind, current, predicted)
+        column = x + dials.SIZE + 2
+        room = right - column
+        fit = lambda words, *faces: next((fonts[f] for f in faces if fonts[f].size(words)[0] <= room), fonts[faces[-1]])
         bearing = round(voyage.heading + 90) % 360
         heading = Vector2(1, 0).rotate(voyage.heading)
-        under = y + dials.COURSE + 6
-        text(canvas, fonts["body"], f"{bearing:03}°  {compass(heading)}", (course_at[0], under), INK, "midtop")
-        text(canvas, fonts["small"], f"{voyage.speed_knots:.1f} knots", (course_at[0], under + 36), INK_SOFT, "midtop")
-        caption = y + dials.WIND + 2
-        text(canvas, fonts["tiny"], "Wind", (wind_at[0], caption), INK_SOFT, "midtop")
-        text(canvas, fonts["tiny"], "Ahead", (ahead_at[0], caption), INK_SOFT, "midtop")
-        text(canvas, fonts["small"], f"from {compass(-voyage.wind)}", (wind_at[0], caption + 20), WIND_BLUE, "midtop")
-        text(canvas, fonts["small"], f"from {compass(-predicted)}" if predicted else "unread",
-             (ahead_at[0], caption + 20), PREDICTED_BLUE if predicted else INK_FAINT, "midtop")
-        caption += 22
-        middle = (wind_at[0] + ahead_at[0]) // 2
+        middle = (column + right) // 2
+        row = y + 4
+        text(canvas, fonts["body"], f"{bearing:03}°  {compass(heading)}", (middle, row), INK, "midtop")
+        text(canvas, fonts["small"], f"{voyage.speed_knots:.1f} knots", (middle, row + 36), INK_SOFT, "midtop")
+        row += 84
+        words = f"Wind from {compass(-voyage.wind)}"
+        text(canvas, fit(words, "small", "tiny"), words, (middle, row), WIND_BLUE, "midtop")
         breeze = self.breeze(voyage)
-        font = fonts["small"] if fonts["small"].size(breeze)[0] <= right - wind_at[0] + dials.WIND // 2 else fonts["tiny"]
-        text(canvas, font, breeze, (middle, caption + 30), WIND_BLUE, "midtop")
+        text(canvas, fit(breeze, "small", "tiny"), breeze, (middle, row + 26), WIND_BLUE, "midtop")
+        words = f"Ahead from {compass(-predicted)}" if predicted else "Ahead unread"
+        text(canvas, fit(words, "small", "tiny"), words, (middle, row + 52), PREDICTED_BLUE if predicted else INK_FAINT,
+             "midtop")
+        row += 96
         words, colour = self.current_words(current)
-        text(canvas, fonts["tiny"], "Current", (middle, caption + 72), INK_SOFT, "midtop")
-        font = fonts["small"] if fonts["small"].size(words)[0] <= right - wind_at[0] + dials.WIND // 2 else fonts["tiny"]
-        text(canvas, font, words, (middle, caption + 92), colour, "midtop")
-        return y + 262
+        text(canvas, fonts["tiny"], "Current", (middle, row), INK_SOFT, "midtop")
+        text(canvas, fit(words, "small", "tiny"), words, (middle, row + 20), colour, "midtop")
+        return y + dials.SIZE + 18
 
     def draw_compass(self, canvas, x, right, y, voyage, current, predicted):
         fonts = self.fonts
