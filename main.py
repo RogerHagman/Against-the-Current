@@ -697,6 +697,7 @@ def main(sea=None, autopilot=None, saving=None):
                 jobs_card.draw(canvas, voyage)
             if seadog.open(voyage) and not voyage.failed:
                 seadog.draw(canvas, voyage)
+            desk.draw_tips(canvas, cursor)
             present()
     finally:
         if autopilot:
