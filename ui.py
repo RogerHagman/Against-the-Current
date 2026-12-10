@@ -228,10 +228,10 @@ def load_fonts():
         "tiny": face("EBGaramond12-Regular.ttf", 20),
         "market_title": face("EBGaramond12-Bold.ttf", 64),
         # The painted helm plate: its state in Source Serif capitals, what to do in its italic (Roger's choice).
-        "plate": face("SourceSerif4-Bold.ttf", 28),
-        "plate_small": face("SourceSerif4-Bold.ttf", 22),
-        "plate_tiny": face("SourceSerif4-Bold.ttf", 18),
-        "plate_italic": face("SourceSerif4-SemiboldItalic.ttf", 24),
+        "plate": face("SourceSerif4Display-Bold.ttf", 32),
+        "plate_small": face("SourceSerif4Display-Bold.ttf", 25),
+        "plate_tiny": face("SourceSerif4Display-Bold.ttf", 20),
+        "plate_italic": face("SourceSerif4-SemiboldItalic.ttf", 25),
         "plate_italic_small": face("SourceSerif4-SemiboldItalic.ttf", 19),
         # Chart lettering.
         "sea": face("EBGaramond12-Italic.ttf", 46),
@@ -735,6 +735,57 @@ class DegreeScale:
 
 # ---------------------------------------------------------------- the helm dial
 
+class PaintedDials:
+    """Roger's three instruments: the course dial with its long red needle (and the current, when read, as a
+    teal arrow across it), the wind as it blows now, and the wind the navigator reads ahead. Faces stand still;
+    only the needle and markers turn, about the shared centre."""
+
+    COURSE, WIND = 176, 112  # screen pixels across
+
+    def __init__(self):
+        load = lambda name, size: painted(f"gauges/{name}.png", (size, size))
+        self.faces = {"course": load("course-dial", self.COURSE), "wind": load("current-wind-dial", self.WIND),
+                      "ahead": load("projected-wind-dial", self.WIND)}
+        self.needle = load("course-needle", self.COURSE)
+        self.markers = {"wind": load("current-wind-marker", self.WIND),
+                        "ahead": load("projected-wind-marker", self.WIND)}
+
+    @staticmethod
+    def present():
+        return all(sidebar_art(f"gauges/{name}.png") is not None for name in
+                   ("course-dial", "course-needle", "current-wind-dial", "projected-wind-dial",
+                    "current-wind-marker", "projected-wind-marker"))
+
+    @staticmethod
+    def turned(image, bearing, center):
+        """An overlay turned clockwise by a compass bearing about its own centre."""
+        turned = pygame.transform.rotozoom(image, -bearing, 1)
+        return turned, turned.get_rect(center=center)
+
+    def draw(self, surface, course_at, wind_at, ahead_at, heading, wind, current, predicted):
+        surface.blit(self.faces["course"], self.faces["course"].get_rect(center=course_at))
+        if current is not None and current.length_squared():
+            direction = current.normalize()
+            across = Vector2(-direction.y, direction.x)
+            mid = Vector2(course_at)
+            head = mid + direction * (self.COURSE * 0.3)
+            pygame.draw.line(surface, CURRENT_TEAL, mid, head, 4)
+            pygame.draw.polygon(surface, CURRENT_TEAL, (head + direction * 8, head - direction * 6 + across * 7,
+                                                        head - direction * 6 - across * 7))
+        surface.blit(*self.turned(self.needle, (heading + 90) % 360, course_at))
+        for key, at, vector in (("wind", wind_at, wind), ("ahead", ahead_at, predicted)):
+            surface.blit(self.faces[key], self.faces[key].get_rect(center=at))
+            if vector is not None and vector.length_squared():
+                # The markers point inward from the side the wind comes from; drawn as from the north.
+                source = (degrees_of(-vector) + 90) % 360
+                surface.blit(*self.turned(self.markers[key], source, at))
+
+
+def degrees_of(vector):
+    from math import atan2, degrees
+    return degrees(atan2(vector.y, vector.x))
+
+
 class Dial:
     SIZE = 66  # art pixels; 198 on screen
 
@@ -820,6 +871,27 @@ class Dial:
 # ---------------------------------------------------------------- gauges
 
 def gauge(surface, rect, ratio, fill, empty=(206, 184, 140)):
+    if sidebar_art("panel-backing.jpg") is not None:
+        return smooth_gauge(surface, rect, ratio, fill, empty)
+    return pixel_gauge(surface, rect, ratio, fill, empty)
+
+
+def smooth_gauge(surface, rect, ratio, fill, empty):
+    """A gauge to sit with the painted sidebar: a rounded inked tube, filled with a lit top edge, and four ticks."""
+    radius = rect.height // 2
+    pygame.draw.rect(surface, empty, rect, border_radius=radius)
+    filled = round(rect.width * max(0.0, min(1.0, ratio)))
+    if filled:
+        bar = pygame.Rect(rect.x, rect.y, max(filled, rect.height), rect.height)
+        pygame.draw.rect(surface, fill, bar, border_radius=radius)
+        light = tuple(min(255, channel + 50) for channel in fill)
+        pygame.draw.line(surface, light, (bar.x + radius, bar.y + 2), (bar.right - radius, bar.y + 2), 2)
+    for x in range(rect.x + rect.width // 4, rect.right - 2, rect.width // 4):
+        pygame.draw.line(surface, INK_SOFT, (x, rect.bottom - 4), (x, rect.bottom - 2), 1)
+    pygame.draw.rect(surface, INK, rect, 2, border_radius=radius)
+
+
+def pixel_gauge(surface, rect, ratio, fill, empty=(206, 184, 140)):
     art = pygame.Surface((rect.width // PIXEL, rect.height // PIXEL))
     art.fill(INK)
     inner = pygame.Rect(1, 1, art.get_width() - 2, art.get_height() - 2)
@@ -1108,6 +1180,7 @@ class Desk:
             if icon is not None:
                 self.icons[name] = icon
         self.dial = Dial(self.fonts)
+        self.dials = PaintedDials() if PaintedDials.present() else None  # Roger's course and wind dials
         self.shade = pygame.Surface(chart_size, pygame.SRCALPHA)
         self.shade.fill((8, 14, 20, 150))
         self.banner, self.banner_paper = framed_panel((1110, 234), 23, border=5)
@@ -1248,30 +1321,60 @@ class Desk:
             text(canvas, self.fonts["small"], aside, (right, y + 22), INK_SOFT, "topright")
         return y + 50
 
-    def draw_sidebar(self, canvas, voyage, log):
-        fonts = self.fonts
-        x, right = self.paper.x + 30, self.paper.right - 30
-        # Navigation: the compass, her heading, the wind, the current and her speed; under them a plate saying
-        # how she sails, or in red what's wrong and what to do.
-        y = self.section(canvas, self.paper.y + 4, "Navigation", rope=False) + 10
-        current = current_at(voyage.position, voyage.sea.currents) if voyage.water_read_time > 0 else None
-        predicted = voyage.predicted_wind()
-        self.dial.draw(canvas, (x + 112, y + 120), voyage.heading, voyage.wind, current, predicted)
-        column = x + 250
-        bearing = round(voyage.heading + 90) % 360
-        heading = Vector2(1, 0).rotate(voyage.heading)
+    def current_words(self, current):
+        if current is None:
+            return "Unread  (C)", INK_FAINT
+        if current.length() < CALM_CURRENT_SPEED:
+            return "Slack water", CURRENT_TEAL
+        return f"Sets {compass(current)}, {current.length() * 1.5:.1f} kn", CURRENT_TEAL
+
+    def breeze(self, voyage):
         breeze = name_for(voyage.wind_mean.length())
         change = voyage.wind_goal.length() - voyage.wind_mean.length()
         if change > 0.2:
             breeze += ", rising"
         elif change < -0.2:
             breeze += ", easing"
-        if current is None:
-            current_text, current_color = "Unread  (C)", INK_FAINT
-        elif current.length() < CALM_CURRENT_SPEED:
-            current_text, current_color = "Slack water", CURRENT_TEAL
-        else:
-            current_text, current_color = f"Sets {compass(current)}, {current.length() * 1.5:.1f} kn", CURRENT_TEAL
+        return breeze
+
+    def draw_dials(self, canvas, x, right, y, voyage, current, predicted):
+        """Roger's dials: the course dial large at the left with heading and speed under it; the wind now and
+        the wind ahead side by side at the right, named beneath, and the current below them."""
+        fonts, dials = self.fonts, self.dials
+        course_at = (x + dials.COURSE // 2 - 4, y + dials.COURSE // 2)
+        wind_at = (right - dials.WIND * 3 // 2 - 10, y + dials.WIND // 2)
+        ahead_at = (right - dials.WIND // 2, y + dials.WIND // 2)
+        dials.draw(canvas, course_at, wind_at, ahead_at, voyage.heading, voyage.wind, current, predicted)
+        bearing = round(voyage.heading + 90) % 360
+        heading = Vector2(1, 0).rotate(voyage.heading)
+        under = y + dials.COURSE + 6
+        text(canvas, fonts["body"], f"{bearing:03}°  {compass(heading)}", (course_at[0], under), INK, "midtop")
+        text(canvas, fonts["small"], f"{voyage.speed_knots:.1f} knots", (course_at[0], under + 36), INK_SOFT, "midtop")
+        caption = y + dials.WIND + 2
+        text(canvas, fonts["tiny"], "Wind", (wind_at[0], caption), INK_SOFT, "midtop")
+        text(canvas, fonts["tiny"], "Ahead", (ahead_at[0], caption), INK_SOFT, "midtop")
+        text(canvas, fonts["small"], f"from {compass(-voyage.wind)}", (wind_at[0], caption + 20), WIND_BLUE, "midtop")
+        text(canvas, fonts["small"], f"from {compass(-predicted)}" if predicted else "unread",
+             (ahead_at[0], caption + 20), PREDICTED_BLUE if predicted else INK_FAINT, "midtop")
+        caption += 22
+        middle = (wind_at[0] + ahead_at[0]) // 2
+        breeze = self.breeze(voyage)
+        font = fonts["small"] if fonts["small"].size(breeze)[0] <= right - wind_at[0] + dials.WIND // 2 else fonts["tiny"]
+        text(canvas, font, breeze, (middle, caption + 30), WIND_BLUE, "midtop")
+        words, colour = self.current_words(current)
+        text(canvas, fonts["tiny"], "Current", (middle, caption + 72), INK_SOFT, "midtop")
+        font = fonts["small"] if fonts["small"].size(words)[0] <= right - wind_at[0] + dials.WIND // 2 else fonts["tiny"]
+        text(canvas, font, words, (middle, caption + 92), colour, "midtop")
+        return y + 262
+
+    def draw_compass(self, canvas, x, right, y, voyage, current, predicted):
+        fonts = self.fonts
+        self.dial.draw(canvas, (x + 112, y + 120), voyage.heading, voyage.wind, current, predicted)
+        column = x + 250
+        bearing = round(voyage.heading + 90) % 360
+        heading = Vector2(1, 0).rotate(voyage.heading)
+        breeze = self.breeze(voyage)
+        current_text, current_color = self.current_words(current)
         rows = (("Heading", f"{bearing:03}°  {compass(heading)}", INK),
                 (f"Wind {compass(-voyage.wind)}, ahead {compass(-predicted)}" if predicted
                  else f"Wind from {compass(-voyage.wind)}", breeze, WIND_BLUE),
@@ -1283,7 +1386,20 @@ class Desk:
             text(canvas, label, name, (column, row_y + (0 if label is fonts["small"] else 4)), INK_SOFT)
             fits = fonts["body"].size(value)[0] <= right - column
             text(canvas, fonts["body"] if fits else fonts["small"], value, (column, row_y + (22 if fits else 26)), color)
-        y += 262  # clear of the dial's S
+        return y + 262  # clear of the dial's S
+
+    def draw_sidebar(self, canvas, voyage, log):
+        fonts = self.fonts
+        x, right = self.paper.x + 30, self.paper.right - 30
+        # Navigation: the compass, her heading, the wind, the current and her speed; under them a plate saying
+        # how she sails, or in red what's wrong and what to do.
+        y = self.section(canvas, self.paper.y + 4, "Navigation", rope=False) + 10
+        current = current_at(voyage.position, voyage.sea.currents) if voyage.water_read_time > 0 else None
+        predicted = voyage.predicted_wind()
+        if self.dials is not None:
+            y = self.draw_dials(canvas, x, right, y, voyage, current, predicted)
+        else:
+            y = self.draw_compass(canvas, x, right, y, voyage, current, predicted)
         words, level = helm_note(voyage)
         mark = "docked" if voyage.docked else "anchored" if voyage.anchored else None
         indent = self.icons[mark].get_width() + 14 if mark else 0  # the words stand clear of the icon
@@ -1359,13 +1475,16 @@ class Desk:
         y = self.section(canvas, y, "Hold", f"{hold.cargo} of {hold.cargo_limit} bales")
         aboard = [product for product in WARES if hold.owned(product)]
         cx = x
+        if "hold" in self.icons and self.dials is not None:  # the painted hatch, before what's aboard
+            canvas.blit(self.icons["hold"], (cx, y - 2))
+            cx += self.icons["hold"].get_width() + 10
         for product in aboard[:5]:
             canvas.blit(self.icons[product.icon], (cx, y))
             cx += 40
         if len(aboard) > 5:
             text(canvas, fonts["small"], f"+{len(aboard) - 5}", (cx, y + 2), INK_SOFT)
         elif not aboard:
-            text(canvas, fonts["italic"], "Empty", (x, y - 2), INK_SOFT)
+            text(canvas, fonts["italic"], "Empty", (cx, y - 2), INK_SOFT)
         text(canvas, fonts["small"], "H  open the hold", (right, y + 2), INK_SOFT, "topright")
         y += 46
         self.hold_rect = pygame.Rect(self.paper.x, top, self.paper.width, y - top)
@@ -1380,14 +1499,20 @@ class Desk:
         if vessel.sails:
             short = voyage.crew < vessel.crew_min
             crew = f"Crew {voyage.crew} of {vessel.crew_min}-{vessel.crew_max}"
-            crew_font = fonts["body"] if fonts["body"].size(crew)[0] <= right - column else fonts["small"]
-            text(canvas, crew_font, crew, (column, y - 2), RUBRIC if short else INK)
+            painted_icons = self.dials is not None and "crew" in self.icons
+            inset = 34 if painted_icons else 0
+            if painted_icons:
+                for name, row in (("crew", y), ("sails", y + 34)):
+                    icon = pygame.transform.smoothscale(self.icons[name], (28, 28))
+                    canvas.blit(icon, (column, row + 2))
+            crew_font = fonts["body"] if fonts["body"].size(crew)[0] <= right - column - inset else fonts["small"]
+            text(canvas, crew_font, crew, (column + inset, y - 2), RUBRIC if short else INK)
             goal = SAIL_SPREAD[voyage.sail]
             setting = (SAIL_SETTINGS[voyage.sail] if abs(voyage.spread - goal) < 0.01
                        else "Reefing..." if voyage.spread > goal else "Shaking out...")
             if voyage.dismasted:
                 setting = "Dismasted"
-            text(canvas, fonts["bold"], setting, (column, y + 32), RUBRIC if voyage.dismasted else INK)
+            text(canvas, fonts["bold"], setting, (column + inset, y + 32), RUBRIC if voyage.dismasted else INK)
             under_way = not (voyage.docked or voyage.anchored)
             drive = voyage.sail_drive() if under_way else 0.0
             pressure = voyage.pressure() if under_way else 0.0
@@ -1400,8 +1525,11 @@ class Desk:
             text(canvas, fonts["tiny"], note, (column, y + 114), RUBRIC if short else INK_SOFT)
             if voyage.company:  # the crew's heart: at half or below, hands may desert
                 low = voyage.morale <= MORALE["desert"]
-                text(canvas, fonts["tiny"], f"morale {round(voyage.morale)}%{', discontent' if low else ''}",
-                     (column, y + 138), RUBRIC if low else INK_SOFT)
+                words = f"morale {round(voyage.morale)}%{', discontent' if low else ''}"
+                if painted_icons:
+                    canvas.blit(pygame.transform.smoothscale(self.icons["morale"], (20, 20)), (column, y + 139))
+                text(canvas, fonts["tiny"], words, (column + (24 if painted_icons else 0), y + 138),
+                     RUBRIC if low else INK_SOFT)
         else:
             for index, line in enumerate(wrap(fonts["body"], "You alone, at the paddle.", right - column)):
                 text(canvas, fonts["body"], line, (column, y - 2 + index * 34), INK_SOFT)
@@ -1436,13 +1564,14 @@ class Desk:
         fonts = self.fonts
         figure = f"{lumber:,}"
         label = 6 + fonts["tiny"].size("lumber")[0]
-        width = ICON_ADVANCE + fonts["bold"].size(figure)[0]
+        advance = max(ICON_ADVANCE, self.icons["lumber"].get_width() + 8)
+        width = advance + fonts["bold"].size(figure)[0]
         if right - width - label >= left:
             width += label
         x = right - width
         canvas.blit(self.icons["lumber"], (x, y + 4))
-        drawn = text(canvas, fonts["bold"], figure, (x + ICON_ADVANCE, y), RUBRIC if not lumber else INK)
-        if width > ICON_ADVANCE + drawn.width:
+        drawn = text(canvas, fonts["bold"], figure, (x + advance, y), RUBRIC if not lumber else INK)
+        if width > advance + drawn.width:
             text(canvas, fonts["tiny"], "lumber", (drawn.right + 6, y + 10), INK_SOFT)
 
     def draw_badges(self, canvas, voyage, box):
