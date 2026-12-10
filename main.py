@@ -444,12 +444,15 @@ def main(sea=None, autopilot=None, saving=None):
                         if hold_scene.present() and desk.dials is not None:
                             below.open = not below.open  # down into the hold
                             show_overview = False
+                            if voyage.docked:  # in port, the port's screens step aside for it, as for the cabin
+                                port.open = not below.open
                         else:
                             hold.open = True
                     elif below.open and desk.chart_rect.collidepoint(point):
                         prop = below.click(point)
                         if prop == "deck":
                             below.open = False
+                            port.open = voyage.docked is not None
                         elif prop == "rations":
                             rations.open = True
                         elif prop == "goods":
@@ -516,6 +519,7 @@ def main(sea=None, autopilot=None, saving=None):
                         hold.open = False
                     elif below.open:
                         below.open = False
+                        port.open = voyage.docked is not None
                     elif port.open:
                         port.open = False
                     else:
