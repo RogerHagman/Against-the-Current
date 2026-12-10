@@ -47,7 +47,10 @@ CABINS = ("01-working-skippers-cabin", "02-established-captains-cabin", "03-pros
           "04-grand-flagship-cabin")
 CABIN_TABLE = ((0.273, 0.414), (0.726, 0.414), (0.793, 0.746), (0.204, 0.746))  # the table, as parts of the picture
 DESKS = ("03-storm-watch", "02-northern-daylight", "01-candle-watch", "04-merchant-master")  # plainest to finest
-TIER_PRICES = (2500, 6000, 18000)  # a ship dearer than each of these has the next finer cabin
+NO_CHART_TABLE = {"raft"}  # a castaway's raft: only the chart in hand, no instruments
+OPEN_BOATS = {"faering", "pescareza", "sunbuq"}  # no cabin: the instruments come out on the chart in the boat
+OPEN_BOAT_DESK = "03-storm-watch"  # stands in until Roger's open-boat painting
+TIER_PRICES = (5000, 10000, 15000)  # a ship dearer than each of these has the next finer cabin
 DIVIDER_TIPS, DIVIDER_HINGE = ((0, 418), (236, 418)), (118, 20)  # in dividers-open.png
 _ART = {}
 
@@ -61,8 +64,16 @@ def art(name):
 
 
 def cabin_tier(vessel):
-    """Which of the four cabins a ship has, by what she cost."""
+    """Which of the four cabins a decked ship has, by what she cost."""
     return sum(vessel.price > price for price in TIER_PRICES)
+
+
+def open_boat(vessel):
+    return vessel.key in OPEN_BOATS
+
+
+def raft(vessel):
+    return vessel.key in NO_CHART_TABLE
 
 
 def fitted(rect, size=ART_SIZE):
@@ -138,6 +149,7 @@ class ChartTable:
     def __init__(self):
         self.tool = "rule"
         self.room = "cabin"  # the cabin first; its table opens the chart table
+        self.bare = False  # a raft: no cabin or instruments, only the chart in hand
         self.divider = None
         self.track = []  # (hour, position) each game hour at sea
         self.fix_hour = 0.0
@@ -148,10 +160,14 @@ class ChartTable:
 
     # Where things are -----------------------------------------------------------------------------------------
     def layout(self, rect, overview, camera):
-        """The painted table in the rect, the chart on its vellum, and how many canvas pixels a chart pixel takes."""
+        """The painted table in the rect, the chart on its vellum, and how many canvas pixels a chart pixel takes.
+        In an open boat there is no table: the chart is held in hand, filling the view."""
         table, art_scale = fitted(rect)
-        room = pygame.Rect(table.x + VIEWPORT.x * art_scale, table.y + VIEWPORT.y * art_scale,
-                           VIEWPORT.width * art_scale, VIEWPORT.height * art_scale)
+        if self.bare:
+            room = rect.inflate(-80, -160)
+        else:
+            room = pygame.Rect(table.x + VIEWPORT.x * art_scale, table.y + VIEWPORT.y * art_scale,
+                               VIEWPORT.width * art_scale, VIEWPORT.height * art_scale)
         world = Vector2(camera.world)
         scale = min(room.width / world.x, room.height / world.y)
         area = pygame.Rect(0, 0, round(world.x * scale), round(world.y * scale))
@@ -230,6 +246,8 @@ class ChartTable:
 
     # Hands on the table ---------------------------------------------------------------------------------------
     def pick_tool(self, key):
+        if self.bare:
+            return False
         for tool, _, number, _ in TOOLS:
             if key == number:
                 self.tool, self.divider = tool, None
@@ -238,7 +256,10 @@ class ChartTable:
 
     def click(self, voyage, point, rect, overview, camera, back=False):
         """A click on the table: a tool from the tray, or the tool in hand used on the chart."""
-        if self.room == "cabin":
+        self.bare = raft(voyage.vessel)
+        if open_boat(voyage.vessel):
+            self.room = "table"  # no cabin to go into
+        if self.room == "cabin" and not self.bare:
             if not back and inside(point, self.cabin_table(rect)):
                 self.room = "table"
             return
@@ -256,13 +277,13 @@ class ChartTable:
             self.replan(voyage)
             return
         for (tool, *_), tray in zip(TOOLS, self.tray_rects(rect)):
-            if tray.collidepoint(point):
+            if tray.collidepoint(point) and not self.bare:
                 self.tool, self.divider = tool, None
                 return
         spot = self.to_tile(point, area, scale)
         if spot is None:
             return
-        if self.tool == "dividers":
+        if self.tool == "dividers" and not self.bare:
             self.divider = None if self.divider is not None and spot.distance_to(self.divider) < 0.5 else spot
             return
         if voyage.failed or voyage.docked:
@@ -278,6 +299,8 @@ class ChartTable:
             return
         voyage.set_course(spot, add=voyage.course is not None)
         self.replan(voyage)
+        if self.bare:
+            self.plan = None  # no reckoning to be rewarded for without the instruments
 
     def last_mark(self, voyage):
         if voyage.course is None:
@@ -286,6 +309,8 @@ class ChartTable:
 
     def laid(self, voyage, last, spot):
         """Where a mark goes: onto the rhumb line when near one and that is still water."""
+        if self.bare:
+            return Vector2(spot), None
         on_line, wind = snapped(last, spot)
         if wind is not None and voyage.chart.is_navigable(on_line):
             return on_line, wind
@@ -293,7 +318,7 @@ class ChartTable:
 
     def replan(self, voyage):
         """The route as it stands, reckoned from where she is now."""
-        if voyage.course is None:
+        if voyage.course is None or self.bare:
             self.plan = None
             return
         marks = [Vector2(voyage.position), Vector2(voyage.course), *map(Vector2, voyage.route)]
@@ -315,11 +340,17 @@ class ChartTable:
 
     def draw(self, canvas, rect, overview, voyage, traffic, fonts, camera, cursor):
         canvas.fill(ui.NIGHT, rect)
+        self.bare = raft(voyage.vessel)
+        if open_boat(voyage.vessel):
+            self.room = "table"
+        if self.bare:
+            self.draw_bare(canvas, rect, overview, voyage, traffic, fonts, camera, cursor)
+            return
         if self.room == "cabin":
             self.draw_cabin(canvas, rect, voyage, fonts, cursor)
             return
         table, area, scale = self.layout(rect, overview, camera)
-        desk = f"chart_table/{DESKS[cabin_tier(voyage.vessel)]}.jpg"
+        desk = f"chart_table/{OPEN_BOAT_DESK if open_boat(voyage.vessel) else DESKS[cabin_tier(voyage.vessel)]}.jpg"
         key = ("desk", desk, table.size)
         if key not in _ART:
             _ART[key] = pygame.transform.smoothscale(art(desk), table.size)
@@ -343,6 +374,23 @@ class ChartTable:
             elif self.tool == "dividers":
                 self.draw_dividers(canvas, voyage, fonts, to, spot)
         self.draw_summary(canvas, table, voyage, fonts)
+
+    def draw_bare(self, canvas, rect, overview, voyage, traffic, fonts, camera, cursor):
+        """A raft: the chart in hand, marks laid by eye, no rose, rule or reckoning."""
+        _, area, scale = self.layout(rect, overview, camera)
+        canvas.blit(pygame.transform.smoothscale(overview, area.size), area)
+        to = lambda tile: self.to_canvas(tile, area, scale)
+        self.draw_ports(canvas, voyage, traffic, fonts, to)
+        if voyage.course is not None:
+            marks = [voyage.position, voyage.course, *voyage.route]
+            ui.draw_course(canvas, to(marks[0]), *(to(mark) for mark in marks[1:]))
+        self.draw_ship(canvas, voyage, fonts, to, scale)
+        lines = ["The chart in hand  ·  click to lay a mark, right-click to take it up  ·  M to return",
+                 "A raft has no instruments: any boat gives you rule and dividers, a decked ship a cabin too."]
+        y = rect.y + 18
+        for line, font in zip(lines, (fonts["heading"], fonts["small"])):
+            ui.text(canvas, font, line, (rect.centerx, y), ui.PARCHMENT, "midtop")
+            y += 44
 
     def draw_cabin(self, canvas, rect, voyage, fonts, cursor):
         area, _ = fitted(rect)
@@ -560,7 +608,8 @@ class ChartTable:
             parts.append(f"reckoned within {doubt:.0f} miles" if doubt >= 1 else "a sure fix")
         parts.append(f"her pace about {self.speed(voyage) * KNOTS_PER_TILE_PER_SECOND:.1f} miles an hour")
         lines = ["  ·  ".join(parts),
-                 "1 straightedge, 2 dividers  ·  right-click takes up  ·  Backspace to the cabin  ·  M to the deck"]
+                 "1 straightedge, 2 dividers  ·  right-click takes up  ·  "
+                 + ("" if open_boat(voyage.vessel) else "Backspace to the cabin  ·  ") + "M to the deck"]
         scale = table.width / ART_SIZE[0]
         y = table.y + 40 * scale
         for line, font in zip(lines, (fonts["bold"], fonts["small"])):

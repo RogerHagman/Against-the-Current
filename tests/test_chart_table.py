@@ -48,6 +48,8 @@ class AtTheTable(unittest.TestCase):
         pygame.init()
         self.chart = chart_for(RED_SEA)
         self.voyage = Voyage(self.chart, Random(1))
+        from vessels import VESSELS
+        self.voyage.vessel = VESSELS["cog"]  # a decked ship, with a cabin and its chart table
         jeddah = next(port for port in self.chart.ports if port.name == "Jeddah")
         self.voyage.position = Vector2(jeddah.position) + (-3, 0)
         self.voyage.docked = None
@@ -152,9 +154,32 @@ class AtTheTable(unittest.TestCase):
     def test_finer_ships_have_finer_cabins(self):
         from vessels import VESSELS
         tiers = {key: chart_table.cabin_tier(vessel) for key, vessel in VESSELS.items()}
-        self.assertEqual(tiers["raft"], 0)
+        self.assertEqual(tiers["balinger"], 0)
         self.assertEqual(tiers["markab"], 3)
-        self.assertLess(tiers["balinger"], tiers["cog"])
+        self.assertLess(tiers["caravel"], tiers["cog"])
+        self.assertTrue(chart_table.raft(VESSELS["raft"]))
+        self.assertTrue(chart_table.open_boat(VESSELS["faering"]))
+        self.assertFalse(chart_table.open_boat(VESSELS["cog"]))
+
+    def test_an_open_boat_goes_straight_to_the_instruments(self):
+        from vessels import VESSELS
+        self.voyage.vessel = VESSELS["faering"]
+        table = ChartTable()
+        table.click(self.voyage, (0, 0), self.rect, self.overview, self.camera)
+        self.assertEqual(table.room, "table")
+        self.assertTrue(table.pick_tool("2"))
+
+    def test_a_raft_has_only_the_chart_in_hand(self):
+        from vessels import VESSELS
+        self.voyage.vessel = VESSELS["raft"]
+        table = self.table = ChartTable()
+        table.bare = True
+        self.assertFalse(table.pick_tool("2"))
+        target = Vector2(self.voyage.position) + (-2, 4)
+        table.click(self.voyage, self.point_of(target), self.rect, self.overview, self.camera)
+        self.assertEqual(table.room, "cabin")  # no cabin to leave: the click laid a mark straight away
+        self.assertIsNotNone(self.voyage.course)
+        self.assertIsNone(table.plan)  # and no reckoning to be rewarded for
 
     def test_it_draws(self):
         pygame.display.set_mode((64, 64))
@@ -168,6 +193,9 @@ class AtTheTable(unittest.TestCase):
         self.table.room = "cabin"
         self.table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera, self.rect.center)
         self.table.room = "table"
+        voyage.vessel, before = __import__("vessels").VESSELS["raft"], voyage.vessel
+        self.table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera, self.rect.center)
+        voyage.vessel = before
         for tool in ("1", "2"):
             self.table.pick_tool(tool)
             self.table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera,
