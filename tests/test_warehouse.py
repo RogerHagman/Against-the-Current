@@ -137,3 +137,28 @@ class WarehousePaintings(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ChanceryReportPages(unittest.TestCase):
+    def test_the_report_turns_its_pages_when_the_realms_overflow(self):
+        # With nine seas the report holds more realms than fit above the news line: it shows a page at a time,
+        # and its arrows turn them.
+        pygame.display.init()
+        pygame.font.init()
+        pygame.display.set_mode((1, 1))
+        from tests.test_economy import docked
+        voyage = docked("London")
+        voyage.buy_report()
+        port = PortScreen(ui.Desk())
+        port.visit(voyage)
+        port.tab = [key for key, _ in port.tabs].index("chancery")
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        port.draw(canvas, voyage, (), (0, 0))
+        self.assertTrue(port.report_pager)
+        back, ahead = port.report_pager
+        self.assertLess(ahead.bottom, port.report_bottom(port.rect()) + 40)
+        port.handle_click(ahead.center, False, voyage, ())
+        self.assertEqual(port.report_page, 1)
+        port.draw(canvas, voyage, (), (0, 0))
+        port.handle_click(back.center, False, voyage, ())
+        self.assertEqual(port.report_page, 0)

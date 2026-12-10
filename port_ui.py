@@ -235,6 +235,8 @@ class PortScreen:
         self.lot = 0
         self.flags = {}  # each nation's flag, drawn once
         self.ledger_focus = None  # the realm under the cursor in the chancery's report
+        self.report_page = 0  # the page of the chancery's report shown: it holds more realms than one page
+        self.report_pager = ()  # its back and next arrows, where they were last drawn
         self.talk = (None, [])  # the port, and what the last round you bought there brought you to hear
         self.sections = dict.fromkeys(SECTIONS, 0)  # the open section of each tab that has them
         self.category = None  # the trade Market Rates shows, or None for all
@@ -1242,6 +1244,11 @@ class PortScreen:
             return
         if self.go_through(position, voyage):
             return
+        if self.key == "chancery" and self.report_pager:
+            back, ahead = self.report_pager
+            if back.collidepoint(position) or ahead.collidepoint(position):
+                self.report_page = max(0, self.report_page + (1 if ahead.collidepoint(position) else -1))
+                return
         for index, chip in enumerate(lots[:len(self.lot_sizes)]):
             if chip.collidepoint(position):
                 self.lot = index
@@ -1473,9 +1480,9 @@ class PortScreen:
         if self.key == "shipwright":
             self.draw_ship(canvas, voyage, self.whole_index(voyage, ventures, focus), pygame.Rect(speech.x + 14, said + 4, speech.width - 28,
                                                              min(YARD_PORTRAIT_HEIGHT, speech.bottom - 14 - said - 4)))
-        if self.key == "chancery":
-            self.draw_report(canvas, voyage, row_rects, cursor)
         y = row_rects[-1].bottom + 30
+        if self.key == "chancery":
+            y = self.draw_report(canvas, voyage, row_rects, cursor, self.report_bottom(panel)) or y
         for line in wrap(fonts["bold"], self.summary(voyage, ventures, focus, rows), row_rects[0].width)[:2]:
             text(canvas, fonts["bold"], line, (left + 4, y), INK)
             y += fonts["bold"].get_linesize() - 2
@@ -1507,21 +1514,34 @@ class PortScreen:
         wind = Vector2(1, 0).rotate(PORTRAIT_HEADING + 100)  # a breeze on her quarter, sails full and drawing
         draw_portrait(canvas, fleet[vessel.key], box, wind, trim, pygame.time.get_ticks() * 5 // 1000, flag)
 
-    def draw_report(self, canvas, voyage, row_rects, cursor):
-        """The chancery's report: a ledger of every realm, under the row that buys it."""
+    def report_bottom(self, panel):
+        """Where the chancery's report must end: above the two lines of the realm's news and the footer."""
+        return panel.bottom - 76 - 2 * (self.fonts["bold"].get_linesize() - 2) - 16
+
+    def draw_report(self, canvas, voyage, row_rects, cursor, bottom):
+        """The chancery's report: a ledger of every realm, under the row that buys it, a page at a time when
+        the realms are more than fit above the news line. Returns where the news line goes."""
         fonts = self.fonts
         top, left, right = row_rects[1].y, row_rects[0].x, row_rects[0].right
         report = voyage.report
         self.ledger_focus = None
+        self.report_pager = ()
         if report is None:
             text(canvas, fonts["italic"], "You have bought no report yet.", (left + 70, top + 20), INK_SOFT)
-            return
+            return None
+        nations = report["nations"]
+        room = max(1, (bottom - top) // LEDGER_PITCH - 1)  # the lines under the heading
+        if len(nations) > room:
+            room -= 1  # the last line holds the pager
+        pages = max(1, -(-len(nations) // room))
+        self.report_page = min(self.report_page, pages - 1)
         columns = ((60, "Realm"), (380, "Treasury"), (520, "Last month"), (670, "Customs"), (780, "Trade"),
                    (910, "Power"), (1060, "Purse"))
         for offset, title in columns:
             text(canvas, fonts["small"], title, (left + offset, top), INK_SOFT)
         y = top + LEDGER_PITCH
-        for key, treasury, trend, rate, squeeze, purse, *rest in report["nations"]:
+        shown = nations[self.report_page * room:(self.report_page + 1) * room]
+        for key, treasury, trend, rate, squeeze, purse, *rest in shown:
             strife = rest[1] if len(rest) > 1 else ""  # a report from before the wars has none
             power = f"{rest[2]:,.1f}" if len(rest) > 2 else "—"  # nor one from before the garrisons
             if strife:
@@ -1543,6 +1563,25 @@ class PortScreen:
             for offset, value, colour in cells:
                 text(canvas, fonts["small"], value, (left + offset, y), colour)
             y += LEDGER_PITCH
+        if pages > 1:
+            y = top + LEDGER_PITCH * (room + 1)
+            ahead = pygame.Rect(right - 44, y - 2, 40, 30)
+            middle = pygame.Rect(ahead.x - 84, y - 2, 84, 30)
+            back = pygame.Rect(middle.x - 40, y - 2, 40, 30)
+            self.report_pager = (back, ahead)
+            for rect, enabled, way in ((back, self.report_page > 0, -1), (ahead, self.report_page < pages - 1, 1)):
+                lit = enabled and rect.collidepoint(cursor)
+                pygame.draw.rect(canvas, BRASS_LIGHT if lit else PARCHMENT, rect, border_radius=4)
+                pygame.draw.rect(canvas, INK_SOFT if enabled else INK_FAINT, rect, 2, border_radius=4)
+                x, mid = rect.center
+                pygame.draw.polygon(canvas, INK if enabled else INK_FAINT,
+                                    ((x + 7 * way, mid), (x - 5 * way, mid - 8), (x - 5 * way, mid + 8)))
+            text(canvas, fonts["small"], f"{self.report_page + 1} / {pages}", middle.center, INK, "center")
+            first = self.report_page * room + 1
+            text(canvas, fonts["italic"], f"Realms {first}–{first + len(shown) - 1} of {len(nations)}",
+                 (left + 60, y), INK_SOFT)
+            y += LEDGER_PITCH
+        return y + 6
 
     def flag(self, key, scale=5):
         if (key, scale) not in self.flags:
