@@ -154,6 +154,8 @@ class ChartTable:
     def __init__(self):
         self.tool = "rule"
         self.room = "cabin"  # the cabin first; its table opens the chart table
+        self.pending = []  # marks laid in port, taken up by the helm when she casts off
+        self.was_docked = False
         self.bare = False  # a raft: no cabin or instruments, only the chart in hand
         self.divider = None
         self.track = []  # (hour, position) each game hour at sea
@@ -232,6 +234,7 @@ class ChartTable:
         """Each frame: prick the track on the hour, take a fix by a port, and see a route laid here home."""
         if voyage.chart is not self.chart:
             self.chart, self.track, self.plan, self.divider = voyage.chart, [], None, None
+            self.pending = []
             self.fix_hour = voyage.hours
         if voyage.docked or any(voyage.position.distance_to(port.position) < FIX_DISTANCE
                                 for port in voyage.chart.ports):
@@ -241,6 +244,14 @@ class ChartTable:
             del self.track[:-TRACK_HOURS]
         if voyage.docked and self.track:
             self.track = []
+        if self.was_docked and not voyage.docked and self.pending and not voyage.failed:
+            marks, self.pending = self.pending, []
+            voyage.set_course(marks[0])
+            for mark in marks[1:]:
+                voyage.set_course(mark, add=True)
+            self.replan(voyage)
+            voyage.notice = "Cast off. The helm takes up the course you laid at the chart table."
+        self.was_docked = voyage.docked is not None
         if self.plan is not None and voyage.course is None:
             plan, self.plan = self.plan, None
             if voyage.position.distance_to(plan["end"]) < 4 and not voyage.failed:
@@ -273,6 +284,11 @@ class ChartTable:
             if self.tool == "dividers" and self.divider is not None:
                 self.divider = None
                 return
+            if voyage.docked:
+                if self.pending:
+                    self.pending.pop()
+                    voyage.notice = "You take up your last mark."
+                return
             if voyage.route:
                 voyage.route.pop()
                 voyage.notice = "You take up your last mark."
@@ -291,26 +307,36 @@ class ChartTable:
         if self.tool == "dividers" and not self.bare:
             self.divider = None if self.divider is not None and spot.distance_to(self.divider) < 0.5 else spot
             return
-        if voyage.failed or voyage.docked:
-            voyage.notice = "Cast off first: the chart table plans from where she lies at sea."
+        if voyage.failed:
             return
         last = self.last_mark(voyage)
         spot, _ = self.laid(voyage, last, spot)
         if not voyage.chart.is_navigable(spot):
             voyage.notice = "That's ashore, or too close in: lay your mark on open water."
             return
-        if voyage.course is not None and 1 + len(voyage.route) >= MOST_MARKS:
+        if len(self.marks(voyage)) >= MOST_MARKS:
             voyage.notice = f"A route holds {MOST_MARKS} marks; that's as far ahead as you can plot."
+            return
+        if voyage.docked:
+            self.pending.append(spot)
+            voyage.notice = (f"Mark {len(self.pending)} laid. The helm will steer the course when you cast off.")
             return
         voyage.set_course(spot, add=voyage.course is not None)
         self.replan(voyage)
         if self.bare:
             self.plan = None  # no reckoning to be rewarded for without the instruments
 
-    def last_mark(self, voyage):
+    def marks(self, voyage):
+        """The route's marks after where she lies: laid for the helm, or in port waiting to cast off."""
+        if voyage.docked:
+            return list(self.pending)
         if voyage.course is None:
-            return Vector2(voyage.position)
-        return Vector2(voyage.route[-1] if voyage.route else voyage.course)
+            return []
+        return [Vector2(voyage.course), *map(Vector2, voyage.route)]
+
+    def last_mark(self, voyage):
+        marks = self.marks(voyage)
+        return Vector2(marks[-1] if marks else voyage.position)
 
     def laid(self, voyage, last, spot):
         """Where a mark goes: onto the rhumb line when near one and that is still water."""
@@ -372,7 +398,7 @@ class ChartTable:
         self.draw_tray(canvas, rect, fonts)
         spot = self.to_tile(cursor, area, scale) if cursor is not None else None
         if spot is not None:
-            if self.tool == "rule" and not voyage.docked and not voyage.failed:
+            if self.tool == "rule" and not voyage.failed:
                 self.draw_pencil(canvas, voyage, fonts, to, spot)
             elif self.tool == "dividers":
                 self.draw_dividers(canvas, voyage, fonts, to, spot)
@@ -384,8 +410,8 @@ class ChartTable:
         canvas.blit(pygame.transform.smoothscale(overview, area.size), area)
         to = lambda tile: self.to_canvas(tile, area, scale)
         self.draw_ports(canvas, voyage, traffic, fonts, to)
-        if voyage.course is not None:
-            marks = [voyage.position, voyage.course, *voyage.route]
+        if self.marks(voyage):
+            marks = [voyage.position, *self.marks(voyage)]
             ui.draw_course(canvas, to(marks[0]), *(to(mark) for mark in marks[1:]))
         self.draw_ship(canvas, voyage, fonts, to, scale)
         lines = ["The chart in hand  ·  click to lay a mark, right-click to take it up  ·  M to return",
@@ -478,9 +504,9 @@ class ChartTable:
             pygame.draw.circle(canvas, ui.INK_SOFT, at, 4)
 
     def draw_route(self, canvas, voyage, fonts, to):
-        if voyage.course is None:
+        if not self.marks(voyage):
             return
-        marks = [Vector2(voyage.position), Vector2(voyage.course), *map(Vector2, voyage.route)]
+        marks = [Vector2(voyage.position), *self.marks(voyage)]
         for start, end in zip(marks, marks[1:]):
             self.draw_leg(canvas, voyage, fonts, to, start, end, labelled=True)
         ui.draw_course(canvas, to(marks[0]), *(to(mark) for mark in marks[1:]))
@@ -601,12 +627,14 @@ class ChartTable:
     def draw_summary(self, canvas, table, voyage, fonts):
         """The reckoning, written along the table's top edge above the vellum."""
         parts = []
-        if voyage.course is not None:
-            marks = [Vector2(voyage.position), Vector2(voyage.course), *map(Vector2, voyage.route)]
+        if self.marks(voyage):
+            marks = [Vector2(voyage.position), *self.marks(voyage)]
             miles, hours = self.reckon(voyage, marks)
             legs = len(marks) - 1
             parts.append(f"{legs} leg{'s' * (legs != 1)}, {miles:,.0f} miles, about {hours:.0f} hours")
-            if self.plan is not None:
+            if voyage.docked:
+                parts.append("the helm takes it up when you cast off")
+            elif self.plan is not None:
                 parts.append(f"make it in {self.plan['hours'] * REWARD_SLACK:.0f} and the crew will trust you")
         doubt = self.doubt(voyage) * KNOTS_PER_TILE_PER_SECOND
         if not voyage.docked:

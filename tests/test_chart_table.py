@@ -140,6 +140,28 @@ class AtTheTable(unittest.TestCase):
         table.tick(voyage)
         self.assertEqual(table.doubt(voyage), 0)
 
+    def test_a_course_laid_in_port_is_taken_up_on_casting_off(self):
+        voyage, table = self.voyage, self.table
+        jeddah = next(port for port in self.chart.ports if port.name == "Jeddah")
+        voyage.position = Vector2(jeddah.position)
+        voyage.docked = jeddah
+        table.tick(voyage)
+        targets = [Vector2(jeddah.position) + (-5, 3), Vector2(jeddah.position) + (-9, 9)]
+        for target in targets:
+            table.click(voyage, self.point_of(target), self.rect, self.overview, self.camera)
+        self.assertIsNone(voyage.course)
+        self.assertEqual(len(table.pending), 2)
+        table.click(voyage, (0, 0), self.rect, self.overview, self.camera, back=True)
+        self.assertEqual(len(table.pending), 1)
+        table.click(voyage, self.point_of(targets[1]), self.rect, self.overview, self.camera)
+        voyage.docked = None  # cast off
+        table.tick(voyage)
+        self.assertEqual(table.pending, [])
+        self.assertIsNotNone(voyage.course)
+        self.assertEqual(len(voyage.route), 1)
+        self.assertIsNotNone(table.plan)
+        self.assertIn("chart table", voyage.notice)
+
     def test_the_cabin_opens_onto_the_table(self):
         table = ChartTable()
         self.assertEqual(table.room, "cabin")

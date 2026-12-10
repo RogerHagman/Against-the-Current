@@ -517,9 +517,13 @@ def main(sea=None, autopilot=None, saving=None):
                         keep()  # quietly, each time you make port
                 elif event.key == pygame.K_t and voyage.docked:
                     port.open = not port.open
-                elif event.key == pygame.K_m and not port.open:
+                    show_overview = False
+                elif event.key == pygame.K_m and (not port.open or voyage.docked):
+                    # The cabin and chart table, at sea or in port; in port the port's screens step aside for it.
                     show_overview = not show_overview
                     table.room = "cabin"
+                    if voyage.docked:
+                        port.open = not show_overview
                 elif event.key == pygame.K_BACKSPACE and show_overview and not port.open:
                     table.room = "cabin"
                 elif show_overview and not port.open and table.pick_tool(event.unicode):
