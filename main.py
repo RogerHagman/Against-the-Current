@@ -18,6 +18,7 @@ import ui
 from sky import WeatherLayer
 from close import CloseView
 from hold_ui import HoldPanel
+import hold_scene
 from rations_ui import RationsPanel
 from ledger_ui import LedgerPanel
 from menu import Menu
@@ -298,6 +299,7 @@ def main(sea=None, autopilot=None, saving=None):
     desk.fleet = fleet
     port = PortScreen(desk)
     hold = HoldPanel(desk)
+    below = hold_scene.HoldScene(desk)  # the painted hold, from the sidebar's row of rooms
     rations = RationsPanel(desk)  # what the crew is given, opened with P
     book = LedgerPanel(desk)  # the captain's ledger
     card = ShipCard(desk)  # a merchant ship's card, opened with a click on her
@@ -336,7 +338,7 @@ def main(sea=None, autopilot=None, saving=None):
         here = reach(voyage.chart)
         here.camera.follow(voyage.position)
         port.open = voyage.docked is not None
-        hold.open = book.open = rations.open = False
+        hold.open = book.open = rations.open = below.open = False
         card.shut()
         place.shut()
 
@@ -439,9 +441,22 @@ def main(sea=None, autopilot=None, saving=None):
                     elif hold.open:
                         hold.handle_click(point, voyage)
                     elif desk.hold_rect.collidepoint(point) and not voyage.failed:
-                        hold.open = True
+                        if hold_scene.present() and desk.dials is not None:
+                            below.open = not below.open  # down into the hold
+                            show_overview = False
+                        else:
+                            hold.open = True
+                    elif below.open and desk.chart_rect.collidepoint(point):
+                        prop = below.click(point)
+                        if prop == "deck":
+                            below.open = False
+                        elif prop == "rations":
+                            rations.open = True
+                        elif prop == "goods":
+                            hold.open = True
                     elif desk.cabin_rect.collidepoint(point) and not voyage.failed and (not port.open or voyage.docked):
                         show_overview = not show_overview  # the captain's cabin, as M opens it
+                        below.open = False
                         table.room = "cabin"
                         if voyage.docked:
                             port.open = not show_overview
@@ -499,6 +514,8 @@ def main(sea=None, autopilot=None, saving=None):
                         rations.open = False
                     elif hold.open:
                         hold.open = False
+                    elif below.open:
+                        below.open = False
                     elif port.open:
                         port.open = False
                     else:
@@ -526,6 +543,7 @@ def main(sea=None, autopilot=None, saving=None):
                 elif event.key == pygame.K_m and (not port.open or voyage.docked):
                     # The cabin and chart table, at sea or in port; in port the port's screens step aside for it.
                     show_overview = not show_overview
+                    below.open = False
                     table.room = "cabin"
                     if voyage.docked:
                         port.open = not show_overview
@@ -589,7 +607,7 @@ def main(sea=None, autopilot=None, saving=None):
                 repeating = trading
             keys = pygame.key.get_pressed()
             if seconds:
-                steering = not (port_open or hold.open or book.open or card.open or place.open or rations.open)
+                steering = not (port_open or below.open or hold.open or book.open or card.open or place.open or rations.open)
                 # The game itself runs on game hours, at the game speed, in short steps. In port the clock stands
                 # still but for the hours your business there takes, run a couple at a time so you see them pass.
                 passing = game_steps(seconds)
@@ -659,6 +677,8 @@ def main(sea=None, autopilot=None, saving=None):
                 port.draw(canvas, voyage, here.traffic.ventures, cursor)
             elif voyage.failed:
                 desk.draw_failed(canvas, voyage)
+            if below.open and not voyage.failed and not port_open:
+                below.draw(canvas, voyage, fonts, cursor)
             if hold.open and not voyage.failed:
                 hold.draw(canvas, voyage, cursor)
             if rations.open and not voyage.failed:

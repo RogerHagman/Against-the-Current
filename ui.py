@@ -1516,9 +1516,13 @@ class Desk:
                 frame = pygame.Rect((x + len(rooms) * (size[0] + 18), top), size)
                 pygame.draw.rect(canvas, BRASS_DARK, frame.inflate(10, 10), border_radius=4)
                 pygame.draw.rect(canvas, BRASS, frame.inflate(6, 6), border_radius=3)
-                if picture is None:  # the hold: the hatch on her dark planking
+                if picture is None:  # the hold: Roger's painting of it as it stands, else the hatch on her planking
+                    import hold_scene
                     canvas.fill(WOOD_DARK, frame)
-                    canvas.blit(hatch, hatch.get_rect(center=frame.center))
+                    if hold_scene.present():
+                        canvas.blit(hold_scene.thumbnail(voyage.hold, size), frame)
+                    else:
+                        canvas.blit(hatch, hatch.get_rect(center=frame.center))
                 else:
                     canvas.blit(picture, frame)
                 pygame.draw.rect(canvas, WOOD_DARK, frame, 1)
