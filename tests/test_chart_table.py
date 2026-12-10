@@ -56,6 +56,7 @@ class AtTheTable(unittest.TestCase):
         self.overview = pygame.Surface((cols * TILE // 10, rows * TILE // 10))
         self.rect = pygame.Rect(0, 0, 2000, 1100)
         self.table = ChartTable()
+        self.table.room = "table"
 
     def point_of(self, tile):
         _, area, scale = self.table.layout(self.rect, self.overview, self.camera)
@@ -137,7 +138,26 @@ class AtTheTable(unittest.TestCase):
         table.tick(voyage)
         self.assertEqual(table.doubt(voyage), 0)
 
+    def test_the_cabin_opens_onto_the_table(self):
+        table = ChartTable()
+        self.assertEqual(table.room, "cabin")
+        table.click(self.voyage, self.rect.topleft, self.rect, self.overview, self.camera)
+        self.assertEqual(table.room, "cabin")
+        corners = table.cabin_table(self.rect)
+        middle = (sum(x for x, _ in corners) / 4, sum(y for _, y in corners) / 4)
+        table.click(self.voyage, middle, self.rect, self.overview, self.camera)
+        self.assertEqual(table.room, "table")
+        self.assertIsNone(self.voyage.course)
+
+    def test_finer_ships_have_finer_cabins(self):
+        from vessels import VESSELS
+        tiers = {key: chart_table.cabin_tier(vessel) for key, vessel in VESSELS.items()}
+        self.assertEqual(tiers["raft"], 0)
+        self.assertEqual(tiers["markab"], 3)
+        self.assertLess(tiers["balinger"], tiers["cog"])
+
     def test_it_draws(self):
+        pygame.display.set_mode((64, 64))
         canvas = pygame.Surface((2560, 1440))
         fonts = ui.load_fonts()
         voyage = self.voyage
@@ -145,6 +165,9 @@ class AtTheTable(unittest.TestCase):
 
         class Traffic:
             ships = []
+        self.table.room = "cabin"
+        self.table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera, self.rect.center)
+        self.table.room = "table"
         for tool in ("1", "2"):
             self.table.pick_tool(tool)
             self.table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera,

@@ -14,6 +14,7 @@ and he learns from it. Plain clicking still lays a route; nothing here is a pena
 All of it is drawn in code for now; the art Roger paints (art/chart-table-prompts.md) is to replace it.
 """
 from math import atan2, cos, degrees, radians, sin
+from pathlib import Path
 
 import pygame
 from pygame import Vector2
@@ -38,6 +39,47 @@ WIND_NAMES = ("Tramontana", "Greco", "Levante", "Scirocco", "Ostro", "Libeccio",
 BLACK_WIND, GREEN_WIND, RED_WIND = (40, 30, 24), (56, 104, 62), (150, 42, 30)
 VELLUM, VELLUM_EDGE = (232, 214, 172), (190, 160, 112)
 TOOLS = (("rule", "Straightedge", "1", "lay a course"), ("dividers", "Dividers", "2", "measure"))
+ART = Path(__file__).resolve().parent / "assets"
+ART_SIZE = (1600, 1000)  # Roger's paintings: the table and the cabins
+VIEWPORT = pygame.Rect(336, 166, 890, 664)  # the vellum on the table, where the chart is drawn
+RESTS = {"rule": pygame.Rect(360, 900, 520, 70), "dividers": pygame.Rect(960, 895, 300, 80)}  # on the table's edge
+CABINS = ("01-working-skippers-cabin", "02-established-captains-cabin", "03-prosperous-masters-cabin",
+          "04-grand-flagship-cabin")
+CABIN_TABLE = ((0.273, 0.414), (0.726, 0.414), (0.793, 0.746), (0.204, 0.746))  # the table, as parts of the picture
+DESKS = ("03-storm-watch", "02-northern-daylight", "01-candle-watch", "04-merchant-master")  # plainest to finest
+TIER_PRICES = (2500, 6000, 18000)  # a ship dearer than each of these has the next finer cabin
+DIVIDER_TIPS, DIVIDER_HINGE = ((0, 418), (236, 418)), (118, 20)  # in dividers-open.png
+_ART = {}
+
+
+def art(name):
+    """A painting or instrument, loaded the first time it is drawn."""
+    if name not in _ART:
+        image = pygame.image.load(str(ART / name))
+        _ART[name] = image.convert_alpha() if name.endswith(".png") else image.convert()
+    return _ART[name]
+
+
+def cabin_tier(vessel):
+    """Which of the four cabins a ship has, by what she cost."""
+    return sum(vessel.price > price for price in TIER_PRICES)
+
+
+def fitted(rect, size=ART_SIZE):
+    """A painting's place in a rect: as large as fits, centred."""
+    scale = min(rect.width / size[0], rect.height / size[1])
+    area = pygame.Rect(0, 0, round(size[0] * scale), round(size[1] * scale))
+    area.center = rect.center
+    return area, scale
+
+
+def inside(point, polygon):
+    x, y = point
+    hit = False
+    for (x1, y1), (x2, y2) in zip(polygon, polygon[1:] + polygon[:1]):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            hit = not hit
+    return hit
 
 
 def bearing_of(vector):
@@ -95,6 +137,7 @@ class ChartTable:
 
     def __init__(self):
         self.tool = "rule"
+        self.room = "cabin"  # the cabin first; its table opens the chart table
         self.divider = None
         self.track = []  # (hour, position) each game hour at sea
         self.fix_hour = 0.0
@@ -105,19 +148,24 @@ class ChartTable:
 
     # Where things are -----------------------------------------------------------------------------------------
     def layout(self, rect, overview, camera):
-        """The vellum on the table, the chart drawn on it, and how many canvas pixels a chart pixel takes."""
-        tray = 300
-        room = pygame.Rect(rect.x + 30, rect.y + 70, rect.width - tray - 60, rect.height - 120)
+        """The painted table in the rect, the chart on its vellum, and how many canvas pixels a chart pixel takes."""
+        table, art_scale = fitted(rect)
+        room = pygame.Rect(table.x + VIEWPORT.x * art_scale, table.y + VIEWPORT.y * art_scale,
+                           VIEWPORT.width * art_scale, VIEWPORT.height * art_scale)
         world = Vector2(camera.world)
         scale = min(room.width / world.x, room.height / world.y)
         area = pygame.Rect(0, 0, round(world.x * scale), round(world.y * scale))
         area.center = room.center
-        vellum = area.inflate(56, 56)
-        return vellum, area, scale
+        return table, area, scale
 
     def tray_rects(self, rect):
-        x = rect.right - 300
-        return [pygame.Rect(x, rect.y + 90 + index * 190, 270, 170) for index in range(len(TOOLS))]
+        table, art_scale = fitted(rect)
+        return [pygame.Rect(table.x + RESTS[tool].x * art_scale, table.y + RESTS[tool].y * art_scale,
+                            RESTS[tool].width * art_scale, RESTS[tool].height * art_scale) for tool, *_ in TOOLS]
+
+    def cabin_table(self, rect):
+        area, _ = fitted(rect)
+        return [(area.x + x * area.width, area.y + y * area.height) for x, y in CABIN_TABLE]
 
     def to_canvas(self, tile, area, scale):
         x, y = chart_point(Vector2(tile))
@@ -190,6 +238,10 @@ class ChartTable:
 
     def click(self, voyage, point, rect, overview, camera, back=False):
         """A click on the table: a tool from the tray, or the tool in hand used on the chart."""
+        if self.room == "cabin":
+            if not back and inside(point, self.cabin_table(rect)):
+                self.room = "table"
+            return
         vellum, area, scale = self.layout(rect, overview, camera)
         if back:
             if self.tool == "dividers" and self.divider is not None:
@@ -262,13 +314,18 @@ class ChartTable:
         return self._sheet[1]
 
     def draw(self, canvas, rect, overview, voyage, traffic, fonts, camera, cursor):
-        vellum, area, scale = self.layout(rect, overview, camera)
-        self.draw_table(canvas, rect)
-        shadow = vellum.move(10, 12)
-        pygame.draw.rect(canvas, (20, 12, 8), shadow, border_radius=6)
-        pygame.draw.rect(canvas, VELLUM, vellum, border_radius=6)
-        pygame.draw.rect(canvas, VELLUM_EDGE, vellum, 4, border_radius=6)
+        canvas.fill(ui.NIGHT, rect)
+        if self.room == "cabin":
+            self.draw_cabin(canvas, rect, voyage, fonts, cursor)
+            return
+        table, area, scale = self.layout(rect, overview, camera)
+        desk = f"chart_table/{DESKS[cabin_tier(voyage.vessel)]}.jpg"
+        key = ("desk", desk, table.size)
+        if key not in _ART:
+            _ART[key] = pygame.transform.smoothscale(art(desk), table.size)
+        canvas.blit(_ART[key], table)
         canvas.blit(self.sheet(overview, area.size), area)
+        pygame.draw.rect(canvas, (150, 120, 80), area, 2)
         clip = canvas.get_clip()
         canvas.set_clip(area)
         self.draw_rhumbs(canvas, area)
@@ -276,29 +333,36 @@ class ChartTable:
         self.draw_track(canvas, voyage, to, scale)
         self.draw_ports(canvas, voyage, traffic, fonts, to)
         self.draw_route(canvas, voyage, fonts, to)
+        self.draw_ship(canvas, voyage, fonts, to, scale)
+        canvas.set_clip(clip)
+        self.draw_tray(canvas, rect, fonts)
         spot = self.to_tile(cursor, area, scale) if cursor is not None else None
         if spot is not None:
             if self.tool == "rule" and not voyage.docked and not voyage.failed:
                 self.draw_pencil(canvas, voyage, fonts, to, spot)
             elif self.tool == "dividers":
                 self.draw_dividers(canvas, voyage, fonts, to, spot)
-        self.draw_ship(canvas, voyage, fonts, to, scale)
-        canvas.set_clip(clip)
-        self.draw_tray(canvas, rect, fonts)
-        title = fonts["heading"].render("The chart table  ·  1 straightedge, 2 dividers  ·  right-click takes up  ·  "
-                                        "M to return", True, ui.PARCHMENT)
-        canvas.blit(title, title.get_rect(midtop=(rect.centerx - 150, rect.y + 18)))
-        self.draw_summary(canvas, rect, voyage, fonts)
+        self.draw_summary(canvas, table, voyage, fonts)
 
-    def draw_table(self, canvas, rect):
-        canvas.fill(ui.DESK[1], rect)
-        for row in range(rect.y, rect.bottom, 46):
-            shade = ui.DESK[2 + (row // 46) % 2]
-            pygame.draw.rect(canvas, shade, (rect.x, row, rect.width, 44))
-            pygame.draw.line(canvas, ui.DESK[0], (rect.x, row + 44), (rect.right, row + 44), 2)
-            for grain in range(3):
-                y = row + 9 + grain * 12
-                pygame.draw.line(canvas, ui.DESK[1], (rect.x, y), (rect.right, y + (grain - 1) * 3), 1)
+    def draw_cabin(self, canvas, rect, voyage, fonts, cursor):
+        area, _ = fitted(rect)
+        name = CABINS[cabin_tier(voyage.vessel)]
+        key = ("cabin", name, area.size)
+        if key not in _ART:
+            _ART[key] = pygame.transform.smoothscale(art(f"cabins/{name}.jpg"), area.size)
+        canvas.blit(_ART[key], area)
+        corners = self.cabin_table(rect)
+        if cursor is not None and inside(cursor, corners):
+            glow = pygame.Surface(rect.size, pygame.SRCALPHA)
+            pygame.draw.polygon(glow, (255, 226, 160, 34), [(x - rect.x, y - rect.y) for x, y in corners])
+            canvas.blit(glow, rect)
+            ui.text(canvas, fonts["heading"], "The chart table", (area.x + area.width * 0.497, area.y + area.height * 0.566),
+                    ui.INK, "center")
+        hint = fonts["small"].render("Click the table to lay your course  ·  M to return to the deck", True,
+                                     ui.PARCHMENT)
+        box = hint.get_rect(midbottom=(area.centerx, area.bottom - 16))
+        pygame.draw.rect(canvas, (20, 12, 8), box.inflate(24, 8), border_radius=4)
+        canvas.blit(hint, box)
 
     def draw_rhumbs(self, canvas, area):
         """A great rose in the middle and eight about it on a ring, their 32 winds crossing the sheet."""
@@ -323,29 +387,23 @@ class ChartTable:
         self.draw_rose(canvas, Vector2(area.right - size - 40, area.y + size + 40), size)
 
     def draw_rose(self, canvas, centre, size):
-        """The wind rose: 32 points, the eight winds long and named by their initials, north a fleur."""
-        for wind in reversed(range(WINDS)):
-            length = size if wind % 4 == 0 else size * 0.7 if wind % 2 == 0 else size * 0.5
-            width = size * (0.16 if wind % 4 == 0 else 0.11)
-            ahead = along_bearing(wind * 360 / WINDS)
-            side = Vector2(-ahead.y, ahead.x)
-            tip = centre + ahead * length
-            colour = BLACK_WIND if wind % 4 == 0 else GREEN_WIND if wind % 2 == 0 else RED_WIND
-            for half, shade in ((1, colour), (-1, ui.PARCHMENT_SHADE)):
-                pygame.draw.polygon(canvas, shade, (centre, tip, centre + side * width * half))
-            pygame.draw.aalines(canvas, ui.INK, True, (centre + side * width, tip, centre - side * width))
-        pygame.draw.circle(canvas, ui.BRASS, centre, size * 0.12)
-        pygame.draw.circle(canvas, ui.INK, centre, size * 0.12, 2)
-        font = ui.mark_font()
-        for index, name in enumerate(WIND_NAMES):
-            spot = centre + along_bearing(index * 45) * (size + 18)
-            letter = font.render(name[0], True, RED_WIND if index == 0 else ui.INK)
-            canvas.blit(letter, letter.get_rect(center=spot))
+        """Roger's wind rose, its fleur to the north."""
+        key = ("rose", round(size))
+        if key not in _ART:
+            image = art("chart_table/instruments/wind-rose.png")
+            height = round(size * 2.4)
+            _ART[key] = pygame.transform.smoothscale(image, (round(image.get_width() * height / image.get_height()), height))
+        image = _ART[key]
+        canvas.blit(image, image.get_rect(center=centre))
 
     def draw_track(self, canvas, voyage, to, scale):
         for _, position in self.track:
             pygame.draw.circle(canvas, ui.INK, to(position), 3)
             pygame.draw.circle(canvas, VELLUM, to(position), 1)
+        if self.track and not voyage.docked:
+            pin = _ART.get("pin") or _ART.setdefault("pin", pygame.transform.smoothscale_by(
+                art("chart_table/instruments/pricking-pin-and-course-marks.png"), 0.22))
+            canvas.blit(pin, pin.get_rect(bottomleft=to(self.track[-1][1]) + Vector2(-pin.get_width() * 0.3, 4)))
         doubt = self.doubt(voyage)
         if doubt > 0.5 and not voyage.docked:
             radius = doubt * TILE * scale
@@ -423,24 +481,27 @@ class ChartTable:
             return
         ahead = gap.normalize()
         side = Vector2(-ahead.y, ahead.x)
-        lo, hi = a - ahead * 40 + side * 8, b + ahead * 40 + side * 8
-        rule = (lo, hi, hi + side * 26, lo + side * 26)
-        pygame.draw.polygon(canvas, (164, 122, 74), rule)
-        pygame.draw.polygon(canvas, ui.INK, rule, 2)
-        for along in range(0, int((hi - lo).length()), 24):
-            tick = lo + ahead * along
-            pygame.draw.line(canvas, ui.INK, tick, tick + side * (10 if along % 120 == 0 else 6), 1)
+        image = art("chart_table/instruments/straightedge.png")
+        length = round(gap.length() + 120)
+        rule = pygame.transform.smoothscale(image, (length, image.get_height()))
+        rule = pygame.transform.rotate(rule, -degrees(atan2(gap.y, gap.x)))
+        canvas.blit(rule, rule.get_rect(center=(a + b) / 2 + side * (image.get_height() / 2 + 6)))
 
     def draw_dividers(self, canvas, voyage, fonts, to, spot):
         first = self.divider if self.divider is not None else spot
         a, b = to(first), to(spot)
-        hinge = (a + b) / 2 + Vector2(0, -max(60, a.distance_to(b) * 0.45))
-        for leg in (a, b):
-            pygame.draw.line(canvas, ui.INK, hinge, leg, 6)
-            pygame.draw.line(canvas, ui.BRASS, hinge, leg, 3)
-            pygame.draw.circle(canvas, ui.INK, leg, 3)
-        pygame.draw.circle(canvas, ui.BRASS_DARK, hinge, 9)
-        pygame.draw.circle(canvas, ui.BRASS_LIGHT, hinge, 5)
+        image = art("chart_table/instruments/dividers-open.png")
+        spread = max(40.0, a.distance_to(b))
+        span = DIVIDER_TIPS[1][0] - DIVIDER_TIPS[0][0]
+        factor = min(2.5, spread / span)
+        legs = pygame.transform.smoothscale(image, (round(image.get_width() * factor), image.get_height()))
+        angle = degrees(atan2(b.y - a.y, b.x - a.x)) if a.distance_to(b) > 1 else 0
+        turned = pygame.transform.rotate(legs, -angle)
+        # The tips' midpoint sits on the midpoint of the span measured; the hinge stands off to the north side.
+        tip_mid = Vector2(legs.get_width() / 2, DIVIDER_TIPS[0][1])
+        offset = (tip_mid - Vector2(legs.get_size()) / 2).rotate(angle)
+        canvas.blit(turned, turned.get_rect(center=(a + b) / 2 - offset))
+        hinge = (a + b) / 2 - Vector2(0, image.get_height() - DIVIDER_HINGE[1]).rotate(angle)
         if self.divider is None:
             words = "Click to set the dividers' first point"
         else:
@@ -464,48 +525,50 @@ class ChartTable:
             pygame.draw.line(canvas, ui.WIND_BLUE, tail, at - voyage.wind.normalize() * 22, 3)
 
     def draw_tray(self, canvas, rect, fonts):
-        for (tool, name, number, use), tray in zip(TOOLS, self.tray_rects(rect)):
-            held = tool == self.tool
-            pygame.draw.rect(canvas, ui.WOOD_DARK, tray, border_radius=8)
-            pygame.draw.rect(canvas, ui.BRASS_LIGHT if held else ui.BRASS_DARK, tray, 4 if held else 2,
-                             border_radius=8)
-            centre = Vector2(tray.centerx, tray.y + 70)
-            if tool == "rule":
-                body = pygame.Rect(0, 0, 200, 28)
-                body.center = centre
-                pygame.draw.rect(canvas, (164, 122, 74), body)
-                pygame.draw.rect(canvas, ui.INK, body, 2)
-                for x in range(body.x + 8, body.right, 16):
-                    pygame.draw.line(canvas, ui.INK, (x, body.y), (x, body.y + 8), 1)
-            else:
-                hinge = centre + Vector2(0, -40)
-                for leg in (centre + Vector2(-40, 40), centre + Vector2(40, 40)):
-                    pygame.draw.line(canvas, ui.INK, hinge, leg, 6)
-                    pygame.draw.line(canvas, ui.BRASS, hinge, leg, 3)
-                pygame.draw.circle(canvas, ui.BRASS_LIGHT, hinge, 7)
-            ui.text(canvas, fonts["bold"], f"{number}  {name}", (tray.centerx, tray.bottom - 54),
-                    ui.BRASS_LIGHT if held else ui.PARCHMENT, "midtop")
-            ui.text(canvas, fonts["small"], use, (tray.centerx, tray.bottom - 26), ui.PARCHMENT_SHADE, "midtop")
+        """The straightedge and dividers at rest on the table's edge; the one in hand leaves its place empty."""
+        for (tool, name, number, use), rest in zip(TOOLS, self.tray_rects(rect)):
+            if tool != self.tool:
+                key = ("rest", tool, rest.size)
+                if key not in _ART:
+                    if tool == "rule":
+                        image = art("chart_table/instruments/straightedge.png")
+                    else:
+                        image = pygame.transform.rotate(art("chart_table/instruments/dividers-closed.png"), -54)
+                        image = image.subsurface(image.get_bounding_rect(min_alpha=40)).copy()
+                    scale = min(rest.width / image.get_width(), rest.height / image.get_height())
+                    _ART[key] = pygame.transform.smoothscale_by(image, scale)
+                image = _ART[key]
+                canvas.blit(image, image.get_rect(center=rest.center))
+            label = fonts["small"].render(f"{number}  {name}" + ("  (in hand)" if tool == self.tool else ""), True,
+                                          ui.BRASS_LIGHT if tool == self.tool else ui.PARCHMENT)
+            box = label.get_rect(midtop=(rest.centerx, rest.bottom - 6))
+            pygame.draw.rect(canvas, (20, 12, 8), box.inflate(14, 4), border_radius=4)
+            canvas.blit(label, box)
 
-    def draw_summary(self, canvas, rect, voyage, fonts):
-        lines = []
+    def draw_summary(self, canvas, table, voyage, fonts):
+        """The reckoning, written along the table's top edge above the vellum."""
+        parts = []
         if voyage.course is not None:
             marks = [Vector2(voyage.position), Vector2(voyage.course), *map(Vector2, voyage.route)]
             miles, hours = self.reckon(voyage, marks)
             legs = len(marks) - 1
-            lines.append(f"Your course: {legs} leg{'s' * (legs != 1)}, {miles:,.0f} miles, about {hours:.0f} hours")
+            parts.append(f"{legs} leg{'s' * (legs != 1)}, {miles:,.0f} miles, about {hours:.0f} hours")
             if self.plan is not None:
-                lines.append(f"Make it in {self.plan['hours'] * REWARD_SLACK:.0f} hours and the crew will trust you")
+                parts.append(f"make it in {self.plan['hours'] * REWARD_SLACK:.0f} and the crew will trust you")
         doubt = self.doubt(voyage) * KNOTS_PER_TILE_PER_SECOND
         if not voyage.docked:
-            lines.append(f"Reckoned within {doubt:.0f} miles" if doubt >= 1 else "A sure fix on your position")
-        lines.append(f"Her pace: about {self.speed(voyage) * KNOTS_PER_TILE_PER_SECOND:.1f} miles an hour")
-        x, y = rect.right - 300, rect.y + 90 + len(TOOLS) * 190 + 10
-        for line in lines:
-            for part in wrap(fonts["small"], line, 270):
-                ui.text(canvas, fonts["small"], part, (x, y), ui.PARCHMENT)
-                y += 32
-            y += 8
+            parts.append(f"reckoned within {doubt:.0f} miles" if doubt >= 1 else "a sure fix")
+        parts.append(f"her pace about {self.speed(voyage) * KNOTS_PER_TILE_PER_SECOND:.1f} miles an hour")
+        lines = ["  ·  ".join(parts),
+                 "1 straightedge, 2 dividers  ·  right-click takes up  ·  Backspace to the cabin  ·  M to the deck"]
+        scale = table.width / ART_SIZE[0]
+        y = table.y + 40 * scale
+        for line, font in zip(lines, (fonts["bold"], fonts["small"])):
+            image = font.render(line, True, ui.PARCHMENT)
+            box = image.get_rect(midtop=(table.x + 780 * scale, y))
+            pygame.draw.rect(canvas, (20, 12, 8), box.inflate(18, 6), border_radius=4)
+            canvas.blit(image, box)
+            y += box.height + 8
 
 
 def wrap(font, words, width):

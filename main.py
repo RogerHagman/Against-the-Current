@@ -519,6 +519,9 @@ def main(sea=None, autopilot=None, saving=None):
                     port.open = not port.open
                 elif event.key == pygame.K_m and not port.open:
                     show_overview = not show_overview
+                    table.room = "cabin"
+                elif event.key == pygame.K_BACKSPACE and show_overview and not port.open:
+                    table.room = "cabin"
                 elif show_overview and not port.open and table.pick_tool(event.unicode):
                     pass
                 elif event.key == pygame.K_z and not port.open:
