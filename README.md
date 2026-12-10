@@ -434,7 +434,7 @@ If a run shows slow frames at a steady beat, for instance once a second whatever
 | B | Your navigator plots the beat for your mark: tacks at the laylines and off the coast (press again to stop) |
 | Q | All hands on deck: for a few hours she's worked harder, at a cost in fatigue and morale |
 | K | Ready about: put her about smartly onto the other tack |
-| E | Dock when close to a pier, or cast off |
+| E | Dock when close to a pier, or cast off (she is turned about at the quay, bow to the sea) |
 | T | Open or close the port while docked |
 | Z | The close view: the water round the ship four times nearer, with towns drawn in full |
 | M | The whole chart, with every port and ship |

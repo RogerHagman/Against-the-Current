@@ -4,6 +4,11 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.41.1 — 2026-12-10: Casting off bow to the sea
+
+- **Casting off bow to the sea** (Roger): when you leave a port your ship is turned about alongside the quay, so she sails out the way she came in, instead of clawing round in the harbour and hitting the quay doing it. If her way in doesn't lead back to open water (she came in at an angle), she takes the nearest heading that does.
+- **Under the hood:** `Voyage.seaward()` gives the heading she casts off on. A test casts off from every port in the world and checks she has a clear run ahead. 616 tests.
+
 ## 0.41.0 — 2026-12-09: The new seas
 
 ### Playing
