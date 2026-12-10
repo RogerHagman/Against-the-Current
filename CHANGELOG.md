@@ -18,6 +18,7 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - **Twenty new goods, seventy wares in all** (Roger's list and paintings): **sea coal** (Newcastle), **hopped beer** (Hamburg, Bremen; no Muslim port buys it), **train oil** (Bergen; nor this), **whetstones** (Bergen), **salted salmon** (Waterford, Galway), **frieze** (Dublin), **hides** (Galway, Dublin), **slate** (Chester), **flax** (Reval, Narva), **potash** (Viborg), **walrus ivory** and **caviar** (Novgorod), **red coral** (Barcelona, Tunis, Pisa; wanted by the Red Sea), **paper** and **soap** (luxuries: Valencia and Marseille) and **Saharan gold dust** (precious: Tunis, Bougie). Older goods gained markets in the new ports, and every new good has buyers.
 - **Four new unique goods:** **white gyrfalcons** (Bergen, in spring, once you have sold 30 bales there), **Irish wolfhounds** (Galway, thriving, sold 30), **Novgorod sables** (Novgorod, in winter, sold 40) and **Carrara statuary** (Pisa, with a quarry, when the town is rich).
 - **The Mediterranean look** (Roger's paintings): Barcelona, Marseille, Genoa and Pisa hang the 27 Mediterranean scenes in every building, by the town's prosperity and the warehouse's stock, and the inn's back room has its own five: the empty table, a sailor, a merchant and the seadog twice. Genoa and Barcelona keep chart houses.
+- **Casting off bow to the sea** (Roger): when you leave a port your ship is turned about alongside the quay, so she sails out the way she came in instead of having to claw round in the harbour (and hitting the quay doing it). If her way in doesn't lead back to open water, she takes the nearest heading that does.
 - **The opening menu** fits nine seas: five cards to a row, and with more than five seas the cards go compact, with a smaller chart and a shortened blurb.
 
 ### Under the hood
@@ -25,7 +26,8 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - `tools/north_sea.py`, `tools/ireland.py`, `tools/gulf.py` and `tools/western_med.py` draw `maps/north_sea.txt`, `maps/ireland.txt`, `maps/gulf.txt` and `maps/western_med.txt` on the European grid. The Narrow Seas and Baltic charts kept their tiles: only the new channels' water and the new markers were merged in. Port markers now run `1` to `9` and then `0`.
 - `seas.py`: `NORTH_SEA`, `IRELAND`, `GULF`, `WESTERN_MED`, with their currents, merchant ships, labels and colours; `PortInfo.paintings` (`paintings = "mediterranean"` in `ports.toml`) and `Sea.paintings(port)`. `port_ui.painted()` finds a painting by look and level; `BACK_ROOM_LOOKS` and the back room's door per look.
 - `data/`: the new ports, realms (`nations.toml`, `people.toml` with the Italian and Russian tongues), rivals and martial temper (`economy.toml`), the new seas' weather, fog, seasons and NAO (`weather.toml`), and the goods. `assets/goods/` has the twenty new goods' paintings (Roger's, 256 x 256).
-- **Tests:** crossings into each new sea; nine uniques and seventy wares; the ledger names up to 30 shares and sums the rest. 615 tests.
+- `Voyage.seaward()` gives the heading she casts off on.
+- **Tests:** crossings into each new sea; nine uniques and seventy wares; the ledger names up to 30 shares and sums the rest; every port in the world casts off with a clear run ahead. 616 tests.
 
 ## 0.40.0 — 2026-12-08: The warehouse and twenty new goods
 

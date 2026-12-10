@@ -237,7 +237,7 @@ class SmallBoats(unittest.TestCase):
 
     def test_every_european_yard_builds_a_small_boat_the_raft_can_trade_up_to(self):
         from market import Hold
-        from seas import SEAS
+        from seas import NARROW_SEAS, SEAS
         from vessels import FAERING, PESCAREZA
         boats = {"narrow_seas": FAERING, "baltic": FAERING, "biscay": PESCAREZA, "iberia": PESCAREZA}
         from port_ui import ROWS
@@ -301,7 +301,7 @@ class Seas(unittest.TestCase):
         from pathlib import Path
 
         from sailing import LAND_TILES
-        from seas import SEAS
+        from seas import NARROW_SEAS, SEAS
         sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
         from europe import narrows
         for sea in SEAS:
@@ -381,3 +381,27 @@ class Seas(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CastingOff(unittest.TestCase):
+    def test_she_casts_off_bow_to_the_sea(self):
+        # Turned about alongside the quay: she leaves the way she came in, and if that way leads onto land
+        # (she came in at an angle), on the nearest heading with a clear run out of every harbour in the world.
+        from seas import NARROW_SEAS, SEAS
+        for sea in SEAS:
+            chart = load_chart(sea)
+            voyage = Voyage(chart)
+            for port in chart.ports:
+                with self.subTest(port=port.name):
+                    voyage.position = Vector2(port.position)
+                    voyage.docked = port
+                    voyage.heading = 0.0
+                    voyage.toggle_dock()
+                    self.assertIsNone(voyage.docked)
+                    self.assertFalse(voyage.coast_ahead(3.0), voyage.heading)
+        chart = load_chart(NARROW_SEAS)
+        voyage = Voyage(chart)
+        voyage.position, voyage.docked = Vector2(chart.ports[0].position), chart.ports[0]  # London, in from the east
+        voyage.heading = 190.0
+        voyage.toggle_dock()
+        self.assertEqual(voyage.heading, 10.0)  # simply turned about, back down the Thames
