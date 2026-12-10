@@ -214,7 +214,7 @@ class Face(pygame.font.Font):
 def load_fonts():
     def face(name, size):
         font = Face(FONT_DIR / name, size)
-        if "Bold" in name:
+        if "Bold" in name and (FONT_DIR / name.replace("Bold", "Regular")).exists():
             font.fallback = pygame.font.Font(FONT_DIR / name.replace("Bold", "Regular"), size)
         return font
 
@@ -227,6 +227,12 @@ def load_fonts():
         "small": face("EBGaramond12-Regular.ttf", 25),
         "tiny": face("EBGaramond12-Regular.ttf", 20),
         "market_title": face("EBGaramond12-Bold.ttf", 64),
+        # The painted helm plate: its state in Source Serif capitals, what to do in its italic (Roger's choice).
+        "plate": face("SourceSerif4-Bold.ttf", 28),
+        "plate_small": face("SourceSerif4-Bold.ttf", 22),
+        "plate_tiny": face("SourceSerif4-Bold.ttf", 18),
+        "plate_italic": face("SourceSerif4-SemiboldItalic.ttf", 24),
+        "plate_italic_small": face("SourceSerif4-SemiboldItalic.ttf", 19),
         # Chart lettering.
         "sea": face("EBGaramond12-Italic.ttf", 46),
         "land": face("EBGaramond12-Italic.ttf", 36),
@@ -1111,10 +1117,13 @@ class Desk:
         self.static.blit(self.sidebar, self.sidebar_rect)
         self.static.blit(self.title_bar, self.title_rect)
         # The plate under the compass, red or parchment, one line high or two.
+        self.painted_plates = sidebar_art("helm-plate-tall.png") is not None
         self.plates = {(level, lines): helm_plate((self.paper.width - 48, PLATE_LINE * lines + 24), level)
                        for level in (FINE, CAUTION, TROUBLE) for lines in (1, 2)}
         for (level, lines) in list(self.plates):  # Roger's brass plate, and its rusted red one for trouble
             size = self.plates[level, lines].get_size()
+            if lines == 2:  # the tall plate keeps its painted shape
+                size = (size[0], round(size[0] * 220 / 940))
             name = "helm-plate-trouble" if level == TROUBLE else "helm-plate"
             plate = painted(f"{name}{'-tall' if lines == 2 else ''}.png", size)
             if plate is not None and level != CAUTION:
@@ -1200,6 +1209,36 @@ class Desk:
         """How wide the plate's words may run: its width less its margins, and less the icon when one shows."""
         return self.paper.width - 48 - 76 - (self.icons[mark].get_width() + 14 if mark else 0)
 
+    def draw_painted_plate(self, canvas, y, words, level, mark, indent):
+        """Roger's plate: the state in capitals over a fine rule, and what to do in italics beneath it (light
+        on the red trouble plate, ink on brass). Always the tall plate, so the sidebar never jumps."""
+        fonts = self.fonts
+        plate = self.plates[TROUBLE if level == TROUBLE else FINE, 2]
+        left = self.paper.x + 24
+        canvas.blit(plate, (left, y))
+        if mark:
+            icon = self.icons[mark]
+            canvas.blit(icon, icon.get_rect(midleft=(left + 30, y + plate.get_height() // 2)))
+        colour = (246, 214, 140) if level == TROUBLE else INK
+        state, _, advice = words.partition("  ·  ")
+        room = self.plate_room(mark)
+        state = state.upper()
+        title = next((font for font in (fonts["plate"], fonts["plate_small"]) if font.size(state)[0] <= room),
+                     fonts["plate_tiny"])
+        centre = left + (plate.get_width() + indent) // 2
+        font = fonts["plate_italic"] if fonts["plate_italic"].size(advice)[0] <= room else fonts["plate_italic_small"]
+        high = title.get_linesize() + (font.get_linesize() + 2 if advice else 0)
+        top = y + (plate.get_height() - high) // 2 + 2
+        named = text(canvas, title, state, (centre, top), colour, "midtop")
+        if advice:
+            rule = pygame.Rect(0, 0, min(room, named.width + 40), 1)
+            rule.midtop = (centre, named.bottom + 1)
+            line = pygame.Surface(rule.size, pygame.SRCALPHA)
+            line.fill((*colour, 150))
+            canvas.blit(line, rule)
+            text(canvas, font, advice, (centre, rule.bottom + 2), colour, "midtop")
+        return y + plate.get_height() + 14
+
     def section(self, canvas, y, title, aside=None, rope=True):
         x, right = self.paper.x + 30, self.paper.right - 30
         if rope:
@@ -1248,20 +1287,24 @@ class Desk:
         words, level = helm_note(voyage)
         mark = "docked" if voyage.docked else "anchored" if voyage.anchored else None
         indent = self.icons[mark].get_width() + 14 if mark else 0  # the words stand clear of the icon
-        lines = plate_lines(fonts, words, self.plate_room(mark))
-        plate = self.plates[level, len(lines)]
-        left = self.paper.x + 24
-        slot = self.plates[TROUBLE, 2].get_height()  # one slot for either, so the sidebar never jumps
-        y += (slot - plate.get_height()) // 2
-        canvas.blit(plate, (left, y))
-        if mark:
-            icon = self.icons[mark]
-            canvas.blit(icon, icon.get_rect(midleft=(left + 26, y + plate.get_height() // 2)))
-        top = y + (plate.get_height() - PLATE_LINE * len(lines)) // 2
-        for index, (font, line) in enumerate(lines):
-            text(canvas, font, line, (left + (plate.get_width() + indent) // 2, top + PLATE_LINE * index + PLATE_LINE // 2),
-                 LIGHT_TEXT if level == TROUBLE else INK, "center")
-        y += plate.get_height() + (slot - plate.get_height()) // 2 + 14
+        if self.painted_plates:
+            y = self.draw_painted_plate(canvas, y, words, level, mark, indent)
+        else:
+            lines = plate_lines(fonts, words, self.plate_room(mark))
+            plate = self.plates[level, len(lines)]
+            left = self.paper.x + 24
+            slot = self.plates[TROUBLE, 2].get_height()  # one slot for either, so the sidebar never jumps
+            y += (slot - plate.get_height()) // 2
+            canvas.blit(plate, (left, y))
+            if mark:
+                icon = self.icons[mark]
+                canvas.blit(icon, icon.get_rect(midleft=(left + 26, y + plate.get_height() // 2)))
+            top = y + (plate.get_height() - PLATE_LINE * len(lines)) // 2
+            for index, (font, line) in enumerate(lines):
+                text(canvas, font, line, (left + (plate.get_width() + indent) // 2,
+                                          top + PLATE_LINE * index + PLATE_LINE // 2),
+                     LIGHT_TEXT if level == TROUBLE else INK, "center")
+            y += plate.get_height() + (slot - plate.get_height()) // 2 + 14
 
         # Condition
         y = self.section(canvas, y, "Condition")
