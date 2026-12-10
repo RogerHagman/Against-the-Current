@@ -54,7 +54,7 @@ OPEN_BOAT_VIEWS = {  # each open boat's own view from the stern, and her chart b
     "faering": ((0.365, 0.602), (0.631, 0.602), (0.658, 0.779), (0.338, 0.779)),
     "pescareza": ((0.386, 0.579), (0.613, 0.579), (0.65, 0.744), (0.35, 0.744)),
     "sunbuq": ((0.391, 0.627), (0.594, 0.627), (0.628, 0.779), (0.357, 0.779)),
-    "raft": ((0.365, 0.602), (0.631, 0.602), (0.658, 0.779), (0.338, 0.779)),  # the færing's, until the raft's art
+    "raft": ((0.353, 0.665), (0.636, 0.668), (0.666, 0.784), (0.332, 0.784)),
 }
 STAND_INS = {"open_boat_chart/raft.jpg": "open_boat_chart/faering.jpg",  # until Roger's raft paintings
              "open_boat_chart/raft-chart-board.jpg": OPEN_BOAT_DESK}
