@@ -1298,7 +1298,7 @@ class Desk:
             x = place.right + 26
         day, hour = clock(voyage.hours)
         day = f"{day.split(',')[0]} {almanac.date(int(voyage.hours // 24), short=True)}"
-        where = f"Docked at {voyage.docked.name}" if voyage.docked else "At anchor" if voyage.anchored else "At sea"
+        where = "Docked" if voyage.docked else "At anchor" if voyage.anchored else "At sea"
         when = text(canvas, fonts["italic"], f"{day}, {hour}  ·  {where}", (bar.right - 40, middle - 1), LIGHT_TEXT,
                     "midright")
         # Your money, before the day: coin in the purse, what the counting house holds for you, and what you owe it,
@@ -1312,17 +1312,28 @@ class Desk:
         labels = ("purse", "account", "loan")
         # The rates in the counting house's colours: green for what a deposit earns, red for what a loan costs.
         rates = ((None, None), (f"({percent(deposit_rate)})", GAIN), (f"({percent(loan_rate)})", DEBT))
-        extras = [ICON_ADVANCE + 8 + fonts["small"].size(label)[0] + (fonts["small"].size(rate)[0] + 6 if rate else 0) + 40
-                  for label, (rate, _) in zip(labels, rates)]
-        figures = fit_row(fonts["bold"], [voyage.hold.coins, round(account.deposit), loan], extras,
-                          rule.x - 30 - place.right - 40)
+        room = rule.x - 30 - place.right - 40
+        values = [voyage.hold.coins, round(account.deposit), loan]
+        # When the stores and the port's name crowd the bar, the words go first, then the rates: icons suffice.
+        for words, shown_rates in ((True, True), (False, True), (False, False)):
+            extras = [ICON_ADVANCE + (8 + fonts["small"].size(label)[0] if words else 0)
+                      + (fonts["small"].size(rate)[0] + 6 if rate and shown_rates else 0) + 40
+                      for label, (rate, _) in zip(labels, rates)]
+            figures = fit_row(fonts["bold"], values, extras, room)
+            if sum(fonts["bold"].size(figure)[0] for figure in figures) + sum(extras) <= room:
+                break
+        if not words:
+            labels = ("",) * 3
+        if not shown_rates:
+            rates = ((None, None),) * 3
         x = rule.x - 30 - sum(fonts["bold"].size(figure)[0] for figure in figures) - sum(extras) + 40
         for figure, label, colour, (rate, shade) in zip(figures, labels, (LIGHT_TEXT, LIGHT_TEXT, DEBT if loan else LIGHT_TEXT),
                                                         rates):
             coin = self.icons["coins"]
             canvas.blit(coin, coin.get_rect(midleft=(x, middle)))
             drawn = text(canvas, fonts["bold"], figure, (x + ICON_ADVANCE, middle - 2), colour, "midleft")
-            named = text(canvas, fonts["small"], label, (drawn.right + 8, middle), BRASS, "midleft")
+            named = text(canvas, fonts["small"], label, (drawn.right + 8, middle), BRASS, "midleft") if label \
+                else drawn
             if rate:
                 named = text(canvas, fonts["small"], rate, (named.right + 6, middle), shade, "midleft")
             x = named.right + 40
