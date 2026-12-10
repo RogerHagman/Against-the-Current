@@ -11,6 +11,10 @@ Narrow Seas does), both trace the same coast. Run it from the repository root:
     python tools/europe.py baltic maps/baltic.txt
     python tools/europe.py biscay maps/biscay.txt
     python tools/europe.py iberia maps/iberia.txt
+    python tools/europe.py north_sea maps/north_sea.txt
+    python tools/europe.py ireland maps/ireland.txt
+    python tools/europe.py gulf maps/gulf.txt
+    python tools/europe.py western_med maps/western_med.txt
 """
 import importlib
 import sys
@@ -38,7 +42,7 @@ class Section:
     landmasses: list  # (name, polygon of (lon, lat)), tested in order
     flats: list  # polygons of shoal water
     channels: list  # (polyline of (lon, lat), half-width in tiles)
-    ports: tuple  # (marker, lon, lat): "1".."7" for ports, "@" for the launch point
+    ports: tuple  # (marker, lon, lat): "1".."9" and "0" for ports, "@" for the launch point
     land_kind: Callable  # (lon, lat, mass name, coastal, random) -> terrain character
     seed: int = 17
 

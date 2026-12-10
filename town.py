@@ -1093,7 +1093,7 @@ INDUSTRIES = (
     Industry("salt_pans", "Salt pans", "salt", "f.:", coastal=True, goods=("salt",)),
     Industry("lumber_camp", "Timber and charcoal", "lumber", "TP", goods=("timber",)),
     Industry("mine", "Mine", "iron, tin and lead", "HA^", goods=("iron",)),
-    Industry("quarry", "Quarry", "stone", "D^A"),
+    Industry("quarry", "Quarry", "stone", "D^A", goods=("slate", "whetstones", "statuary")),
     Industry("vineyard", "Vineyard", "wine", "FB,", ("north", "south"), goods=("wine",)),
     Industry("tenter_yard", "Cloth yard", "cloth", "BF", ("north", "south"), goods=("cloth",)),
     Industry("palm_grove", "Date grove", "dates", '"', ("levant", "south"), goods=("dates",)),

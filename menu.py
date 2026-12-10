@@ -8,15 +8,18 @@ import ui
 from seas import SEAS, joined
 from terrain import TERRAIN
 
-GAP, MARGIN, TOP = 36, 70, 320
-CARD_HEIGHT = 820
+GAP, MARGIN, TOP = 36, 70, 300
+CARD_HEIGHT = 840  # all the cards' rows together
+PER_ROW = 5  # more seas than this go on in a second row of smaller cards
 CONTINUE_SIZE = (1500, 132)
 CONTINUE = "continue"
 
 
 def card_size(count):
-    width = (ui.CANVAS_SIZE[0] - 2 * MARGIN - GAP * (count - 1)) // count
-    return min(1060, width), CARD_HEIGHT
+    across = min(count, PER_ROW)
+    rows = -(-count // PER_ROW)
+    width = (ui.CANVAS_SIZE[0] - 2 * MARGIN - GAP * (across - 1)) // across
+    return min(1060, width), (CARD_HEIGHT - GAP * (rows - 1)) // rows
 
 
 def preview(sea, size):
@@ -48,7 +51,8 @@ class Menu:
         self.card = card_size(len(SEAS))
         self.card_art, _ = ui.framed_panel(self.card, 23, border=6)
         self.continue_art, _ = ui.framed_panel(CONTINUE_SIZE, 31, border=5) if saved else (None, None)
-        self.previews = [preview(sea, (self.card[0] - 80, 380)) for sea in SEAS]
+        self.compact = len(SEAS) > PER_ROW  # two rows: a smaller chart, and the sea's ports left off
+        self.previews = [preview(sea, (self.card[0] - 80, 150 if self.compact else 380)) for sea in SEAS]
         self.options = [CONTINUE, *SEAS] if saved else list(SEAS)
         self.chosen = 0
 
@@ -64,8 +68,14 @@ class Menu:
 
     def cards(self):
         width = ui.CANVAS_SIZE[0]
-        left = (width - self.card[0] * len(SEAS) - GAP * (len(SEAS) - 1)) // 2
-        return [pygame.Rect(left + index * (self.card[0] + GAP), TOP, *self.card) for index in range(len(SEAS))]
+        rects = []
+        for index in range(len(SEAS)):
+            row, column = divmod(index, PER_ROW)
+            across = min(PER_ROW, len(SEAS) - row * PER_ROW)
+            left = (width - self.card[0] * across - GAP * (across - 1)) // 2
+            rects.append(pygame.Rect(left + column * (self.card[0] + GAP), TOP + row * (self.card[1] + GAP),
+                                     *self.card))
+        return rects
 
     def pick(self, option):
         """With a voyage saved, a new one is set out on only when picked twice; the first pick asks."""
@@ -121,30 +131,41 @@ class Menu:
             canvas.blit(self.card_art, card)
             if self.options[self.chosen] is sea:
                 pygame.draw.rect(canvas, ui.RUBRIC, card.inflate(18, 18), 9, border_radius=6)
-            area = image.get_rect(midtop=(card.centerx, card.y + 48))
+            area = image.get_rect(midtop=(card.centerx, card.y + (34 if self.compact else 48)))
             canvas.blit(image, area)
             pygame.draw.rect(canvas, ui.INK, area.inflate(6, 6), 3)
-            y = area.bottom + 22
-            text_width = card.width - 100
-            for line in ui.wrap(fonts["market_title"], sea.name, text_width):
-                ui.text(canvas, fonts["market_title"], line, (card.x + 46, y), ui.INK)
-                y += fonts["market_title"].get_linesize() - 8
+            y = area.bottom + (14 if self.compact else 22)
+            text_width = card.width - (70 if self.compact else 100)
+            left = card.x + (34 if self.compact else 50)
+            # Two rows of cards are smaller: the name in a heading's size, the rest in small print.
+            title, era, body = (("heading", "small", "small") if self.compact else ("market_title", "heading", "body"))
+            for line in ui.wrap(fonts[title], sea.name, text_width):
+                ui.text(canvas, fonts[title], line, (left - 4, y), ui.INK)
+                y += fonts[title].get_linesize() - (2 if self.compact else 8)
+            y += 4 if self.compact else 10
+            for line in ui.wrap(fonts[era], sea.era, text_width):
+                ui.text(canvas, fonts[era], line, (left, y), ui.RUBRIC)
+                y += fonts[era].get_linesize() - (4 if self.compact else 0)
+            y += 6 if self.compact else 12
+            lines = ui.wrap(fonts[body], sea.blurb, text_width)
+            step = fonts[body].get_linesize() - (4 if self.compact else 2)
+            room = max(1, (card.bottom - 24 - y) // step)
+            if len(lines) > room:  # cut short where the card ends, and say so
+                lines = lines[:room - 1] + [ui.wrap(fonts[body], lines[room - 1] + " ...", text_width)[0].rstrip(" .,;")
+                                           + "..."]
+            for line in lines:
+                ui.text(canvas, fonts[body], line, (left, y), ui.INK)
+                y += step
             y += 10
-            for line in ui.wrap(fonts["heading"], sea.era, text_width):
-                ui.text(canvas, fonts["heading"], line, (card.x + 50, y), ui.RUBRIC)
-                y += fonts["heading"].get_linesize()
-            y += 12
-            for line in ui.wrap(fonts["body"], sea.blurb, text_width):
-                ui.text(canvas, fonts["body"], line, (card.x + 50, y), ui.INK)
-                y += fonts["body"].get_linesize() - 2
-            y += 10
+            if self.compact:
+                continue
             neighbours = joined(sea)
             notes = ["Ports: " + ", ".join(sea.port_names.values())]
             if neighbours:
                 notes.append("Sails on into " + " and ".join(other.called for other in neighbours) + ".")
             for note in notes:
                 for line in ui.wrap(fonts["small"], note, text_width):
-                    ui.text(canvas, fonts["small"], line, (card.x + 50, y), ui.INK_SOFT)
+                    ui.text(canvas, fonts["small"], line, (left, y), ui.INK_SOFT)
                     y += fonts["small"].get_linesize() - 2
                 y += 6
         if self.saved:

@@ -117,6 +117,30 @@ Ceuta     = { stock = 16, demand = 20 }
 "Málaga"  = { stock = 22, demand = 20 }
 Cartagena = { stock = 16, demand = 18 }
 "Salé"    = { stock = 30, demand = 20 }
+# The new seas
+Newcastle = { stock = 22, demand = 18 }
+Dublin = { stock = 24, demand = 20 }
+Chester = { stock = 20, demand = 18 }
+Hamburg = { stock = 28, demand = 22 }
+Leith = { stock = 22, demand = 20 }
+Aberdeen = { stock = 20, demand = 18 }
+Kirkwall = { stock = 14, demand = 14 }
+Bergen = { stock = 12, demand = 22 }
+Waterford = { stock = 24, demand = 18 }
+Cork = { stock = 26, demand = 18 }
+Limerick = { stock = 22, demand = 18 }
+Galway = { stock = 20, demand = 18 }
+Reval = { stock = 22, demand = 20 }
+Narva = { stock = 18, demand = 16 }
+Novgorod = { stock = 30, demand = 22 }
+Viborg = { stock = 16, demand = 16 }
+Barcelona = { stock = 22, demand = 24 }
+Marseille = { stock = 24, demand = 22 }
+Genoa = { stock = 18, demand = 26 }
+Pisa = { stock = 26, demand = 22 }
+Tunis = { stock = 30, demand = 22 }
+Bougie = { stock = 24, demand = 18 }
+Valencia = { stock = 30, demand = 22 }
 
 [water]
 name = "Water"
@@ -169,6 +193,30 @@ Ceuta     = { stock = 22, demand = 20 }
 "Málaga"  = { stock = 24, demand = 20 }
 Cartagena = { stock = 20, demand = 18 }
 "Salé"    = { stock = 20, demand = 20 }
+# The new seas
+Newcastle = { stock = 22, demand = 18 }
+Dublin = { stock = 24, demand = 20 }
+Chester = { stock = 20, demand = 18 }
+Hamburg = { stock = 28, demand = 22 }
+Leith = { stock = 22, demand = 20 }
+Aberdeen = { stock = 20, demand = 18 }
+Kirkwall = { stock = 14, demand = 14 }
+Bergen = { stock = 14, demand = 22 }
+Waterford = { stock = 24, demand = 18 }
+Cork = { stock = 26, demand = 18 }
+Limerick = { stock = 22, demand = 18 }
+Galway = { stock = 20, demand = 18 }
+Reval = { stock = 22, demand = 20 }
+Narva = { stock = 18, demand = 16 }
+Novgorod = { stock = 30, demand = 22 }
+Viborg = { stock = 16, demand = 16 }
+Barcelona = { stock = 22, demand = 24 }
+Marseille = { stock = 24, demand = 22 }
+Genoa = { stock = 18, demand = 26 }
+Pisa = { stock = 26, demand = 22 }
+Tunis = { stock = 30, demand = 22 }
+Bougie = { stock = 24, demand = 18 }
+Valencia = { stock = 30, demand = 22 }
 
 [salt]
 name = "Salt"
@@ -220,6 +268,25 @@ Ceuta     = { stock = 12, demand = 15 }
 "Málaga"  = { stock = 14, demand = 15 }
 Cartagena = { stock = 22, demand = 15 }
 "Salé"    = { stock = 10, demand = 14 }
+# The new seas
+Newcastle = { stock = 4, demand = 12 }
+Dublin = { stock = 4, demand = 12 }
+Chester = { stock = 16, demand = 10 }
+Hamburg = { stock = 6, demand = 12 }
+Leith = { stock = 4, demand = 10 }
+Aberdeen = { stock = 4, demand = 12 }
+Kirkwall = { stock = 4, demand = 10 }
+Bergen = { stock = 4, demand = 14 }
+Waterford = { stock = 4, demand = 12 }
+Cork = { stock = 4, demand = 12 }
+Limerick = { stock = 4, demand = 12 }
+Galway = { stock = 4, demand = 12 }
+Reval = { stock = 4, demand = 16 }
+Narva = { stock = 4, demand = 14 }
+Novgorod = { stock = 4, demand = 18 }
+Viborg = { stock = 4, demand = 12 }
+Marseille = { stock = 18, demand = 10 }
+Pisa = { stock = 4, demand = 10 }
 
 [cloth]
 name = "Cloth"
@@ -271,6 +338,26 @@ Ceuta     = { stock = 14, demand = 14 }
 "Málaga"  = { stock = 20, demand = 14 }
 Cartagena = { stock =  8, demand = 13 }
 "Salé"    = { stock = 10, demand = 14 }
+# The new seas
+Dublin = { stock = 4, demand = 12 }
+Hamburg = { stock = 6, demand = 14 }
+Leith = { stock = 4, demand = 12 }
+Aberdeen = { stock = 4, demand = 10 }
+Bergen = { stock = 4, demand = 12 }
+Waterford = { stock = 4, demand = 10 }
+Cork = { stock = 4, demand = 10 }
+Galway = { stock = 4, demand = 10 }
+Reval = { stock = 4, demand = 14 }
+Narva = { stock = 4, demand = 12 }
+Novgorod = { stock = 4, demand = 20 }
+Viborg = { stock = 4, demand = 10 }
+Barcelona = { stock = 16, demand = 10 }
+Marseille = { stock = 4, demand = 12 }
+Genoa = { stock = 10, demand = 10 }
+Pisa = { stock = 14, demand = 10 }
+Tunis = { stock = 4, demand = 14 }
+Bougie = { stock = 4, demand = 12 }
+Valencia = { stock = 4, demand = 12 }
 
 [spices]
 name = "Spices"
@@ -322,6 +409,11 @@ Ceuta     = { stock = 22, demand = 13 }
 "Málaga"  = { stock = 14, demand = 13 }
 Cartagena = { stock =  6, demand = 12 }
 "Salé"    = { stock = 16, demand = 12 }
+# The new seas
+Barcelona = { stock = 4, demand = 10 }
+Marseille = { stock = 4, demand = 10 }
+Genoa = { stock = 12, demand = 10 }
+Tunis = { stock = 4, demand = 10 }
 
 [grain]
 name = "Grain"
@@ -363,6 +455,24 @@ Lisbon  = { stock =  6, demand = 18 }
 Seville = { stock = 24, demand = 14 }
 Ceuta   = { stock = 10, demand = 14 }
 "Salé"  = { stock = 36, demand = 12 }
+# The new seas
+Newcastle = { stock = 6, demand = 14 }
+Dublin = { stock = 12, demand = 12 }
+Hamburg = { stock = 18, demand = 12 }
+Leith = { stock = 6, demand = 14 }
+Aberdeen = { stock = 4, demand = 12 }
+Kirkwall = { stock = 4, demand = 12 }
+Bergen = { stock = 4, demand = 20 }
+Waterford = { stock = 12, demand = 12 }
+Reval = { stock = 16, demand = 10 }
+Viborg = { stock = 4, demand = 10 }
+Barcelona = { stock = 6, demand = 16 }
+Marseille = { stock = 6, demand = 14 }
+Genoa = { stock = 6, demand = 18 }
+Pisa = { stock = 6, demand = 14 }
+Tunis = { stock = 18, demand = 12 }
+Bougie = { stock = 12, demand = 10 }
+Valencia = { stock = 4, demand = 14 }
 
 [dates]
 name = "Dates"
@@ -380,6 +490,8 @@ abroad = 0.6
 Jeddah  = { stock = 30, demand = 12 }
 Suakin  = { stock =  6, demand = 14 }
 Massawa = { stock =  6, demand = 12 }
+# The new seas
+Tunis = { stock = 14, demand = 8 }
 
 [frankincense]
 name = "Frankincense"
@@ -437,6 +549,19 @@ Calais = { stock = 34, demand = 14 }
 Bilbao = { stock = 28, demand = 12 }
 # Iberia and the Strait
 Cartagena = { stock = 20, demand = 10 }
+# The new seas
+Newcastle = { stock = 18, demand = 10 }
+Leith = { stock = 20, demand = 8 }
+Aberdeen = { stock = 14, demand = 8 }
+Kirkwall = { stock = 12, demand = 8 }
+Waterford = { stock = 12, demand = 8 }
+Limerick = { stock = 12, demand = 8 }
+Barcelona = { stock = 4, demand = 12 }
+Marseille = { stock = 4, demand = 10 }
+Genoa = { stock = 6, demand = 14 }
+Pisa = { stock = 6, demand = 12 }
+Tunis = { stock = 16, demand = 8 }
+Valencia = { stock = 4, demand = 12 }
 
 [wine]
 name = "Wine"
@@ -469,6 +594,19 @@ Porto         = { stock = 18, demand = 12 }
 # Iberia and the Strait
 Lisbon = { stock = 20, demand = 12 }
 Lagos  = { stock = 10, demand = 10 }
+# The new seas
+Newcastle = { stock = 4, demand = 14 }
+Dublin = { stock = 4, demand = 14 }
+Chester = { stock = 4, demand = 12 }
+Hamburg = { stock = 4, demand = 12 }
+Leith = { stock = 4, demand = 14 }
+Aberdeen = { stock = 4, demand = 10 }
+Waterford = { stock = 4, demand = 14 }
+Cork = { stock = 4, demand = 12 }
+Limerick = { stock = 4, demand = 12 }
+Galway = { stock = 4, demand = 16 }
+Reval = { stock = 4, demand = 8 }
+Marseille = { stock = 16, demand = 10 }
 
 [herring]
 name = "Herring"
@@ -492,6 +630,12 @@ Stockholm  = { stock =  8, demand = 12 }
 Kalmar     = { stock = 12, demand = 10 }
 # The Bay of Biscay
 Nantes = { stock =  8, demand = 12 }
+# The new seas
+Hamburg = { stock = 6, demand = 12 }
+Reval = { stock = 4, demand = 12 }
+Narva = { stock = 4, demand = 10 }
+Novgorod = { stock = 4, demand = 14 }
+Viborg = { stock = 4, demand = 8 }
 
 [iron]
 name = "Iron"
@@ -516,6 +660,21 @@ Bayonne       = { stock = 14, demand = 10 }
 Bilbao        = { stock = 34, demand = 10, special = { sold = 40 } }
 # Iberia and the Strait
 Cartagena = { stock =  6, demand = 10 }
+# The new seas
+Newcastle = { stock = 4, demand = 10 }
+Dublin = { stock = 4, demand = 10 }
+Chester = { stock = 4, demand = 8 }
+Leith = { stock = 4, demand = 12 }
+Kirkwall = { stock = 4, demand = 8 }
+Waterford = { stock = 4, demand = 10 }
+Cork = { stock = 4, demand = 8 }
+Limerick = { stock = 4, demand = 8 }
+Galway = { stock = 4, demand = 10 }
+Barcelona = { stock = 4, demand = 10 }
+Pisa = { stock = 18, demand = 8 }
+Tunis = { stock = 4, demand = 10 }
+Bougie = { stock = 4, demand = 10 }
+Valencia = { stock = 4, demand = 8 }
 
 [furs]
 name = "Furs"
@@ -534,6 +693,13 @@ Brugge = { stock =  4, demand = 10 }
 # The Baltic
 Visby = { stock = 26, demand =  8, special = { sold = 40 } }
 Riga  = { stock = 11, demand =  8 }
+# The new seas
+Hamburg = { stock = 4, demand = 10 }
+Bergen = { stock = 10, demand = 6 }
+Reval = { stock = 12, demand = 8 }
+Narva = { stock = 10, demand = 8 }
+Novgorod = { stock = 30, demand = 8 }
+Viborg = { stock = 12, demand = 8 }
 
 [wax]
 name = "Wax"
@@ -553,6 +719,10 @@ Brugge = { stock =  4, demand = 12 }
 Visby  = { stock = 10, demand =  8 }
 Danzig = { stock = 10, demand =  8 }
 Riga   = { stock = 26, demand =  8, special = { sold = 40 } }
+# The new seas
+Reval = { stock = 14, demand = 8 }
+Novgorod = { stock = 26, demand = 8 }
+Bougie = { stock = 16, demand = 8 }
 
 [timber]
 name = "Timber"
@@ -576,6 +746,16 @@ Kalmar = { stock = 16, demand =  8 }
 Bayonne = { stock = 20, demand = 10 }
 # Iberia and the Strait
 "Salé" = { stock =  6, demand = 10 }
+# The new seas
+Newcastle = { stock = 4, demand = 12 }
+Leith = { stock = 4, demand = 12 }
+Aberdeen = { stock = 4, demand = 10 }
+Kirkwall = { stock = 2, demand = 10 }
+Limerick = { stock = 14, demand = 8 }
+Narva = { stock = 16, demand = 8 }
+Viborg = { stock = 16, demand = 8 }
+Marseille = { stock = 4, demand = 8 }
+Bougie = { stock = 4, demand = 8 }
 
 [oil]
 name = "Olive oil"
@@ -600,6 +780,12 @@ Lagos    = { stock = 12, demand = 10 }
 Seville  = { stock = 40, demand = 12 }
 Ceuta    = { stock =  8, demand = 10 }
 "Málaga" = { stock = 20, demand = 12 }
+# The new seas
+Barcelona = { stock = 10, demand = 10 }
+Marseille = { stock = 16, demand = 10 }
+Genoa = { stock = 12, demand = 10 }
+Tunis = { stock = 18, demand = 10 }
+Bougie = { stock = 12, demand = 10 }
 
 [fruit]
 name = "Fruit"
@@ -621,6 +807,8 @@ Porto = { stock = 12, demand = 10 }
 Lagos     = { stock = 26, demand = 10 }
 "Málaga"  = { stock = 36, demand = 12 }
 Cartagena = { stock = 14, demand = 10 }
+# The new seas
+Valencia = { stock = 16, demand = 8 }
 
 [silk]
 name = "Silk"
@@ -640,6 +828,9 @@ Southampton = { stock =  4, demand = 10 }
 # Iberia and the Strait
 Lisbon   = { stock =  4, demand = 10 }
 "Málaga" = { stock = 26, demand =  8, special = { sold = 40 } }
+# The new seas
+Genoa = { stock = 8, demand = 6 }
+Valencia = { stock = 6, demand = 6 }
 
 [leather]
 name = "Leather"
@@ -657,6 +848,9 @@ abroad = 0.7
 Seville = { stock =  6, demand = 10 }
 Ceuta   = { stock = 22, demand =  8 }
 "Salé"  = { stock = 24, demand =  8 }
+# The new seas
+Pisa = { stock = 10, demand = 8 }
+Bougie = { stock = 14, demand = 8 }
 
 [ale]
 name = "Ale"
@@ -721,6 +915,9 @@ Bilbao        = { stock = 3, demand = 12 }
 # Iberia and the Strait
 "A Coruña" = { stock = 3, demand = 12 }
 Porto      = { stock = 4, demand = 12 }
+# The new seas
+Kirkwall = { stock = 16, demand = 8 }
+Bergen = { stock = 36, demand = 8 }
 
 [honey]
 name = "Honey"
@@ -740,6 +937,8 @@ Visby  = { stock = 12, demand = 10 }
 # The Narrow Seas and the Bay of Biscay
 Calais = { stock = 3, demand = 10 }
 Nantes = { stock = 3, demand = 10 }
+# The new seas
+Novgorod = { stock = 14, demand = 8 }
 
 [cheese]
 name = "Cheese and butter"
@@ -758,6 +957,9 @@ Bremen = { stock = 28, demand = 10 }
 Copenhagen = { stock = 24, demand = 10 }
 # The Narrow Seas
 Calais = { stock = 4, demand = 12 }
+# The new seas
+Chester = { stock = 14, demand = 8 }
+Cork = { stock = 14, demand = 8 }
 
 [rice]
 name = "Rice"
@@ -777,6 +979,8 @@ Ceuta     = { stock = 3, demand = 10 }
 # The Red Sea
 Massawa = { stock = 24, demand = 10 }
 Jeddah  = { stock = 3, demand = 14 }
+# The new seas
+Valencia = { stock = 18, demand = 10 }
 
 [linen]
 name = "Linen"
@@ -796,6 +1000,8 @@ Harfleur = { stock = 22, demand = 10 }
 "A Coruña" = { stock = 3, demand = 10 }
 Lisbon     = { stock = 3, demand = 12 }
 "Salé"       = { stock = 2, demand = 10 }
+# The new seas
+Hamburg = { stock = 12, demand = 10 }
 
 [cotton]
 name = "Cotton"
@@ -832,6 +1038,9 @@ Kalmar    = { stock = 10, demand = 10 }
 "Lübeck"    = { stock = 8, demand = 12 }
 # The Bay of Biscay
 Bilbao = { stock = 3, demand = 12 }
+# The new seas
+Hamburg = { stock = 10, demand = 10 }
+Novgorod = { stock = 2, demand = 8 }
 
 [tin]
 name = "Tin"
@@ -865,6 +1074,8 @@ abroad = 0.6
 Bristol = { stock = 26, demand = 10 }
 London  = { stock = 16, demand = 10 }
 Calais  = { stock = 3, demand = 12 }
+# The new seas
+Newcastle = { stock = 14, demand = 8 }
 
 [alum]
 name = "Alum"
@@ -883,6 +1094,9 @@ Cartagena = { stock = 26, demand = 10 }
 Brugge = { stock = 3, demand = 14 }
 # The Red Sea
 Quseir = { stock = 22, demand = 10 }
+# The new seas
+Genoa = { stock = 16, demand = 8 }
+Pisa = { stock = 10, demand = 8 }
 
 [woad]
 name = "Woad"
@@ -920,6 +1134,8 @@ Danzig    = { stock = 30, demand = 10 }
 Stockholm = { stock = 22, demand = 10 }
 # The Bay of Biscay
 Bayonne = { stock = 3, demand = 12 }
+# The new seas
+Viborg = { stock = 18, demand = 8 }
 
 [hemp]
 name = "Hemp and rope"
@@ -973,6 +1189,9 @@ Seville = { stock = 3, demand = 10 }
 "Salé"    = { stock = 18, demand = 8 }
 # The Red Sea
 Quseir = { stock = 16, demand = 8 }
+# The new seas
+Barcelona = { stock = 8, demand = 8 }
+Valencia = { stock = 12, demand = 8 }
 
 [saffron]
 name = "Saffron"
@@ -1216,3 +1435,316 @@ abroad = 0.8
 Quseir = { stock = 20, demand = 6 }
 Aden = { stock = 3, demand = 10 }
 Suakin = { stock = 3, demand = 10 }
+
+# ---------------------------------------------------------------- the new seas' goods
+# The North Sea, Ireland, the Gulf of Finland and the Western Mediterranean (0.41). Their trades, as Roger set
+# them: soap and paper are luxuries in this age.
+[sea_coal]
+name = "Sea coal"
+called = "sea coal"
+kind = "ware"
+category = "raw materials"
+price = 14
+about = "Coal dug by the Tyne and shipped by sea, hence its name: cheap and heavy, for London's smiths, lime burners and brewers."
+requires = ["mine"]
+abroad = 0.5
+
+[sea_coal.markets]
+Newcastle = { stock = 30, demand = 8 }
+Dublin = { stock = 4, demand = 10 }
+Hamburg = { stock = 4, demand = 8 }
+
+[beer]
+name = "Hopped beer"
+called = "beer"
+kind = "ware"
+category = "foodstuffs"
+price = 26
+about = "Ale with hops in it, brewed at Hamburg and Bremen: unlike ale it keeps at sea, so it sells far afield."
+requires = []
+abroad = 0.7
+by_faith = { islam = 0.0 }
+
+[beer.markets]
+Hamburg = { stock = 30, demand = 10 }
+Bremen = { stock = 20, demand = 10 }
+Leith = { stock = 4, demand = 10 }
+Kirkwall = { stock = 4, demand = 10 }
+Bergen = { stock = 4, demand = 14 }
+Reval = { stock = 4, demand = 10 }
+Narva = { stock = 4, demand = 8 }
+
+[train_oil]
+name = "Train oil"
+called = "train oil"
+kind = "ware"
+category = "raw materials"
+price = 30
+about = "Whale, seal and cod-liver oil rendered at Bergen, for lamps, the tanners and the ropewalks."
+requires = []
+abroad = 0.7
+by_faith = { islam = 0.0 }
+
+[train_oil.markets]
+Bergen = { stock = 24, demand = 8 }
+Aberdeen = { stock = 4, demand = 8 }
+Reval = { stock = 4, demand = 8 }
+
+[whetstones]
+name = "Whetstones"
+called = "whetstones"
+kind = "ware"
+category = "raw materials"
+price = 22
+about = "Norwegian hones of Eidsborg schist, shipped from Bergen to sharpen every blade and scythe in the north."
+requires = ["quarry"]
+abroad = 0.7
+
+[whetstones.markets]
+Bergen = { stock = 24, demand = 6 }
+Kirkwall = { stock = 2, demand = 8 }
+Narva = { stock = 2, demand = 8 }
+
+[salmon]
+name = "Salted salmon"
+called = "salmon"
+kind = "ware"
+category = "foodstuffs"
+price = 46
+about = "Salmon from the Scottish and Irish rivers, split and salted in barrels."
+requires = ["fishery"]
+abroad = 0.7
+
+[salmon.markets]
+Leith = { stock = 14, demand = 8 }
+Aberdeen = { stock = 22, demand = 8 }
+Waterford = { stock = 20, demand = 8 }
+Cork = { stock = 10, demand = 8 }
+Limerick = { stock = 14, demand = 8 }
+Galway = { stock = 20, demand = 8 }
+Narva = { stock = 4, demand = 8 }
+
+[frieze]
+name = "Frieze"
+called = "frieze"
+kind = "ware"
+category = "textiles"
+price = 38
+about = "Rough Irish woollen cloth with a shaggy nap, and the mantles made of it, worn all over the west."
+requires = ["tenter_yard"]
+abroad = 0.7
+
+[frieze.markets]
+Dublin = { stock = 20, demand = 8 }
+Chester = { stock = 4, demand = 10 }
+Waterford = { stock = 10, demand = 8 }
+Galway = { stock = 8, demand = 6 }
+
+[hides]
+name = "Hides"
+called = "hides"
+kind = "ware"
+category = "raw materials"
+price = 28
+about = "Raw cattle hides, hair on, from Scotland and Ireland, for the tanners who make leather."
+requires = []
+abroad = 0.7
+
+[hides.markets]
+Newcastle = { stock = 16, demand = 10 }
+Dublin = { stock = 18, demand = 8 }
+Chester = { stock = 4, demand = 12 }
+Leith = { stock = 18, demand = 8 }
+Aberdeen = { stock = 14, demand = 8 }
+Waterford = { stock = 18, demand = 8 }
+Cork = { stock = 20, demand = 8 }
+Limerick = { stock = 16, demand = 8 }
+Galway = { stock = 18, demand = 8 }
+
+[slate]
+name = "Slate"
+called = "slate"
+kind = "ware"
+category = "raw materials"
+price = 16
+about = "North Welsh roofing slate, split thin and shipped from Chester: wanted wherever towns are building."
+requires = ["quarry"]
+abroad = 0.5
+
+[slate.markets]
+Chester = { stock = 24, demand = 8 }
+Dublin = { stock = 2, demand = 8 }
+
+[flax]
+name = "Flax"
+called = "flax"
+kind = "ware"
+category = "raw materials"
+price = 30
+about = "Retted and combed flax from Livonia and the Russian lands, the raw stuff of linen."
+requires = []
+abroad = 0.7
+
+[flax.markets]
+Reval = { stock = 22, demand = 8 }
+Narva = { stock = 22, demand = 8 }
+Viborg = { stock = 4, demand = 8 }
+
+[potash]
+name = "Potash"
+called = "potash"
+kind = "ware"
+category = "raw materials"
+price = 26
+about = "Wood ash leached and boiled in the forests round Viborg, for the glassmakers, soap-boilers and dyers."
+requires = ["lumber_camp"]
+abroad = 0.7
+
+[potash.markets]
+Viborg = { stock = 20, demand = 6 }
+Pisa = { stock = 2, demand = 8 }
+
+[walrus_ivory]
+name = "Walrus ivory"
+called = "walrus ivory"
+kind = "ware"
+category = "luxuries"
+price = 140
+about = "\"Fish teeth\" from the White Sea, carried to Novgorod: carved into chessmen, crosses and knife hilts."
+requires = []
+abroad = 1.0
+
+[walrus_ivory.markets]
+Novgorod = { stock = 10, demand = 4 }
+Bergen = { stock = 2, demand = 6 }
+
+[caviar]
+name = "Caviar and sturgeon"
+called = "caviar"
+kind = "ware"
+category = "foodstuffs"
+price = 90
+about = "Salted roe and dried sturgeon from the Russian rivers, for rich tables in Lent."
+requires = []
+abroad = 0.9
+
+[caviar.markets]
+Novgorod = { stock = 14, demand = 6 }
+Viborg = { stock = 2, demand = 6 }
+
+[coral]
+name = "Red coral"
+called = "coral"
+kind = "ware"
+category = "luxuries"
+price = 120
+about = "Red coral fished off Sardinia and the Barbary coast, worked at Barcelona, Genoa and Tunis, and sold as far as India."
+requires = []
+abroad = 1.0
+
+[coral.markets]
+Barcelona = { stock = 14, demand = 6 }
+Marseille = { stock = 6, demand = 6 }
+Genoa = { stock = 4, demand = 8 }
+Pisa = { stock = 10, demand = 6 }
+Tunis = { stock = 12, demand = 6 }
+
+[paper]
+name = "Paper"
+called = "paper"
+kind = "ware"
+category = "luxuries"
+price = 70
+about = "Good laid paper from the mills of Xàtiva, sold by the ream to chanceries, notaries and counting houses."
+requires = []
+abroad = 0.9
+
+[paper.markets]
+Valencia = { stock = 16, demand = 6 }
+Genoa = { stock = 4, demand = 10 }
+
+[gold_dust]
+name = "Saharan gold dust"
+called = "gold dust"
+kind = "ware"
+category = "luxuries"
+price = 300
+about = "Gold of the western Sudan, brought across the Sahara by caravan and sold at the funduqs of Tunis and Bougie."
+requires = []
+tier = "precious"
+abroad = 1.0
+
+[gold_dust.markets]
+Tunis = { stock = 8, demand = 4 }
+Bougie = { stock = 6, demand = 4 }
+Genoa = { stock = 2, demand = 6 }
+
+[soap]
+name = "Soap"
+called = "soap"
+kind = "ware"
+category = "luxuries"
+price = 50
+about = "Hard olive-oil soap boiled at Marseille: the cloth towns wash their wool with it."
+requires = []
+abroad = 0.9
+
+[soap.markets]
+Marseille = { stock = 22, demand = 6 }
+Barcelona = { stock = 4, demand = 8 }
+
+[gyrfalcons]
+name = "White gyrfalcons"
+called = "gyrfalcons"
+kind = "ware"
+category = "luxuries"
+price = 340
+about = "White falcons from Iceland and the far north, trapped in spring: the king of Norway's gift to princes."
+requires = []
+tier = "unique"
+abroad = 1.0
+
+[gyrfalcons.markets]
+Bergen = { stock = 2, demand = 1, rarity = "scarce", special = { season = "spring", sold = 30 } }
+
+[wolfhounds]
+name = "Irish wolfhounds"
+called = "wolfhounds"
+kind = "ware"
+category = "luxuries"
+price = 220
+about = "Tall grey hounds bred for kings in the west of Ireland, sent as gifts to every court in Christendom."
+requires = []
+tier = "unique"
+abroad = 1.0
+
+[wolfhounds.markets]
+Galway = { stock = 2, demand = 1, rarity = "scarce", special = { level = "thriving", sold = 30 } }
+
+[sables]
+name = "Novgorod sables"
+called = "sables"
+kind = "ware"
+category = "luxuries"
+price = 300
+about = "Sable pelts of the first quality, trapped in midwinter when the fur is thickest, sold only to merchants Novgorod trusts."
+requires = []
+tier = "unique"
+abroad = 1.0
+
+[sables.markets]
+Novgorod = { stock = 2, demand = 1, rarity = "scarce", special = { season = "winter", sold = 40 } }
+
+[statuary]
+name = "Carrara marble statuary"
+called = "statuary"
+kind = "ware"
+category = "luxuries"
+price = 280
+about = "Saints and lions cut from Carrara marble by the workshops of Pisa, for churches and princes' tombs."
+requires = ["quarry"]
+tier = "unique"
+abroad = 1.0
+
+[statuary.markets]
+Pisa = { stock = 2, demand = 1, rarity = "scarce", special = { industry = "quarry", level = "rich" } }

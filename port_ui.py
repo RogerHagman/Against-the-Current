@@ -47,30 +47,34 @@ YARD_PORTRAIT_HEIGHT = 290  # the most room the yard's picture of a ship takes
 PAINTINGS = Path(__file__).resolve().parent / "assets" / "scenes"
 PAINTED = {("shipwright", "north"): "shipyard-north.png",
            # the market in every sea, at three standings
-           **{("market", style, level): f"market-{style}-{painting}.png" for style in ("north", "south", "levant")
+           **{("market", style, level): f"market-{style}-{painting}.png" for style in ("north", "south", "levant", "mediterranean")
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
                                       ("thriving", "prosperous"), ("rich", "prosperous"))},
            # the guildhall in every sea, at three standings: poor, steady and prosperous
-           **{("guildhall", style, level): f"guildhall-{style}-{painting}.png" for style in ("north", "south", "levant")
+           **{("guildhall", style, level): f"guildhall-{style}-{painting}.png" for style in ("north", "south", "levant", "mediterranean")
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
                                       ("thriving", "prosperous"), ("rich", "prosperous"))},
            # the chandler's loft in every sea, at the same three standings
-           **{("chandler", style, level): f"chandler-{style}-{painting}.png" for style in ("north", "south", "levant")
+           **{("chandler", style, level): f"chandler-{style}-{painting}.png" for style in ("north", "south", "levant", "mediterranean")
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
                                       ("thriving", "prosperous"), ("rich", "prosperous"))},
            # the shipwright's yard in every sea, at the same three standings
-           **{("shipwright", style, level): f"shipwright-{style}-{painting}.png" for style in ("north", "south", "levant")
+           **{("shipwright", style, level): f"shipwright-{style}-{painting}.png" for style in ("north", "south", "levant", "mediterranean")
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
                                       ("thriving", "prosperous"), ("rich", "prosperous"))},
            # the chancery in every sea, at the same three standings
-           **{("chancery", style, level): f"chancery-{style}-{painting}.png" for style in ("north", "south", "levant")
+           **{("chancery", style, level): f"chancery-{style}-{painting}.png" for style in ("north", "south", "levant", "mediterranean")
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
                                       ("thriving", "prosperous"), ("rich", "prosperous"))},
            # the chart house in every sea, at the same three standings
-           **{("charthouse", style, level): f"charthouse-{style}-{painting}.png" for style in ("north", "south", "levant")
+           **{("charthouse", style, level): f"charthouse-{style}-{painting}.png" for style in ("north", "south", "levant", "mediterranean")
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
                                       ("thriving", "prosperous"), ("rich", "prosperous"))},
            ("inn", "north"): "inn-north.png",  # alive: see scene_life
+           # the Mediterranean's inn and counting house (Genoa, Pisa, Marseille, Barcelona: ports.toml, paintings)
+           **{(key, "mediterranean", level): f"{key}-mediterranean-{painting}.png" for key in ("inn", "bank")
+              for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
+                                      ("thriving", "prosperous"), ("rich", "prosperous"))},
            # the counting house of the north, at the same three standings
            **{("bank", "north", level): f"bank-north-{painting}.png"
               for level, painting in (("ruined", "poor"), ("poor", "poor"), ("steady", "steady"),
@@ -117,6 +121,8 @@ ROUNDS = {"merchant": "Wine", "sailor": "Ale", "seadog": "A cup", "seadog-2": "A
           None: "No one"}  # the round's row, by who sits there
 # The back room's paintings, by who sits at the table (the sailor's stands in for one that is missing).
 BACK_ROOMS = {who: f"backroom-north-{who or 'empty'}.png" for who in GUESTS}
+# The Mediterranean's own back room, for the ports that hang its paintings (ports.toml, paintings).
+BACK_ROOM_LOOKS = {"mediterranean": {who: f"backroom-mediterranean-{who or 'empty'}.png" for who in GUESTS}}
 # The inn's doors: a click on the main room's arch goes through to the back room, and back through its arch; in
 # scene pixels of each painting, with the section the door leads to.
 # The warehouse's paintings, by how full the house's warehouse at the port is (under a third, under two thirds,
@@ -124,7 +130,8 @@ BACK_ROOMS = {who: f"backroom-north-{who or 'empty'}.png" for who in GUESTS}
 STOCKS = ((1 / 3, "low-stock"), (2 / 3, "well-stocked"), (1.01, "fully-stocked"))
 DOORS = {"inn-north.png": (pygame.Rect(332, 204, 82, 140), "back"),
          **{name: (pygame.Rect(14, 150, 98, 156), "crew") for name in BACK_ROOMS.values()},
-         "backroom-north-sailor.png": (pygame.Rect(14, 150, 98, 156), "crew")}
+         "backroom-north-sailor.png": (pygame.Rect(14, 150, 98, 156), "crew"),
+         **{name: (pygame.Rect(10, 146, 108, 180), "crew") for name in BACK_ROOM_LOOKS["mediterranean"].values()}}
 SECTION_CHIP = (200, 40)  # a section chip's size
 LEDGER_PITCH = 34  # from one realm's line of the report to the next
 BUTTON_X = (640, 836)  # the two action buttons' offsets within a row
@@ -149,6 +156,16 @@ class Row:
     buttons: tuple = (None, None)
     note: str = ""  # shown where a missing second button would be
     yours: str = ""  # the last column
+
+
+def painted(key, looks, level=None):
+    """The painting for a tab in the first of the looks that has one (a port's paintings' look, then its own), made
+    for towns of the level's standing where there is one; None where the scene is drawn."""
+    for look in looks:
+        name = PAINTED.get((key, look, level)) or PAINTED.get((key, look))
+        if name:
+            return name
+    return None
 
 
 def warehouse_stock(voyage, port):
@@ -770,9 +787,10 @@ class PortScreen:
     @staticmethod
     def charthouse_word(voyage):
         """What the keeper of the chart house says, in the north, in Iberia and by the Red Sea."""
-        style = voyage.sea.look(voyage.docked.name)
+        style = voyage.sea.paintings(voyage.docked.name)[0]
         first = {"north": "Charts of every coast from here to the Sound, and the books the learned swear by.",
                  "south": "Cartas de marear, rutters of the Biscay shore, and books from Toledo and Salamanca.",
+                 "mediterranean": "Portolan charts drawn in Majorca and Genoa, every harbour from here to Caffa.",
                  "levant": "Paper, copyists, and the books of the learned, bound in leather from Ta'if."}[style]
         if voyage.book:
             return [first, f"You already own {BOOK['title']}. There is little more I can teach your navigator."]
@@ -1237,15 +1255,19 @@ class PortScreen:
 
     def painting_name(self, voyage, port):
         """The file of the painting beside the open tab, or None where the scene is drawn. The inn's back room
-        shows who sits at its table now (there are only the north's paintings of it yet, so every sea's inn
-        has the north's back room)."""
+        shows who sits at its table now: the Mediterranean's in the ports that hang its paintings, the north's
+        everywhere else."""
         if self.key == "inn" and self.section == "back":
-            name = BACK_ROOMS[voyage.at_table(port)]
-            return name if (PAINTINGS / name).is_file() else BACK_ROOMS["sailor"]
-        look, level = voyage.sea.look(port), voyage.level(port)
+            who = voyage.at_table(port)
+            rooms = [BACK_ROOM_LOOKS[look] for look in voyage.sea.paintings(port) if look in BACK_ROOM_LOOKS]
+            return next((name for name in (room[who] for room in rooms + [BACK_ROOMS])
+                         if (PAINTINGS / name).is_file()), BACK_ROOMS["sailor"])
+        looks, level = voyage.sea.paintings(port), voyage.level(port)
         if self.key == "bank" and self.section == "warehouse":
-            return f"warehouse-{look}-{warehouse_stock(voyage, port)}.png"
-        return PAINTED.get((self.key, look, level)) or PAINTED.get((self.key, look))
+            stock = warehouse_stock(voyage, port)
+            return next((name for name in (f"warehouse-{look}-{stock}.png" for look in looks)
+                         if (PAINTINGS / name).is_file()), f"warehouse-{looks[-1]}-{stock}.png")
+        return painted(self.key, looks, level)
 
     def back_room(self, name):  # a section's own painting (the back room, the warehouse), loaded once
         if ("inn", "back", name) not in self.scenes:
@@ -1262,11 +1284,11 @@ class PortScreen:
         return True
 
     # --- drawing
-    def scene(self, key, port, style="levant", banners=(), level=None):
+    def scene(self, key, port, style="levant", banners=(), level=None, name=None):
         """The painted scene for a tab. The chancery is a counting house's room hung with the banners of the
         realms its letters come from: banners, nation keys. level, the town's prosperity, picks a painting
-        made for towns of that standing where there is one."""
-        name = PAINTED.get((key, style, level)) or PAINTED.get((key, style))
+        made for towns of that standing where there is one; name, the painting chosen for the port (painting_name)."""
+        name = name or painted(key, (style,), level)
         if (key, port, name) not in self.scenes:
             self.scenes[key, port, name] = self.painted_or_drawn(key, port, style, banners, name)
         return self.scenes[key, port, name]
@@ -1373,7 +1395,7 @@ class PortScreen:
         if (self.key == "inn" and self.section == "back") or (self.key == "bank" and self.section == "warehouse"):
             painting = self.back_room(name)
         else:
-            painting = self.scene(self.key, port, look, banners, level)
+            painting = self.scene(self.key, port, look, banners, level, name)
         canvas.blit(painting, scene)
         life = scene_life.LIVES.get(name)
         if life:  # a living painting: flames, steam, a cat, drawn over it each frame

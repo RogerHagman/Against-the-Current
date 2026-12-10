@@ -45,6 +45,7 @@ class PortInfo:
     faith: str = "christian"  # what its people will and won't buy (data/goods.toml, by_faith)
     nation: str = ""  # the realm that holds it (data/nations.toml)
     population: int = 0  # its people, each paying the crown a head tax
+    paintings: str | None = None  # the look of the paintings in its buildings, when not its own ("mediterranean")
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,11 @@ class Sea:
 
     def look(self, port_name):
         return self.port(port_name).look or self.style
+
+    def paintings(self, port_name):
+        """The looks of the paintings hung in a port's buildings, the first that has one for a room winning:
+        its own paintings' look, where it has one, then its look."""
+        return tuple(dict.fromkeys((self.port(port_name).paintings or self.look(port_name), self.look(port_name))))
 
     def lonlat(self, position, size):
         """The longitude and latitude of a point on this sea's chart, in tiles; size is the chart's in tiles."""
@@ -120,7 +126,7 @@ def read_ports():
                           port["town"].get("tower"), port["town"]["houses"]),
                      tuple(port.get("amenities", EVERYTHING)) + ("charthouse",) * port.get("chart_house", False), tuple(port.get("landmarks", ())),
                      tuple(port.get("label_offset", (0, 48))), port.get("look"), port.get("faith", "christian"),
-                     port["nation"], port["population"])
+                     port["nation"], port["population"], port.get("paintings"))
             for port in ports)
     return seas
 
@@ -429,7 +435,208 @@ IBERIA = Sea(
     world="europe",
 )
 
-SEAS = (RED_SEA, NARROW_SEAS, BALTIC, BISCAY, IBERIA)
+# ---------------------------------------------------------------- the North Sea, c. 1350
+
+nt = grid_tile(-6.5, 62.6)
+NORTH_SEA = Sea(
+    key="north_sea",
+    name="The North Sea",
+    era="c. 1350 · Scots wool, Bergen fish and the Hanse",
+    blurb="Grey seas between Scotland and Norway; the Hanse ships Bergen's stockfish south. Start castaway "
+          "off the Forth.",
+    chart_file=ROOT / "maps" / "north_sea.txt",
+    bounds=(-6.5, 55.6, 6.7, 62.6),
+    ports=PORTS["north_sea"],
+    currents=(
+        # Atlantic water comes in round Orkney and Shetland and sets south down Scotland's east coast...
+        (nt(-1.8, 59.5), Vector2(0.3, 1).normalize(), 16, 5, 0.32),
+        (nt(-1.6, 57.0), Vector2(0.1, 1).normalize(), 14, 4, 0.26),
+        # ...and the Norwegian coastal current runs north up the coast past Bergen.
+        (nt(4.6, 59.6), Vector2(-0.1, -1).normalize(), 22, 4, 0.36),
+        # The tides race through the Pentland Firth.
+        (nt(-3.1, 58.72), Vector2(1, 0.1).normalize(), 6, 1.5, 0.5),
+    ),
+    merchants=(
+        ("Sankt Olav", "the Hanse Kontor at Bergen", COG, 2.6, 15),
+        ("Mary of Leith", "an Edinburgh wool merchant", BALINGER, 3.0, 8),
+        ("Sankt Jakob", "a Lübeck stockfish shipper", HULK, 2.3, 24),
+        ("Bonaventure", "an Aberdeen salmon dealer", BALINGER, 2.9, 8),
+        ("Magnus", "a Kirkwall trader", COG, 2.5, 13),
+        ("Christofer", "a Bremen beer shipper", COG, 2.6, 14),
+    ),
+    opening="Raise anchor with Space. Leith lies up the Forth to the south-west.",
+    labels=(
+        (1.5, 58.6, "Mare Germanicum", "sea"),
+        (-4.3, 57.1, "Scotia", "land"),
+        (6.0, 61.4, "Norvegia", "land"),
+        (-3.1, 59.3, "Orcades", "small"),
+        (-1.2, 60.75, "Hetland", "small"),
+        (-6.0, 57.9, "Insulae", "small"),
+        (-3.3, 57.85, "Moravia", "small"),
+    ),
+    water={"deep": ((20, 42, 56), (28, 58, 72), (38, 76, 88), (52, 96, 104)),
+           "flat": ((142, 148, 122), (158, 162, 134)), "detail": (118, 122, 98), "surf": (196, 214, 212),
+           "beach": ((206, 198, 166), (220, 214, 188))},
+    warm=False,
+    house="The Kontor at",
+    inn="The alehouse of",
+    yard_talk="Clinker pine, rivets and tarred moss in every seam. She'll ride the Atlantic's swell.",
+    style="north",
+    world="europe",
+)
+
+
+# ---------------------------------------------------------------- Ireland, c. 1350
+
+ir = grid_tile(-16.4, 56.6)
+IRELAND = Sea(
+    key="ireland",
+    name="Ireland",
+    era="c. 1350 · the English lordship and the Gaelic west",
+    blurb="Hides, salmon and frieze from the English towns on Ireland's coast, Spanish wine into Galway. "
+          "Start castaway off Cork.",
+    chart_file=ROOT / "maps" / "ireland.txt",
+    bounds=(-16.4, 49.6, -6.5, 56.6),
+    ports=PORTS["ireland"],
+    currents=(
+        # The Atlantic drift sets north-east past Ireland's west coast...
+        (ir(-11.0, 53.0), Vector2(0.4, -1).normalize(), 24, 8, 0.24),
+        # ...and east along the south coast toward St George's Channel.
+        (ir(-8.5, 51.3), Vector2(1, -0.15).normalize(), 18, 4, 0.22),
+        (ir(-8.0, 55.6), Vector2(1, 0.1).normalize(), 14, 4, 0.24),
+    ),
+    merchants=(
+        ("Trinity", "a Waterford wine merchant", COG, 2.5, 14),
+        ("Notre-Dame", "a Bordeaux wine shipper", COG, 2.6, 15),
+        ("Michael", "a Bristol hide dealer", BALINGER, 3.0, 8),
+        ("San Telmo", "a Galicia fish merchant", CARAVEL, 3.0, 9),
+        ("Saint Patrick", "a Galway tribe's ship", BALINGER, 2.9, 9),
+        ("George", "a Cork butter and hide trader", COG, 2.5, 13),
+    ),
+    opening="Raise anchor with Space. Cork harbour lies just to the north.",
+    labels=(
+        (-13.5, 53.0, "Oceanus Hibernicus", "sea"),
+        (-8.0, 53.3, "Hibernia", "land"),
+        (-9.4, 51.9, "Momonia", "small"),
+        (-8.8, 54.1, "Connacia", "small"),
+        (-7.6, 54.8, "Ultonia", "small"),
+    ),
+    water={"deep": ((20, 46, 62), (28, 64, 80), (40, 84, 98), (56, 106, 114)),
+           "flat": ((148, 152, 120), (164, 166, 132)), "detail": (122, 124, 98), "surf": (202, 220, 214),
+           "beach": ((210, 200, 164), (224, 216, 186))},
+    warm=False,
+    house="The Lombards' house at",
+    inn="The inn of",
+    yard_talk="Oak and Irish elm, clinker-built. She'll take the western swell and come home.",
+    style="north",
+    world="europe",
+)
+
+
+# ---------------------------------------------------------------- the Gulf of Finland, c. 1350
+
+gf = grid_tile(23.2, 62.6)
+GULF = Sea(
+    key="gulf",
+    name="The Gulf of Finland",
+    era="c. 1350 · the road to Novgorod",
+    blurb="Furs, wax and walrus ivory come down from Novgorod to the Hanse's ships at the Neva. Start "
+          "castaway off Hogland.",
+    chart_file=ROOT / "maps" / "gulf.txt",
+    bounds=(23.2, 57.0, 33.76, 62.6),
+    ports=PORTS["gulf"],
+    currents=(
+        # Water comes in along the Estonian shore and goes out along the Finnish: a slow anticlockwise turn.
+        (gf(26.0, 59.75), Vector2(1, 0.05).normalize(), 20, 3, 0.18),
+        (gf(26.5, 60.2), Vector2(-1, 0.05).normalize(), 20, 3, 0.2),
+        # The Neva pours out into its bay.
+        (gf(29.6, 59.96), Vector2(-1, 0), 6, 1.5, 0.3),
+    ),
+    merchants=(
+        ("Sankt Petri", "the Peterhof at Novgorod", COG, 2.6, 14),
+        ("Sankt Olai", "a Reval wax merchant", COG, 2.5, 13),
+        ("Sankt Gertrud", "a Lübeck fur trader", HULK, 2.3, 22),
+        ("Sankt Hans", "a Narva flax dealer", BALINGER, 2.9, 8),
+        ("Sankt Henrik", "the Viborg castle's ship", BALINGER, 2.9, 8),
+        ("Sankt Laurentius", "a Visby company", COG, 2.6, 14),
+    ),
+    opening="Raise anchor with Space. Reval lies to the south-west.",
+    labels=(
+        (27.0, 59.85, "Sinus Finnicus", "sea"),
+        (27.5, 61.4, "Carelia", "land"),
+        (26.0, 58.6, "Estonia", "land"),
+        (30.5, 58.6, "Novgardia", "land"),
+        (31.5, 60.85, "Ladoga", "small"),
+        (27.65, 58.5, "Peipus", "small"),
+        (24.2, 57.55, "Livonia", "small"),
+    ),
+    water={"deep": ((22, 44, 58), (30, 60, 72), (40, 78, 88), (54, 98, 104)),
+           "flat": ((144, 148, 120), (160, 162, 132)), "detail": (118, 122, 98), "surf": (196, 212, 210),
+           "beach": ((208, 198, 166), (222, 214, 188))},
+    warm=False,
+    house="The Kontor at",
+    inn="The alehouse of",
+    yard_talk="Pine planks on oak frames, clinker-laid. The Russians build their own boats for the river.",
+    style="north",
+    world="europe",
+)
+
+
+# ---------------------------------------------------------------- the Western Mediterranean, c. 1350
+
+wm = grid_tile(-0.89, 44.8)
+WESTERN_MED = Sea(
+    key="western_med",
+    name="The Western Mediterranean",
+    era="c. 1350 · Genoa, Barcelona and Tunis",
+    blurb="Genoese and Catalan carracks, Provençal soap, Carrara marble and Saharan gold at Tunis. Start "
+          "castaway in the Gulf of Lion.",
+    chart_file=ROOT / "maps" / "western_med.txt",
+    bounds=(-0.89, 35.8, 11.65, 44.8),
+    ports=PORTS["western_med"],
+    currents=(
+        # Atlantic water from the Strait runs east along the Barbary shore...
+        (wm(4.0, 37.2), Vector2(1, 0.05).normalize(), 30, 4, 0.30),
+        # ...and the Northern current turns west and south-west along the Riviera and the Gulf of Lion.
+        (wm(8.0, 43.7), Vector2(-1, 0.3).normalize(), 18, 3, 0.26),
+        (wm(4.0, 42.8), Vector2(-0.6, 1).normalize(), 18, 4, 0.22),
+        (wm(1.2, 40.6), Vector2(-0.5, 1).normalize(), 14, 3, 0.2),
+        # The Bonifacio strait between Corsica and Sardinia.
+        (wm(9.2, 41.3), Vector2(1, 0), 4, 1.2, 0.4),
+    ),
+    merchants=(
+        ("San Giorgio", "a Genoese company", NEF, 2.3, 22),
+        ("Santa Creu", "a Barcelona coral house", NEF, 2.4, 20),
+        ("Sainte-Madeleine", "a Marseille soap merchant", CARAVEL, 3.0, 9),
+        ("San Ranieri", "a Pisan marble shipper", NEF, 2.3, 18),
+        ("al-Mansūra", "a Tunis gold merchant", CARAVEL, 3.0, 9),
+        ("Sant Jordi", "a Valencia paper dealer", CARAVEL, 3.1, 10),
+    ),
+    opening="Raise anchor with Space. Marseille lies to the north-east.",
+    labels=(
+        (5.0, 40.2, "Mare Mediterraneum", "sea"),
+        (3.9, 42.9, "Sinus Gallicus", "small"),
+        (9.5, 43.6, "Mare Ligusticum", "small"),
+        (0.6, 41.6, "Aragonia", "land"),
+        (4.8, 44.2, "Provincia", "land"),
+        (11.0, 43.4, "Tuscia", "land"),
+        (9.05, 42.2, "Corsica", "small"),
+        (9.0, 40.2, "Sardinia", "small"),
+        (6.0, 36.4, "Africa", "land"),
+        (2.7, 39.75, "Baleares", "small"),
+    ),
+    water={"deep": ((16, 56, 96), (24, 78, 120), (36, 104, 140), (54, 132, 158)),
+           "flat": ((188, 180, 136), (202, 196, 154)), "detail": (148, 142, 110), "surf": (226, 238, 238),
+           "beach": ((232, 214, 166), (244, 230, 192))},
+    warm=False,
+    house="The Genoese bank at",
+    inn="The inn of",
+    yard_talk="Carvel-built on Ligurian oak, lateen or square-rigged as you please. A nef by Easter.",
+    style="south",
+    world="europe",
+)
+
+SEAS = (RED_SEA, NARROW_SEAS, BALTIC, BISCAY, IBERIA, NORTH_SEA, IRELAND, GULF, WESTERN_MED)
 
 
 def joined(sea):

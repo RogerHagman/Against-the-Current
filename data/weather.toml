@@ -138,6 +138,50 @@ storms = 0.02
 temperature = 22
 swing = 7
 
+[seas.north_sea]        # the open North Sea: strong westerlies, and gales off the Atlantic round Scotland
+from = 245
+spread = 60
+strength = 1.15
+variability = 0.35
+gusts = 0.20
+gales = 0.13
+storms = 0.04
+temperature = 13
+swing = 4
+
+[seas.ireland]          # the Atlantic's front door: south-westerlies and long swell
+from = 235
+spread = 55
+strength = 1.15
+variability = 0.35
+gusts = 0.20
+gales = 0.12
+storms = 0.04
+temperature = 14
+swing = 4
+
+[seas.gulf]             # the narrow gulf: lighter westerlies, easterlies off Russia in a hard winter
+from = 240
+spread = 75
+strength = 0.9
+variability = 0.38
+gusts = 0.15
+gales = 0.06
+storms = 0.02
+temperature = 13
+swing = 6
+
+[seas.western_med]      # the mistral down the Rhône and the tramontane; long calms in summer
+from = 330
+spread = 70
+strength = 0.95
+variability = 0.40
+gusts = 0.16
+gales = 0.06
+storms = 0.02
+temperature = 21
+swing = 7
+
 
 # ---------------------------------------------------------------- the sky
 #
@@ -180,6 +224,10 @@ chance.narrow_seas = [0.16, 0.36, 0.26, 0.22]
 chance.baltic = [0.10, 0.32, 0.22, 0.18]
 chance.biscay = [0.10, 0.20, 0.20, 0.16]
 chance.iberia = [0.06, 0.12, 0.22, 0.12]
+chance.north_sea = [0.14, 0.30, 0.28, 0.20]
+chance.ireland = [0.12, 0.26, 0.24, 0.20]
+chance.gulf = [0.10, 0.34, 0.24, 0.20]
+chance.western_med = [0.04, 0.10, 0.14, 0.08]
 
 # ---------------------------------------------------------------- tidal races
 #
@@ -391,6 +439,30 @@ strength = [1.0, 1.0, 1.05, 1.0]
 gales = [1.8, 1.0, 0.6, 1.4]
 storms = [2.0, 0.8, 0.5, 1.5]
 
+[seasons.north_sea]     # winter in the northern North Sea is long and dark, and the gales come one on another
+warmth = [-12, -4, 2, -2]
+strength = [1.2, 1.0, 0.85, 1.15]
+gales = [2.4, 1.0, 0.5, 1.8]
+storms = [2.8, 0.9, 0.4, 2.0]
+
+[seasons.ireland]       # mild but wild: the Atlantic's lows come in one after another all winter
+warmth = [-8, -3, 2, -1]
+strength = [1.2, 1.0, 0.9, 1.1]
+gales = [2.4, 1.0, 0.5, 1.8]
+storms = [2.8, 0.9, 0.4, 2.0]
+
+[seasons.gulf]          # as the Baltic's, colder still
+warmth = [-19, -5, 4, -4]
+strength = [1.1, 1.0, 0.9, 1.1]
+gales = [2.0, 1.0, 0.5, 1.8]
+storms = [2.2, 0.8, 0.4, 1.8]
+
+[seasons.western_med]   # winter's mistral and storms; summer is calm and hot
+warmth = [-10, -3, 5, 0]
+strength = [1.15, 1.0, 0.8, 1.05]
+gales = [2.2, 1.0, 0.4, 1.4]
+storms = [2.4, 0.8, 0.3, 1.6]
+
 
 # ---------------------------------------------------------------- the North Atlantic Oscillation (almanac.py)
 #
@@ -459,6 +531,38 @@ gales = -0.30
 storms = -0.35
 easterly = 0.0
 market = 0.33
+
+[nao.seas.north_sea]
+warmth = 2.5
+strength = 0.14
+gales = 0.40
+storms = 0.45
+easterly = 0.25
+market = 0.8
+
+[nao.seas.ireland]
+warmth = 1.5
+strength = 0.14
+gales = 0.40
+storms = 0.45
+easterly = 0.15
+market = 0.5
+
+[nao.seas.gulf]
+warmth = 3.5
+strength = 0.08
+gales = 0.25
+storms = 0.25
+easterly = 0.35
+market = 1.0
+
+[nao.seas.western_med]
+warmth = 0.5
+strength = 0.0
+gales = -0.15
+storms = -0.25
+easterly = 0.0
+market = 0.2
 
 # What a hard winter does to prices: each good's price level rises by this share in a sea that feels it fully
 # at an index of -1 (and falls as much in a mild one), easing in and out with the winter.

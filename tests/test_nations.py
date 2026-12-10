@@ -98,7 +98,7 @@ class Customs(unittest.TestCase):
         before = crown.treasury
         crown.new_day("england", Quiet())
         people = PEOPLE["england"]
-        self.assertEqual(people, sum(port.population for port in NARROW_SEAS.ports + BISCAY.ports
+        self.assertEqual(people, sum(port.population for sea in SEAS for port in sea.ports
                                      if port.nation == "england"))
         taken = people * (RULES["head_tax"] + RULES["commerce"] * crown.rate * trade_left(crown.burden))
         self.assertAlmostEqual(crown.treasury - before, taken - UPKEEP["england"])
