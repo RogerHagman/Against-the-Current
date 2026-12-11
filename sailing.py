@@ -515,6 +515,28 @@ class Voyage:
             return port
         return None
 
+    def seaward(self, reach=30.0):
+        """The heading she casts off on: turned about from the way she came in (Roger), so she leaves the
+        way she entered, bow out, warped or towed round alongside the quay, and nobody has to claw a ship
+        about in a narrow harbour. If her way in doesn't lead back out to open water (she came in at an
+        angle, or along a channel), the heading nearest it that runs clear to sea."""
+        def run(heading):
+            forward, length = Vector2(1, 0).rotate(heading), 0.0
+            while length < reach and self.chart.is_navigable(self.position + forward * (length + 0.5)):
+                length += 0.5
+            return length
+        runs = [run(heading) for heading in range(0, 360, 10)]
+
+        about = (self.heading + 180) % 360
+        if run(about) >= min(4.0, max(runs)):
+            return about
+
+        def score(index):
+            fan = sum(runs[(index + off) % 36] for off in (-2, -1, 1, 2))
+            turn = abs((index * 10 - about + 180) % 360 - 180)
+            return runs[index] >= min(4.0, max(runs)), runs[index] + 0.5 * fan, -turn
+        return max(range(36), key=score) * 10
+
     def toggle_dock(self):
         if self.failed:
             return
@@ -522,6 +544,7 @@ class Voyage:
         if self.docked:
             self.notice = f"Cast off from {self.docked.name}."
             self.docked = None
+            self.heading = self.seaward()  # warped round alongside, her bow to the harbour mouth
             self.quay, self.post = [], []
             self.begun = True
             return

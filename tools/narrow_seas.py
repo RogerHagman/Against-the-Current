@@ -100,6 +100,9 @@ CHANNELS = [
     ([(8.4, 53.78), (8.5, 53.55), (8.52, 53.4), (8.62, 53.22), (8.8, 53.08), (8.88, 53.04)], 1.6),  # Weser
     ([(-1.3, 55.02), (-1.45, 55.0), (-1.55, 54.98)], 1.6),  # the Tyne up to Newcastle
     ([(-3.25, 53.4), (-3.1, 53.32), (-2.95, 53.25)], 1.6),  # the Dee up to Chester
+    ([(8.57, 53.9), (9.01, 53.85), (9.56, 53.78)], 1.4),  # the Elbe mouth past Cuxhaven
+    ([(6.92, 54.0), (6.92, 53.7), (7.09, 53.5), (7.2, 53.4)], 1.4),  # the Ems into the Dollart, towards Emden
+    ([(0.43, 53.55), (0.1, 53.62), (-0.29, 53.7)], 1.4),  # the Humber up to Hull
 ]
 # Port markers and their anchorages; the launch point lies off the North Foreland.
 PORTS = (("1", -0.12, 51.505), ("2", 3.37, 51.31), ("3", -1.41, 50.9), ("4", 1.85, 51.02), ("5", 0.16, 49.48),
