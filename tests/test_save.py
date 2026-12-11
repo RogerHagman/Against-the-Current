@@ -85,7 +85,7 @@ class Test4x(unittest.TestCase):
         env = dict(__import__("os").environ, AGAINST_THE_CURRENT_TEST_4X="1", SDL_VIDEODRIVER="dummy")
         out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env,
                              cwd=str(__import__("pathlib").Path(save.__file__).parent)).stdout.split()
-        self.assertEqual(out[:2], ["476", "368"])
+        self.assertEqual(out[:2], ["476", "684"])
         self.assertAlmostEqual(float(out[2]), 53 * 4, delta=0.01)
         self.assertIn("4x test", " ".join(out[3:]))
 

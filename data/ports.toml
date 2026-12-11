@@ -111,6 +111,66 @@ town = { radius = 14, colours = [[226, 214, 190], [196, 178, 146], [110, 80, 56]
 label_offset = [0, -60]
 
 
+# The 4x test only (main.py --test-4x): four more real ports of the 1300s on the traced chart. Their markets
+# start as copies of a like port's (market_like), until they get their own rows in goods.toml.
+
+# Aydhab: the great crossing to Upper Egypt, where Karimi spice and Maghrebi pilgrims landed for the desert road.
+[[red_sea_4x]]
+name = "Aydhab"
+marker = "6"
+sailors = 18
+faith = "islam"
+nation = "mamluks"
+population = 5000
+shipwright = ["sunbuq", "jalba"]
+landmarks = ["mosque"]
+town = { radius = 10, colours = [[234, 224, 202], [206, 192, 164], [112, 82, 58]], tower = "minaret", houses = "flat" }
+label_offset = [-110, 30]
+market_like = "Suakin"
+
+# Yanbu: Medina's harbour, for pilgrims and the dates and grain of the Hijaz.
+[[red_sea_4x]]
+name = "Yanbu"
+marker = "7"
+sailors = 12
+faith = "islam"
+nation = "mamluks"
+population = 3000
+shipwright = ["sunbuq"]
+landmarks = ["mosque"]
+town = { radius = 9, colours = "coral", tower = "minaret", houses = "flat" }
+label_offset = [110, 30]
+market_like = "Jeddah"
+
+# al-Tur: the Sinai anchorage under the monastery's mountain, a watering place for ships bound for Suez.
+[[red_sea_4x]]
+name = "al-Tur"
+marker = "8"
+sailors = 8
+faith = "islam"
+nation = "mamluks"
+population = 1500
+shipwright = ["sunbuq"]
+landmarks = []
+town = { radius = 7, colours = [[236, 228, 210], [210, 196, 168], [116, 84, 58]], houses = "flat" }
+label_offset = [-90, 30]
+market_like = "Quseir"
+
+# Zeila: the Horn's old port across from Aden, for the highland's ivory, hides and myrrh.
+[[red_sea_4x]]
+name = "Zeila"
+marker = "9"
+sailors = 14
+faith = "islam"
+nation = "rasulids"
+population = 4000
+shipwright = ["sunbuq", "jalba"]
+landmarks = ["mosque"]
+town = { radius = 10, colours = [[232, 220, 196], [200, 184, 152], [128, 92, 62]], tower = "minaret", houses = "flat" }
+label_offset = [0, 56]
+market_like = "Massawa"
+
+
 # ------------------------------------------------------------ The Narrow Seas, c. 1350
 
 # London ships wool and buys what Flanders and the south send: salt and spice dear.

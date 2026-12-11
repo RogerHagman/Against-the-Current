@@ -46,7 +46,7 @@ class Goods(unittest.TestCase):
 
 class Ports(unittest.TestCase):
     def test_every_sea_has_its_ports_and_names_are_unique(self):
-        listed = set(load("ports")) - {"palettes"}
+        listed = {key for key in load("ports") if not key.endswith("_4x")} - {"palettes"}
         self.assertEqual(listed, {sea.key for sea in SEAS})
         self.assertEqual(len(PORT_NAMES), len(set(PORT_NAMES)), "a port name is used twice")
 

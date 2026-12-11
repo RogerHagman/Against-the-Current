@@ -119,17 +119,27 @@ def read_ports():
     data = load("ports")
     palettes = data.pop("palettes")
     seas = {}
+    test_4x = bool(os.environ.get("AGAINST_THE_CURRENT_TEST_4X"))
     for sea, ports in data.items():
-        seas[sea] = tuple(
-            PortInfo(port["name"], port["marker"], port["sailors"],
-                     tuple(VESSELS[key] for key in port.get("shipwright", ())),
-                     Town(port["town"]["radius"], colours(port["town"]["colours"], palettes),
-                          port["town"].get("tower"), port["town"]["houses"]),
-                     tuple(port.get("amenities", EVERYTHING)) + ("charthouse",) * port.get("chart_house", False), tuple(port.get("landmarks", ())),
-                     tuple(port.get("label_offset", (0, 48))), port.get("look"), port.get("faith", "christian"),
-                     port["nation"], port["population"], port.get("paintings"))
-            for port in ports)
+        if sea.endswith("_4x"):  # ports on the 4x test's chart only, added to their sea's
+            if test_4x:
+                seas[sea[:-3]] += read_port_list(ports, palettes)
+            continue
+        seas[sea] = read_port_list(ports, palettes)
     return seas
+
+
+def read_port_list(ports, palettes):
+    return tuple(
+        PortInfo(port["name"], port["marker"], port["sailors"],
+                 tuple(VESSELS[key] for key in port.get("shipwright", ())),
+                 Town(port["town"]["radius"], colours(port["town"]["colours"], palettes),
+                      port["town"].get("tower"), port["town"]["houses"]),
+                 tuple(port.get("amenities", EVERYTHING)) + ("charthouse",) * port.get("chart_house", False),
+                 tuple(port.get("landmarks", ())),
+                 tuple(port.get("label_offset", (0, 48))), port.get("look"), port.get("faith", "christian"),
+                 port["nation"], port["population"], port.get("paintings"))
+        for port in ports)
 
 
 def colours(given, palettes):
@@ -143,15 +153,17 @@ NATION_OF = {port.name: port.nation for ports in PORTS.values() for port in port
 
 # ---------------------------------------------------------------- the Red Sea, c. 1300
 
-def tiles_of(currents, bounds, chart_file):
+def tiles_of(currents, bounds, chart_file, stretch=1.0):
     """Currents given in degrees (centre longitude and latitude, length and width in degrees of longitude) as
     the game uses them, in tiles of the chart as drawn. Directions are on the chart, whose tiles keep their
-    shape at any scale."""
+    shape at any scale. stretch scales a direction's north-south part, for a chart drawn at another aspect
+    from the one its currents were read off (the traced 4x Red Sea is true to shape; map.txt is squashed)."""
     west, south, east, north = bounds
     rows = [row for row in Path(chart_file).read_text(encoding="utf-8").splitlines() if row]
     cols, count = len(rows[0]), len(rows)
     across = cols / (east - west)
-    return tuple((Vector2((lon - west) * across, (north - lat) * count / (north - south)), direction,
+    return tuple((Vector2((lon - west) * across, (north - lat) * count / (north - south)),
+                  Vector2(direction.x, direction.y * stretch).normalize(),
                   length * across, width * across, speed)
                  for lon, lat, direction, length, width, speed in currents)
 
@@ -177,7 +189,7 @@ RED_SEA = Sea(
         # The northern sea sets south-east down the middle; the Gulf of Aden flows in through the strait.
         (36.9445, 25.4353, Vector2(0.62, 1).normalize(), 1.4133, 0.53, 0.38),
         (44.4819, 12.3105, Vector2(-1, -0.3).normalize(), 1.1777, 0.4122, 0.46),
-    ), RED_SEA_BOUNDS, RED_SEA_CHART),
+    ), RED_SEA_BOUNDS, RED_SEA_CHART, 1.86 if TEST_4X else 1.0),
     merchants=(
         ("Mubaraka", "a Jeddah pilgrim broker", JALBA, 2.7, 14),
         ("Fath al-Khayr", "the Karimi house of Ibn Kuwayk", MARKAB, 2.4, 24),
