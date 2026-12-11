@@ -152,6 +152,10 @@ class LedgerPanel:
         self.leaf = 0  # the Books page's open spread: its left page's index, counted by two
         self.open_volume = 0  # which book aboard the Books page shows
         self.voyage = None  # the voyage last drawn, for a click on the Books page
+        self.shares_page = 0  # the Investments page's page of ships, when they are more than two columns hold
+        self.share_pager = ()  # its back and next arrows, where they were last drawn
+        self.name_page = 0  # the Jobs page's page of realms, when you are known to more than it holds
+        self.name_pager = ()
 
     # --- layout
     def rect(self):
@@ -218,6 +222,10 @@ class LedgerPanel:
             else:
                 self.scroll(event.key, len(self.entries(voyage)))
             return
+        if self.page in ("Investments", "Jobs") and event.key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN):
+            attribute = "shares_page" if self.page == "Investments" else "name_page"
+            setattr(self, attribute, max(0, getattr(self, attribute) + (1 if event.key == pygame.K_PAGEDOWN else -1)))
+            return
         marks = ledger.shown(voyage)
         if self.page != "Assets" or not marks or event.key not in (pygame.K_UP, pygame.K_DOWN):
             return
@@ -255,6 +263,12 @@ class LedgerPanel:
                     return
             self.turn_leaf(1 if position[0] >= self.rect().centerx else -1, self.voyage)
             return
+        for shown, pager, attribute in (("Investments", self.share_pager, "shares_page"),
+                                        ("Jobs", self.name_pager, "name_page")):
+            if self.page == shown and pager and any(arrow.collidepoint(position) for arrow in pager):
+                step = 1 if pager[1].collidepoint(position) else -1
+                setattr(self, attribute, max(0, getattr(self, attribute) + step))
+                return
         if self.page == "News":
             for chip, tag in self.chips:
                 if chip.collidepoint(position):
@@ -707,7 +721,14 @@ class LedgerPanel:
                 INK_SOFT)
         y += 18
         y = heading(y, "Sea by sea")
-        for sea, ships, held, value in ledger.by_sea(voyage):
+        seas = ledger.by_sea(voyage)
+        tight = len(seas) * NOTED > page.bottom - 150 - y  # too many seas for a note under each: one line each
+        for sea, ships, held, value in seas:
+            if tight:
+                text(canvas, fonts["small"], f"{held} of {ships} ships" if held else f"none of {ships}",
+                     (L + 400, y + 6), INK_SOFT)
+                y = row(y, sea.name, f"{value:,}" if held else "—", None, INK if held else INK_SOFT)
+                continue
             note = (f"Shares in {held} of its {ships} ships" if held
                     else f"None of its {ships} ships: buy at one of its counting houses")
             y = row(y, sea.name, f"{value:,}" if held else "—", note, INK if held else INK_SOFT)
@@ -877,7 +898,18 @@ class LedgerPanel:
         y += 40
         pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
         y += 14
-        for realm in realms:
+        self.name_pager = ()
+        fit = (page.bottom - 160 - y) // ROW
+        listed = realms
+        if len(realms) > fit:
+            fit -= 1  # the last line holds the pager
+            pages = -(-len(realms) // fit)
+            self.name_page = min(self.name_page, pages - 1)
+            listed = realms[self.name_page * fit:(self.name_page + 1) * fit]
+            first = self.name_page * fit + 1
+            self.name_pager = self.draw_pager(canvas, R, y + fit * ROW + 10, self.name_page, pages,
+                                              f"Realms {first}–{first + len(listed) - 1} of {len(realms)}", L)
+        for realm in listed:
             kept, broken = voyage.job_record.get(realm, [0, 0])
             points = voyage.name_with(realm)
             middle = y + 22
@@ -926,9 +958,26 @@ class LedgerPanel:
         for index, line in enumerate(ui.wrap(fonts["small"], hint, R - L)[:2]):
             text(canvas, fonts["small"], line, (L, y + 140 + index * 32), INK_SOFT)
 
+    def draw_pager(self, canvas, right, y, number, pages, words, left):
+        """◀ n / m ▶ at the foot of a list, right-aligned at `right`, with what the page holds at `left`.
+        Returns the back and next arrows."""
+        fonts = self.fonts
+        ahead = pygame.Rect(right - 40, y, 40, 32)
+        middle = pygame.Rect(ahead.x - 84, y, 84, 32)
+        back = pygame.Rect(middle.x - 40, y, 40, 32)
+        for rect, enabled, way in ((back, number > 0, -1), (ahead, number < pages - 1, 1)):
+            pygame.draw.rect(canvas, PARCHMENT, rect, border_radius=4)
+            pygame.draw.rect(canvas, INK_SOFT if enabled else INK_FAINT, rect, 2, border_radius=4)
+            cx, cy = rect.center
+            pygame.draw.polygon(canvas, INK if enabled else INK_FAINT,
+                                ((cx + 7 * way, cy), (cx - 5 * way, cy - 8), (cx - 5 * way, cy + 8)))
+        text(canvas, fonts["small"], f"{number + 1} / {pages}", middle.center, INK, "center")
+        text(canvas, fonts["italic"], words, (left, y + 2), INK_SOFT)
+        return back, ahead
+
     def draw_shares(self, canvas, page, voyage):
         """Every ship you hold shares in, in any sea: one column with each ship's news while they fit, two
-        columns without it past that, and the last place summing the rest if even those are full."""
+        columns without it past that, and a page of two columns at a time, with arrows, if even those are full."""
         fonts = self.fonts
         L, R = page.x + PAD, page.right - PAD
         y = page.y + 56
@@ -937,6 +986,7 @@ class LedgerPanel:
         pygame.draw.line(canvas, PARCHMENT_EDGE, (L, y), (R, y), 2)
         y += 14
         holdings = ledger.holdings(voyage)
+        self.share_pager = ()
         if not holdings:
             for line in ("Every sea's merchant ships sell shares in their",
                          "ventures at its counting houses. When one comes in,",
@@ -956,10 +1006,14 @@ class LedgerPanel:
                 text(canvas, fonts["small"], shorten(fonts["small"], note, R - L), (L, y + 36), INK_SOFT)
                 y += SHARE_ROW
             return
-        # Two columns, each ship with her shares and sea under her; past that the last place sums the rest.
+        # Two columns, each ship with her shares and sea under her; past that, a page of them at a time.
         width = (R - L - 48) // 2
         fit = room // COLUMN_ROW
-        shown = holdings if len(holdings) <= 2 * fit else holdings[:2 * fit - 1]
+        if len(holdings) > 2 * fit:
+            fit = (room - 50) // COLUMN_ROW  # the foot holds the pager
+        pages = max(1, -(-len(holdings) // (2 * fit)))
+        self.shares_page = min(self.shares_page, pages - 1)
+        shown = holdings[self.shares_page * 2 * fit:(self.shares_page + 1) * 2 * fit]
         for index, holding in enumerate(shown):
             x, top = L + (index // fit) * (width + 48), y + (index % fit) * COLUMN_ROW
             venture = holding.venture
@@ -967,12 +1021,10 @@ class LedgerPanel:
             text(canvas, fonts["body"], f"{holding.value:,}", (x + width, top), INK, "topright")
             note = f"{holding.held} of {venture.shares} shares  ·  {holding.sea.name if holding.sea else '?'}"
             text(canvas, fonts["small"], shorten(fonts["small"], note, width), (x, top + 34), INK_SOFT)
-        rest = holdings[len(shown):]
-        if rest:
-            x, top = L + width + 48, y + (fit - 1) * COLUMN_ROW
-            text(canvas, fonts["bold"], f"and {len(rest)} more", (x, top), INK_SOFT)
-            text(canvas, fonts["body"], f"{sum(holding.value for holding in rest):,}", (x + width, top), INK,
-                 "topright")
+        if pages > 1:
+            first = self.shares_page * 2 * fit + 1
+            self.share_pager = self.draw_pager(canvas, R, page.bottom - 76, self.shares_page, pages,
+                                               f"Ships {first}–{first + len(shown) - 1} of {len(holdings)}", L)
 
     # --- the right page: worth day by day, its marks, and a day's costs
     def draw_worth(self, canvas, page, voyage, reckoning, cursor):

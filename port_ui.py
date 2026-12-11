@@ -235,6 +235,8 @@ class PortScreen:
         self.lot = 0
         self.flags = {}  # each nation's flag, drawn once
         self.ledger_focus = None  # the realm under the cursor in the chancery's report
+        self.report_page = 0  # the page of the chancery's report shown: it holds more realms than one page
+        self.report_pager = ()  # its back and next arrows, where they were last drawn
         self.talk = (None, [])  # the port, and what the last round you bought there brought you to hear
         self.sections = dict.fromkeys(SECTIONS, 0)  # the open section of each tab that has them
         self.category = None  # the trade Market Rates shows, or None for all
@@ -394,6 +396,40 @@ class PortScreen:
         members = self.members(voyage, ventures)
         return members[index] if 0 <= index < len(members) else 10 ** 6
 
+    def page(self, count):
+        """The page of the open view's rows shown, and how many pages there are: ROWS rows a page, the page
+        that holds the chosen row. The market draws its own (market_ui)."""
+        pages = max(1, -(-count // ROWS))
+        return min(self.selected[self.view] // ROWS, pages - 1), pages
+
+    def pager_rects(self):
+        """The pager at the foot of a tab, right of the town's line: the back arrow, the page, the next arrow."""
+        panel = self.rect()
+        right, y = panel.right - 60, panel.bottom - 90
+        ahead = pygame.Rect(right - 44, y, 40, 32)
+        middle = pygame.Rect(ahead.x - 84, y, 84, 32)
+        return pygame.Rect(middle.x - 40, y, 40, 32), middle, ahead
+
+    def turn_page(self, voyage, ventures, step):
+        """Turn the open view a page on: the first row of the new page is chosen."""
+        number, pages = self.page(len(self.rows(voyage, ventures)))
+        number = max(0, min(pages - 1, number + step))
+        self.selected[self.view] = number * ROWS
+
+    def draw_pager(self, canvas, count, cursor):
+        number, pages = self.page(count)
+        if pages < 2:
+            return
+        back, middle, ahead = self.pager_rects()
+        for rect, enabled, way in ((back, number > 0, -1), (ahead, number < pages - 1, 1)):
+            lit = enabled and rect.collidepoint(cursor)
+            pygame.draw.rect(canvas, BRASS_LIGHT if lit else PARCHMENT, rect, border_radius=4)
+            pygame.draw.rect(canvas, INK_SOFT if enabled else INK_FAINT, rect, 2, border_radius=4)
+            x, mid = rect.center
+            pygame.draw.polygon(canvas, INK if enabled else INK_FAINT,
+                                ((x + 7 * way, mid), (x - 5 * way, mid - 8), (x - 5 * way, mid + 8)))
+        text(canvas, self.fonts["small"], f"{number + 1} / {pages}", middle.center, INK, "center")
+
     def market_rows(self, voyage, ventures):
         fonts, rows = self.fonts, []
         port = voyage.docked.name
@@ -508,10 +544,10 @@ class PortScreen:
     @staticmethod
     def inn_people(voyage):
         """The inn's rows after the sailors and the round: your officers aboard, then those seeking a berth here,
-        as (kind, person, index among the inn's recruits), as many as the rows hold."""
+        as (kind, person, index among the inn's recruits); more than a page holds turn over (PortScreen.page)."""
         aboard = [("aboard", officer, None) for officer in voyage.officers]
         waiting = [("waiting", person, index) for index, person in voyage.recruits()]
-        return (aboard + waiting)[:ROWS]
+        return aboard + waiting
 
     def officer_row(self, voyage, kind, person):
         fonts = self.fonts
@@ -570,7 +606,7 @@ class PortScreen:
     def bank_shares_rows(self, voyage, ventures):
         fonts, rows = self.fonts, []
         account = voyage.account
-        for venture in ventures[:ROWS]:
+        for venture in ventures:
             buy, sell = venture.prices()
             held = account.held(venture)
             news = venture.last
@@ -593,7 +629,7 @@ class PortScreen:
         port = voyage.docked.name
         projects = [("project", town.INDUSTRY[entry[0]], GOODS[entry[1]], entry) for entry in voyage.projects.get(port, [])]
         offered = [("new", industry, product, None) for industry, product in voyage.investable(port)]
-        return (projects + offered)[:ROWS]
+        return projects + offered
 
     def bank_industry_rows(self, voyage, ventures):
         """The town's projects, each being funded, built or standing, then each a new project could raise."""
@@ -622,20 +658,19 @@ class PortScreen:
                 share = f"{voyage.discount(port, product):.0%} off" if yours else "—"
             rows.append(Row(product.icon, industry.name, [(262, words, fonts["italic"], colour)], (button, None), "",
                             share))
-        if not any(kind == "new" for kind, *_ in self.industry_list(voyage)) and len(rows) < ROWS:
+        if not any(kind == "new" for kind, *_ in self.industry_list(voyage)):
             why = (f"{begun} projects are under way or standing here" if begun >= most else
                    "no free ground here makes what this market sells")
             rows.append(Row("coins", "Nothing new", [(262, why, fonts["italic"], INK_SOFT)], (None, None), "",
                             f"{begun} / {most}"))
-        return rows[:ROWS]
+        return rows
 
     @staticmethod
     def guildhall_jobs(voyage):
-        """The guildhall's rows as (kind, job): your jobs in hand, then those posted here, as many as the rows
-        hold."""
+        """The guildhall's rows as (kind, job): your jobs in hand, then those posted here."""
         hand = [("hand", job) for job in voyage.jobs]
         posted = [("posted", job) for job in voyage.job_offers()]
-        return (hand + posted)[:ROWS]
+        return hand + posted
 
     @staticmethod
     def when(voyage, job, kind):
@@ -1211,6 +1246,8 @@ class PortScreen:
         elif event.key in (pygame.K_UP, pygame.K_DOWN):
             step = 1 if event.key == pygame.K_DOWN else -1
             self.selected[self.view] = (self.selected[self.view] + step) % count
+        elif event.key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN) and self.key != "market":
+            self.turn_page(voyage, ventures, 1 if event.key == pygame.K_PAGEDOWN else -1)
         elif event.key in (pygame.K_b, pygame.K_s):
             self.act(voyage, ventures, min(self.selected[self.view], count - 1), int(event.key == pygame.K_s),
                      bool(event.mod & pygame.KMOD_SHIFT))
@@ -1242,11 +1279,22 @@ class PortScreen:
             return
         if self.go_through(position, voyage):
             return
+        if self.key == "chancery" and self.report_pager:
+            back, ahead = self.report_pager
+            if back.collidepoint(position) or ahead.collidepoint(position):
+                self.report_page = max(0, self.report_page + (1 if ahead.collidepoint(position) else -1))
+                return
         for index, chip in enumerate(lots[:len(self.lot_sizes)]):
             if chip.collidepoint(position):
                 self.lot = index
                 return
-        for index, (row, _) in enumerate(zip(rows, self.rows(voyage, ventures))):
+        listed = self.rows(voyage, ventures)
+        back, _, ahead = self.pager_rects()
+        if self.page(len(listed))[1] > 1 and (back.collidepoint(position) or ahead.collidepoint(position)):
+            self.turn_page(voyage, ventures, 1 if ahead.collidepoint(position) else -1)
+            return
+        first = self.page(len(listed))[0] * ROWS
+        for index, (row, _) in enumerate(zip(rows, listed[first:]), first):
             if row.collidepoint(position):
                 self.selected[self.view] = index
                 for which, button in enumerate(self.buttons(row)):
@@ -1448,7 +1496,8 @@ class PortScreen:
         selected = min(self.selected[self.view], len(rows) - 1)
         self.selected[self.view] = selected
         focus = selected
-        for index, (row, rect) in enumerate(zip(rows, row_rects)):
+        first = self.page(len(rows))[0] * ROWS
+        for index, (row, rect) in enumerate(zip(rows[first:], row_rects), first):
             if rect.collidepoint(cursor):
                 focus = index
             if index == selected:
@@ -1473,9 +1522,10 @@ class PortScreen:
         if self.key == "shipwright":
             self.draw_ship(canvas, voyage, self.whole_index(voyage, ventures, focus), pygame.Rect(speech.x + 14, said + 4, speech.width - 28,
                                                              min(YARD_PORTRAIT_HEIGHT, speech.bottom - 14 - said - 4)))
-        if self.key == "chancery":
-            self.draw_report(canvas, voyage, row_rects, cursor)
         y = row_rects[-1].bottom + 30
+        if self.key == "chancery":
+            y = self.draw_report(canvas, voyage, row_rects, cursor, self.report_bottom(panel)) or y
+        self.draw_pager(canvas, len(rows), cursor)
         for line in wrap(fonts["bold"], self.summary(voyage, ventures, focus, rows), row_rects[0].width)[:2]:
             text(canvas, fonts["bold"], line, (left + 4, y), INK)
             y += fonts["bold"].get_linesize() - 2
@@ -1507,21 +1557,34 @@ class PortScreen:
         wind = Vector2(1, 0).rotate(PORTRAIT_HEADING + 100)  # a breeze on her quarter, sails full and drawing
         draw_portrait(canvas, fleet[vessel.key], box, wind, trim, pygame.time.get_ticks() * 5 // 1000, flag)
 
-    def draw_report(self, canvas, voyage, row_rects, cursor):
-        """The chancery's report: a ledger of every realm, under the row that buys it."""
+    def report_bottom(self, panel):
+        """Where the chancery's report must end: above the two lines of the realm's news and the footer."""
+        return panel.bottom - 76 - 2 * (self.fonts["bold"].get_linesize() - 2) - 16
+
+    def draw_report(self, canvas, voyage, row_rects, cursor, bottom):
+        """The chancery's report: a ledger of every realm, under the row that buys it, a page at a time when
+        the realms are more than fit above the news line. Returns where the news line goes."""
         fonts = self.fonts
         top, left, right = row_rects[1].y, row_rects[0].x, row_rects[0].right
         report = voyage.report
         self.ledger_focus = None
+        self.report_pager = ()
         if report is None:
             text(canvas, fonts["italic"], "You have bought no report yet.", (left + 70, top + 20), INK_SOFT)
-            return
+            return None
+        nations = report["nations"]
+        room = max(1, (bottom - top) // LEDGER_PITCH - 1)  # the lines under the heading
+        if len(nations) > room:
+            room -= 1  # the last line holds the pager
+        pages = max(1, -(-len(nations) // room))
+        self.report_page = min(self.report_page, pages - 1)
         columns = ((60, "Realm"), (380, "Treasury"), (520, "Last month"), (670, "Customs"), (780, "Trade"),
                    (910, "Power"), (1060, "Purse"))
         for offset, title in columns:
             text(canvas, fonts["small"], title, (left + offset, top), INK_SOFT)
         y = top + LEDGER_PITCH
-        for key, treasury, trend, rate, squeeze, purse, *rest in report["nations"]:
+        shown = nations[self.report_page * room:(self.report_page + 1) * room]
+        for key, treasury, trend, rate, squeeze, purse, *rest in shown:
             strife = rest[1] if len(rest) > 1 else ""  # a report from before the wars has none
             power = f"{rest[2]:,.1f}" if len(rest) > 2 else "—"  # nor one from before the garrisons
             if strife:
@@ -1543,6 +1606,25 @@ class PortScreen:
             for offset, value, colour in cells:
                 text(canvas, fonts["small"], value, (left + offset, y), colour)
             y += LEDGER_PITCH
+        if pages > 1:
+            y = top + LEDGER_PITCH * (room + 1)
+            ahead = pygame.Rect(right - 44, y - 2, 40, 30)
+            middle = pygame.Rect(ahead.x - 84, y - 2, 84, 30)
+            back = pygame.Rect(middle.x - 40, y - 2, 40, 30)
+            self.report_pager = (back, ahead)
+            for rect, enabled, way in ((back, self.report_page > 0, -1), (ahead, self.report_page < pages - 1, 1)):
+                lit = enabled and rect.collidepoint(cursor)
+                pygame.draw.rect(canvas, BRASS_LIGHT if lit else PARCHMENT, rect, border_radius=4)
+                pygame.draw.rect(canvas, INK_SOFT if enabled else INK_FAINT, rect, 2, border_radius=4)
+                x, mid = rect.center
+                pygame.draw.polygon(canvas, INK if enabled else INK_FAINT,
+                                    ((x + 7 * way, mid), (x - 5 * way, mid - 8), (x - 5 * way, mid + 8)))
+            text(canvas, fonts["small"], f"{self.report_page + 1} / {pages}", middle.center, INK, "center")
+            first = self.report_page * room + 1
+            text(canvas, fonts["italic"], f"Realms {first}–{first + len(shown) - 1} of {len(nations)}",
+                 (left + 60, y), INK_SOFT)
+            y += LEDGER_PITCH
+        return y + 6
 
     def flag(self, key, scale=5):
         if (key, scale) not in self.flags:

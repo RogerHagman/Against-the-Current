@@ -3,7 +3,8 @@
 Open it with H, or by clicking the Hold in the sidebar. H, Esc, the Close button or a click outside it
 shuts it. Docked at a market, you can sell from it: every ware aboard, including ones the market doesn't
 list, which it buys as rarities (see rare_stock in data/economy.toml). Up and Down choose a ware; S sells
-one, Shift+S all of it; or click the Sell buttons.
+one, Shift+S all of it; or click the Sell buttons. More kinds than a page holds turn over with the ◀ ▶ arrows
+at the foot, or Page Up and Page Down.
 """
 from dataclasses import dataclass
 
@@ -40,6 +41,7 @@ class HoldPanel:
         self.fonts = desk.fonts
         self.open = False
         self.selected = 0
+        self.page = 0  # the page of the hold shown, when it carries more kinds than one page holds
         self.art, _ = framed_panel(self.rect().size, 31, border=6)
 
     # --- layout, shared by drawing and the mouse
@@ -55,11 +57,40 @@ class HoldPanel:
         return pygame.Rect(panel.right - 230, panel.top + 52, 160, 57)
 
     def row_rects(self, count):
-        """Each ware's row. Rows close up when the hold carries many kinds, so every one fits."""
+        """The rows of the page shown, a ware's or a freight's each."""
         panel = self.rect()
         top = panel.y + 302
-        pitch = min(PITCH, (panel.bottom - 110 - top) // max(1, count))
-        return [pygame.Rect(panel.x + 60, top + index * pitch, panel.width - 120, pitch) for index in range(count)]
+        return [pygame.Rect(panel.x + 60, top + index * PITCH, panel.width - 120, PITCH) for index in range(count)]
+
+    def per_page(self, total):
+        """How many rows a page holds: all that fit, less one for the pager when they don't all."""
+        panel = self.rect()
+        fit = (panel.bottom - 110 - (panel.y + 302)) // PITCH
+        return fit if total <= fit else fit - 1
+
+    def entries(self, voyage):
+        """The page shown, as (kind, index or job, rect): your wares by their index among lines(), then the
+        freight carried for others; and the number of pages."""
+        rows = self.lines(voyage)
+        everything = [("ware", index) for index in range(len(rows))] + \
+                     [("freight", job) for job in voyage.jobs if job.kind == "freight"]
+        per = self.per_page(len(everything))
+        pages = max(1, -(-len(everything) // per))
+        self.page = max(0, min(self.page, pages - 1))
+        shown = everything[self.page * per:(self.page + 1) * per]
+        return [(kind, what, rect) for (kind, what), rect in zip(shown, self.row_rects(len(shown)))], pages
+
+    def pager_rects(self):
+        panel = self.rect()
+        y = panel.y + 302 + self.per_page(10 ** 6) * PITCH + 10
+        ahead = pygame.Rect(panel.right - 60 - 40, y, 40, 32)
+        middle = pygame.Rect(ahead.x - 84, y, 84, 32)
+        return pygame.Rect(middle.x - 40, y, 40, 32), middle, ahead
+
+    def follow(self, voyage):
+        """Turn to the page that holds the chosen ware."""
+        total = len(self.lines(voyage)) + sum(job.kind == "freight" for job in voyage.jobs)
+        self.page = self.selected // self.per_page(total)
 
     @staticmethod
     def sell_rects(row):
@@ -104,6 +135,10 @@ class HoldPanel:
         if event.key in (pygame.K_UP, pygame.K_DOWN) and count:
             step = 1 if event.key == pygame.K_DOWN else -1
             self.selected = (min(self.selected, count - 1) + step) % count
+            self.follow(voyage)
+        elif event.key in (pygame.K_PAGEUP, pygame.K_PAGEDOWN):
+            self.page += 1 if event.key == pygame.K_PAGEDOWN else -1
+            self.entries(voyage)
         elif event.key == pygame.K_s and count:
             self.sell(voyage, min(self.selected, count - 1), bool(event.mod & pygame.KMOD_SHIFT))
         else:
@@ -114,9 +149,15 @@ class HoldPanel:
         if self.close_rect().collidepoint(position) or not self.rect().collidepoint(position):
             self.open = False
             return
-        rows = self.lines(voyage)
-        for index, row in enumerate(self.row_rects(len(rows) + sum(job.kind == "freight" for job in voyage.jobs))[:len(rows)]):
-            if row.collidepoint(position):
+        shown, pages = self.entries(voyage)
+        if pages > 1:
+            back, _, ahead = self.pager_rects()
+            if back.collidepoint(position) or ahead.collidepoint(position):
+                self.page += 1 if ahead.collidepoint(position) else -1
+                self.entries(voyage)
+                return
+        for kind, index, row in shown:
+            if kind == "ware" and row.collidepoint(position):
                 self.selected = index
                 for which, button in enumerate(self.sell_rects(row)):
                     if button.collidepoint(position):
@@ -157,9 +198,9 @@ class HoldPanel:
         if not rows and not freight:
             text(canvas, fonts["italic"], "The hold is empty. Wares bought at a market are stowed here.",
                  (left + 4, y + 20), INK_SOFT)
-        rects = self.row_rects(len(rows) + len(freight))
+        shown, pages = self.entries(voyage)
         # Freight carried for others, under your own wares: it takes room, but isn't yours to sell.
-        for job, rect in zip(freight, rects[len(rows):]):
+        for job, rect in ((job, rect) for kind, job, rect in shown if kind == "freight"):
             middle = rect.centery
             icon = desk.icons[job.product.icon]
             canvas.blit(icon, icon.get_rect(midleft=(left + 12, middle)))
@@ -171,7 +212,8 @@ class HoldPanel:
                  (left + COLUMNS[2][1], middle), RUBRIC, "midleft")
             pygame.draw.line(canvas, PARCHMENT_EDGE, (left, rect.bottom), (right, rect.bottom), 2)
         self.selected = min(self.selected, max(0, len(rows) - 1))
-        for index, (line, rect) in enumerate(zip(rows, rects)):
+        for index, rect in ((index, rect) for kind, index, rect in shown if kind == "ware"):
+            line = rows[index]
             product, sell, gain = line.product, line.sell, line.gain
             middle = rect.centery
             if index == self.selected and port:
@@ -200,6 +242,21 @@ class HoldPanel:
                     text(canvas, fonts["small"], label, button.center, INK, "center")
             pygame.draw.line(canvas, PARCHMENT_EDGE, (left, rect.bottom), (right, rect.bottom), 2)
 
+        if pages > 1:
+            back, middle, ahead = self.pager_rects()
+            for rect, enabled, way in ((back, self.page > 0, -1), (ahead, self.page < pages - 1, 1)):
+                lit = enabled and rect.collidepoint(cursor)
+                pygame.draw.rect(canvas, BRASS_LIGHT if lit else PARCHMENT, rect, border_radius=4)
+                pygame.draw.rect(canvas, INK_SOFT if enabled else INK_FAINT, rect, 2, border_radius=4)
+                cx, cy = rect.center
+                pygame.draw.polygon(canvas, INK if enabled else INK_FAINT,
+                                    ((cx + 7 * way, cy), (cx - 5 * way, cy - 8), (cx - 5 * way, cy + 8)))
+            text(canvas, fonts["small"], f"{self.page + 1} / {pages}", middle.center, INK, "center")
+            total = len(rows) + len(freight)
+            per = self.per_page(total)
+            first = self.page * per + 1
+            text(canvas, fonts["italic"], f"Kinds {first}–{min(total, first + per - 1)} of {total}",
+                 (left + 4, middle.y + 2), INK_SOFT)
         if port:
             footer = "Up and Down choose a ware; S sells one, Shift+S all of it. Rare wares fetch a premium, " \
                      "but few here want them."
