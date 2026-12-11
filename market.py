@@ -5,6 +5,7 @@ A unit's price in a port compounds its base price there, its rarity there (a mul
 level (a share of the ordinary, moved by its trade: trades.py), what the port's faith makes of it,
 and how scarce or glutted the shelf is; then the merchant's markup or cut, and customs (nations.py).
 """
+import os
 from dataclasses import dataclass, field, replace
 from functools import cache
 from math import ceil, copysign, floor
@@ -90,6 +91,13 @@ def read_goods():
                 if unknown:
                     raise ValueError(f"data/goods.toml: {key} at {port}: unknown condition {', '.join(unknown)}")
                 specials[port] = (key, dict(place["special"]))
+    # The 4x test's extra ports (ports.toml, red_sea_4x) trade as a like port does, until they have rows here.
+    if os.environ.get("AGAINST_THE_CURRENT_TEST_4X"):
+        for port in load("ports").get("red_sea_4x", ()):
+            like = port.get("market_like")
+            for key in markets:
+                if like in markets[key] and port["name"] not in markets[key]:
+                    markets[key][port["name"]] = markets[key][like]
     return goods, markets, specials, terms
 
 

@@ -7,6 +7,7 @@ screen and a building on the quay in the close view) and their landmarks (scener
 as a minaret, a church spire or a harbour crane). Add a new amenity or landmark key here and
 give it a painter in close.py; a key without one is still drawn, as a plain building with a sign.
 """
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -118,17 +119,27 @@ def read_ports():
     data = load("ports")
     palettes = data.pop("palettes")
     seas = {}
+    test_4x = bool(os.environ.get("AGAINST_THE_CURRENT_TEST_4X"))
     for sea, ports in data.items():
-        seas[sea] = tuple(
-            PortInfo(port["name"], port["marker"], port["sailors"],
-                     tuple(VESSELS[key] for key in port.get("shipwright", ())),
-                     Town(port["town"]["radius"], colours(port["town"]["colours"], palettes),
-                          port["town"].get("tower"), port["town"]["houses"]),
-                     tuple(port.get("amenities", EVERYTHING)) + ("charthouse",) * port.get("chart_house", False), tuple(port.get("landmarks", ())),
-                     tuple(port.get("label_offset", (0, 48))), port.get("look"), port.get("faith", "christian"),
-                     port["nation"], port["population"], port.get("paintings"))
-            for port in ports)
+        if sea.endswith("_4x"):  # ports on the 4x test's chart only, added to their sea's
+            if test_4x:
+                seas[sea[:-3]] += read_port_list(ports, palettes)
+            continue
+        seas[sea] = read_port_list(ports, palettes)
     return seas
+
+
+def read_port_list(ports, palettes):
+    return tuple(
+        PortInfo(port["name"], port["marker"], port["sailors"],
+                 tuple(VESSELS[key] for key in port.get("shipwright", ())),
+                 Town(port["town"]["radius"], colours(port["town"]["colours"], palettes),
+                      port["town"].get("tower"), port["town"]["houses"]),
+                 tuple(port.get("amenities", EVERYTHING)) + ("charthouse",) * port.get("chart_house", False),
+                 tuple(port.get("landmarks", ())),
+                 tuple(port.get("label_offset", (0, 48))), port.get("look"), port.get("faith", "christian"),
+                 port["nation"], port["population"], port.get("paintings"))
+        for port in ports)
 
 
 def colours(given, palettes):
@@ -142,23 +153,43 @@ NATION_OF = {port.name: port.nation for ports in PORTS.values() for port in port
 
 # ---------------------------------------------------------------- the Red Sea, c. 1300
 
+def tiles_of(currents, bounds, chart_file, stretch=1.0):
+    """Currents given in degrees (centre longitude and latitude, length and width in degrees of longitude) as
+    the game uses them, in tiles of the chart as drawn. Directions are on the chart, whose tiles keep their
+    shape at any scale. stretch scales a direction's north-south part, for a chart drawn at another aspect
+    from the one its currents were read off (the traced 4x Red Sea is true to shape; map.txt is squashed)."""
+    west, south, east, north = bounds
+    rows = [row for row in Path(chart_file).read_text(encoding="utf-8").splitlines() if row]
+    cols, count = len(rows[0]), len(rows)
+    across = cols / (east - west)
+    return tuple((Vector2((lon - west) * across, (north - lat) * count / (north - south)),
+                  Vector2(direction.x, direction.y * stretch).normalize(),
+                  length * across, width * across, speed)
+                 for lon, lat, direction, length, width, speed in currents)
+
+
+# The 4x test (main.py --test-4x): the Red Sea on tiles a quarter the size, from maps/red_sea_4x.txt.
+TEST_4X = bool(os.environ.get("AGAINST_THE_CURRENT_TEST_4X"))
+RED_SEA_CHART = ROOT / "maps" / "red_sea_4x.txt" if TEST_4X else ROOT / "map.txt"
+RED_SEA_BOUNDS = (31.998, 11.080, 46.013, 29.947)
+
 RED_SEA = Sea(
     key="red_sea",
-    name="The Red Sea",
+    name="The Red Sea (4x test)" if TEST_4X else "The Red Sea",
     era="c. 1300 · the Karimi spice trade",
     blurb="Coral reefs, sewn ships and the pilgrim road. Start castaway off the Hijaz and trade pepper "
           "from Aden up to Quseir.",
-    chart_file=ROOT / "map.txt",
-    bounds=(31.998, 11.080, 46.013, 29.947),
+    chart_file=RED_SEA_CHART,
+    bounds=RED_SEA_BOUNDS,
     ports=PORTS["red_sea"],
-    currents=(
-        (Vector2(53, 40.5), Vector2(-1.04, -1).normalize(), 12.5, 6.8, 0.52),
-        (Vector2(65, 55), Vector2(1, -0.24).normalize(), 11, 5, 0.43),
-        (Vector2(80, 71.5), Vector2(1.13, 1).normalize(), 13, 5.5, 0.51),
+    currents=tiles_of((
+        (38.24, 21.6414, Vector2(-1.04, -1).normalize(), 1.4722, 0.8009, 0.52),
+        (39.6533, 18.6678, Vector2(1, -0.24).normalize(), 1.2955, 0.5889, 0.43),
+        (41.4198, 15.2841, Vector2(1.13, 1).normalize(), 1.5311, 0.6478, 0.51),
         # The northern sea sets south-east down the middle; the Gulf of Aden flows in through the strait.
-        (Vector2(42, 22), Vector2(0.62, 1).normalize(), 12, 4.5, 0.38),
-        (Vector2(106, 86), Vector2(-1, -0.3).normalize(), 10, 3.5, 0.46),
-    ),
+        (36.9445, 25.4353, Vector2(0.62, 1).normalize(), 1.4133, 0.53, 0.38),
+        (44.4819, 12.3105, Vector2(-1, -0.3).normalize(), 1.1777, 0.4122, 0.46),
+    ), RED_SEA_BOUNDS, RED_SEA_CHART, 1.86 if TEST_4X else 1.0),
     merchants=(
         ("Mubaraka", "a Jeddah pilgrim broker", JALBA, 2.7, 14),
         ("Fath al-Khayr", "the Karimi house of Ibn Kuwayk", MARKAB, 2.4, 24),

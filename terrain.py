@@ -18,6 +18,7 @@ from math import cos, sin
 from pathlib import Path
 from random import Random
 
+import numpy
 import pygame
 from pygame import Vector2
 
@@ -139,23 +140,33 @@ def tile_field(rows, value):
 
 
 def enlarge(small, size, blur=1):
-    # pygame's smoothscale interpolates in C, which keeps chart painting fast without numpy.
+    # pygame's smoothscale interpolates in C.
     if blur > 1:
         small = pygame.transform.smoothscale(small, (max(2, small.get_width() // blur),
                                                      max(2, small.get_height() // blur)))
-    return pygame.image.tobytes(pygame.transform.smoothscale(small, size), "RGB")[0::3]
+    return numpy.frombuffer(pygame.image.tobytes(pygame.transform.smoothscale(small, size), "RGB")[0::3], numpy.uint8)
 
 
 def noise(size, cells, seed):
-    random = Random(seed)
-    small = pygame.Surface((max(2, size[0] // cells), max(2, size[1] // cells)))
-    for y in range(small.get_height()):
-        for x in range(small.get_width()):
-            v = random.randrange(256)
-            small.set_at((x, y), (v, v, v))
+    """Value noise in 0..255, one byte per art pixel: random bytes on a grid of cells, smoothed up to size.
+    The bytes are Random(seed).randrange(256), drawn in one go from the same Mersenne Twister, which numpy
+    takes over from Random's state."""
+    width, height = max(2, size[0] // cells), max(2, size[1] // cells)
+    twister = numpy.random.MT19937()
+    state = Random(seed).getstate()[1]
+    twister.state = {"bit_generator": "MT19937", "state": {"key": numpy.array(state[:-1], dtype=numpy.uint32),
+                                                           "pos": state[-1]}}
+    # randrange(256) takes nine bits (word >> 23) and draws again when they come to 256 or more.
+    wanted, drawn = width * height, numpy.zeros(0, numpy.uint64)
+    while len(drawn) < wanted:
+        words = twister.random_raw(2 * (wanted - len(drawn)) + 64) >> 23
+        drawn = numpy.concatenate((drawn, words[words < 256]))
+    values = drawn[:wanted].astype(numpy.uint8).tobytes()
     if cells == 1:
-        return pygame.image.tobytes(small, "RGB")[0::3]
-    return pygame.image.tobytes(pygame.transform.smoothscale(small, size), "RGB")[0::3]
+        return numpy.frombuffer(values, numpy.uint8)
+    small = pygame.image.frombytes(bytes(numpy.repeat(numpy.frombuffer(values, numpy.uint8), 3)), (width, height),
+                                   "RGB")
+    return numpy.frombuffer(pygame.image.tobytes(pygame.transform.smoothscale(small, size), "RGB")[0::3], numpy.uint8)
 
 
 # ---------------------------------------------------------------- painting
@@ -265,68 +276,89 @@ def paint_art(chart):
     coarse, medium, fine = noise(size, FINE + 4, 1), noise(size, 3, 2), noise(size, 1, 3)
     warp_x, warp_y = noise(size, 5, 4), noise(size, 5, 5)
 
-    kinds = bytearray(width * height)
-    landness = [0.0] * (width * height)
-    elevation = [0.0] * (width * height)
-    for y in range(height):
-        for x in range(width):
-            i = y * width + x
-            value = near[i] + (medium[i] - 128) * 0.30 + (coarse[i] - 128) * 0.22
-            landness[i] = value
-            if value <= 128:
-                continue
-            # Look up the tile through a gentle warp so terrain borders wander like real ground.
-            tx = int(x / FINE + (warp_x[i] - 128) / 290)
-            ty = int(y / FINE + (warp_y[i] - 128) / 290)
-            tile = rows[ty][tx] if 0 <= ty < len(rows) and 0 <= tx < len(rows[0]) else "."
-            if tile not in TERRAIN:
-                tile = rows[y // FINE][x // FINE]
-                tile = tile if tile in TERRAIN else "."
-            kinds[i] = 1 + KINDS.index(tile)
-            elevation[i] = heights[i] + roughness[i] * (coarse[i] - 128) / 42 + roughness[i] * (medium[i] - 128) / 260
+    # Every art pixel at once, as numpy arrays in reading order; the sums run in the same order as they would
+    # pixel by pixel, so the painting comes out the same to the last bit.
+    count = width * height
+    near, middle, far, banks, reefy, heights, roughness, coarse, medium, fine, warp_x, warp_y = (
+        numpy.frombuffer(field, numpy.uint8).astype(numpy.int64) if not isinstance(field, numpy.ndarray)
+        else field.astype(numpy.int64)
+        for field in (near, middle, far, banks, reefy, heights, roughness, coarse, medium, fine, warp_x, warp_y))
+    ys, xs = numpy.divmod(numpy.arange(count), width)
+    landness = near + (medium - 128) * 0.30 + (coarse - 128) * 0.22
+    land = landness > 128
 
-    pixels = bytearray(width * height * 3)
-    water_band = bytearray(b"\xff" * (width * height))
-    for y in range(height):
-        for x in range(width):
-            i = y * width + x
-            threshold = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16
-            value = landness[i]
-            kind = kinds[i]
-            if kind:
-                terrain = TERRAIN[KINDS[kind - 1]]
-                if value < 146 and terrain.height < 150:
-                    color = beach[fine[i] > 150]
-                else:
-                    se = elevation[min(i + width + 1, len(elevation) - 1)]
-                    nw = elevation[max(i - width - 1, 0)]
-                    lit = (se - nw) / 7 + (fine[i] - 128) / 520
-                    step = 2 + lit + threshold - 0.5 + texture(terrain.name, x, y, i, fine, medium, warp_x)
-                    color = terrain.ramp[max(0, min(4, int(step + 0.5)))]
-                    if terrain.name == "fen" and fine[i] > 196 and medium[i] > 150:
-                        color = deep[3]  # standing water among the reeds
-                    elif terrain.name == "heath" and fine[i] > 214:
-                        color = HEATHER
-            else:
-                reef = reefy[i] > 128
-                bank = banks[i]
-                if bank > 12:  # ragged edges and coral heads, only around charted banks
-                    bank += ((medium[i] - 128) * 0.9 + (coarse[i] - 128) * 0.6 + (fine[i] - 128) * 0.15) * min(1, bank / 90)
-                if reef and value > 104:
-                    color, band = flat[fine[i] > 168], 4
-                elif reef and value > 93:
-                    color, band = (surf if fine[i] > 70 else flat[0]), 4
-                elif bank > 120:
-                    color = detail if fine[i] > 222 else flat[(fine[i] + medium[i]) > 300]
-                    band = 4
-                elif bank > 100:
-                    color, band = surf if fine[i] > 120 else deep[3], 3
-                else:
-                    depth = 0.62 * middle[i] + 0.38 * far[i] + (coarse[i] - 128) * 0.25 + max(0, value - 40) * 1.4
-                    band = max(0, min(3, int(depth / 255 * 5.2 + threshold - 0.5)))
-                    color = deep[band]
-                water_band[i] = band
-            pixels[i * 3:i * 3 + 3] = bytes(color)
+    # Look up the tile through a gentle warp so terrain borders wander like real ground.
+    grid = numpy.array([[KINDS.index(tile) if tile in TERRAIN else -1 for tile in row] for row in rows])
+    tx = numpy.trunc(xs / FINE + (warp_x - 128) / 290).astype(numpy.int64)
+    ty = numpy.trunc(ys / FINE + (warp_y - 128) / 290).astype(numpy.int64)
+    inside = (tx >= 0) & (tx < grid.shape[1]) & (ty >= 0) & (ty < grid.shape[0])
+    sand = KINDS.index(".")
+    kind = numpy.where(inside, grid[numpy.clip(ty, 0, grid.shape[0] - 1), numpy.clip(tx, 0, grid.shape[1] - 1)],
+                       sand)
+    own = grid[ys // FINE, xs // FINE]
+    kind = numpy.where(kind >= 0, kind, numpy.where(own >= 0, own, sand))
+    kinds_array = numpy.where(land, kind + 1, 0)
+    elevation = numpy.where(land, heights + roughness * (coarse - 128) / 42 + roughness * (medium - 128) / 260, 0.0)
+
+    threshold = (numpy.array(BAYER)[(ys & 3) * 4 + (xs & 3)] + 0.5) / 16
+    pixels = numpy.zeros((count, 3), numpy.uint8)
+
+    # Land: beaches on low shores, else the ground's ramp, lit from the north-west and patterned.
+    height_of = numpy.array([TERRAIN[key].height for key in KINDS])
+    ramps = numpy.array([TERRAIN[key].ramp for key in KINDS], numpy.uint8)
+    names = [TERRAIN[key].name for key in KINDS]
+    beachy = land & (landness < 146) & (height_of[kind] < 150)
+    se = elevation[numpy.minimum(numpy.arange(count) + width + 1, count - 1)]
+    nw = elevation[numpy.maximum(numpy.arange(count) - width - 1, 0)]
+    lit = (se - nw) / 7 + (fine - 128) / 520
+    nudge = numpy.zeros(count)
+    field, bocage, downs = (kind == names.index(name) for name in ("field", "bocage", "downs"))
+    block = (xs // 12) * 7 + (ys // 9) * 13
+    along = numpy.where(block % 3 != 0, xs, ys)
+    nudge = numpy.where(field, numpy.where((along // 2) % 2 != 0, 0.55, -0.15), nudge)
+    wobble = (warp_x - 128) // 48
+    hedge = ((xs + wobble) % 10 == 0) | ((ys - wobble) % 8 == 0)
+    nudge = numpy.where(bocage, numpy.where(hedge, -1.6, numpy.where(medium > 140, 0.2, 0.0)), nudge)
+    nudge = numpy.where(downs, numpy.where(fine > 200, 0.3, 0.0), nudge)
+    step = 2 + lit + threshold - 0.5 + nudge
+    shade = numpy.clip(numpy.trunc(step + 0.5), 0, 4).astype(numpy.int64)
+    ground = ramps[kind, shade]
+    fen = (kind == names.index("fen")) & (fine > 196) & (medium > 150)
+    ground[fen] = deep[3]
+    heath = (kind == names.index("heath")) & (fine > 214) & ~fen
+    ground[heath] = HEATHER
+    beach_colour = numpy.where((fine > 150)[:, None], numpy.array(beach[1], numpy.uint8),
+                               numpy.array(beach[0], numpy.uint8))
+    pixels[land] = numpy.where(beachy[:, None], beach_colour, ground)[land]
+
+    # Water: reefs and surf, charted banks with ragged edges, else depth in dithered bands.
+    reef = reefy > 128
+    bank = banks.astype(numpy.float64)
+    ragged = bank > 12  # ragged edges and coral heads, only around charted banks
+    bank = numpy.where(ragged, bank + ((medium - 128) * 0.9 + (coarse - 128) * 0.6 + (fine - 128) * 0.15)
+                       * numpy.minimum(1, bank / 90), bank)
+    depth = 0.62 * middle + 0.38 * far + (coarse - 128) * 0.25 + numpy.maximum(0, landness - 40) * 1.4
+    depth_band = numpy.clip(numpy.trunc(depth / 255 * 5.2 + threshold - 0.5), 0, 3).astype(numpy.int64)
+    colour = lambda c: numpy.broadcast_to(numpy.array(c, numpy.uint8), (count, 3))
+    choose = lambda test, a, b: numpy.where(test[:, None], a, b)
+    flat_of = lambda test: choose(test, colour(flat[1]), colour(flat[0]))
+    cases = [
+        (reef & (landness > 104), flat_of(fine > 168), 4),
+        (reef & (landness > 93), choose(fine > 70, colour(surf), colour(flat[0])), 4),
+        (bank > 120, choose(fine > 222, colour(detail), flat_of((fine + medium) > 300)), 4),
+        (bank > 100, choose(fine > 120, colour(surf), colour(deep[3])), 3),
+    ]
+    water_colour = numpy.array(deep, numpy.uint8)[depth_band]
+    band = depth_band.copy()
+    for test, shade_colour, value in reversed(cases):
+        water_colour = choose(test, shade_colour, water_colour)
+        band = numpy.where(test, value, band)
+    sea_pixels = ~land
+    pixels[sea_pixels] = water_colour[sea_pixels]
+    water_band = bytearray(numpy.where(land, 255, band).astype(numpy.uint8).tobytes())
+    kinds = bytearray(kinds_array.astype(numpy.uint8).tobytes())
+    landness, elevation = landness.tolist(), elevation.tolist()
+    pixels = pixels.tobytes()
 
     paint = pygame.image.frombytes(bytes(pixels), size, "RGB")
     random = Random(41)
@@ -599,27 +631,11 @@ WATER_CELL = 240  # painted pixels along a side of the cells moving water is fil
 class WaterMotion:
     """Wave crests that come and go on open water, and foam that shows the current when read."""
 
-    def __init__(self, chart, painted):
-        width, height = painted.size
-        random = Random(53)
+    def __init__(self, chart, blocks):
         self.frames = crest_frames()
-        self.crests = []
-        for gy in range(2, height - 2, 6):
-            for gx in range(2, width - 6, 9):
-                x, y = gx + random.randint(-3, 3), gy + random.randint(-2, 2)
-                if not (0 <= x < width - 5 and 0 <= y < height):
-                    continue
-                band = painted.water_band[y * width + x]
-                if band <= 2 and painted.water_band[y * width + x + 4] <= 2:
-                    self.crests.append((x * PAINT_PIXEL, y * PAINT_PIXEL, random.random() * 6.28, random.uniform(0.6, 1.1)))
-        self.surf = []
-        for y in range(height):
-            for x in range(width):
-                if painted.water_band[y * width + x] == 4 and random.random() < 0.05:
-                    if any(painted.kinds[(y + dy) * width + x + dx] for dx, dy in ((0, -2), (0, 2), (-2, 0), (2, 0))
-                           if 0 <= x + dx < width and 0 <= y + dy < height):
-                        continue
-                    self.surf.append((x * PAINT_PIXEL, y * PAINT_PIXEL, random.random() * 6.28))
+        self.blocks = blocks
+        self.by_block = {}  # (bx, by) -> (crests, surf), worked out when the block is first in view
+        random = Random(53)
         self.foam = []
         cols, rows = chart.size
         for y in range(1, rows, 2):
@@ -633,26 +649,63 @@ class WaterMotion:
                 direction = current.normalize()
                 if chart.can_sail_between(point - direction * 1.5, point + direction * 1.0):
                     self.foam.append((point, current, direction, random.random()))
-        # Crests and surf by square cells of the painted chart, so each frame visits only those in view.
-        self.crest_cells, self.surf_cells = {}, {}
-        for crest in self.crests:
-            self.crest_cells.setdefault((crest[0] // WATER_CELL, crest[1] // WATER_CELL), []).append(crest)
-        for spot in self.surf:
-            self.surf_cells.setdefault((spot[0] // WATER_CELL, spot[1] // WATER_CELL), []).append(spot)
 
-    @staticmethod
-    def in_view(cells, offset, size, margin):
+    def water_of(self, bx, by):
+        """A block's wave crests and surf, in chart pixels: crests on a grid of 9 x 6 art pixels over open
+        water, nudged by a hash of their place; surf flecks on reef flats away from the shore."""
+        key = (bx, by)
+        if key not in self.by_block:
+            from chart_blocks import BLOCK_ART, hashed, unit_hash
+            from chart_blocks import world_origin
+            _, kinds, bands = self.blocks.block(bx, by)
+            ox, oy = world_origin(self.blocks.chart)
+            x0, y0 = bx * BLOCK_ART, by * BLOCK_ART
+            gx0, gy0 = x0 + ox * FINE, y0 + oy * FINE
+            crests = []
+            for gy in range(gy0 - gy0 % 6, gy0 + BLOCK_ART, 6):
+                for gx in range(gx0 - gx0 % 9, gx0 + BLOCK_ART, 9):
+                    h = int(hashed(gx, gy, 21))
+                    x, y = gx + (h % 7) - 3 - gx0, gy + ((h >> 8) % 5) - 2 - gy0
+                    if 0 <= x < BLOCK_ART - 4 and 0 <= y < BLOCK_ART and bands[y, x] <= 2 and bands[y, x + 4] <= 2:
+                        crests.append(((x + x0) * PAINT_PIXEL, (y + y0) * PAINT_PIXEL,
+                                       ((h >> 16) % 628) / 100, 0.6 + ((h >> 26) % 50) / 100))
+            surf = []
+            reef = bands == 4
+            if reef.any():
+                gy, gx = numpy.mgrid[gy0:gy0 + BLOCK_ART, gx0:gx0 + BLOCK_ART]
+                chance = unit_hash(gx, gy, 22)
+                padded = numpy.pad(kinds, 2)
+                near_land = ((padded[:-4, 2:-2] > 0) | (padded[4:, 2:-2] > 0) | (padded[2:-2, :-4] > 0)
+                             | (padded[2:-2, 4:] > 0))
+                for y, x in zip(*numpy.nonzero(reef & (chance < 0.05) & ~near_land)):
+                    surf.append(((x + x0) * PAINT_PIXEL, (y + y0) * PAINT_PIXEL,
+                                 float(unit_hash(gx[y, x], gy[y, x], 23)) * 6.28))
+            self.by_block[key] = (crests, surf)
+        return self.by_block[key]
+
+    def prefetch(self, offset, size):
+        """Work out the crests and surf of one block just beyond the view, a block a frame."""
+        for key in self.blocks.around(offset, size):
+            if key not in self.by_block:
+                self.water_of(*key)
+                return key
+        return None
+
+    def in_view(self, which, offset, size, margin):
+        from chart_blocks import BLOCK_PIXELS
         ox, oy = offset
-        for cy in range(int(oy - margin) // WATER_CELL, int(oy + size[1]) // WATER_CELL + 1):
-            for cx in range(int(ox - margin) // WATER_CELL, int(ox + size[0]) // WATER_CELL + 1):
-                yield from cells.get((cx, cy), ())
+        across, down = self.blocks.count
+        for by in range(max(0, int(oy - margin) // BLOCK_PIXELS), min(down, int(oy + size[1]) // BLOCK_PIXELS + 1)):
+            for bx in range(max(0, int(ox - margin) // BLOCK_PIXELS),
+                            min(across, int(ox + size[0]) // BLOCK_PIXELS + 1)):
+                yield from self.water_of(bx, by)[which]
 
     def draw(self, surface, elapsed, raft_position, reading, offset=(0, 0)):
         frames = self.frames
         ox, oy = offset
         width, height = surface.get_size()
         crests = []
-        for x, y, phase, speed in self.in_view(self.crest_cells, offset, (width, height), 16):
+        for x, y, phase, speed in self.in_view(0, offset, (width, height), 16):
             x, y = x - ox, y - oy
             if not (-16 < x < width and -8 < y < height):
                 continue
@@ -660,7 +713,7 @@ class WaterMotion:
             if swell > 0.35:
                 crests.append((frames[min(2, int((swell - 0.35) * 4.6))], (x, y)))
         surface.fblits(crests)
-        for x, y, phase in self.in_view(self.surf_cells, offset, (width, height), 0):
+        for x, y, phase in self.in_view(1, offset, (width, height), 0):
             x, y = x - ox, y - oy
             if 0 <= x < width and 0 <= y < height and sin(elapsed * 2.1 + phase) > 0.55:
                 surface.fill((226, 244, 236), (x, y, PAINT_PIXEL, PAINT_PIXEL))

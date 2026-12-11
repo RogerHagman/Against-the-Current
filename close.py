@@ -159,7 +159,7 @@ class CloseView:
         self.sea = chart.sea
         self.cols, self.rows = chart.size
         self.world = Vector2(self.cols * CELL, self.rows * CELL)
-        self.chart_paint = painted.surface
+        self.chart_paint = painted  # the chart's blocks
         self.chunks = {}
         self.painting = None  # the chunk being painted in stages: (key, its paint_steps)
         self.waited = False  # whether this frame's painting gave way to drawing a ship
@@ -490,11 +490,11 @@ class CloseView:
         """Until a chunk is painted: the chart's own painting of it, scaled up."""
         if (cx, cy) not in self.fallbacks:
             source = pygame.Rect(cx * CHUNK * TILE, cy * CHUNK * TILE, CHUNK * TILE, CHUNK * TILE)
-            source = source.clip(self.chart_paint.get_rect())
+            source = source.clip(pygame.Rect((0, 0), self.chart_paint.size))
             image = pygame.Surface((CHUNK_ART, CHUNK_ART))
             image.fill(self.sea.water["deep"][0])
             if source.width and source.height:
-                part = self.chart_paint.subsurface(source)
+                part = self.chart_paint.region(source)
                 size = (round(source.width * CELL / TILE), round(source.height * CELL / TILE))
                 image.blit(pygame.transform.scale(part, size), (0, 0))
             self.fallbacks[cx, cy] = image

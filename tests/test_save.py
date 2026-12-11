@@ -46,6 +46,50 @@ def well_under_way():
     return voyage, traffics
 
 
+class Places(unittest.TestCase):
+    def test_a_place_is_kept_in_degrees_and_found_again_on_another_grid(self):
+        from seas import RED_SEA
+        from sailing import chart_for
+        size = chart_for(RED_SEA).size
+        jeddah = Vector2(next(port for port in chart_for(RED_SEA).ports if port.name == "Jeddah").position)
+        kept = save.place(jeddah, RED_SEA)
+        self.assertEqual(save.to_place(kept, RED_SEA), [jeddah.x, jeddah.y])  # the same grid: to the last bit
+        lon, lat = kept[:2]
+        self.assertAlmostEqual(lon, 39.2, delta=0.3)
+        self.assertAlmostEqual(lat, 21.5, delta=0.3)
+        # Saved on a grid four times finer (the 4x test), it comes back at the same longitude and latitude.
+        finer = [lon, lat, jeddah.x * 4, jeddah.y * 4, size[0] * 4, size[1] * 4]
+        back = save.to_place(finer, RED_SEA)
+        self.assertAlmostEqual(back[0], jeddah.x, places=6)
+        self.assertAlmostEqual(back[1], jeddah.y, places=6)
+
+
+class Test4x(unittest.TestCase):
+    def test_the_4x_test_saves_apart_from_the_player_s_voyage(self):
+        import os
+        from unittest import mock
+        import main
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(
+                os.environ, {"AGAINST_THE_CURRENT_SAVES": folder, "AGAINST_THE_CURRENT_CACHE": folder + "/c"}):
+            usual = save.path()
+            main.keep_test_apart()
+            self.assertNotEqual(save.path(), usual)
+            self.assertEqual(save.path().parent.name, "4x test")
+            self.assertEqual(save.path().parent.parent, usual.parent)
+
+    def test_the_4x_red_sea_is_four_times_finer_with_its_currents_in_the_same_places(self):
+        import subprocess
+        import sys
+        script = ("import seas, sailing; c = sailing.load_chart(seas.RED_SEA); "
+                  "print(c.size[0], c.size[1], seas.RED_SEA.currents[0][0].x, seas.RED_SEA.name)")
+        env = dict(__import__("os").environ, AGAINST_THE_CURRENT_TEST_4X="1", SDL_VIDEODRIVER="dummy")
+        out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=env,
+                             cwd=str(__import__("pathlib").Path(save.__file__).parent)).stdout.split()
+        self.assertEqual(out[:2], ["476", "684"])
+        self.assertAlmostEqual(float(out[2]), 53 * 4, delta=0.01)
+        self.assertIn("4x test", " ".join(out[3:]))
+
+
 class Codecs(unittest.TestCase):
     def test_every_part_of_a_voyage_is_saved(self):
         # A new Voyage field needs a line in save.CODECS (or a place in save.SPECIAL), or this fails.

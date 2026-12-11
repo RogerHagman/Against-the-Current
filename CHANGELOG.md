@@ -4,6 +4,24 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.42.0 — 2026-12-12: The 4x world on trial, the captain's cabin and a painted sidebar
+
+### Playing
+
+- **The 4x test** (Roger): `python main.py --test-4x` plays the Red Sea on tiles a quarter the size, so voyages take about four times as long. The chart is traced from real coastlines (Natural Earth, public domain): true to shape at 476 × 684 tiles, about 1.65 nm each, with the real islands and reefs. Four ports join it on this chart only: ʿAydhab, Yanbuʿ, al-Ṭūr and Zaylaʿ. It saves in a "4x test" folder and paints into its own cache, so your own voyage is never read or written. Without the flag the game plays the seas as before.
+- **The captain's cabin and chart table (M)** (Roger's paintings): M opens your cabin, and clicking its table sits you at the chart table. Lay a course with the straightedge along the 32 rhumb lines, measure with the dividers, see the marteloio's boards for a leg into the wind, and watch your reckoning's ring widen. Sail a course as reckoned and the crew takes heart. Finer ships have finer cabins in four tiers. Open boats have their own views and a chart board, and the raft has rough ones. It works in port too, and the helm takes up the course when you cast off.
+- **A painted sidebar** (Roger's art): panel, rope dividers, helm plates set in Source Serif, and a compass with cardinal windows showing the wind relative to the ship. A row of the **ship's rooms** opens the painted hold (empty, half-full or full, with hatch, rations and ledger to click) and the captain's cabin. A row of **active skills** shows small round pictures, grey while idle and in colour when the crew is at it.
+- **The header holds the stores** as icon and figure: lumber, food and water. It fits in port ("Docked"), and the money's words and rates give way when it's crowded.
+- **Tooltips** for everything in the header and every skill. Food and water show the days left and how fast they go. The weather shows how hard the heat or cold bites and what eases it (ale, wine, vinegar, the awning).
+- **Repairs take time** (Roger): mending the hull takes a few hours, even under way. A new mast takes most of a day and only at anchor. Carpentry speeds both.
+- **Plan a route on the whole chart.**
+
+### Under the hood
+
+- The chart painter is numpy and paints in blocks of 64 × 64 tiles (chart_blocks.py), kept on disk and held in memory only around the view. Every noise, border and prop is placed by its longitude and latitude, never by a seed. The game now needs numpy.
+- Save format 2 keeps places in degrees, so a voyage survives a change of grid. Older saves still load.
+- tools/trace_red_sea.py traces a chart from Natural Earth. `[[red_sea_4x]]` ports in ports.toml are read only on the 4x test. seas.tiles_of stretches current directions for a true-shape chart. chart_table.py, hold_scene.py, ui.sidebar_art, Desk.tips, Voyage.mending. 640 tests.
+
 ## 0.41.1 — 2026-12-10: Casting off bow to the sea, lists in pages, and open inlets
 
 - **Casting off bow to the sea** (Roger): when you leave a port your ship is turned about alongside the quay, so she sails out the way she came in, instead of clawing round in the harbour and hitting the quay doing it. If her way in doesn't lead back to open water (she came in at an angle), she takes the nearest heading that does.

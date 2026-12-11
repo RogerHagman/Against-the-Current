@@ -59,6 +59,9 @@ class Fatigue(unittest.TestCase):
         self.assertTrue(v.leaking)
         self.assertEqual(v.fatigue, 8)
         v.repair()
+        self.assertTrue(v.leaking)  # mending takes hours now (Roger)
+        v.mend(v.mend_left)
+        v.fatigue = 8
         v.update(1, 0, False, False)
         self.assertFalse(v.leaking)
         self.assertEqual((v.fatigue, v.lumber), (2, 1))
