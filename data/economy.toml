@@ -589,6 +589,7 @@ healing = 0.2       # medicine: health returns, and remedies heal, this share be
 short_rations = 0.08  # medicine: short rations wear health this share less
 hull_harm = 0.06    # carpentry: a blow does the hull this share less harm
 repair_lumber = 0.1 # carpentry: a repair at sea takes this share less lumber, at least one
+repair_time = 0.1   # carpentry: and this share less time
 morale = 0.08       # command: the crew loses heart this share slower
 desertion = 0.15    # arms: discontented hands desert at a landfall this share less often
 
@@ -625,6 +626,11 @@ tack_steerage = 0.7      # and she answers it at least this well, however little
 tack_carry = 0.8         # and she carries this share of her way round with her onto the new tack
 tack_hours = 2.0         # game hours before an unfinished tack is given up
 tack_fatigue = 2.0       # fatigue putting her about
+# Repairs at sea (R), carpentry: the work takes time (Roger). The lumber goes in when the work starts.
+repair_hours = 1.0       # game hours a hull repair takes to set about...
+repair_hours_point = 0.05  # ...and this many more for each point of damage (a wrecked hull, about 6 h)
+mast_hours = 8.0         # stepping a new mast, only at anchor (Roger); work stops while she's under way
+repair_fatigue = 1.5     # fatigue an hour of the work costs the crew
 
 # Each job: the icon the inn shows, the skills it is chiefly hired for, and its lesser skills. A cadet is a
 # learner, hired for nothing yet, with his own fee and wage.

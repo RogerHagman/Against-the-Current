@@ -1,6 +1,7 @@
 """Finishing the economy (0.35): investing in industry at the counting house, wars and crises among the
 realms, the chart cache, the Lisbon yard's caravel and the world's outer edge."""
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from random import Random
@@ -224,11 +225,11 @@ class InvestingOnScreen(unittest.TestCase):
     def test_the_close_view_stands_it_round_the_town_and_the_ledger_lists_it(self):
         from close import CloseView
         from ledger_ui import LedgerPanel
-        import terrain
+        import chart_blocks
         voyage = docked("London")
         industry, _ = voyage.investable("London")[0]
         standing_in(voyage, "London", industry)
-        view = CloseView(voyage.chart, terrain.paint_chart(voyage.chart), voyage.prosperity, voyage.funded_towns())
+        view = CloseView(voyage.chart, chart_blocks.Blocks(voyage.chart), voyage.prosperity, voyage.funded_towns())
         laid = [building.kind for building in view.towns["London"].buildings]
         self.assertIn(industry.key, laid)
         book = LedgerPanel(ui.Desk())
@@ -423,27 +424,39 @@ class ChartCache(unittest.TestCase):
         pygame.display.init()
         pygame.display.set_mode((1, 1))
 
-    def test_a_painted_chart_comes_back_from_the_cache_the_same(self):
-        import terrain
+    def test_a_painted_block_comes_back_from_the_cache_the_same(self):
+        import chart_blocks
         chart = chart_for(SEA["biscay"])
         with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ,
                                                                        {"AGAINST_THE_CURRENT_CACHE": folder}):
-            fresh = terrain.paint_chart(chart)
-            self.assertTrue(list(terrain.cache_dir().glob("biscay-*.png")))
-            with mock.patch("terrain.paint_art", side_effect=AssertionError("painted again")):
-                cached = terrain.paint_chart(chart)
-        self.assertEqual(cached.size, fresh.size)
-        self.assertEqual(cached.kinds, fresh.kinds)
-        self.assertEqual(cached.water_band, fresh.water_band)
-        self.assertEqual(pygame.image.tobytes(cached.surface, "RGB"), pygame.image.tobytes(fresh.surface, "RGB"))
+            fresh = chart_blocks.Blocks(chart).art(1, 0)
+            self.assertTrue(list(Path(folder).glob("biscay-*-blocks/1-0.png")))
+            with mock.patch("chart_blocks.paint_block", side_effect=AssertionError("painted again")):
+                cached = chart_blocks.Blocks(chart).art(1, 0)
+        self.assertEqual(cached[1].tobytes(), fresh[1].tobytes())
+        self.assertEqual(cached[2].tobytes(), fresh[2].tobytes())
+        self.assertEqual(pygame.image.tobytes(cached[0], "RGB"), pygame.image.tobytes(fresh[0], "RGB"))
 
     def test_a_cache_that_cannot_be_written_only_paints(self):
-        import terrain
+        import chart_blocks
         chart = chart_for(SEA["biscay"])
         with tempfile.NamedTemporaryFile() as blocker, mock.patch.dict(
                 os.environ, {"AGAINST_THE_CURRENT_CACHE": os.path.join(blocker.name, "charts")}):
-            painted = terrain.paint_chart(chart)
-        self.assertEqual(painted.surface.get_width(), painted.size[0] * terrain.PAINT_PIXEL)
+            surface, kinds, bands = chart_blocks.Blocks(chart).block(0, 0)
+        self.assertEqual(surface.get_width(), chart_blocks.BLOCK_PIXELS)
+
+    def test_blocks_meet_without_a_seam(self):
+        # The ground and water are worked out from the world, not the block: a block's pixels are the same as
+        # the same place in a window painted across two blocks.
+        import chart_blocks
+        chart = chart_for(SEA["biscay"])
+        fields = chart_blocks.TileFields(chart)
+        size = chart_blocks.BLOCK_ART
+        both = chart_blocks.colours(chart_blocks.Window(fields, chart.sea, 0, 0, size * 2, size), chart.sea)[0]
+        # (A pixel's shading looks one pixel to the north-west, so the block's window starts one pixel early,
+        # as blocks are painted with a margin.)
+        right = chart_blocks.colours(chart_blocks.Window(fields, chart.sea, size - 1, 0, size + 1, size), chart.sea)[0]
+        self.assertEqual(both[:, size:].tobytes(), right[:, 1:].tobytes())
 
 
 class Fixes(unittest.TestCase):

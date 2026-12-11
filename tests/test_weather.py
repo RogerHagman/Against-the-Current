@@ -253,9 +253,19 @@ class UnderSail(unittest.TestCase):
         self.assertIn("Dismasted", ship.notice)
         need = SAIL["mast_lumber"] * COG.repair_lumber
         ship.lumber = need
+        ship.anchored = False
         ship.repair()
+        self.assertEqual(ship.lumber, need)  # a new mast only at anchor (Roger)
+        ship.anchored = True
+        ship.repair()
+        ship.anchored = False
+        ship.mend(ship.mend_left)
+        self.assertTrue(ship.dismasted)  # the work waits while she's under way
+        ship.anchored = True
+        ship.mend(ship.mend_left)
         self.assertFalse(ship.dismasted)
         self.assertEqual(ship.lumber, 0)
+        ship.anchored = False
         ship.trim(1)
         self.assertEqual(ship.sail, 1)
 

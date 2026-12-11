@@ -1,7 +1,11 @@
 import os
+import sys
 import warnings
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+if __name__ == "__main__" and "--test-4x" in sys.argv:
+    # The 4x test: read before the seas are built (seas.py), so the Red Sea is the one on tiles a quarter the size.
+    os.environ["AGAINST_THE_CURRENT_TEST_4X"] = "1"
 import pygame
 from pygame import Vector2
 
@@ -14,6 +18,7 @@ import ui
 from sky import WeatherLayer
 from close import CloseView
 from hold_ui import HoldPanel
+import hold_scene
 from rations_ui import RationsPanel
 from ledger_ui import LedgerPanel
 from menu import Menu
@@ -24,7 +29,9 @@ from job_card import JobCard
 from seadog_card import SeadogCard
 from place_card import PlaceCard, building_at
 from ship_card import ShipCard, picked
-from terrain import TILE, Camera, WaterMotion, chart_point, paint_chart
+from chart_blocks import Blocks
+from chart_table import ChartTable
+from terrain import TILE, Camera, WaterMotion, chart_point
 
 PORT_HOURS_A_FRAME = 2.0  # how fast the hours your business in port takes run by, a frame at a time
 
@@ -88,25 +95,25 @@ class SeaView:
 
     def __init__(self, chart, fonts, desk, traffic):
         self.chart = chart
-        self.painted = paint_chart(chart, ui.chart_fonts(fonts))
-        self.terrain = self.painted.surface.convert()
-        self.camera = Camera(self.terrain.get_size(), desk.chart_rect.size, chart.sea.bounds)
-        factor = min(desk.chart_rect.width / self.terrain.get_width(),
-                     (desk.chart_rect.height - 90) / self.terrain.get_height())
-        self.overview = pygame.transform.smoothscale_by(self.terrain, factor)
-        self.water = WaterMotion(chart, self.painted)
+        # The chart is painted in blocks kept on disk; only those near the view are held in memory.
+        self.terrain = Blocks(chart, ui.chart_fonts(fonts))
+        width, height = self.terrain.size
+        self.camera = Camera((width, height), desk.chart_rect.size, chart.sea.bounds)
+        factor = min(desk.chart_rect.width / width, (desk.chart_rect.height - 90) / height)
+        self.overview = self.terrain.overview(factor).convert()
+        self.water = WaterMotion(chart, self.terrain)
         self.traffic = traffic
         self.close = None
 
     def close_view(self, prosperity, invested=None):
         if self.close is None:
-            self.close = CloseView(self.chart, self.painted, prosperity, invested)
+            self.close = CloseView(self.chart, self.terrain, prosperity, invested)
         return self.close
 
 
 def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, camera, fx=None):
     offset = camera.offset
-    scene.blit(terrain, (0, 0), (offset, scene.get_size()))
+    terrain.draw(scene, offset)
     water.draw(scene, elapsed, voyage.position, voyage.water_read_time, offset)
     # Each vessel: position, heading, art, how hard it is moving (0-1), and a phase to keep them out of step.
     vessels = [(ship.position, ship.heading, fleet[ship.vessel.key],
@@ -131,6 +138,9 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
         if camera.visible(point, margin=120):
             draw_vessel(scene, camera.to_view(point), art, heading, voyage.wind, elapsed, way, phase, flag, fx)
     draw_port_labels(scene, voyage, fonts, camera)
+    # One block beyond the view is readied each frame (painting, then its moving water), ahead of the ship.
+    if terrain.prefetch(offset, scene.get_size()) is None:
+        water.prefetch(offset, scene.get_size())
 
 
 def draw_vessel(surface, point, art, heading, wind, elapsed, way, phase, flag, fx):
@@ -139,41 +149,6 @@ def draw_vessel(surface, point, art, heading, wind, elapsed, way, phase, flag, f
         fx.draw(surface, point, art, heading, wind, elapsed, way, flag)
     else:
         art.draw(surface, point, heading, wind, elapsed, way, phase, flag)
-
-
-def draw_overview(canvas, rect, overview, voyage, traffic, fonts, camera):
-    """The whole chart at a glance: ports, ships, and the part of the sea the desk is showing."""
-    canvas.fill(ui.NIGHT, rect)
-    scale = overview.get_width() / camera.world.x
-    area = overview.get_rect(center=rect.center)
-    canvas.blit(overview, area)
-    to_overview = lambda point: (area.x + point[0] * scale, area.y + point[1] * scale)
-    x, y = to_overview(camera.offset)
-    pygame.draw.rect(canvas, ui.BRASS_LIGHT, (x, y, camera.view.x * scale, camera.view.y * scale), 4)
-    for port in voyage.chart.ports:
-        px, py = to_overview(chart_point(port.position))
-        pygame.draw.circle(canvas, ui.INK, (px, py), 9)
-        pygame.draw.circle(canvas, ui.GREEN_INK if port in voyage.visited else ui.PARCHMENT, (px, py), 6)
-        label = fonts["bold"].render(port.name, True, ui.INK)
-        tag = label.get_rect(midleft=(px + 16, py)).inflate(18, 4)
-        pygame.draw.rect(canvas, ui.PARCHMENT, tag, border_radius=3)
-        pygame.draw.rect(canvas, ui.INK, tag, 2, border_radius=3)
-        canvas.blit(label, label.get_rect(center=tag.center))
-    for ship in traffic.ships:
-        sx, sy = to_overview(chart_point(ship.position))
-        pygame.draw.circle(canvas, ui.INK, (sx, sy), 6)
-        pygame.draw.circle(canvas, ui.BRASS, (sx, sy), 4)
-    # You: an arrow along your heading, in red.
-    px, py = to_overview(chart_point(voyage.position))
-    ahead = Vector2(1, 0).rotate(voyage.heading)
-    across = Vector2(-ahead.y, ahead.x)
-    tip = Vector2(px, py) + ahead * 16
-    points = (tip, Vector2(px, py) - ahead * 10 + across * 10, Vector2(px, py) - ahead * 4,
-              Vector2(px, py) - ahead * 10 - across * 10)
-    pygame.draw.polygon(canvas, ui.RUBRIC, points)
-    pygame.draw.polygon(canvas, ui.INK, points, 3)
-    banner = fonts["heading"].render("The whole chart  ·  M to return", True, ui.PARCHMENT)
-    canvas.blit(banner, banner.get_rect(midtop=(rect.centerx, rect.y + 18)))
 
 
 def display_window():
@@ -318,11 +293,13 @@ def main(sea=None, autopilot=None, saving=None):
     fx = ship_fx.ShipFx()
     weather = WeatherLayer()  # the sky's rain, dust, gloom and lightning, over the chart
     show_overview = False
+    table = ChartTable()  # the chart table, shown in place of the whole chart
     show_close = False
     fleet = Fleet()
     desk.fleet = fleet
     port = PortScreen(desk)
     hold = HoldPanel(desk)
+    below = hold_scene.HoldScene(desk)  # the painted hold, from the sidebar's row of rooms
     rations = RationsPanel(desk)  # what the crew is given, opened with P
     book = LedgerPanel(desk)  # the captain's ledger
     card = ShipCard(desk)  # a merchant ship's card, opened with a click on her
@@ -361,7 +338,7 @@ def main(sea=None, autopilot=None, saving=None):
         here = reach(voyage.chart)
         here.camera.follow(voyage.position)
         port.open = voyage.docked is not None
-        hold.open = book.open = rations.open = False
+        hold.open = book.open = rations.open = below.open = False
         card.shut()
         place.shut()
 
@@ -464,10 +441,33 @@ def main(sea=None, autopilot=None, saving=None):
                     elif hold.open:
                         hold.handle_click(point, voyage)
                     elif desk.hold_rect.collidepoint(point) and not voyage.failed:
-                        hold.open = True
+                        if hold_scene.present() and desk.dials is not None:
+                            below.open = not below.open  # down into the hold
+                            show_overview = False
+                            if voyage.docked:  # in port, the port's screens step aside for it, as for the cabin
+                                port.open = not below.open
+                        else:
+                            hold.open = True
+                    elif below.open and desk.chart_rect.collidepoint(point):
+                        prop = below.click(point)
+                        if prop == "deck":
+                            below.open = False
+                            port.open = voyage.docked is not None
+                        elif prop == "rations":
+                            rations.open = True
+                        elif prop == "goods":
+                            hold.open = True
+                    elif desk.cabin_rect.collidepoint(point) and not voyage.failed and (not port.open or voyage.docked):
+                        show_overview = not show_overview  # the captain's cabin, as M opens it
+                        below.open = False
+                        table.room = "cabin"
+                        if voyage.docked:
+                            port.open = not show_overview
                     elif port.open and voyage.docked:
                         every = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
                         port.handle_click(point, every, voyage, here.traffic.ventures)
+                    elif show_overview and desk.chart_rect.collidepoint(point) and not voyage.failed:
+                        table.click(voyage, point, desk.chart_rect, here.overview, here.camera)
                     elif desk.chart_rect.collidepoint(point) and not voyage.failed:
                         ship = picked(here.traffic.ships, ship_places, point)
                         if ship is not None:
@@ -481,7 +481,10 @@ def main(sea=None, autopilot=None, saving=None):
                             voyage.set_course(spot, add=bool(pygame.key.get_mods() & pygame.KMOD_SHIFT))
                 busy = card.open or place.open or book.open or rations.open or hold.open or (port.open and voyage.docked)
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3 and not busy:
-                    voyage.clear_course("You let go of your mark and take the helm.")
+                    if show_overview and not port.open:
+                        table.click(voyage, event.pos, desk.chart_rect, here.overview, here.camera, back=True)
+                    else:
+                        voyage.clear_course("You let go of your mark and take the helm.")
                 if event.type == pygame.MOUSEWHEEL and not busy and voyage.vessel.sails and not voyage.failed:
                     voyage.trim(1 if event.y > 0 else -1)  # the wheel shakes out a reef, or takes one in
                 if event.type != pygame.KEYDOWN:
@@ -514,6 +517,9 @@ def main(sea=None, autopilot=None, saving=None):
                         rations.open = False
                     elif hold.open:
                         hold.open = False
+                    elif below.open:
+                        below.open = False
+                        port.open = voyage.docked is not None
                     elif port.open:
                         port.open = False
                     else:
@@ -537,8 +543,18 @@ def main(sea=None, autopilot=None, saving=None):
                         keep()  # quietly, each time you make port
                 elif event.key == pygame.K_t and voyage.docked:
                     port.open = not port.open
-                elif event.key == pygame.K_m and not port.open:
+                    show_overview = False
+                elif event.key == pygame.K_m and (not port.open or voyage.docked):
+                    # The cabin and chart table, at sea or in port; in port the port's screens step aside for it.
                     show_overview = not show_overview
+                    below.open = False
+                    table.room = "cabin"
+                    if voyage.docked:
+                        port.open = not show_overview
+                elif event.key == pygame.K_BACKSPACE and show_overview and not port.open:
+                    table.room = "cabin"
+                elif show_overview and not port.open and table.pick_tool(event.unicode):
+                    pass
                 elif event.key == pygame.K_z and not port.open:
                     # The close view: the water round the ship four times nearer, ports drawn in full.
                     show_close = not show_close
@@ -595,7 +611,7 @@ def main(sea=None, autopilot=None, saving=None):
                 repeating = trading
             keys = pygame.key.get_pressed()
             if seconds:
-                steering = not (port_open or hold.open or book.open or card.open or place.open or rations.open)
+                steering = not (port_open or below.open or hold.open or book.open or card.open or place.open or rations.open)
                 # The game itself runs on game hours, at the game speed, in short steps. In port the clock stands
                 # still but for the hours your business there takes, run a couple at a time so you see them pass.
                 passing = game_steps(seconds)
@@ -611,6 +627,7 @@ def main(sea=None, autopilot=None, saving=None):
                 paddling = bool(keys[pygame.K_UP] and steering and not voyage.vessel.sails)
                 sound.update(voyage, seconds, audio.Scene(port.key if port_open else None, paddling))
                 fx.update(voyage, seconds, fleet[voyage.vessel.key])
+            table.tick(voyage)
             log.watch(voyage)
             if voyage.chart is not here.chart:
                 # Sailed off the chart's edge into the next sea: paint it the first time, and pick up there.
@@ -659,11 +676,13 @@ def main(sea=None, autopilot=None, saving=None):
                 tile_size = chart_point(Vector2(1, 0))[0] - chart_point(Vector2())[0]
             weather.draw(scene, voyage, elapsed, ship_at, tile_size)
             if show_overview and not port_open:
-                draw_overview(canvas, desk.chart_rect, here.overview, voyage, here.traffic, fonts, here.camera)
+                table.draw(canvas, desk.chart_rect, here.overview, voyage, here.traffic, fonts, here.camera, cursor)
             if port_open:
                 port.draw(canvas, voyage, here.traffic.ventures, cursor)
             elif voyage.failed:
                 desk.draw_failed(canvas, voyage)
+            if below.open and not voyage.failed and not port_open:
+                below.draw(canvas, voyage, fonts, cursor)
             if hold.open and not voyage.failed:
                 hold.draw(canvas, voyage, cursor)
             if rations.open and not voyage.failed:
@@ -678,11 +697,20 @@ def main(sea=None, autopilot=None, saving=None):
                 jobs_card.draw(canvas, voyage)
             if seadog.open(voyage) and not voyage.failed:
                 seadog.draw(canvas, voyage)
+            desk.draw_tips(canvas, cursor)
             present()
     finally:
         if autopilot:
             autopilot.finish(fps)
         pygame.quit()
+
+
+def keep_test_apart():
+    """The 4x test saves and paints in folders of its own, inside the usual ones, so the player's own voyage
+    and painted charts are never read or written by it."""
+    import terrain
+    os.environ["AGAINST_THE_CURRENT_SAVES"] = str(save.folder() / "4x test")
+    os.environ["AGAINST_THE_CURRENT_CACHE"] = str(terrain.cache_dir() / "4x test")
 
 
 if __name__ == "__main__":
@@ -693,7 +721,12 @@ if __name__ == "__main__":
     parser.add_argument("--frames", type=int, default=1700, help="benchmark length in frames")
     parser.add_argument("--headless", action="store_true", help="benchmark without opening a window")
     parser.add_argument("--window", help="benchmark in a window of this size, such as 1920x1080")
+    parser.add_argument("--test-4x", action="store_true",
+                        help="play the 4x test: the Red Sea on tiles a quarter the size, with its own saves "
+                             "(a '4x test' folder beside the usual ones), so your voyage is never touched")
     options = parser.parse_args()
+    if options.test_4x:
+        keep_test_apart()
     if options.benchmark:
         import benchmark
         window = tuple(int(side) for side in options.window.split("x")) if options.window else None
