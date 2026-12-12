@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.46.2 — 2026-12-12: Codex builds features
+
+- `feature.yaml`: Codex now builds, fixes, writes the changelog and the PR body; Claude plans and reviews Codex's diff. Codex still checks the plan.
+
 ## 0.47.0 — 2026-12-12: The North Sea traced at 4x
 
 - The 4x North Sea chart (`maps/north_sea_4x.txt`) spans 480 × 280 tiles, with 15.7% land and 107,717 tiles reachable by sea. Its ports are Leith, Aberdeen, Kirkwall and Bergen.
