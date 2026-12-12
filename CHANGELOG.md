@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.48.1 — 2026-12-12: Lynn on the Narrow Seas
+
+- Extended the Wash up the Great Ouse and added a port at Lynn.
+
 ## 0.49.0 — 2026-12-12: The Bay of Biscay traced at 4x
 
 - The 4x Bay of Biscay chart spans 416 × 320 tiles, with 42.2% land, 75,115 tiles reachable by sea and no reef tiles.
