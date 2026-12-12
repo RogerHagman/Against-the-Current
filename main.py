@@ -522,6 +522,7 @@ def main(sea=None, autopilot=None, saving=None):
                         show_overview = not show_overview  # the captain's cabin, as M opens it
                         below.open = False
                         table.room = "cabin"
+                        table.reset_view()
                         if voyage.docked:
                             port.open = not show_overview
                     elif port.open and voyage.docked:
@@ -546,8 +547,24 @@ def main(sea=None, autopilot=None, saving=None):
                         table.click(voyage, event.pos, desk.chart_rect, here.overview, here.camera, back=True)
                     else:
                         voyage.clear_course("You let go of your mark and take the helm.")
-                if event.type == pygame.MOUSEWHEEL and not busy and voyage.vessel.sails and not voyage.failed:
+                # The chart table open and nothing over it: the wheel zooms the chart, the middle button pans it.
+                on_table = (show_overview and not port.open and table.room == "table" and not busy
+                            and not seadog.open(voyage) and not jobs_card.open(voyage))
+                if event.type == pygame.MOUSEWHEEL and on_table:
+                    # pygame-ce gives the wheel's place from 2.5.8; before that, the cursor's.
+                    at = event.dict.get("pos") or pygame.mouse.get_pos()
+                    table.zoom_at(at, event.y, desk.chart_rect, here.overview, here.camera)  # never a reef here
+                elif event.type == pygame.MOUSEWHEEL and not busy and voyage.vessel.sails and not voyage.failed:
                     voyage.trim(1 if event.y > 0 else -1)  # the wheel shakes out a reef, or takes one in
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 2 and on_table:
+                    table.start_drag(event.pos, desk.chart_rect, here.overview, here.camera)
+                if event.type == pygame.MOUSEMOTION and table.grab is not None:
+                    if on_table and event.buttons[1]:
+                        table.drag_to(event.pos, desk.chart_rect, here.overview, here.camera)
+                    else:  # let go out of the window, or the view gone from under it
+                        table.end_drag()
+                if event.type == pygame.MOUSEBUTTONUP and event.button == 2:
+                    table.end_drag()  # wherever it is let go
                 if event.type != pygame.KEYDOWN:
                     continue
                 if event.key == pygame.K_F11:
@@ -614,10 +631,12 @@ def main(sea=None, autopilot=None, saving=None):
                     show_overview = not show_overview
                     below.open = False
                     table.room = "cabin"
+                    table.reset_view()
                     if voyage.docked:
                         port.open = not show_overview
                 elif event.key == pygame.K_BACKSPACE and show_overview and not port.open:
                     table.room = "cabin"
+                    table.reset_view()
                 elif show_overview and not port.open and table.pick_tool(event.unicode):
                     pass
                 elif event.key == pygame.K_z and not port.open:

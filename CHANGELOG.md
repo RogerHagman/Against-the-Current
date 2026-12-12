@@ -4,6 +4,13 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.46.0 — 2026-12-12: Zoom and pan the chart
+
+- **The wheel zooms the chart.** At the chart table, an open boat's chart board or the raft's chart in hand, the mouse wheel zooms in up to four times and back out to the whole sea. The spot under the cursor stays where it is. While the chart is open the wheel never reefs, even over the tool tray. Everywhere else it reefs as before.
+- **The middle button pans.** Hold it down and drag to move about the chart when zoomed in. The view stops at the edge of the sea.
+- **Everything follows the zoom.** The rhumb lines are inked on the chart, so they zoom and pan with it. Marks, the pricked track, ports and the dividers land true at any zoom, and the dividers read the same miles and hours. Pricks, port dots and labels keep their size, and the ring showing how far your reckoning may be out grows with the chart. Zoomed in, the chart's pixels stay crisp, and the straightedge, pencil line and dividers stay on the vellum. The dividers' reading always stays in view.
+- **The whole sea again.** The chart opens on the whole sea each time you open it, and when you sail into another sea.
+
 ## 0.45.11 — 2026-12-12: The gate's text box is read
 
 - trace-sea's fix step and feature's build step now read what you type in the gate's text box (`$decide.output.text`, `$approve.output.text`), and your note wins: "skip 3, put Bergen inside Vågen" is followed. Keep with a note does only what the note asks.

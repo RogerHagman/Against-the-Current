@@ -222,5 +222,303 @@ class AtTheTable(unittest.TestCase):
                             self.point_of(voyage.position + (-6, 8)))
 
 
+class Zoomed(AtTheTable):
+    """The wheel's zoom and the middle button's pan: everything on the chart stays where it belongs."""
+
+    def setUp(self):
+        super().setUp()
+        _, self.area, self.scale = self.table.layout(self.rect, self.overview, self.camera)
+
+    def expected(self, tile, zoom, pan):
+        """Where a tile should fall on the canvas, worked out from scratch rather than through the table."""
+        k = self.scale * zoom
+        return Vector2(self.area.x + (tile[0] * TILE - pan[0]) * k, self.area.y + (tile[1] * TILE - pan[1]) * k)
+
+    def wheel(self, point, steps):
+        return self.table.zoom_at(point, steps, self.rect, self.overview, self.camera)
+
+    def test_the_zoom_stops_at_four_times_and_at_the_whole_sea(self):
+        table = self.table
+        for _ in range(30):
+            self.wheel(self.area.center, 1)
+        self.assertAlmostEqual(table.zoom, chart_table.MOST_ZOOM)
+        for _ in range(30):
+            self.wheel(self.area.center, -1)
+        self.assertEqual(table.zoom, 1.0)
+        self.assertEqual(table.pan, Vector2())
+        self.assertFalse(self.wheel(self.rect.topleft, 1))  # off the chart: nothing
+        self.assertEqual(table.zoom, 1.0)
+
+    def test_the_spot_under_the_cursor_stays_put(self):
+        point = (self.area.x + self.area.width * 0.3, self.area.y + self.area.height * 0.6)
+        before = self.table.to_tile(point, self.area, self.scale)
+        self.wheel(point, 3)
+        self.assertGreater(self.table.zoom, 1.9)
+        self.assertLess(self.table.to_tile(point, self.area, self.scale).distance_to(before), 0.05)
+
+    def test_canvas_and_tile_agree_at_any_zoom_and_pan(self):
+        table = self.table
+        table.zoom, table.pan = 2.5, Vector2(900, 1300)
+        table.keep_in(self.area, self.scale)
+        pan = Vector2(table.pan)
+        for tile in (Vector2(40, 60), Vector2(55.5, 70.25), self.voyage.position):
+            point = table.to_canvas(tile, self.area, self.scale)
+            self.assertLess(point.distance_to(self.expected(tile, 2.5, pan)), 1e-6)
+            if self.area.collidepoint(point):
+                self.assertLess(table.to_tile(point, self.area, self.scale).distance_to(tile), 1e-6)
+
+    def test_marks_are_laid_true_when_zoomed_in(self):
+        voyage, table = self.voyage, self.table
+        suakin = next(port for port in self.chart.ports if port.name == "Suakin")
+        targets = (Vector2(voyage.position) + (-2, 4), Vector2(suakin.position) + (3, 0))
+        for target in targets:
+            self.wheel(tuple(self.expected(target, table.zoom, table.pan)), 30)  # 4x, about the target
+            self.assertAlmostEqual(table.zoom, 4.0)
+            point = tuple(self.expected(target, table.zoom, table.pan))
+            self.assertTrue(self.area.collidepoint(point))
+            table.click(voyage, point, self.rect, self.overview, self.camera)
+        laid = [Vector2(voyage.course), *map(Vector2, voyage.route)]
+        self.assertEqual(len(laid), 2)
+        for start, target, mark in zip((voyage.position, laid[0]), targets, laid):
+            # Where clicked, or onto the rhumb line through it: SNAP degrees off at most.
+            self.assertLess(mark.distance_to(target), start.distance_to(target) * 0.08 + 0.05)
+        table.click(voyage, (0, 0), self.rect, self.overview, self.camera, back=True)
+        self.assertEqual(voyage.route, [])
+
+    def test_a_click_on_a_spot_panned_out_of_view_lays_nothing(self):
+        table = self.table
+        hidden = Vector2(self.voyage.position) + (-2, 4)  # open water
+        self.wheel(self.area.topleft + Vector2(5, 5), 30)  # 4x on the sea's far corner
+        self.assertFalse(self.area.collidepoint(table.to_canvas(hidden, self.area, self.scale)))
+        self.assertIsNone(table.to_tile(tuple(table.to_canvas(hidden, self.area, self.scale)), self.area, self.scale))
+        table.click(self.voyage, tuple(table.to_canvas(hidden, self.area, self.scale)), self.rect, self.overview,
+                    self.camera)
+        self.assertIsNone(self.voyage.course)
+
+    def test_the_dividers_read_the_same_at_any_zoom(self):
+        table = self.table
+        table.pick_tool("2")
+        first, second = Vector2(self.voyage.position) + (-2, 2), Vector2(self.voyage.position) + (-30, 30)
+        table.click(self.voyage, self.point_of(first), self.rect, self.overview, self.camera)
+        hover = table.to_tile(self.point_of(second), self.area, self.scale)
+        reading = table.measure(self.voyage, hover)
+        self.wheel(self.point_of(second), 30)  # 4x about the second point: the first is off in the margin
+        self.assertFalse(self.area.collidepoint(table.to_canvas(table.divider, self.area, self.scale)))
+        hover = table.to_tile(tuple(self.expected(second, table.zoom, table.pan)), self.area, self.scale)
+        self.assertLess(hover.distance_to(second), 0.05)
+        self.assertEqual(table.measure(self.voyage, hover), reading)
+        self.assertIn("miles", reading)
+
+    def test_the_pan_keeps_to_the_sea(self):
+        table = self.table
+        table.start_drag(self.area.center, self.rect, self.overview, self.camera)
+        table.drag_to(self.area.center + Vector2(300, 200), self.rect, self.overview, self.camera)
+        self.assertEqual(table.pan, Vector2())  # the whole sea: nowhere to pan
+        table.end_drag()
+        self.wheel(self.area.center, 30)
+        self.assertTrue(table.start_drag(self.area.center, self.rect, self.overview, self.camera))
+        table.drag_to(self.area.center + Vector2(-5000, -5000), self.rect, self.overview, self.camera)
+        world = Vector2(self.area.size) / self.scale
+        self.assertAlmostEqual(table.pan.x, world.x * 0.75, places=4)
+        self.assertAlmostEqual(table.pan.y, world.y * 0.75, places=4)
+        table.drag_to(self.area.center + Vector2(5000, 5000), self.rect, self.overview, self.camera)
+        self.assertEqual(table.pan, Vector2())
+        table.end_drag()
+        self.assertIsNone(table.grab)
+        self.assertFalse(table.start_drag(self.rect.topleft, self.rect, self.overview, self.camera))
+
+    def test_the_view_opens_on_the_whole_sea(self):
+        table = self.table
+        self.wheel(self.area.center, 4)
+        table.reset_view()
+        self.assertEqual((table.zoom, table.pan), (1.0, Vector2()))
+        self.wheel(self.area.center, 4)
+        table.room = "cabin"
+        corners = table.cabin_table(self.rect, self.voyage.vessel)
+        table.click(self.voyage, (sum(x for x, _ in corners) / 4, sum(y for _, y in corners) / 4), self.rect,
+                    self.overview, self.camera)
+        self.assertEqual((table.room, table.zoom), ("table", 1.0))
+        table.tick(self.voyage)
+        self.wheel(self.area.center, 4)
+        table.tick(self.voyage)
+        self.assertGreater(table.zoom, 1)  # the same sea: kept
+        self.voyage.chart = chart_for(__import__("seas").NARROW_SEAS)
+        table.tick(self.voyage)
+        self.assertEqual(table.zoom, 1.0)
+
+    def test_the_sheet_shows_the_right_stretch_of_coast(self):
+        """A landmark painted on the overview at a known tile, and a rhumb rose, fall where they should zoomed."""
+        pygame.display.set_mode((64, 64))
+        cols, rows = self.chart.size
+        overview = pygame.Surface((cols * TILE // 7, rows * TILE // 7))  # not the vellum's size
+        overview.fill((0, 0, 0))
+        landmark = Vector2(50, 50)
+        at = landmark * TILE * overview.get_width() / (cols * TILE)
+        pygame.draw.rect(overview, (255, 0, 0), (int(at.x) - 1, int(at.y) - 1, 3, 3))
+        table = self.table
+        self.wheel(tuple(self.expected(landmark, 1, (0, 0))) + Vector2(30, -20), 30)
+        self.wheel(tuple(self.expected(landmark, table.zoom, table.pan)), -2)
+        sheet = table.sheet(overview, self.area, self.scale, inked=False)
+        spot = self.expected(landmark, table.zoom, table.pan) - self.area.topleft
+        reds = [(x, y) for x in range(int(spot.x) - 30, int(spot.x) + 30) for y in range(int(spot.y) - 30,
+                int(spot.y) + 30) if 0 <= x < self.area.width and 0 <= y < self.area.height
+                and sheet.get_at((x, y))[0] > 200]
+        self.assertTrue(reds)
+        middle = Vector2(sum(x for x, _ in reds) / len(reds), sum(y for _, y in reds) / len(reds))
+        self.assertLess(middle.distance_to(spot), table.zoom * self.scale * TILE * 0.5 + 2)
+        world = Vector2(self.area.size) / self.scale
+        centre = self.expected(world / 2 / TILE, table.zoom, table.pan)
+        self.assertLess(table.roses(self.area, self.scale)[0].distance_to(centre), 1e-6)
+
+    def test_a_still_view_is_drawn_from_the_cache(self):
+        table, built = self.table, []
+        build = table.build_sheet
+        table.build_sheet = lambda *args: built.append(1) or build(*args)
+        self.wheel(self.area.center, 5)
+        first = table.sheet(self.overview, self.area, self.scale)
+        self.assertIs(table.sheet(self.overview, self.area, self.scale), first)
+        self.assertEqual(len(built), 1)
+        table.start_drag(self.area.center, self.rect, self.overview, self.camera)
+        table.drag_to(self.area.center + Vector2(40, 0), self.rect, self.overview, self.camera)
+        self.assertIsNot(table.sheet(self.overview, self.area, self.scale), first)
+        self.assertEqual(len(built), 2)
+
+    def test_an_off_screen_rule_stays_small(self):
+        pygame.display.set_mode((64, 64))
+        table, made = self.table, []
+        table.zoom = 4.0
+        smoothscale = pygame.transform.smoothscale
+        canvas = pygame.Surface(self.rect.size)
+        try:
+            pygame.transform.smoothscale = lambda image, size: made.append(size) or smoothscale(image, size)
+            a, b = self.area.center, Vector2(self.area.center) + (40000, 30000)
+            table.draw_straightedge(canvas, Vector2(a), b, self.area)
+        finally:
+            pygame.transform.smoothscale = smoothscale
+        self.assertTrue(made)
+        self.assertLess(made[-1][0], Vector2(self.area.size).length() + 400)
+
+    def test_it_draws_zoomed_in_on_every_board(self):
+        pygame.display.set_mode((64, 64))
+        canvas = pygame.Surface((2560, 1440))
+        fonts = ui.load_fonts()
+        voyage = self.voyage
+        from vessels import VESSELS
+
+        class Traffic:
+            ships = []
+        self.table.click(voyage, self.point_of(voyage.position + (-2, 4)), self.rect, self.overview, self.camera)
+        self.table.click(voyage, self.point_of(voyage.position + (-30, 40)), self.rect, self.overview, self.camera)
+        for key in ("cog", "raft", "faering"):
+            voyage.vessel = VESSELS[key]
+            self.table.room = "table"
+            self.wheel(self.point_of(voyage.position), 30)
+            for tool in ("1", "2"):
+                self.table.pick_tool(tool)
+                self.table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera,
+                                self.area.center)
+            self.table.click(voyage, self.area.center, self.rect, self.overview, self.camera)  # dividers point
+            self.table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera,
+                            (self.area.right - 3, self.area.bottom - 3))
+            self.table.draw_bare(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera, None)
+            self.table.reset_view()
+
+    def test_the_pricked_track_is_inked_where_the_zoom_and_pan_put_it(self):
+        pygame.display.set_mode((64, 64))
+        canvas = pygame.Surface(self.rect.size)
+        fonts = ui.load_fonts()
+        voyage, table = self.voyage, self.table
+
+        class Traffic:
+            ships = []
+        pricked = Vector2(voyage.position) + (6, -5)  # away from the ship, the rose's middle and the pin's head
+        table.track = [(0, Vector2(pricked)), (1, Vector2(voyage.position))]
+        table.room = "table"
+        self.wheel(self.point_of(pricked), 6)
+        table.start_drag(self.area.center, self.rect, self.overview, self.camera)
+        table.drag_to(self.area.center + Vector2(30, -20), self.rect, self.overview, self.camera)
+        table.end_drag()
+        self.assertGreater(table.zoom, 1.5)
+        at = self.expected(pricked, table.zoom, table.pan)
+        self.assertTrue(self.area.collidepoint(at))
+        track = table.track
+        table.track = []
+        table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera, None)
+        bare = canvas.copy()
+        table.track = track
+        table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera, None)
+
+        def inked(centre):
+            """Pixels within a prick's reach of a point that the track changed, and how many are its ink."""
+            changed = ink = 0
+            for dx in range(-4, 5):
+                for dy in range(-4, 5):
+                    point = (round(centre.x) + dx, round(centre.y) + dy)
+                    if canvas.get_at(point) != bare.get_at(point):
+                        changed += 1
+                        ink += tuple(canvas.get_at(point))[:3] == tuple(ui.INK)[:3]
+            return changed, ink
+        changed, ink = inked(at)
+        self.assertGreater(ink, 4)  # the prick, inked where the zoom and pan put it
+        self.assertEqual(inked(at + Vector2(20, 20))[0], 0)  # and not a little off it
+
+    def test_the_wheel_mid_drag_takes_the_hold_afresh(self):
+        table, here = self.table, Vector2(self.area.center)
+        table.room = "table"
+        self.wheel(here, 6)
+        table.start_drag(here, self.rect, self.overview, self.camera)
+        self.wheel(here, 3)  # the wheel turned with the middle button still down
+        pan = Vector2(table.pan)
+        table.drag_to(here, self.rect, self.overview, self.camera)  # no move yet: the chart doesn't jump
+        self.assertEqual(table.pan, pan)
+
+    def test_the_dividers_reading_stays_on_the_vellum(self):
+        pygame.display.set_mode((64, 64))
+        fonts = ui.load_fonts()
+        voyage, table = self.voyage, self.table
+
+        class Canvas(pygame.Surface):
+            def blit(self, source, dest, *args, **kwargs):
+                if source is label[0]:
+                    placed.append(pygame.Rect(dest))
+                return super().blit(source, dest, *args, **kwargs)
+        label, placed = [None], []
+        small = fonts["small"]
+
+        class Small:
+            def render(self, text, *args):
+                surface = small.render(text, *args)
+                if "miles" in text:
+                    label[0] = surface
+                return surface
+        fonts = dict(fonts, small=Small())
+        table.room = "table"
+        self.wheel(self.area.center, 6)
+        table.pick_tool("2")
+        top = (self.area.centerx - 40, self.area.top + 3)
+        table.click(voyage, top, self.rect, self.overview, self.camera)
+        table.draw(Canvas(self.rect.size), self.rect, self.overview, voyage, type("Traffic", (), {"ships": []})(),
+                   fonts, self.camera, (self.area.centerx + 40, self.area.top + 3))
+        self.assertTrue(placed)
+        self.assertTrue(self.area.contains(placed[-1]))
+
+    def test_the_raft_lays_marks_zoomed_in_from_her_own_board(self):
+        from vessels import VESSELS
+        voyage = self.voyage
+        voyage.vessel = VESSELS["raft"]
+        table = ChartTable()
+        corners = table.cabin_table(self.rect, voyage.vessel)
+        table.click(voyage, (sum(x for x, _ in corners) / 4, sum(y for _, y in corners) / 4), self.rect,
+                    self.overview, self.camera)
+        self.assertEqual(table.room, "table")
+        target = Vector2(voyage.position) + (-2, 4)
+        table.zoom_at(tuple(self.expected(target, 1, (0, 0))), 30, self.rect, self.overview, self.camera)
+        self.assertAlmostEqual(table.zoom, 4.0)
+        table.click(voyage, tuple(self.expected(target, table.zoom, table.pan)), self.rect, self.overview,
+                    self.camera)
+        self.assertIsNotNone(voyage.course)
+        self.assertLess(Vector2(voyage.course).distance_to(target), 0.4)
+
+
 if __name__ == "__main__":
     unittest.main()
