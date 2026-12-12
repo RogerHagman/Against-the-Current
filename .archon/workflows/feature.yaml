@@ -1,5 +1,7 @@
 name: feature
 description: Build one feature or fix from a plain description. Claude plans, Codex checks the plan, you approve, Claude builds and tests, Codex reviews, Claude fixes, you decide, then version, PR and next
+# Prompt nodes do the thinking (plan, build, review, fix, words). Bash nodes do every fixed step
+# (branch, tests, version number, PR, next), using the scripts in .archon/scripts/.
 provider: claude
 nodes:
   - id: plan
@@ -46,22 +48,25 @@ nodes:
         - { id: build, label: "Build the plan" }
         - { id: build-codex, label: "Build it with Codex's changes" }
         - { id: stop, label: "Stop here" }
-  - id: build
+  # Fixed steps are bash: same result every time, no tokens, and they can't be talked out of a rule.
+  - id: branch
     depends_on: [approve]
     when: "$approve.output.decision != 'stop'"
+    bash: git fetch -q origin main && git checkout -B feature-$WORKFLOW_ID origin/main
+  - id: build
+    depends_on: [branch]
     prompt: |
-      Build this change. Roger chose: $approve.output.decision (build-codex = take Codex's points
-      into account too).
+      Build this change on the current branch, feature-$WORKFLOW_ID. Roger chose:
+      $approve.output.decision (build-codex = take Codex's points into account too).
       Task: $ARGUMENTS
       Plan: $plan.output
       Codex on the plan: $plan_check.output
-      1. git fetch origin main && git checkout -B feature-$WORKFLOW_ID origin/main
-      2. Implement it, with the tests the plan names. Keep the code style of the files you touch.
-      3. Run SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q until it passes. Never skip or
+      1. Implement it, with the tests the plan names. Keep the code style of the files you touch.
+      2. Run SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q until it passes. Never skip or
          delete a test to get green.
-      4. Commit with a clear message ending in "Co-Authored-By: Claude <noreply@anthropic.com>".
+      3. Commit with a clear message ending in "Co-Authored-By: Claude <noreply@anthropic.com>".
          Do not push.
-      Answer with what you changed, file by file, and the test result line.
+      Answer with what you changed, file by file.
   - id: review
     depends_on: [build]
     provider: codex
@@ -73,20 +78,39 @@ nodes:
       Fix each real problem (check it against the code first; skip what is wrong and say why).
       Run SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q until it passes, then commit.
       If there is nothing to fix, change nothing. Answer one line per point: fixed, or why not.
-  - id: version
+  # The agents say the tests pass; this checks it. A red suite stops the run before any PR.
+  - id: tests
     depends_on: [fix]
+    bash: |
+      out=$(SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q 2>&1); code=$?
+      printf '%s\n' "$out" | tail -n 3
+      exit $code
+  # One word, as structured output, so the bash step after it can use it safely.
+  - id: kind
+    depends_on: [plan]
+    model: haiku
+    prompt: "Is this change a new feature or mechanic (feature) or a fix to something that exists (fix)? Plan: $plan.output"
+    output_format:
+      type: object
+      required: [kind]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [feature, fix] }
+  - id: bump
+    depends_on: [tests, kind]
+    bash: .venv/bin/python .archon/scripts/bump_version.py $kind.output.kind
+  - id: notes
+    depends_on: [bump]
     prompt: |
-      Prepare the release on branch feature-$WORKFLOW_ID. Rules: a new feature raises the middle
-      number of __version__.py and resets the last (0.45.4 -> 0.46.0); a fix raises the last
-      (0.45.4 -> 0.45.5). Read the version on origin/main (git show origin/main:__version__.py).
-      Add a CHANGELOG.md entry at the top in the style of the ones below it ("## X.Y.Z — <date>:
-      <title>", then plain bullets saying what the player gets), and a short paragraph or line in
-      README.md where the feature belongs. Commit ("X.Y.Z: <title>", ending in
-      "Co-Authored-By: Claude <noreply@anthropic.com>").
+      The version is now $bump.output (__version__.py is already set; do not change it).
+      On branch feature-$WORKFLOW_ID, add a CHANGELOG.md entry at the top in the style of the ones
+      below it ("## $bump.output — <date>: <title>", then plain bullets saying what the player gets),
+      and a short paragraph or line in README.md where the feature belongs. Commit everything
+      ("$bump.output: <title>", ending in "Co-Authored-By: Claude <noreply@anthropic.com>").
       Plan: $plan.output  Built: $build.output  Fixes: $fix.output
-      Answer with the version on the first line, then the CHANGELOG entry.
+      Answer with the CHANGELOG entry.
   - id: brief
-    depends_on: [version]
+    depends_on: [notes]
     model: haiku
     prompt: |
       Brief Roger so he can decide in 20 seconds. Plain text, no Markdown, no file paths.
@@ -94,18 +118,18 @@ nodes:
 
       VERDICT: keep or drop, one sentence why.
 
-      VERSION: the number.
+      VERSION: $bump.output
 
       WHAT CHANGED: two to four lines.
 
-      TESTS: the result line.
+      TESTS: $tests.output
 
       CODEX REVIEW: nothing found, or each point and whether it was fixed.
 
       Built: $build.output
       Review: $review.output
       Fixes: $fix.output
-      Version: $version.output
+      Notes: $notes.output
   - id: decide
     depends_on: [brief]
     wait:
@@ -117,41 +141,32 @@ nodes:
   - id: discard
     depends_on: [decide]
     when: "$decide.output.decision == 'drop'"
-    prompt: |
-      Roger dropped it. git checkout main, then git branch -D feature-$WORKFLOW_ID. Answer "dropped".
-  - id: pr
+    bash: git checkout -q main && git branch -D feature-$WORKFLOW_ID && echo dropped
+  # Writing the PR body is words, so it stays a prompt; pushing and opening it is code.
+  - id: pr_body
     depends_on: [decide]
     when: "$decide.output.decision == 'keep'"
-    prompt: |
-      1. git push -u origin feature-$WORKFLOW_ID
-      2. Open a PR from feature-$WORKFLOW_ID into main, with the GitHub plugin's tool if you have one,
-         otherwise gh pr create. Title: the last commit's first line. Body: what the player gets, the
-         files changed, the test result, Codex's review and what was done about it. Never put test or
-         run commands in the body (Roger's rule: they go to him in chat only). End the body with two
-         lines: "Generated by the feature Archon workflow." and "Archon-Run: $WORKFLOW_ID"
-      3. Do not merge it. Roger merges.
-      Answer with the PR URL.
-      Version: $version.output  Built: $build.output  Review: $review.output  Fixes: $fix.output
-  - id: next
-    depends_on: [pr]
-    prompt: |
-      PR step said: $pr.output. If there is no PR, answer "skipped" and stop.
-      Put the branch on Roger's test branch `next`, which only moves forward:
-      git fetch origin next && git checkout -B next-local origin/next && git merge --no-edit feature-$WORKFLOW_ID
-      If CHANGELOG.md or __version__.py conflict, keep this branch's version number and both
-      changelog entries, newest first. Any other conflict: git merge --abort and answer "conflict".
-      Then git push origin next-local:next (never force) and git checkout feature-$WORKFLOW_ID.
-      Answer "next updated" or what stopped it.
-  - id: done
-    depends_on: [next]
     model: haiku
     prompt: |
-      Plain text, no Markdown. Lines, in this order:
-      PR: the URL.
-      NEXT: updated, or why not.
+      Write a PR body to the file .git/archon-pr-body.md (overwrite it). Markdown. Sections: what
+      the player gets, the files changed, the test result ($tests.output), Codex's review and what
+      was done about it. Never put test or run commands in it (Roger's rule: they go to him in chat
+      only). Answer "written".
+      Notes: $notes.output  Built: $build.output  Review: $review.output  Fixes: $fix.output
+  - id: pr
+    depends_on: [pr_body]
+    bash: .archon/scripts/open_pr.sh feature-$WORKFLOW_ID $WORKFLOW_ID .git/archon-pr-body.md feature
+  - id: next
+    depends_on: [pr]
+    bash: .venv/bin/python .archon/scripts/to_next.py feature-$WORKFLOW_ID
+  - id: done
+    depends_on: [next]
+    bash: |
+      cat <<'EOF'
+      PR: $pr.output
+      NEXT: $next.output
       TEST IT:
       cd "/home/roger/ChatGPT/Against-the-Current Private"
-      git pull --rebase=false origin next && .venv/bin/python main.py --test-4x
+      git checkout next && git pull --rebase=false origin next && .venv/bin/python main.py --test-4x
       BACK: git checkout main && git pull
-      PR step said: $pr.output
-      Next step said: $next.output
+      EOF
