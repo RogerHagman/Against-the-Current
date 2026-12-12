@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.45.10 — 2026-12-12: Archon worktrees find the Python
+
+- `.archon/config.yaml`: Archon gives each run a fresh worktree with only tracked files, so `.venv/bin/python` was missing and trace-sea failed at its first step. `worktree.linkFiles` now links `.venv` in every new worktree to your checkout's.
+
 ## 0.45.9 — 2026-12-12: Codex does the trace work, Claude does the history
 
 - `trace-sea.yaml`: Codex now fixes check failures, writes the changelog, applies the geography fixes and writes the PR body. Claude researches how the sea's coasts looked around 1350 (storm floods, silted harbours, lost islands, the sounds ships used) with web sources, and lists each difference with lon/lat, the fix and its source. Claude still looks at the screenshots; the briefs and the metrics record stay on haiku.
