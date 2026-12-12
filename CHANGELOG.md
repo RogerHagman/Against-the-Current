@@ -6,8 +6,9 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 
 ## 0.56.0 — 2026-12-12: Take up an earlier voyage on the 4x test
 
-- Continue and F9 list earlier voyages below the save slots, newest set aside first. Scroll with the wheel or arrow keys to take one up or rename it.
-- Taking up an earlier voyage keeps the current autosave on the shelf alongside the selected archive.
+- Choose Continue or press F9 to find earlier voyages below the five save slots. The most recently set aside comes first. Each row shows the voyage summary and when you last saved.
+- Scroll with the mouse wheel or move with the arrow keys. Click a voyage or press Enter to take it up. Press R or right-click to give it a name.
+- Taking up an earlier voyage sets your current autosave aside and keeps the original copy of the voyage you chose. Docking or quitting saves your progress in the resumed voyage.
 
 ## 0.55.0 — 2026-12-12: The sidebar's skills and the desk's book answer a click
 
