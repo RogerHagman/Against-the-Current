@@ -311,6 +311,17 @@ town = { radius = 9, colours = "brick", tower = "spire", houses = "gabled" }
 label_offset = [60, 30]
 
 
+[[narrow_seas_4x]]
+name = "Lynn"
+marker = "L"
+sailors = 16
+nation = "england"
+population = 5000
+shipwright = ["balinger", "cog"]
+landmarks = ["church", "crane"]
+town = { radius = 10, colours = "brick", tower = "spire", houses = "gabled" }
+
+
 # ------------------------------------------------------------ The Baltic, c. 1350
 
 # Lübeck, queen of the Hanse: Lüneburg salt goes out, everything else comes in.

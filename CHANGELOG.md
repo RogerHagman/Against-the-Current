@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.51.1 — 2026-12-12: Lynn on the Narrow Seas
+
+- Extended the Wash up the Great Ouse and added a port at Lynn.
+
 ## 0.51.0 — 2026-12-12: The Gulf of Finland traced at 4x
 
 - The 384 × 224 Gulf chart has 6,351 tiles reachable by ship, 88.6% land and no reefs. All six ports are reachable, the checker found no chokepoints, and the Baltic overlap agrees on 99.91% of tiles.
