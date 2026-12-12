@@ -1,5 +1,6 @@
 """The desk: its title bar, the plate under the compass that says how she sails or what's wrong, and a layout
 that keeps the chart between the title bar and the footer."""
+import dataclasses
 import unittest
 import unittest.mock
 from types import SimpleNamespace
@@ -315,6 +316,26 @@ class Layout(unittest.TestCase):
         desk.draw_title(canvas, voyage)  # huge sums shorten to fit between the port and the day
         figures = ui.fit_row(desk.fonts["bold"], [voyage.hold.coins, 0, 98765432], [200, 200, 200], 500)
         self.assertNotEqual(figures, [f"{voyage.hold.coins:,}", "0", f"{98765432:,}"])
+
+    def test_a_long_port_name_never_lets_the_purse_cover_the_stores(self):
+        desk = ui.Desk()
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        voyage = in_london()
+        voyage.hold.coins, voyage.account.deposit = 56336, 3637  # Roger's bar at Castiglione, which overlapped
+        sky = dataclasses.replace(voyage.sky(), icon="sun_cloud", name="Fair, some cloud")
+        voyage.sky = lambda: sky
+        london = voyage.sea.port("London")
+        voyage.docked = dataclasses.replace(voyage.docked, name="Castiglione della Pescaia")
+        sea = dataclasses.replace(voyage.sea, name="The Western Mediterranean (4x test)")
+        with unittest.mock.patch.object(type(voyage), "sea", unittest.mock.PropertyMock(return_value=sea)), \
+                unittest.mock.patch.object(type(sea), "port", lambda _sea, _name: london):
+            desk.tips.clear()
+            desk.draw_title(canvas, voyage)
+        areas = [area for area, _title, _words in desk.tips]
+        for index, area in enumerate(areas):
+            for other in areas[index + 1:]:
+                self.assertFalse(area.colliderect(other), (area, other))
+        self.assertLessEqual(max(area.right for area in areas), desk.title_rect.right)
 
 
 class ClickableSkills(unittest.TestCase):

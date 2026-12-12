@@ -4,11 +4,14 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.60.1 — 2026-12-12: Roger's painted icons
+## 0.60.1 — 2026-12-12: Roger's painted icons, and a crowded title bar
 
 - The last code-drawn icons give way to Roger's paintings, in the trade goods' style: the coins and the ledger, the lost venture's wreck, the awning, the ten skies in the title bar (sun, moon, sun and cloud, moon and cloud, cloud, rain, snow, storm, fog and the Red Sea's haze), and the anchored, docked and beating marks under the compass. His vinegar and remedies replace the stand-ins drawn in 0.53.2.
 - They are 256-pixel paintings in `assets/goods/`, named after the icon they replace, so the game picks them up without any code change.
 - The eight town shop signs Roger painted are kept in the project's art folder, not in the game: at the close view's 5 pixels they blur, and the drawn signs read better.
+- **Nothing covers the stores:** docked at a port with a long name in weather with a long name (Castiglione della Pescaia, "Fair, some cloud"), the money was drawn over the food and water. When the bar can't hold everything even with the money's words, rates and figures shortened, the sea's name gives way in port; the port's name says where you are.
+- **Two coins** (Roger: use both, situationally): the stack of coins stands for the purse, in the title bar and the ledger; Roger's lone florin marks a sum or a price: the account and the loan in the title bar, and the coin on the market's Buy and Sell and on the port's priced buttons.
+- `Desk.title_rest` measures the least room the bar needs after the sea's name. Test: Roger's crowded bar at Castiglione keeps every part of the header apart.
 
 ## 0.60.0 — 2026-12-12: Iberia and the Strait traced at 4x
 
