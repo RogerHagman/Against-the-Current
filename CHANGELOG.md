@@ -4,6 +4,12 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.52.0 — 2026-12-12: Your 1x voyage goes on at 4x
+
+- `tools/import_1x_save.py` copies your 1x voyage into the first empty 4x save slot (or `--slot N`), so it goes on at 4x where it was: same sea, same port or spot at sea, same ship, crew, hold, books and merchants. Saves keep their places in degrees, so it is the game's own load and save, first on the 1x charts and then on the 4x ones.
+- Where the finer 4x coast would leave her ashore, she is moved to the nearest open water; a docked ship is put at her port's pier; a merchant left ashore goes back to port and picks a fresh voyage.
+- The 1x save is only read, and a 4x slot that holds a voyage is never written over.
+
 ## 0.51.1 — 2026-12-12: Lynn on the Narrow Seas
 
 - Extended the Wash up the Great Ouse and added a port at Lynn.
