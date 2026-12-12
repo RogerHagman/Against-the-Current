@@ -120,6 +120,13 @@ def fitted_footer(font, keys, room):
     return keys
 
 
+def dock_key(voyage):
+    if voyage.docked:
+        return (("E", "Cast off"),)
+    port = voyage.nearby_port()
+    return (("E", f"Dock at {port.name}"),) if port else ()
+
+
 def orders_key(voyage):
     """The footer's chip for the officers' orders someone aboard knows how to give (B, Q, K), or none."""
     if not voyage.vessel.sails:
@@ -1919,15 +1926,13 @@ class Desk:
             keys = (("Left / Right", "Place"), ("Up / Down", "Choose"), ("1-4", "Lot"), ("B / S", "Buy, sell"),
                     ("Shift", "All"), ("T / Esc", "Leave"), ("E", "Cast off"), ("H", "Hold"), ("P", "Rations"))
         else:
-            port = voyage.nearby_port()
-            dock = "Cast off" if voyage.docked else f"Dock at {port.name}" if port else "Dock at a pier"
             if voyage.vessel.sails:
                 helm = (("Up / Down", "Shake out / take in a reef"), ("Left / Right", "Steer"))
             else:
                 helm = (("Up", "Paddle"), ("Down", "Brake"), ("Left / Right", "Steer"))
             keys = helm + (("Space", "Raise anchor" if voyage.anchored else "Drop anchor"), ("C", "Read the water"),
                            *((("W", "Bowlines"),) if voyage.vessel.sails else ()), *orders_key(voyage),
-                           ("E", dock), ("R", "Repair"))
+                           *dock_key(voyage), ("R", "Repair"))
             keys += (("Z", "Chart" if close else "Close view"), ("M", "Whole chart"), ("H", "Hold"), ("P", "Rations"), ("L", "Ledger"))
             if voyage.docked:
                 keys += (("T", "Port"),)

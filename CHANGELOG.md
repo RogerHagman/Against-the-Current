@@ -19,6 +19,18 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - The benchmark painted 48 blocks in 11.1 s at a peak of 186 MB. Frame times were 16.1 ms median, 16.9 ms p90, 29.1 ms p99 and 41.0 ms maximum. The hitch rate was 1.8%, and all metrics stayed within budget.
 - The costliest parts were `Desk.draw` (3.48 ms), `CloseView.draw` (2.32 ms), `main.present` (1.68 ms), `main.draw_chart` (1.65 ms) and `ships.render` (0.61 ms). The run took 28 s.
 
+## 0.56.4 — 2026-12-12: Clashing PRs are renumbered by code, even inside the workflows
+
+- `archon workflow run renumber <PR number>` (`.archon/workflows/renumber.yaml`, `.archon/scripts/renumber_pr.py`) fixes a PR whose only clashes with main are `__version__.py` and `CHANGELOG.md`. It merges main in (never a rebase), takes the next number after main's (feature or fix, read from the PR's own bump), puts the PR's changelog entry on top renumbered, runs the tests, pushes, retitles the PR and merges it into `next`. It has no model step.
+- Any other conflict, or a failing test, stops it before anything is pushed.
+- feature and trace-sea run it themselves. Just before opening their PR, a `catchup` step merges main in and takes the next number if another PR merged while they worked. As their last step, a `sweep` fixes every open PR that GitHub says now clashes with main (`renumber_pr.py --all`), and reports any it can't fix.
+- Changelogs are merged by whole entries (`.archon/scripts/changelog_merge.py`), never by git's line hunks, which could give one entry's bullets to another's heading. `to_next.py` uses it too.
+- A PR's title now comes from the newest CHANGELOG heading, so a catch-up merge can't become the title.
+
+## 0.56.3 — 2026-12-12: The dock hint shows only within reach of a pier
+
+- The sailing footer offers E to dock only when the pier is close enough to reach over clear water. The hint stays hidden when you set out in open water on a traced sea.
+
 ## 0.56.2 — 2026-12-12: Archon workflows use smaller models where they can
 
 - trace-sea: the checker and the data edits (and their fixes after review) run on Codex's mid model, Terra. The changelog entry runs on Luna, the small one. Sonnet looks at the port shots and reviews the edits. Opus keeps the history research.

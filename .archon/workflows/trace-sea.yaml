@@ -179,8 +179,13 @@ nodes:
     bash: .venv/bin/python .archon/scripts/commit_release.py
   # The PR body is code (Roger: no model where code will do): the newest CHANGELOG entry, the files
   # changed, then each step's report as the run already has it.
-  - id: pr_body
+  # If main moved on while this run worked (another PR merged), catch up before the PR opens: merge main
+  # in and take the next number. Code, no model; any other clash or a failing test stops the run here.
+  - id: catchup
     depends_on: [commit]
+    bash: .venv/bin/python .archon/scripts/renumber_pr.py --here
+  - id: pr_body
+    depends_on: [catchup]
     bash: |
       trace=$trace.output
       checks=$check.output
@@ -259,3 +264,9 @@ nodes:
               subject: { type: string, maxLength: 256 }
               kind: { type: string, enum: [count, score] }
               value: { type: number, minimum: 0 }
+  # Last: any open PR that now clashes with main only on the version and changelog (one merged before
+  # it) is caught up and renumbered. Reports what it can't fix; never fails the run.
+  - id: sweep
+    depends_on: [done, discard]
+    trigger_rule: one_success
+    bash: .venv/bin/python .archon/scripts/renumber_pr.py --all
