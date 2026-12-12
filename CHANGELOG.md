@@ -4,6 +4,18 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.44.1 — 2026-12-12: Smoother frames on the 4x test
+
+- **No pause on the first Z:** the close view is built while the sea loads, not the first time you press Z, which held that frame up for about 150 ms.
+- **The sidebar's portrait waits its turn:** a new picture of your ship (6–7 ms to draw) is drawn on a frame after one where the chart drew no new ship image, or at most six frames late while she turns without pause. The close view now also notices a portrait drawn that frame and lets its painting of the land wait, so the two no longer pile into one 20 ms frame.
+- **The footer is fitted once:** its keys were measured afresh every frame to see which words fit (about 270 measurements, half a millisecond). The fit is kept now by the keys and the room, and worked out again only when either changes.
+- **The moving water in one sweep:** each block's wave crests are held as numpy columns, so a frame picks out the ones in view and on the swell at once instead of crest by crest. The same crests are drawn.
+- **The compass dials turn by the degree:** the course needle and wind markers are turned to the nearest whole degree, and each turning is kept (the last 96 shown), instead of turned smoothly afresh every frame.
+- **The close view composes less:** its art is scaled straight into the view, and only the part of the ship layer with ships on it is scaled up and laid over, where every frame used to make and blend a whole-view layer that was mostly clear. The same pixels, cropped at the edges as before.
+- **Ship images drawn quicker:** a new ship image places all of her points, outlines, depths and face normals at once in numpy, instead of one point at a time. Every figure comes out as before, so the images are the same pixel for pixel; a cog's chart image takes about 3.4 ms instead of 4.4.
+- **Nothing drawn under the chart table:** with M open, the chart or close view beneath it (water, land, ships, weather) was drawn every frame and then covered. It isn't drawn now; the chart's blocks are still readied ahead of the ship.
+- **The merchants' routes found quicker:** loading the 4x Red Sea spent over five seconds working out the routes between its ports; it takes under one now. Each port's search for the others is taken up where it stopped instead of begun afresh, and a long line is tested in one numpy sweep, the same points as before. The routes are the same, tile for tile.
+
 ## 0.44.0 — 2026-12-12: Tracing the world a sea at a time
 
 - **Any sea can be traced at 4x** (Roger: "a workflow we can run many times as we build the rest of the world map"). `python tools/trace_sea.py <sea>` traces a sea from Natural Earth's coastlines. Each sea is one entry in data/traces.toml, so adding a sea means adding data, not code. The European seas are traced on their shared grid split four ways, so neighbours meet exactly at their seams. Window, ports, launch point and river channels come from each sea's section, and the ground carries over from its hand-drawn chart. On the 4x test, a European sea sails on its traced chart once that chart exists, with its currents scaled to match. Seas not yet traced stay as they are. The Red Sea now traces through the same tool, to the identical chart.

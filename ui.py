@@ -84,9 +84,26 @@ FOOTER_SHORT = (("Full screen", "Full"), ("Read the water", "Read water"), ("Who
 FOOTER_SPARE = ("F11", "V", "R")
 
 
+MOST_FOOTER_FITS = 256  # footers fitted, kept per font: the footer changes only when the keys or the room do
+
+
 def fit_footer(font, keys, room):
     """The footer's keys, as many and as fully worded as fit room pixels: long words go short one by one,
-    then the keys it can spare drop out, and last a dock line stops naming its port."""
+    then the keys it can spare drop out, and last a dock line stops naming its port. Kept on the font (a Face)
+    by keys and room, since measuring every label each frame costs half a millisecond."""
+    fits = getattr(font, "footer_fits", None)
+    if fits is None:
+        return fitted_footer(font, keys, room)
+    keys = tuple(keys)
+    if (keys, room) not in fits:
+        if len(fits) >= MOST_FOOTER_FITS:
+            fits.clear()
+        fits[keys, room] = fitted_footer(font, keys, room)
+    return fits[keys, room]
+
+
+def fitted_footer(font, keys, room):
+    """fit_footer's measuring, uncached."""
     def width(keys):
         return sum(font.size(key)[0] + 24 + 12 + font.size(action)[0] + 26 for key, action in keys)
 
@@ -195,6 +212,7 @@ class Face(pygame.font.Font):
         self.rendered = {}  # (text, antialias, colour, background) -> image; images are never drawn on
         self.box = pygame.image.tobytes(super().render("\ue000", False, (0, 0, 0)), "RGB")
         self.missing = {}
+        self.footer_fits = {}  # fit_footer's results with this font, by (keys, room)
 
     def lacks(self, char):
         if char not in self.missing:
@@ -824,6 +842,7 @@ class PaintedDials:
         small = round(self.INSET * k)
         self.markers = {"wind": load("current-wind-marker", small), "ahead": load("projected-wind-marker", small)}
         self.ship = load("wind-ship", small)
+        self.turns = {}  # turned overlays by (image's id, whole degrees), least recently shown first
 
     @staticmethod
     def present():
@@ -831,10 +850,19 @@ class PaintedDials:
                    ("compass-with-insets", "course-needle", "current-wind-marker", "projected-wind-marker",
                     "wind-ship"))
 
-    @staticmethod
-    def turned(image, bearing, center):
-        """An overlay turned clockwise by a compass bearing about its own centre."""
-        turned = pygame.transform.rotozoom(image, -bearing, 1)
+    TURNS_KEPT = 96  # turned overlays kept, the least recently shown let go first
+
+    def turned(self, image, bearing, center):
+        """An overlay turned clockwise by a compass bearing, to the nearest degree, about its own centre. The
+        turned images are kept, since a smooth turn costs a fifth of a millisecond and the bearing seldom moves
+        a whole degree between frames."""
+        key = id(image), round(bearing) % 360
+        turned = self.turns.pop(key, None)
+        if turned is None:
+            turned = pygame.transform.rotozoom(image, -key[1], 1)
+            if len(self.turns) >= self.TURNS_KEPT:
+                del self.turns[next(iter(self.turns))]
+        self.turns[key] = turned  # last shown, last let go
         return turned, turned.get_rect(center=center)
 
     def inset(self, centre, key):

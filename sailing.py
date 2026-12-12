@@ -6,6 +6,7 @@ from pathlib import Path
 from random import Random
 from zlib import crc32
 
+import numpy
 from pygame import Vector2
 
 from bank import DEPOSIT_RATE, LOAN_RATE, Account, Venture
@@ -187,7 +188,77 @@ class Chart:
 
     def can_sail_between(self, start, end):
         steps = max(1, ceil(start.distance_to(end) * 4))
-        return all(self.is_navigable(start.lerp(end, step / steps)) for step in range(1, steps + 1))
+        if steps < 8:
+            return all(self.is_navigable(start.lerp(end, step / steps)) for step in range(1, steps + 1))
+        # A long line: every point at once in numpy, with lerp's arithmetic (a * (1 - t) + b * t), so the very
+        # points it would try. One on land (or off the chart) can't be sailed; one with no land in the tiles
+        # round it can; only those between are worked out as is_navigable would.
+        share = numpy.arange(1, steps + 1) / steps
+        xs, ys = start.x * (1 - share) + end.x * share, start.y * (1 - share) + end.y * share
+        land, clear = self.land(), self.clear()
+        height, width = land.shape
+        cx, cy = numpy.floor(xs).astype(int), numpy.floor(ys).astype(int)
+        inside = (cx >= 0) & (cx < width) & (cy >= 0) & (cy < height)
+        if not inside.all():
+            return False
+        if land[cy, cx].any():
+            return False
+        near = ~clear[cy, cx]
+        return not near.any() or bool(self.navigable_points(xs[near], ys[near]).all())
+
+    def navigable_points(self, xs, ys):
+        """is_navigable (edge=True) for each point of numpy columns of x and y, with its arithmetic step for
+        step. A footprint's tiles run from floor(p - RAFT_RADIUS) to floor(p + RAFT_RADIUS): at most three a
+        side."""
+        land = self.land()
+        height, width = land.shape
+        open_ = numpy.ones(len(xs), dtype=bool)
+        x0, x1 = numpy.floor(xs - RAFT_RADIUS).astype(int), numpy.floor(xs + RAFT_RADIUS).astype(int)
+        y0, y1 = numpy.floor(ys - RAFT_RADIUS).astype(int), numpy.floor(ys + RAFT_RADIUS).astype(int)
+        for dy in range(3):
+            y = y0 + dy
+            for dx in range(3):
+                x = x0 + dx
+                inside = (x >= 0) & (x < width) & (y >= 0) & (y < height)
+                solid = ~inside | land[numpy.clip(y, 0, height - 1), numpy.clip(x, 0, width - 1)]
+                solid &= (x <= x1) & (y <= y1)
+                closest_x = numpy.minimum(numpy.maximum(xs, x), x + 1)
+                closest_y = numpy.minimum(numpy.maximum(ys, y), y + 1)
+                open_ &= ~(solid & ((xs - closest_x) ** 2 + (ys - closest_y) ** 2 < RAFT_RADIUS ** 2))
+        return open_
+
+    def land(self):
+        """Per tile, whether it is land, as a numpy array of rows. Worked out the first time, and kept."""
+        kept = self.__dict__.get("_land")
+        if kept is None:
+            kept = numpy.array([[tile in LAND_TILES for tile in row] for row in self.rows], dtype=bool)
+            object.__setattr__(self, "_land", kept)
+        return kept
+
+    def clear(self):
+        """Per tile, whether no land (nor the chart's edge) lies in the tiles round it, as a numpy array of rows:
+        a ship fits anywhere in such a tile, since her footprint reaches no further. Worked out the first time
+        it is asked for, and kept."""
+        kept = self.__dict__.get("_clear")
+        if kept is None:
+            width, height = self.size
+            land = numpy.ones((height + 2, width + 2), dtype=bool)  # beyond the edge counts as land
+            land[1:-1, 1:-1] = self.land()
+            near = numpy.zeros((height, width), dtype=bool)
+            for dy in range(3):
+                for dx in range(3):
+                    near |= land[dy:dy + height, dx:dx + width]
+            kept = ~near
+            object.__setattr__(self, "_clear", kept)
+        return kept
+
+    def open_cell(self, cell):
+        """Whether a ship fits at the middle of a tile (is_navigable), with clear()'s open water answered at once."""
+        x, y = cell
+        clear = self.clear()
+        if 0 <= y < clear.shape[0] and 0 <= x < clear.shape[1] and clear[y, x]:
+            return True
+        return self.is_navigable(Vector2(cell) + (0.5, 0.5))
 
 
 def game_steps(real_seconds, speed=GAME_SPEED):
@@ -3493,19 +3564,24 @@ class Voyage:
         return impact
 
 
-def port_route(chart, origin, destination):
+def port_route(chart, origin, destination, searches=None):
+    """The way a merchant sails between two ports: straight if she can, else the shortest way tile by tile
+    with the corners cut. searches: a dict to keep each origin's search in, so the next route from the same
+    port takes it up where it stopped (the same search, so the same routes)."""
     start, end = origin.position, destination.position
     if chart.can_sail_between(start, end):
         return (start, end)
 
     origin_cell = floor(start.x), floor(start.y)
     destination_cell = floor(end.x), floor(end.y)
-    frontier = deque([origin_cell])
-    previous = {origin_cell: None}
+    searches = {} if searches is None else searches
+    if origin_cell not in searches:
+        searches[origin_cell] = deque([origin_cell]), {origin_cell: None}
+    frontier, previous = searches[origin_cell]
     while frontier and destination_cell not in previous:
         x, y = frontier.popleft()
         for neighbor in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-            if neighbor not in previous and chart.is_navigable(Vector2(neighbor) + (0.5, 0.5)):
+            if neighbor not in previous and chart.open_cell(neighbor):
                 previous[neighbor] = (x, y)
                 frontier.append(neighbor)
     if destination_cell not in previous:
@@ -3570,8 +3646,9 @@ class PortTraffic:
         self.random = random if random is not None else Random()
         self.ports = chart.ports
         self.routes = {}
+        searches = {}  # each port's search for the others, taken up again for the next
         for origin, destination in combinations(self.ports, 2):
-            route = port_route(chart, origin, destination)
+            route = port_route(chart, origin, destination, searches)
             self.routes[origin, destination] = route[1:]
             self.routes[destination, origin] = route[-2::-1]
         self.ships = [  # each sets out from the next port in turn, the sea's first port again after its last
