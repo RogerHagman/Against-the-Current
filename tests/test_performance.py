@@ -172,6 +172,24 @@ class TextCache(unittest.TestCase):
             del font.size
 
 
+class CompassDials(unittest.TestCase):
+    def test_turned_overlays_are_kept_by_the_whole_degree_and_bounded(self):
+        pygame.display.init()
+        pygame.display.set_mode((8, 8))
+        if not ui.PaintedDials.present():
+            self.skipTest("Roger's dial paintings are not here")
+        dials = ui.PaintedDials()
+        first, place = dials.turned(dials.needle, 40.2, (100, 100))
+        self.assertIs(dials.turned(dials.needle, 39.7, (100, 100))[0], first)
+        self.assertEqual(pygame.image.tobytes(first, "RGBA"),
+                         pygame.image.tobytes(pygame.transform.rotozoom(dials.needle, -40, 1), "RGBA"))
+        self.assertEqual(place.center, (100, 100))
+        self.assertIs(dials.turned(dials.needle, 360.2, (100, 100))[0], dials.turned(dials.needle, 0, (9, 9))[0])
+        for bearing in range(300):
+            dials.turned(dials.markers["wind"], bearing, (0, 0))
+        self.assertLessEqual(len(dials.turns), dials.TURNS_KEPT)
+
+
 class Benchmark(unittest.TestCase):
     def test_a_short_headless_benchmark_writes_its_report(self):
         import benchmark

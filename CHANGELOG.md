@@ -10,6 +10,7 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - **The sidebar's portrait waits its turn:** a new picture of your ship (6–7 ms to draw) is drawn on a frame after one where the chart drew no new ship image, or at most six frames late while she turns without pause. The close view now also notices a portrait drawn that frame and lets its painting of the land wait, so the two no longer pile into one 20 ms frame.
 - **The footer is fitted once:** its keys were measured afresh every frame to see which words fit (about 270 measurements, half a millisecond). The fit is kept now by the keys and the room, and worked out again only when either changes.
 - **The moving water in one sweep:** each block's wave crests are held as numpy columns, so a frame picks out the ones in view and on the swell at once instead of crest by crest. The same crests are drawn.
+- **The compass dials turn by the degree:** the course needle and wind markers are turned to the nearest whole degree, and each turning is kept (the last 96 shown), instead of turned smoothly afresh every frame.
 
 ## 0.43.0 — 2026-12-12: Save slots on the 4x test
 

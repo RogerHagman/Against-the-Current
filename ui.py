@@ -842,6 +842,7 @@ class PaintedDials:
         small = round(self.INSET * k)
         self.markers = {"wind": load("current-wind-marker", small), "ahead": load("projected-wind-marker", small)}
         self.ship = load("wind-ship", small)
+        self.turns = {}  # turned overlays by (image's id, whole degrees), least recently shown first
 
     @staticmethod
     def present():
@@ -849,10 +850,19 @@ class PaintedDials:
                    ("compass-with-insets", "course-needle", "current-wind-marker", "projected-wind-marker",
                     "wind-ship"))
 
-    @staticmethod
-    def turned(image, bearing, center):
-        """An overlay turned clockwise by a compass bearing about its own centre."""
-        turned = pygame.transform.rotozoom(image, -bearing, 1)
+    TURNS_KEPT = 96  # turned overlays kept, the least recently shown let go first
+
+    def turned(self, image, bearing, center):
+        """An overlay turned clockwise by a compass bearing, to the nearest degree, about its own centre. The
+        turned images are kept, since a smooth turn costs a fifth of a millisecond and the bearing seldom moves
+        a whole degree between frames."""
+        key = id(image), round(bearing) % 360
+        turned = self.turns.pop(key, None)
+        if turned is None:
+            turned = pygame.transform.rotozoom(image, -key[1], 1)
+            if len(self.turns) >= self.TURNS_KEPT:
+                del self.turns[next(iter(self.turns))]
+        self.turns[key] = turned  # last shown, last let go
         return turned, turned.get_rect(center=center)
 
     def inset(self, centre, key):
