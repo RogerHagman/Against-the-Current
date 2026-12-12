@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.44.5 — 2026-12-12: The tracing PR tells the whole story
+
+- The trace-sea workflow's PR step now gets Codex's geography notes, what the fix step changed and could not change, and the benchmark, so the PR no longer says no fixes were made when they were.
+
 ## 0.44.4 — 2026-12-12: The tracing gate loads, really
 
 - A comma in the "fix" option's label split it in two, which Archon refused ("'wait' Invalid input"). The label is now quoted.
