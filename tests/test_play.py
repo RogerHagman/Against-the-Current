@@ -82,7 +82,7 @@ class Play(unittest.TestCase):
         class Watched(game.ChartTable):
             def __init__(self):
                 super().__init__()
-                self.zooms = {}
+                self.zooms, self.sails = {}, {}
                 tables.append(self)
 
             def draw(self, canvas, rect, overview, voyage, traffic, fonts, camera, cursor):
@@ -93,6 +93,7 @@ class Play(unittest.TestCase):
             if tables:
                 run.watched = tables[-1]
                 run.watched.zooms[run.frame] = run.watched.zoom
+                run.watched.sails[run.frame] = run.voyage.sail  # as it stands before this frame's events
 
         real, game.ChartTable = game.ChartTable, Watched
         try:
@@ -135,7 +136,6 @@ class Play(unittest.TestCase):
     def test_the_wheel_reefs_at_sea_and_zooms_at_the_table(self):
         def sunbuq(voyage):
             voyage.vessel, voyage.crew = SUNBUQ, SUNBUQ.crew_max
-        sails = {}
         steps = {5: [key(pygame.K_SPACE)], 8: self.wheel(-1, where=None),  # at sea: a reef taken in
                  12: [key(pygame.K_m)], 16: self.board_click,
                  20: self.wheel(2), 24: self.wheel(-1, where="tray"), 28: []}  # at the table: zoom, never a reef
@@ -143,9 +143,11 @@ class Play(unittest.TestCase):
         self.assertEqual(run.voyage.vessel, SUNBUQ)
         self.assertGreater(table.zooms[23], 1.4)
         self.assertEqual(table.zooms[27], table.zooms[23])  # the tray isn't the chart
-        self.assertIn("One reef.", run.notices)
-        reefs = [notice for notice in run.notices if "reef" in notice.lower()]
-        self.assertEqual(len(reefs), 1)
+        # Each frame's record is taken before its events: a wheel at frame f shows at f + 1.
+        sails = table.sails
+        self.assertEqual(sails[9], sails[8] - 1)  # at sea: a reef taken in
+        self.assertEqual(sails[21], sails[20])  # at the table: the wheel zooms, never reefs
+        self.assertEqual(sails[25], sails[24])  # nor over its tray
 
     def test_a_day_in_port(self):
         steps = {

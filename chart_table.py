@@ -254,6 +254,8 @@ class ChartTable:
         zoomed = scale * self.zoom
         self.pan = spot * TILE - (Vector2(point) - area.topleft) / zoomed
         self.keep_in(area, scale)
+        if self.grab is not None:  # panning as it zooms: the hold is taken afresh here, or the next move jumps
+            self.grab = (Vector2(point), Vector2(self.pan))
         return True
 
     def start_drag(self, point, rect, overview, camera):
@@ -506,7 +508,7 @@ class ChartTable:
             if self.tool == "rule" and not voyage.failed:
                 self.draw_pencil(canvas, voyage, fonts, to, spot, area)
             elif self.tool == "dividers":
-                self.draw_dividers(canvas, voyage, fonts, to, spot)
+                self.draw_dividers(canvas, voyage, fonts, to, spot, area)
             canvas.set_clip(clip)
         self.draw_summary(canvas, table, voyage, fonts)
 
@@ -693,7 +695,7 @@ class ChartTable:
         rule = pygame.transform.rotate(rule, -degrees(atan2(gap.y, gap.x)))
         canvas.blit(rule, rule.get_rect(center=(a + b) / 2 + side * (image.get_height() / 2 + 6)))
 
-    def draw_dividers(self, canvas, voyage, fonts, to, spot):
+    def draw_dividers(self, canvas, voyage, fonts, to, spot, area=None):
         first = self.divider if self.divider is not None else spot
         a, b = to(first), to(spot)
         image = art("chart_table/instruments/dividers-open.png")
@@ -716,6 +718,8 @@ class ChartTable:
         hinge = (a + b) / 2 - Vector2(0, image.get_height() - DIVIDER_HINGE[1]).rotate(angle)
         label = fonts["small"].render(self.measure(voyage, spot), True, ui.INK)
         box = label.get_rect(midbottom=hinge - Vector2(0, 14))
+        if area is not None:  # the instrument may run off the vellum, but its reading stays on it to be read
+            box = box.inflate(12, 4).clamp(area).inflate(-12, -4)
         pygame.draw.rect(canvas, VELLUM, box.inflate(12, 4), border_radius=3)
         canvas.blit(label, box)
 

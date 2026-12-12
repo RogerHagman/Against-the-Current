@@ -423,6 +423,85 @@ class Zoomed(AtTheTable):
             self.table.draw_bare(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera, None)
             self.table.reset_view()
 
+    def test_the_pricked_track_is_inked_where_the_zoom_and_pan_put_it(self):
+        pygame.display.set_mode((64, 64))
+        canvas = pygame.Surface(self.rect.size)
+        fonts = ui.load_fonts()
+        voyage, table = self.voyage, self.table
+
+        class Traffic:
+            ships = []
+        pricked = Vector2(voyage.position) + (6, -5)  # away from the ship, the rose's middle and the pin's head
+        table.track = [(0, Vector2(pricked)), (1, Vector2(voyage.position))]
+        table.room = "table"
+        self.wheel(self.point_of(pricked), 6)
+        table.start_drag(self.area.center, self.rect, self.overview, self.camera)
+        table.drag_to(self.area.center + Vector2(30, -20), self.rect, self.overview, self.camera)
+        table.end_drag()
+        self.assertGreater(table.zoom, 1.5)
+        at = self.expected(pricked, table.zoom, table.pan)
+        self.assertTrue(self.area.collidepoint(at))
+        track = table.track
+        table.track = []
+        table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera, None)
+        bare = canvas.copy()
+        table.track = track
+        table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera, None)
+
+        def inked(centre):
+            """Pixels within a prick's reach of a point that the track changed, and how many are its ink."""
+            changed = ink = 0
+            for dx in range(-4, 5):
+                for dy in range(-4, 5):
+                    point = (round(centre.x) + dx, round(centre.y) + dy)
+                    if canvas.get_at(point) != bare.get_at(point):
+                        changed += 1
+                        ink += tuple(canvas.get_at(point))[:3] == tuple(ui.INK)[:3]
+            return changed, ink
+        changed, ink = inked(at)
+        self.assertGreater(ink, 4)  # the prick, inked where the zoom and pan put it
+        self.assertEqual(inked(at + Vector2(20, 20))[0], 0)  # and not a little off it
+
+    def test_the_wheel_mid_drag_takes_the_hold_afresh(self):
+        table, here = self.table, Vector2(self.area.center)
+        table.room = "table"
+        self.wheel(here, 6)
+        table.start_drag(here, self.rect, self.overview, self.camera)
+        self.wheel(here, 3)  # the wheel turned with the middle button still down
+        pan = Vector2(table.pan)
+        table.drag_to(here, self.rect, self.overview, self.camera)  # no move yet: the chart doesn't jump
+        self.assertEqual(table.pan, pan)
+
+    def test_the_dividers_reading_stays_on_the_vellum(self):
+        pygame.display.set_mode((64, 64))
+        fonts = ui.load_fonts()
+        voyage, table = self.voyage, self.table
+
+        class Canvas(pygame.Surface):
+            def blit(self, source, dest, *args, **kwargs):
+                if source is label[0]:
+                    placed.append(pygame.Rect(dest))
+                return super().blit(source, dest, *args, **kwargs)
+        label, placed = [None], []
+        small = fonts["small"]
+
+        class Small:
+            def render(self, text, *args):
+                surface = small.render(text, *args)
+                if "miles" in text:
+                    label[0] = surface
+                return surface
+        fonts = dict(fonts, small=Small())
+        table.room = "table"
+        self.wheel(self.area.center, 6)
+        table.pick_tool("2")
+        top = (self.area.centerx - 40, self.area.top + 3)
+        table.click(voyage, top, self.rect, self.overview, self.camera)
+        table.draw(Canvas(self.rect.size), self.rect, self.overview, voyage, type("Traffic", (), {"ships": []})(),
+                   fonts, self.camera, (self.area.centerx + 40, self.area.top + 3))
+        self.assertTrue(placed)
+        self.assertTrue(self.area.contains(placed[-1]))
+
     def test_the_raft_lays_marks_zoomed_in_from_her_own_board(self):
         from vessels import VESSELS
         voyage = self.voyage
