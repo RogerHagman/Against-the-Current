@@ -1,0 +1,106 @@
+name: trace-sea
+description: Trace one sea at 4x from Natural Earth, test it, benchmark it, screenshot it, Codex checks the geography, you decide
+provider: claude
+# Run:  archon workflow run trace-sea baltic
+# Seas and their order are in data/traces.toml (python tools/trace_sea.py --list).
+nodes:
+  - id: trace
+    prompt: |
+      Sea to trace: $ARGUMENTS (a key in data/traces.toml).
+      From the repo root, using the repo's Python at .venv/bin/python:
+      1. git checkout main && git pull, then git checkout -B trace-$ARGUMENTS
+      2. .venv/bin/python -m pip install -q -r requirements-tools.txt
+      3. .venv/bin/python tools/fetch_natural_earth.py
+      4. .venv/bin/python tools/trace_sea.py $ARGUMENTS
+      Report the tool's output lines verbatim (ports and their tiles, size, land share).
+      Do not change any code.
+  - id: check
+    depends_on: [trace]
+    prompt: |
+      Check the traced chart for $ARGUMENTS:
+        .venv/bin/python tools/check_traced.py $ARGUMENTS
+        SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q tests/test_traced.py
+      If there are problems, fix them in data only, at most 3 tries, re-tracing after each:
+        - a port or river cut off: add a channel (polyline of lon/lat) to the sea's section in
+          tools/<sea>.py CHANNELS, or an extra_ports entry
+        - a name or current on the wrong ground: move its lon/lat in seas.py
+      Never add random numbers, never edit tools/trace_sea.py's drawing.
+      Report: the final JSON line, each fix you made and why, anything still failing.
+  - id: bench
+    depends_on: [check]
+    prompt: |
+      Run: .venv/bin/python tools/bench_sea.py $ARGUMENTS
+      Report the JSON line verbatim. Do not change any code.
+  - id: shots
+    depends_on: [check]
+    prompt: |
+      Run: .venv/bin/python tools/port_shots.py $ARGUMENTS /tmp/trace-shots/$ARGUMENTS
+      Then look at every PNG it made. For each, one line: port, and anything wrong you see
+      (port inland, cut-off harbour, blocky or odd ground, missing town, a strait closed).
+      Do not change any code.
+  - id: geography
+    depends_on: [shots, bench]
+    provider: codex
+    prompt: "You check a game map against real geography around 1350. Read maps/$ARGUMENTS_4x.txt (one character per tile; ~ and % are water, digits are ports, @ the start; data/traces.toml and tools/trace_sea.py say the bounds and grid) and the screenshots in /tmp/trace-shots/$ARGUMENTS. Name concrete problems only: straits or sounds shut that a ship used then, islands missing, ports on the wrong side of a headland or river, lakes joined to the sea, coasts badly off. For each give lon/lat and the fix. Checks: $check.output Shots: $shots.output"
+  - id: brief
+    depends_on: [geography]
+    model: haiku
+    prompt: |
+      Brief Roger, the developer, so he can decide in 20 seconds.
+      Plain text only: no asterisks, no Markdown, no file paths, no tables.
+      Every item is ONE line of at most 12 words.
+      Use exactly this layout, with blank lines between sections:
+
+      VERDICT: keep, retrace or drop, one sentence why.
+
+      CHECKS: passed, or each failure in one line.
+
+      SPEED: paint seconds, peak MB, frame P99 ms, within budget yes/no.
+
+      GEOGRAPHY
+      1. problem, where, fix
+
+      SHOTS: worst thing seen, or "fine". Folder /tmp/trace-shots/<sea> has them.
+
+      Trace: $trace.output
+      Checks: $check.output
+      Bench: $bench.output
+      Shots: $shots.output
+      Codex: $geography.output
+  - id: decide
+    depends_on: [brief]
+    wait:
+      form: select
+      attention: "$brief.output"
+      other: true
+      options:
+        - { id: keep, label: Keep it (commit on the trace branch) }
+        - { id: fix, label: Fix the geography points, then keep }
+        - { id: drop, label: Drop it }
+  - id: apply
+    depends_on: [decide]
+    when: "$decide.output.decision != 'drop'"
+    prompt: |
+      Roger's choice: $decide.output.decision. His note (may be empty): $decide.output.text
+      If the choice is keep, change nothing and answer "nothing to apply".
+      Otherwise (fix, or other with a note), fix before keeping.
+      Geography points: $geography.output
+      Apply the fixes in data only (channels in tools/<sea>.py, extra_ports, label or current
+      places in seas.py; ports on the wrong side: a port's lon/lat in the section's PORTS).
+      Re-run .venv/bin/python tools/trace_sea.py $ARGUMENTS and tools/check_traced.py $ARGUMENTS
+      until it passes. Report each change in one line.
+  - id: commit
+    depends_on: [apply]
+    prompt: |
+      Run the whole suite: SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q
+      If it passes, commit everything changed on branch trace-$ARGUMENTS with the message
+      "Trace $ARGUMENTS at 4x from Natural Earth" and the changes listed. Do not push.
+      If it fails, do not commit; report the failing tests.
+      Report: the commit hash, or what failed.
+  - id: done
+    depends_on: [commit]
+    model: haiku
+    prompt: |
+      Plain text, no Markdown, at most 4 lines: committed or not, the branch,
+      and "push it with: git push -u origin trace-$ARGUMENTS" if committed.
+      Commit step said: $commit.output
