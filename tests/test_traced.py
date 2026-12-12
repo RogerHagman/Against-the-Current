@@ -26,7 +26,56 @@ def traced():
     return [key for key, entry in trace_sea.entries().items() if (ROOT / entry["output"]).exists()]
 
 
+def report_dock_hints():
+    from random import Random
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from pygame import Rect, Vector2
+
+    from sailing import Voyage, load_chart
+    from seas import SEAS
+    from ui import Desk
+
+    desk = SimpleNamespace(footer_y=0, chart_rect=Rect(0, 0, 0, 0), fonts={"small": None})
+
+    def hints(voyage):
+        with patch("ui.fit_footer", return_value=()) as fit:
+            Desk.draw_footer(desk, None, voyage, port_open=False, fullscreen=False)
+        return [action for key, action in fit.call_args.args[1] if key == "E"]
+
+    expected = traced()
+    for sea in SEAS:
+        if sea.key in expected:
+            voyage = Voyage(load_chart(sea), Random(1))
+            report = {"sea": sea.key, "launch": hints(voyage)}
+            if sea.key == "red_sea":
+                port = voyage.chart.ports[0]
+                voyage.position = Vector2(port.position)
+                report.update(port=port.name, alongside=hints(voyage))
+                voyage.toggle_dock()
+                report["docked"] = hints(voyage)
+            print(json.dumps(report))
+
+
 class Traced(unittest.TestCase):
+    def test_no_dock_hint_at_the_start_of_any_traced_sea(self):
+        with tempfile.TemporaryDirectory() as folder:
+            env = dict(os.environ, SDL_VIDEODRIVER="dummy", AGAINST_THE_CURRENT_TEST_4X="1",
+                       AGAINST_THE_CURRENT_SAVES=folder)
+            out = subprocess.run([sys.executable, "-c", "from tests.test_traced import report_dock_hints; report_dock_hints()"],
+                                 capture_output=True, text=True, cwd=ROOT, env=env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        reports = [json.loads(line) for line in out.stdout.splitlines() if line.startswith("{")]
+        self.assertTrue(reports)
+        self.assertCountEqual([report["sea"] for report in reports], traced())
+        for report in reports:
+            with self.subTest(sea=report["sea"]):
+                self.assertEqual(report["launch"], [])
+                if report["sea"] == "red_sea":
+                    self.assertEqual(report["alongside"], [f"Dock at {report['port']}"])
+                    self.assertEqual(report["docked"], ["Cast off"])
+
     def test_every_traced_chart_passes_its_checks(self):
         out = subprocess.run([sys.executable, str(ROOT / "tools" / "check_traced.py")], capture_output=True,
                              text=True, cwd=ROOT, env=dict(os.environ, SDL_VIDEODRIVER="dummy"))

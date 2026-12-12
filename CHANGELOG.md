@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.56.3 — 2026-12-12: The dock hint shows only within reach of a pier
+
+- The sailing footer offers E to dock only when the pier is close enough to reach over clear water. The hint stays hidden when you set out in open water on a traced sea.
+
 ## 0.56.2 — 2026-12-12: Archon workflows use smaller models where they can
 
 - trace-sea: the checker and the data edits (and their fixes after review) run on Codex's mid model, Terra. The changelog entry runs on Luna, the small one. Sonnet looks at the port shots and reviews the edits. Opus keeps the history research.
