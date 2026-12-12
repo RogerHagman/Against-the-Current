@@ -4,6 +4,17 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.56.0 — 2026-12-12: Port fog
+
+- Only the ports of the sea you begin in are on your charts at first. Any other port comes onto them when she sails within about 15 miles of it ("Lynn in sight. It's on your charts now."), when you dock there, or when you take a job bound there.
+- A port not on your charts has no label on the chart, the close view or the chart table, and a route can't be hooked onto it.
+- A port named in talk at the inn or by a passing master is heard of: you know its name, but not where it lies.
+- An older save keeps every port it knew: those you've docked at and every port of the seas you've reached.
+
+Fixed:
+
+- The guildhall opened slowly on the 4x charts, because it searched the chart for each job's route. It now uses the routes the merchant ships already sail.
+
 ## 0.55.0 — 2026-12-12: The sidebar's skills and the desk's book answer a click
 
 - Every picture in the sidebar's row of active skills can be clicked as well as given by its key. A click on the reef picture takes in a reef; a right-click shakes one out. Each tooltip says so.
