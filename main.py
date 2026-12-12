@@ -22,6 +22,8 @@ import hold_scene
 from rations_ui import RationsPanel
 from ledger_ui import LedgerPanel
 from menu import Menu
+import seas
+from slots_ui import SlotPanel
 from nations import NATIONS, flag_image
 from port_ui import PortScreen
 from sailing import PortTraffic, Voyage, chart_for, game_steps
@@ -245,11 +247,30 @@ def present():
 def choose_sea(canvas, fonts, saving=True):
     """The opening menu. Returns the chosen sea, the saved voyage (save.Saved) to continue, or None when
     the player quits."""
-    menu = Menu(fonts, save.summary() if saving else None)
+    numbered = saving and seas.TEST_4X  # save slots: on the 4x test first (Roger)
+    saved = save.summary() if saving else None
+    if numbered and not saved:
+        filled = [summary for _, _, name, summary, _ in save.slots() if name]
+        saved = f"{len(filled)} saved voyage{'s' if len(filled) != 1 else ''}" if filled else None
+    menu = Menu(fonts, saved)
+    slots = SlotPanel()
     clock = pygame.time.Clock()
     while True:
         clock.tick(30)
         for event in pygame.event.get():
+            if slots.open:
+                picked_slot = slots.handle(event, getattr(event, "pos", None))
+                if picked_slot and picked_slot[0] == "load":
+                    try:
+                        return save.load(picked_slot[1])
+                    except save.SaveError as error:
+                        slots.notice = str(error)
+                elif picked_slot and picked_slot[0] == "rename":
+                    save.rename(save.slot_path(picked_slot[1]), picked_slot[2])
+                    slots.refresh()
+                if event.type == pygame.QUIT:
+                    return None
+                continue
             choice = menu.handle(event, getattr(event, "pos", None))
             if choice is False:
                 return None
@@ -258,11 +279,15 @@ def choose_sea(canvas, fonts, saving=True):
                 present()
                 if choice != "continue":
                     return choice
+                if numbered:
+                    slots.show("load")
+                    continue
                 try:
                     return save.load()
                 except save.SaveError as error:
                     menu.refuse(str(error))
         menu.draw(canvas)
+        slots.draw(canvas, fonts)
         present()
 
 
@@ -271,6 +296,7 @@ def main(sea=None, autopilot=None, saving=None):
     the saved voyage. An autopilot (benchmark.py) sails a scripted voyage instead of the player, and never
     touches the player's save. saving=False plays without reading or writing the save (save.py)."""
     saving = not autopilot if saving is None else saving
+    numbered = saving and seas.TEST_4X  # save slots, on the 4x test first (Roger)
     choose_renderer()  # before the display starts: SDL reads which GL to use as it starts
     pygame.display.init()
     pygame.font.init()
@@ -298,6 +324,7 @@ def main(sea=None, autopilot=None, saving=None):
     fleet = Fleet()
     desk.fleet = fleet
     port = PortScreen(desk)
+    slots = SlotPanel()  # numbered saves, on the 4x test (F5 to save into one, F9 to take one up)
     hold = HoldPanel(desk)
     below = hold_scene.HoldScene(desk)  # the painted hold, from the sidebar's row of rooms
     rations = RationsPanel(desk)  # what the crew is given, opened with P
@@ -358,12 +385,22 @@ def main(sea=None, autopilot=None, saving=None):
         if shelved:
             voyage.notice = "Your last voyage is kept safe in Earlier voyages."
 
+    def keep_in(number):
+        """Write the voyage into a numbered slot, named for where she is. Returns whether it was written."""
+        try:
+            save.save(voyage, home, traffics, log.entries, where=save.slot_path(number),
+                      name=save.default_name(voyage))
+        except OSError as error:
+            slots.notice = f"The voyage could not be saved: {error.strerror or error}."
+            return False
+        return True
+
     def keep(notice=None):
         """Save the voyage; a wreck is never saved, so the last save stays to go back to."""
         if not saving or voyage.failed:
             return
         try:
-            save.save(voyage, home, traffics, log.entries)
+            save.save(voyage, home, traffics, log.entries, name=save.default_name(voyage))
         except OSError as error:
             voyage.notice = f"The voyage could not be saved: {error.strerror or error}."
             return
@@ -416,6 +453,28 @@ def main(sea=None, autopilot=None, saving=None):
                 if event.type == pygame.QUIT:
                     keep()
                     return
+                if slots.open:
+                    picked_slot = slots.handle(event, getattr(event, "pos", None))
+                    if picked_slot and picked_slot[0] == "save":
+                        number = picked_slot[1]
+                        if keep_in(number):
+                            slots.shut()
+                            voyage.notice = f"Voyage saved in slot {number}."
+                    elif picked_slot and picked_slot[0] == "load":
+                        try:
+                            take_up(save.load(picked_slot[1]))
+                        except save.SaveError as error:
+                            slots.notice = str(error)
+                        else:
+                            slots.shut()
+                            voyage.notice = f"Back to your saved voyage: {save.summary_of(voyage)}."
+                    elif picked_slot and picked_slot[0] == "rename":
+                        try:
+                            save.rename(save.slot_path(picked_slot[1]), picked_slot[2])
+                        except (save.SaveError, OSError) as error:
+                            slots.notice = f"Couldn't rename it ({error})."
+                        slots.refresh()
+                    continue
                 if seadog.open(voyage):  # a seadog's tale: his card takes the first click or key
                     if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                         seadog.handle_click(voyage)
@@ -527,6 +586,10 @@ def main(sea=None, autopilot=None, saving=None):
                         return
                 elif event.key == pygame.K_v:
                     voyage.notice = sound.cycle_volume()
+                elif event.key == pygame.K_F5 and numbered and saving and not voyage.failed:
+                    slots.show("save")
+                elif event.key == pygame.K_F9 and numbered and saving:
+                    slots.show("load")
                 elif event.key == pygame.K_F5:
                     keep("Voyage saved.")
                 elif event.key == pygame.K_F9 and saving:
@@ -698,6 +761,7 @@ def main(sea=None, autopilot=None, saving=None):
             if seadog.open(voyage) and not voyage.failed:
                 seadog.draw(canvas, voyage)
             desk.draw_tips(canvas, cursor)
+            slots.draw(canvas, fonts)
             present()
     finally:
         if autopilot:
