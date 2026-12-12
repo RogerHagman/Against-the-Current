@@ -182,6 +182,12 @@ Every chart is painted in blocks of 64 x 64 tiles (chart_blocks.py), kept on dis
 
 **The Narrow Seas are traced** on the 4x chart (`maps/narrow_seas_4x.txt`, 584 × 320 tiles).
 
+**The Bay of Biscay is traced** at 4x on a 416 × 320 tile chart (`maps/biscay_4x.txt`).
+
+**Ireland is traced at 4x.** Its 360 × 280 chart includes Waterford, Cork, Limerick, Galway, New Ross and Clonmines.
+
+**The Gulf of Finland is traced** at 4x (`maps/gulf_4x.txt`, 384 × 224 tiles), with Reval, Narva, Novgorod, Viborg, Borgå and the Koporye landing.
+
 **Save slots.** On the 4x test, F5 opens five save slots beside the autosave, and F9 or Continue lets you take any of them up. R or a right-click renames a slot. `--benchmark --headless` with `--test-4x` measures the 4x Red Sea.
 
 **The captain's cabin and chart table (M).** M opens your cabin; click its table to sit down at the chart table (Backspace goes back to the cabin). It works in port too: M sets the port screens aside, and a route laid there is taken up by the helm when you cast off. Finer ships have finer cabins and tables, in four tiers by what the ship cost. Open boats (færing, fishing caravel, sunbuq) have no cabin: M shows the boat, and her chart board opens the instruments on a vellum across a thwart; the raft has its own rough views. The chart table shows the whole sea on vellum with a wind rose and its 32 rhumb lines. Press 1 for the straightedge and click to lay marks: a leg near a rhumb line is laid along it and named (NE, NbE...), and each leg shows its miles and hours. A leg into the wind shows the boards the marteloio works out for it, in red. Press 2 for the dividers, click a point and they read the miles and hours to wherever you point. The ship's track is pricked each hour, and a dotted ring shows how far your reckoning may be out, widening the longer you are away from a port. Right-click takes up the last mark. The mouse wheel zooms the chart in, up to four times, around the spot under the cursor, and holding the middle button drags it about; it opens on the whole sea each time. Sail a route laid here in no more than a quarter over the hours reckoned, and the crew takes heart and your navigator learns from it. The cabins, tables and instruments are Roger's paintings.
