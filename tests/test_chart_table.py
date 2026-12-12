@@ -635,3 +635,12 @@ class Seamless(unittest.TestCase):
         table.tick(voyage)
         self.assertEqual(voyage.bound_for, "London")
         self.assertIn("docks at London", voyage.notice)
+
+
+class TheLedgerOnTheDesk(AtTheTable):
+    def test_the_book_on_the_desk_opens_the_ledger(self):
+        book = self.table.ledger_rect(self.rect, self.voyage.vessel)
+        self.assertEqual(self.table.click(self.voyage, book.center, self.rect, self.overview, self.camera), "ledger")
+        self.assertIsNone(self.voyage.course)  # no mark laid under it
+        _, area, _ = self.table.layout(self.rect, self.overview, self.camera)
+        self.assertFalse(book.colliderect(self.table.vellum))

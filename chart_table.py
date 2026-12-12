@@ -71,6 +71,8 @@ PORT_PICK = 18  # canvas pixels: a click this near a port lays the mark on its a
 BOUND = (176, 120, 30)  # the gold of a port the route is bound for
 UNCHARTED_WATER, UNCHARTED_LAND = (196, 202, 188), (204, 182, 136)  # a reached sea not painted this session
 ZOOM_STEP = 1.25  # each notch of the wheel
+LEDGER_SPOT = (0.825, 0.11, 0.165, 0.40)  # the book (or roll) at the top right of each painted desk, as parts of it
+OPEN_BOAT_LEDGER = (0.825, 0.18, 0.13, 0.27)  # the bundle on the open boats' chart board
 _ART = {}
 
 
@@ -246,6 +248,12 @@ class ChartTable:
         area.center = room.center
         self.vellum = room
         return table, area, scale
+
+    def ledger_rect(self, rect, vessel):
+        """Where the captain's book lies on the painted desk: clicking it opens the ledger (Roger)."""
+        table, _ = fitted(rect)
+        x, y, w, h = OPEN_BOAT_LEDGER if open_boat(vessel) else LEDGER_SPOT
+        return pygame.Rect(table.x + x * table.width, table.y + y * table.height, w * table.width, h * table.height)
 
     def tray_rects(self, rect):
         table, art_scale = fitted(rect)
@@ -573,6 +581,8 @@ class ChartTable:
             if tray.collidepoint(point) and not self.bare:
                 self.tool, self.divider = tool, None
                 return
+        if not self.bare and self.ledger_rect(rect, voyage.vessel).collidepoint(point):
+            return "ledger"  # main opens the captain's ledger over the table
         spot = self.to_tile(point, area, scale)
         if spot is None:
             return
@@ -741,6 +751,16 @@ class ChartTable:
             elif self.tool == "dividers":
                 self.draw_dividers(canvas, voyage, fonts, to, spot, self.vellum)
             canvas.set_clip(clip)
+        book = self.ledger_rect(rect, voyage.vessel)
+        if cursor is not None and book.collidepoint(cursor):
+            glow = pygame.Surface(book.size, pygame.SRCALPHA)
+            pygame.draw.rect(glow, (255, 226, 160, 40), glow.get_rect(), border_radius=12)
+            canvas.blit(glow, book)
+            pygame.draw.rect(canvas, ui.BRASS_LIGHT, book, 3, border_radius=12)
+            label = fonts["small"].render("The ledger  ·  L", True, ui.PARCHMENT)
+            box = label.get_rect(midtop=(book.centerx, book.bottom + 8))
+            pygame.draw.rect(canvas, (20, 12, 8), box.inflate(16, 6), border_radius=4)
+            canvas.blit(label, box)
         self.draw_summary(canvas, table, voyage, fonts)
 
     def draw_bare(self, canvas, rect, overview, voyage, traffic, fonts, camera, cursor):

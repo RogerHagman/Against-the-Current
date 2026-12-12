@@ -1314,6 +1314,7 @@ class Desk:
         self.flags = {}
         self.hold_rect = pygame.Rect(0, 0, 0, 0)  # the sidebar's Hold section, which opens the hold panel
         self.cabin_rect = pygame.Rect(0, 0, 0, 0)  # the captain's cabin beside it, which opens the cabin (M)
+        self.skill_spots = {}  # each skill's round picture in the sidebar, by key: a click uses it as its key does
         self.thumbnails = {}
         self.tips = []
         self.skill_art = load_skill_art(50)
@@ -1806,6 +1807,10 @@ class Desk:
             canvas.blit(surface, (box.x + 14, y))
             y += surface.get_height()
 
+    def skill_at(self, point):
+        """The skill whose round picture in the sidebar is under a point, or None."""
+        return next((key for key, ring in self.skill_spots.items() if ring.collidepoint(point)), None)
+
     def active_skills(self, voyage):
         """Each crew skill in the sidebar's row, whether it's working now, and the hours it still holds."""
         return (("read_water", voyage.water_read_time > 0, voyage.water_read_time),
@@ -1836,7 +1841,9 @@ class Desk:
             name, keys, words = SKILL_WORDS[key]
             state = (f"At work now, {ceil(hours)} h left." if active and hours > 0 else
                      "At work now." if active else "Idle.")
-            self.tip(ring, f"{name}  ({keys})", f"{words} {state}")
+            self.skill_spots[key] = ring
+            how = "Click: reef in, right-click: shake out." if key == "reef" else "Click or press the key."
+            self.tip(ring, f"{name}  ({keys})", f"{words} {state} {how}")
             if active and hours > 0:
                 text(canvas, self.fonts["tiny"], f"{ceil(hours)}h", (centre[0], ring.bottom + 2), INK_SOFT, "midtop")
         return top + size + 30
