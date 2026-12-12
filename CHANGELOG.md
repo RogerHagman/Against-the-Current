@@ -4,6 +4,11 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.56.4 — 2026-12-12: A workflow renumbers clashing PRs
+
+- `archon workflow run renumber <PR number>` (`.archon/workflows/renumber.yaml`, `.archon/scripts/renumber_pr.py`) fixes a PR whose only clashes with main are `__version__.py` and `CHANGELOG.md`. It merges main in (never a rebase), takes the next number after main's (feature or fix, read from the PR's own bump), puts the PR's changelog entry on top renumbered, runs the tests, pushes, retitles the PR and merges it into `next`. It has no model step.
+- Any other conflict, or a failing test, stops it before anything is pushed.
+
 ## 0.56.3 — 2026-12-12: The dock hint shows only within reach of a pier
 
 ## 0.55.1 — 2026-12-12: The dock hint shows only within reach of a pier
