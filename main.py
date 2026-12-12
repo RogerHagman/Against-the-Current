@@ -366,6 +366,16 @@ def main(sea=None, autopilot=None, saving=None):
 
     table.neighbours = charted
 
+    def use_skill(key, more=False):
+        """A skill from the sidebar's row, clicked: the same as its key (Roger)."""
+        if key == "reef":
+            if voyage.vessel.sails:
+                voyage.trim(1 if more else -1)
+            return
+        {"read_water": voyage.read_water, "bowlines": voyage.haul_bowlines, "ready_about": voyage.ready_about,
+         "plot_beat": voyage.plot_beat, "all_hands": voyage.call_all_hands, "anchor": voyage.toggle_anchor,
+         "repair": voyage.repair}[key]()
+
     def reach(chart):
         """The view of a sea the voyage has come to: its traffic set sailing the first time (shares can be
         held in any sea's ships, so the voyage's list of ventures grows), its chart painted once."""
@@ -527,6 +537,8 @@ def main(sea=None, autopilot=None, saving=None):
                         rations.handle_click(point, voyage)
                     elif hold.open:
                         hold.handle_click(point, voyage)
+                    elif desk.skill_at(point) and not voyage.failed and not (port.open and voyage.docked):
+                        use_skill(desk.skill_at(point))  # the sidebar's skills answer a click as their keys do
                     elif desk.hold_rect.collidepoint(point) and not voyage.failed:
                         if hold_scene.present() and desk.dials is not None:
                             below.open = not below.open  # down into the hold
@@ -555,7 +567,9 @@ def main(sea=None, autopilot=None, saving=None):
                         every = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
                         port.handle_click(point, every, voyage, here.traffic.ventures)
                     elif show_overview and desk.chart_rect.collidepoint(point) and not voyage.failed:
-                        table.click(voyage, point, desk.chart_rect, here.overview, here.camera)
+                        if table.click(voyage, point, desk.chart_rect, here.overview, here.camera) == "ledger":
+                            book.toggle()  # the book on the chart table's desk opens the captain's ledger
+                            hold.open = rations.open = False
                     elif desk.chart_rect.collidepoint(point) and not voyage.failed:
                         ship = picked(here.traffic.ships, ship_places, point)
                         if ship is not None:
@@ -569,7 +583,9 @@ def main(sea=None, autopilot=None, saving=None):
                             voyage.set_course(spot, add=bool(pygame.key.get_mods() & pygame.KMOD_SHIFT))
                 busy = card.open or place.open or book.open or rations.open or hold.open or (port.open and voyage.docked)
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3 and not busy:
-                    if show_overview and not port.open:
+                    if desk.skill_at(event.pos) == "reef" and not voyage.failed and not (port.open and voyage.docked):
+                        use_skill("reef", more=True)  # a right-click on the reef shakes one out
+                    elif show_overview and not port.open:
                         table.click(voyage, event.pos, desk.chart_rect, here.overview, here.camera, back=True)
                     else:
                         voyage.clear_course("You let go of your mark and take the helm.")
