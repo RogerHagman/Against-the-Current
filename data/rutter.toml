@@ -7,8 +7,52 @@ title = "The Rutter of the Narrow Seas"
 glossator = "as a Breton pilot of Le Conquet set it down for his son"
 
 [book]
+seas = ["narrow_seas"]
 price = 250
 styles = ["north", "south"]   # the chart houses that sell it: not the warrāq, whose seas have no such races
+
+# Chart annotations. Radius is in degrees of longitude on this sea.
+[[shoals]]
+name = "Goodwin Sands"
+sea = "narrow_seas"
+lon = 1.58
+lat = 51.25
+radius = 0.075
+
+[[shoals]]
+name = "the Shambles"
+sea = "narrow_seas"
+lon = -2.34
+lat = 50.51
+radius = 0.045
+
+[[shoals]]
+name = "Les Minquiers"
+sea = "narrow_seas"
+lon = -2.12
+lat = 48.97
+radius = 0.1
+
+[[shoals]]
+name = "Les Écréhou"
+sea = "narrow_seas"
+lon = -1.93
+lat = 49.29
+radius = 0.055
+
+[[shoals]]
+name = "the Owers"
+sea = "narrow_seas"
+lon = -0.66
+lat = 50.65
+radius = 0.06
+
+[[shoals]]
+name = "the Casquets"
+sea = "narrow_seas"
+lon = -2.38
+lat = 49.72
+radius = 0.045
 
 [[pages]]
 heading = "Of the tides"
@@ -64,7 +108,15 @@ it closes, sail under easy canvas near the shore, and wait for the afternoon or 
 strike on the rocks is as hard in fog as in clear air."""
 
 [[pages]]
+heading = "Of the banks and rocks"
+text = """On the English side I have set down the Goodwin Sands, the Owers and the Shambles. About the isles \
+look for the Casquets, Les Écréhou and Les Minquiers. I have put the names beside them, that you may find \
+each again when you lay your course."""
+gloss = """Look for patches of ink dots on the chart table. The broken rings are the tidal races."""
+
+[[pages]]
 heading = "Of this book"
 text = """I have written what my father told me and what I have seen. God keep you on the water, my son."""
 gloss = """With this rutter aboard, the races are marked on your chart with a dotted ring, so you know \
-where they lie even when you are not reading the water. Reading it needs no master; anyone aboard can use it."""
+where they lie even when you are not reading the water. On the chart table, dashed rings show the races \
+and stippled patches show the named shoals. Reading it needs no master; anyone aboard can use it."""

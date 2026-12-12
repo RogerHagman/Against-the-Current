@@ -1,3 +1,4 @@
+import re
 from collections import deque
 from dataclasses import dataclass, field
 from itertools import combinations
@@ -93,6 +94,10 @@ MORALE_MARKS = (
 MOST_LETTERS = 40  # the house's letters on your ventures, waiting for you at a counting house
 HEARSAY_DAYS = 10  # how many days old such word may be and still be told
 HAIL_RANGE = 3.0  # tiles within which you can hail a merchant ship
+SIGHT_MILES = 15  # a port comes within sight, and so onto your charts, this near (Roger: about 15 miles)
+SIGHT = SIGHT_MILES / KNOTS_PER_TILE_PER_SECOND  # the same, in tiles
+PORT_WORDS = re.compile(r"\b(" + "|".join(sorted({re.escape(port.name) for sea in SEAS for port in sea.ports},
+                                                   key=len, reverse=True)) + r")\b")
 HAIL_HOURS = 12.0  # and a master tells you nothing new more often than this
 TRADE_RULES = trades.RULES
 INDUSTRY_RULES = ECONOMY["industry"]
@@ -368,6 +373,10 @@ class Voyage:
     lumber: int = 2
     docked: Port | None = None
     visited: set[Port] = field(default_factory=set)
+    # Port fog (Roger): the ports on your charts, by name: every port of the sea you began in, and those you've
+    # come within sight of since. A port only named to you (at the inn, by a passing master) is heard of.
+    charted: set[str] | None = None
+    heard: set[str] = field(default_factory=set)
     # What the voyage last said (the notice property, below), and everything it has said since the ship's log
     # last read it: two things said in one step, a desertion at dawn and a warning, both reach the log.
     _notice: str = field(default="", repr=False)
@@ -494,6 +503,8 @@ class Voyage:
 
     def __post_init__(self):
         self.position = Vector2(self.chart.spawn)
+        if self.charted is None:
+            self.charted = {port.name for port in self.chart.sea.ports}
         self.day = int(self.hours // HOURS_PER_DAY)
         sea = self.chart.sea
         self.notice = self.notice or sea.opening
@@ -643,6 +654,7 @@ class Voyage:
         if port not in self.visited:
             self.practise("navigation", EXPERIENCE["landfall"])
         self.visited.add(port)
+        self.charted.add(port.name)
         self.see_ashore(port.name)
         if "market" in self.sea.port(port.name).amenities:
             self.last_market = port.name
@@ -1033,6 +1045,14 @@ class Voyage:
         """The tidal races of the sea she is in, each with its centre on this chart in tiles."""
         return [(race, self.sea.tile(race.lon, race.lat, self.chart.size)) for race in waters.PLACES
                 if race.sea == self.sea.key]
+
+    def rutter_dangers(self, sea_key):
+        """The dangers in this sea covered by the book aboard. Race radii are local tiles, shoals degrees of longitude."""
+        if not self.rutter or sea_key not in RUTTER["book"]["seas"]:
+            return []
+        return ([("race", r.name, r.lon, r.lat, r.radius) for r in waters.PLACES if r.sea == sea_key]
+                + [("shoal", s["name"], s["lon"], s["lat"], s["radius"]) for s in RUTTER["shoals"]
+                   if s["sea"] == sea_key])
 
     def race_signs(self):
         """What the chart shows of the sea's tidal races, as (centre in tiles, radius in tiles, power, turning,
@@ -2020,8 +2040,8 @@ class Voyage:
             return
         self.hold.coins -= price
         self.rutter = True
-        self.notice = (f"You buy {RUTTER['title']}. Its races are marked on your chart; read it in your ledger (L), "
-                       f"on the Books page.")
+        self.notice = (f"You buy {RUTTER['title']}. Its races are marked on the deck chart. "
+                       "Find its races and shoals on the chart table, and read it on the Books page of your ledger (L).")
 
     def student(self):
         """Who aboard can study the book: the best navigator, if they know navigation well enough."""
@@ -2218,8 +2238,29 @@ class Voyage:
         if heard:
             self.notice = f"{words} {heard}"
 
+    def on_charts(self, name):
+        """Whether a port is on your charts: in the sea you began in, sighted, or shown you."""
+        return name in self.charted
+
+    def discover(self):
+        """Ports come onto your charts as she comes within sight of them. Returns the names sighted now."""
+        sighted = [port.name for port in self.chart.ports
+                   if port.name not in self.charted and self.position.distance_to(port.position) <= SIGHT]
+        for name in sighted:
+            self.charted.add(name)
+            self.heard.discard(name)
+            self.tell("news", f"{name} in sight. It's on your charts now.")
+        return sighted
+
+    def hear_of(self, words):
+        """Any port named in words that isn't on your charts is heard of: you know the name, not where it lies."""
+        for name in PORT_WORDS.findall(words):
+            if name not in self.charted:
+                self.heard.add(name)
+
     def tell(self, tag, words, show=True):
         """File a line of news under a tag of NEWS_TAGS; with show, it is also the notice of the moment."""
+        self.hear_of(words)
         self.news.insert(0, (self.hours, tag, words))
         del self.news[MOST_NEWS:]
         if show:
@@ -2634,6 +2675,9 @@ class Voyage:
             self.notice = blocker
             return
         job.due = self.day + job.days - 1
+        if job.destination in SEA_OF_PORT:  # whoever hires you shows you where it lies
+            self.charted.add(job.destination)
+            self.heard.discard(job.destination)
         self.jobs.append(job)
         self.jobs_taken.append(job.tag)
         self.hold.coins += job.advance
@@ -3355,6 +3399,8 @@ class Voyage:
         if turn and (self.course is not None or self.tack_to is not None):
             self.tack_to = None
             self.clear_course()
+        if not self.docked:
+            self.discover()
         if self.course is not None and not self.docked:
             if self.position.distance_to(self.course) < COURSE_REACHED:
                 self.next_mark()
@@ -3655,6 +3701,11 @@ class MerchantShip:
         return self.venture.name if self.venture else "merchant"
 
 
+# Every sea route the traffic has worked out, by (sea key, origin, destination), as points in tiles: the
+# guildhall prices its jobs by these, rather than search the chart again (on a 4x chart that took a second).
+ROUTES = {}
+
+
 class PortTraffic:
     """The merchant ships plying between the ports, each one a venture you can buy into."""
 
@@ -3667,6 +3718,8 @@ class PortTraffic:
             route = port_route(chart, origin, destination, searches)
             self.routes[origin, destination] = route[1:]
             self.routes[destination, origin] = route[-2::-1]
+            ROUTES[chart.sea.key, origin.name, destination.name] = tuple(route)
+            ROUTES[chart.sea.key, destination.name, origin.name] = tuple(route[::-1])
         self.ships = [  # each sets out from the next port in turn, the sea's first port again after its last
             MerchantShip(self.ports[index % len(self.ports)], speed, index * 2.5 + self.random.uniform(0.5, 2.4),
                          Venture(name, owner), vessel, capacity)

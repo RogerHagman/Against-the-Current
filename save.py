@@ -4,7 +4,8 @@ One voyage is kept at a time, as a JSON file in the player's own data folder (se
 AGAINST_THE_CURRENT_SAVES environment variable points it elsewhere). The game saves it when you dock, when
 you press F5, and when you quit; F9 or Continue in the opening menu takes it up again. The save before
 the last is kept beside it, in case the last one is somehow spoiled. Setting out on a new voyage never
-writes over the saved one: it is set aside first, into the Earlier voyages folder (set_aside below).
+writes over the saved one: it is set aside first, into the Earlier voyages folder. On the 4x test, the load panel can
+resume an earlier voyage while keeping the archived copy.
 
 Safeguards, so a player never loses a voyage to a bug, a stray tool or an update:
 - Every save first copies the file it replaces into the Backups folder, stamped with the time. The newest
@@ -129,6 +130,8 @@ def slots():
 def rename(where, name):
     """Give a save a name of the player's own, leaving the voyage in it untouched."""
     data = read(where)
+    if not isinstance(data, dict) or "voyage" not in data:
+        raise SaveError("The save is not a voyage.")
     data["name"] = name.strip()[:40] or None
     target = Path(where)
     temporary = target.with_suffix(".tmp")
@@ -342,6 +345,7 @@ CODECS = {
     "stored_paid": (lambda value: {port: dict(kept) for port, kept in value.items()},
                     lambda value: {port: dict(kept) for port, kept in value.items()}),
     "rent": (dict, dict),
+    "charted": (sorted, set), "heard": (sorted, set),
     "stores": (dict, dict), "store_time": (dict, dict), "rations": (dict, dict), "tots": (dict, dict),
     "trades": (lambda value: {port: dict(levels) for port, levels in value.items()},
                lambda value: {port: dict(levels) for port, levels in value.items()}),
@@ -413,6 +417,10 @@ def to_voyage(data):
     restored.day = data.get("day", int(restored.hours // HOURS_PER_DAY))
     restored.docked = find_port(data["docked"])
     restored.visited = {find_port(ref) for ref in data["visited"]}
+    if "charted" not in data:  # a save from before the port fog (Roger): nothing you knew of goes dark
+        restored.charted = ({name for name, listings in restored.markets.items() if listings}
+                          | {port.name for port in restored.visited if port is not None}
+                          | {port.name for port in restored.sea.ports})
     return restored
 
 
@@ -498,6 +506,8 @@ def summary_of(state):
 def restore(data):
     if not isinstance(data, dict) or "voyage" not in data:
         raise SaveError("The save is not a voyage.")
+    if not isinstance(data.get("format", 0), int):
+        raise SaveError("The save format could not be read.")
     if data.get("format", 0) > FORMAT:
         raise SaveError(f"The save is from a newer game ({data.get('game', '?')}). Update the game to continue it.")
     try:
@@ -513,7 +523,7 @@ def restore(data):
         return Saved(state, SEA.get(data.get("home"), state.sea), traffics, log)
     except SaveError:
         raise
-    except (KeyError, TypeError, ValueError, IndexError) as error:
+    except (AttributeError, KeyError, TypeError, ValueError, IndexError) as error:
         raise SaveError(f"The save could not be read ({type(error).__name__}: {error}).") from error
 
 
@@ -635,20 +645,26 @@ def set_aside(where=None, now=None):
     folder, named for when it was set aside, so the new voyage's saves never write over it. Returns where
     it went, or None when there was nothing saved."""
     source = Path(where) if where else path()
+    before = source.with_name(PREVIOUS)
     if not source.exists():
-        return None
+        if not before.exists():
+            return None
+        source = before  # the only surviving save can still be taken up
     shelf = source.parent / EARLIER
     shelf.mkdir(parents=True, exist_ok=True)
     stamp = (now or datetime.now()).strftime("%Y-%m-%d %H.%M.%S")
     name, count = f"voyage {stamp}", 1
-    while (shelf / f"{name}.json").exists():
+    while (shelf / f"{name}.json").exists() or (shelf / f"{name}.previous.json").exists():
         count += 1
         name = f"voyage {stamp} ({count})"
     target = shelf / f"{name}.json"
     os.replace(source, target)
-    before = source.with_name(PREVIOUS)
     if before.exists():
-        os.replace(before, shelf / f"{name}.previous.json")
+        try:
+            os.replace(before, shelf / f"{name}.previous.json")
+        except OSError:
+            os.replace(target, source)
+            raise
     return target
 
 
@@ -657,5 +673,80 @@ def earlier(where=None):
     shelf = (Path(where).parent if where else folder()) / EARLIER
     if not shelf.is_dir():
         return []
+
+    def shelf_order(file):
+        stamp, _, suffix = file.stem.partition(" (")
+        try:
+            return stamp, int(suffix.removesuffix(")"))
+        except ValueError:
+            return stamp, 1
+
     return sorted((file for file in shelf.glob("voyage *.json") if not file.name.endswith(".previous.json")),
-                  key=lambda file: file.stat().st_mtime_ns, reverse=True)
+                  key=shelf_order, reverse=True)
+
+
+def _shelf_row(file, data):
+    stamp = file.stem.removeprefix("voyage ").split(" (")[0]
+    try:
+        moment = datetime.strptime(stamp, STAMP)
+        label = "Set aside " + moment.strftime("%d %b, %H:%M").lstrip("0")
+    except ValueError:
+        label = file.stem
+    name, summary, saved = None, "Can't be read", None
+    if (isinstance(data, dict) and isinstance(data.get("voyage"), dict)
+            and isinstance(data.get("format", 0), int)
+            and all(isinstance(data.get(key), (str, type(None))) for key in ("name", "summary", "saved"))):
+        name = data.get("name")
+        summary = data.get("summary") if data.get("format", 0) <= FORMAT else "From a newer game"
+        saved = data.get("saved")
+    return file, name or label, summary, saved, name
+
+
+_shelf_rows = {}
+
+
+def shelved(where=None):
+    """Return (path, display label, summary, saved time, saved name) for each earlier voyage."""
+    current = {}
+    listed = []
+    for file in earlier(where):
+        try:
+            stat = file.stat()
+        except OSError:
+            listed.append(_shelf_row(file, None))
+            continue
+        key = (file, stat.st_mtime_ns, stat.st_size)
+        row = _shelf_rows.get(key)
+        if row is None:
+            try:
+                data = read(file)
+            except SaveError as error:
+                if isinstance(error.__cause__, OSError):
+                    listed.append(_shelf_row(file, None))
+                    continue
+                data = None
+            row = _shelf_row(file, data)
+        current[key] = row
+        listed.append(row)
+    _shelf_rows.clear()
+    _shelf_rows.update(current)
+    return listed
+
+
+def load_from_panel(file):
+    """Finish reading and protecting the current autosave before changing the live voyage."""
+    saved = load(file)
+    try:
+        description = summary_of(saved.voyage)
+    except (ValueError, TypeError, AttributeError) as error:
+        raise SaveError(f"The voyage summary could not be read ({error}).") from error
+    if file.parent == folder() / EARLIER:
+        try:
+            set_aside()
+        except OSError as error:
+            raise SaveError(f"Couldn't set aside your last autosave ({error.strerror or error}).") from error
+        label = "an earlier voyage"
+    else:
+        label = "your saved voyage"
+    saved.voyage.notice = f"Back to {label}: {description}."
+    return saved

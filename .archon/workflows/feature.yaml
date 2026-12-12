@@ -19,6 +19,7 @@ nodes:
   - id: plan_check
     depends_on: [plan]
     provider: codex
+    model: gpt-6.1-terra  # a check against the code, not a build: the mid model does it
     prompt: "Check this plan against the code. Name anything wrong, missing or risky, with file:line, and a simpler way if there is one. Task: $ARGUMENTS Plan: $plan.output"
   - id: plan_brief
     depends_on: [plan_check]
@@ -152,18 +153,25 @@ nodes:
     when: "$decide.output.decision == 'drop'"
     bash: git checkout -q --detach origin/main && git branch -D feature-$WORKFLOW_ID && echo dropped
   # Writing the PR body is words, so it stays a prompt; pushing and opening it is code.
-  - id: pr_body
+  # The PR body is code (Roger: no model where code will do): the newest CHANGELOG entry, the files
+  # changed, then the test result, Claude's review and Codex's fixes, as the run already has them.
+  # If main moved on while this run worked (another PR merged), catch up before the PR opens: merge main
+  # in and take the next number. Code, no model; any other clash or a failing test stops the run here.
+  - id: catchup
     depends_on: [decide]
-    provider: codex
     when: "$decide.output.decision == 'keep'"
-    context: { resume: build }
-    prompt: |
-      Write a PR body for this change. Markdown. Sections: what the player gets, the files changed,
-      the test result, the review and what was done about it. Never put test or run commands in it
-      (Roger's rule: they go to him in chat only). Write it to the file named below (overwrite it;
-      it is outside the repo, so it is never committed). Answer "written".
-      The test result: $tests.output
-      The file: $ARTIFACTS_DIR/pr-body.md
+    bash: .venv/bin/python .archon/scripts/renumber_pr.py --here
+  - id: pr_body
+    depends_on: [catchup]
+    bash: |
+      tests=$tests.output
+      review=$review.output
+      fixed=$fix.output
+      d="$ARTIFACTS_DIR/pr-sections"; mkdir -p "$d"
+      printf '## Tests\n%s\n' "$tests" > "$d/1"
+      printf '## Review (Claude)\n%s\n' "$review" > "$d/2"
+      printf '## What was done about the review (Codex)\n%s\n' "$fixed" > "$d/3"
+      python3 .archon/scripts/pr_body.py "$ARTIFACTS_DIR/pr-body.md" "$d/1" "$d/2" "$d/3"
   - id: pr
     depends_on: [pr_body]
     bash: .archon/scripts/open_pr.sh feature-$WORKFLOW_ID $WORKFLOW_ID "$ARTIFACTS_DIR/pr-body.md" feature
@@ -181,3 +189,9 @@ nodes:
       git checkout next && git pull --rebase=false origin next && .venv/bin/python main.py --test-4x
       BACK: git checkout main && git pull
       EOF
+  # Last: any open PR that now clashes with main only on the version and changelog (one merged before
+  # it) is caught up and renumbered. Reports what it can't fix; never fails the run.
+  - id: sweep
+    depends_on: [done, discard]
+    trigger_rule: one_success
+    bash: .venv/bin/python .archon/scripts/renumber_pr.py --all
