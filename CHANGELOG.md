@@ -4,6 +4,20 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.50.0 — 2026-12-12: Ireland traced at 4x
+
+- The 4x test uses Ireland’s traced chart (`maps/ireland_4x.txt`). Its 360 × 280 tiles include six ports. Land covers 14.2% of the chart, with no reef tiles.
+- The chart check reached all six docks and counted 84,297 reachable tiles, with no chokepoints or other problems.
+- Added the Barrow branch from Waterford Harbour and a dock at New Ross.
+- Extended the Lee approach through Lough Mahon and moved Cork’s dock upstream towards the walled town.
+- Extended the Shannon and moved Limerick’s dock upstream towards King’s Island.
+- Opened both arms of Bannow Bay around Bannow Island and added Clonmines at the head of the bay.
+- Moved Galway’s dock towards the medieval quay by the Spanish Arch.
+- Restored the channel east of Inch in Lough Swilly. Inch and Bannow Island each occupy one land tile.
+- Added tidal flats at the Fergus mouth to the Ireland section data. The 4x tracer does not draw flats.
+- The benchmark painted 30 blocks in 5.3 s with peak memory of 171 MB. Frame times were 16.1 ms median, 16.7 ms at p90, 18.2 ms at p99 and 21.0 ms maximum. The hitch rate was 0.0%, and all measurements stayed within budget.
+- The costliest calls were `Desk.draw` (3.31 ms), `CloseView.draw` (2.29 ms), `main.draw_chart` (1.64 ms), `main.present` (1.48 ms) and `ships.render` (0.76 ms). The benchmark took 22 s.
+
 ## 0.49.0 — 2026-12-12: The Bay of Biscay traced at 4x
 
 - The 4x Bay of Biscay chart spans 416 × 320 tiles, with 42.2% land, 75,115 tiles reachable by sea and no reef tiles.
