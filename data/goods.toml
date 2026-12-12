@@ -142,6 +142,10 @@ Tunis = { stock = 30, demand = 22 }
 Bougie = { stock = 24, demand = 18 }
 Valencia = { stock = 30, demand = 22 }
 # The 4x charts' own harbours
+"Aigues-Mortes" = { stock = 16, demand = 14 }
+"Narbonne" = { stock = 20, demand = 18 }
+"Arles" = { stock = 22, demand = 18 }
+"Castiglione della Pescaia" = { stock = 12, demand = 12 }
 "Lynn" = { stock = 22, demand = 18 }
 "Le Collet" = { stock = 14, demand = 14 }
 "New Ross" = { stock = 18, demand = 16 }
@@ -230,6 +234,10 @@ Tunis = { stock = 30, demand = 22 }
 Bougie = { stock = 24, demand = 18 }
 Valencia = { stock = 30, demand = 22 }
 # The 4x charts' own harbours
+"Aigues-Mortes" = { stock = 18, demand = 16 }
+"Narbonne" = { stock = 22, demand = 18 }
+"Arles" = { stock = 22, demand = 16 }
+"Castiglione della Pescaia" = { stock = 14, demand = 12 }
 "Lynn" = { stock = 22, demand = 18 }
 "Le Collet" = { stock = 16, demand = 12 }
 "New Ross" = { stock = 18, demand = 16 }
@@ -312,6 +320,9 @@ Viborg = { stock = 4, demand = 12 }
 Marseille = { stock = 18, demand = 10 }
 Pisa = { stock = 4, demand = 10 }
 # The 4x charts' own harbours
+"Aigues-Mortes" = { stock = 36, demand =  8 }
+"Arles" = { stock = 22, demand = 10 }
+"Castiglione della Pescaia" = { stock = 18, demand =  8 }
 "Lynn" = { stock = 12, demand = 16 }
 "Le Collet" = { stock = 40, demand =  6 }
 "New Ross" = { stock =  4, demand = 16 }
@@ -390,6 +401,7 @@ Tunis = { stock = 4, demand = 14 }
 Bougie = { stock = 4, demand = 12 }
 Valencia = { stock = 4, demand = 12 }
 # The 4x charts' own harbours
+"Narbonne" = { stock = 22, demand = 10 }
 "Lynn" = { stock =  6, demand = 14 }
 "Le Collet" = { stock =  4, demand = 14 }
 "New Ross" = { stock =  4, demand = 14 }
@@ -519,6 +531,9 @@ Tunis = { stock = 18, demand = 12 }
 Bougie = { stock = 12, demand = 10 }
 Valencia = { stock = 4, demand = 14 }
 # The 4x charts' own harbours
+"Narbonne" = { stock = 18, demand = 14 }
+"Arles" = { stock = 30, demand = 12 }
+"Castiglione della Pescaia" = { stock = 16, demand = 10 }
 "Lynn" = { stock = 30, demand = 10 }
 "Le Collet" = { stock =  6, demand = 16 }
 "New Ross" = { stock = 18, demand = 10 }
@@ -675,6 +690,9 @@ Galway = { stock = 4, demand = 16 }
 Reval = { stock = 4, demand = 8 }
 Marseille = { stock = 16, demand = 10 }
 # The 4x charts' own harbours
+"Aigues-Mortes" = { stock = 16, demand = 10 }
+"Narbonne" = { stock = 20, demand = 12 }
+"Arles" = { stock = 18, demand = 10 }
 "Lynn" = { stock =  4, demand = 18 }
 "Le Collet" = { stock = 14, demand = 10 }
 "New Ross" = { stock =  3, demand = 16 }
