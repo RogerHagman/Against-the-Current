@@ -141,6 +141,18 @@ Pisa = { stock = 26, demand = 22 }
 Tunis = { stock = 30, demand = 22 }
 Bougie = { stock = 24, demand = 18 }
 Valencia = { stock = 30, demand = 22 }
+# The 4x charts' own harbours
+"Lynn" = { stock = 22, demand = 18 }
+"Le Collet" = { stock = 14, demand = 14 }
+"New Ross" = { stock = 18, demand = 16 }
+"Clonmines" = { stock = 12, demand = 12 }
+"Borgå" = { stock = 14, demand = 12 }
+"Koporye" = { stock = 12, demand = 12 }
+# The 4x Red Sea's own harbours
+"Aydhab" = { stock = 14, demand = 14 }
+"Yanbu" = { stock = 14, demand = 14 }
+"al-Tur" = { stock = 10, demand = 12 }
+"Zeila" = { stock = 14, demand = 14 }
 
 [water]
 name = "Water"
@@ -217,6 +229,18 @@ Pisa = { stock = 26, demand = 22 }
 Tunis = { stock = 30, demand = 22 }
 Bougie = { stock = 24, demand = 18 }
 Valencia = { stock = 30, demand = 22 }
+# The 4x charts' own harbours
+"Lynn" = { stock = 22, demand = 18 }
+"Le Collet" = { stock = 16, demand = 12 }
+"New Ross" = { stock = 18, demand = 16 }
+"Clonmines" = { stock = 14, demand = 12 }
+"Borgå" = { stock = 16, demand = 12 }
+"Koporye" = { stock = 14, demand = 12 }
+# The 4x Red Sea's own harbours
+"Aydhab" = { stock = 10, demand = 16 }
+"Yanbu" = { stock = 12, demand = 16 }
+"al-Tur" = { stock = 12, demand = 12 }
+"Zeila" = { stock = 12, demand = 14 }
 
 [salt]
 name = "Salt"
@@ -287,6 +311,13 @@ Novgorod = { stock = 4, demand = 18 }
 Viborg = { stock = 4, demand = 12 }
 Marseille = { stock = 18, demand = 10 }
 Pisa = { stock = 4, demand = 10 }
+# The 4x charts' own harbours
+"Lynn" = { stock = 12, demand = 16 }
+"Le Collet" = { stock = 40, demand =  6 }
+"New Ross" = { stock =  4, demand = 16 }
+"Clonmines" = { stock =  3, demand = 14 }
+"Borgå" = { stock =  3, demand = 18 }
+"Koporye" = { stock =  2, demand = 18 }
 
 [cloth]
 name = "Cloth"
@@ -358,6 +389,17 @@ Pisa = { stock = 14, demand = 10 }
 Tunis = { stock = 4, demand = 14 }
 Bougie = { stock = 4, demand = 12 }
 Valencia = { stock = 4, demand = 12 }
+# The 4x charts' own harbours
+"Lynn" = { stock =  6, demand = 14 }
+"Le Collet" = { stock =  4, demand = 14 }
+"New Ross" = { stock =  4, demand = 14 }
+"Borgå" = { stock =  3, demand = 14 }
+"Koporye" = { stock =  2, demand = 14 }
+# The 4x Red Sea's own harbours
+"Aydhab" = { stock =  4, demand = 12 }
+"Yanbu" = { stock =  4, demand = 14 }
+"al-Tur" = { stock =  2, demand = 10 }
+"Zeila" = { stock =  3, demand = 16 }
 
 [spices]
 name = "Spices"
@@ -414,6 +456,9 @@ Barcelona = { stock = 4, demand = 10 }
 Marseille = { stock = 4, demand = 10 }
 Genoa = { stock = 12, demand = 10 }
 Tunis = { stock = 4, demand = 10 }
+# The 4x Red Sea's own harbours
+"Aydhab" = { stock =  8, demand =  8 }
+"Yanbu" = { stock =  3, demand = 10 }
 
 [grain]
 name = "Grain"
@@ -473,6 +518,16 @@ Pisa = { stock = 6, demand = 14 }
 Tunis = { stock = 18, demand = 12 }
 Bougie = { stock = 12, demand = 10 }
 Valencia = { stock = 4, demand = 14 }
+# The 4x charts' own harbours
+"Lynn" = { stock = 30, demand = 10 }
+"Le Collet" = { stock =  6, demand = 16 }
+"New Ross" = { stock = 18, demand = 10 }
+"Borgå" = { stock =  4, demand = 14 }
+# The 4x Red Sea's own harbours
+"Aydhab" = { stock =  4, demand = 16 }
+"Yanbu" = { stock =  4, demand = 18 }
+"al-Tur" = { stock =  4, demand = 14 }
+"Zeila" = { stock =  3, demand = 14 }
 
 [dates]
 name = "Dates"
@@ -492,6 +547,10 @@ Suakin  = { stock =  6, demand = 14 }
 Massawa = { stock =  6, demand = 12 }
 # The new seas
 Tunis = { stock = 14, demand = 8 }
+# The 4x Red Sea's own harbours
+"Aydhab" = { stock =  6, demand = 12 }
+"Yanbu" = { stock = 24, demand =  8 }
+"al-Tur" = { stock = 10, demand = 10 }
 
 [frankincense]
 name = "Frankincense"
@@ -509,6 +568,8 @@ abroad = 1.0
 Jeddah = { stock =  8, demand = 12 }
 Quseir = { stock =  3, demand = 14 }
 Aden   = { stock = 28, demand = 10, special = { sold = 40 } }
+# The 4x Red Sea's own harbours
+"Zeila" = { stock =  8, demand =  4 }
 
 [ivory]
 name = "Ivory"
@@ -528,6 +589,9 @@ Suakin  = { stock = 10, demand =  8 }
 Massawa = { stock = 26, demand =  8, special = { sold = 30 } }
 Quseir  = { stock =  2, demand = 10 }
 Aden    = { stock =  3, demand = 12 }
+# The 4x Red Sea's own harbours
+"Aydhab" = { stock =  4, demand =  6 }
+"Zeila" = { stock =  6, demand =  4 }
 
 [wool]
 name = "Wool"
@@ -562,6 +626,9 @@ Genoa = { stock = 6, demand = 14 }
 Pisa = { stock = 6, demand = 12 }
 Tunis = { stock = 16, demand = 8 }
 Valencia = { stock = 4, demand = 12 }
+# The 4x charts' own harbours
+"Lynn" = { stock = 28, demand = 10 }
+"New Ross" = { stock = 20, demand = 10 }
 
 [wine]
 name = "Wine"
@@ -607,6 +674,11 @@ Limerick = { stock = 4, demand = 12 }
 Galway = { stock = 4, demand = 16 }
 Reval = { stock = 4, demand = 8 }
 Marseille = { stock = 16, demand = 10 }
+# The 4x charts' own harbours
+"Lynn" = { stock =  4, demand = 18 }
+"Le Collet" = { stock = 14, demand = 10 }
+"New Ross" = { stock =  3, demand = 16 }
+"Clonmines" = { stock =  2, demand = 12 }
 
 [herring]
 name = "Herring"
@@ -636,6 +708,9 @@ Reval = { stock = 4, demand = 12 }
 Narva = { stock = 4, demand = 10 }
 Novgorod = { stock = 4, demand = 14 }
 Viborg = { stock = 4, demand = 8 }
+# The 4x charts' own harbours
+"Lynn" = { stock = 10, demand = 12 }
+"Clonmines" = { stock =  8, demand = 10 }
 
 [iron]
 name = "Iron"
@@ -675,6 +750,9 @@ Pisa = { stock = 18, demand = 8 }
 Tunis = { stock = 4, demand = 10 }
 Bougie = { stock = 4, demand = 10 }
 Valencia = { stock = 4, demand = 8 }
+# The 4x charts' own harbours
+"New Ross" = { stock =  3, demand = 12 }
+"Koporye" = { stock =  2, demand = 12 }
 
 [furs]
 name = "Furs"
@@ -700,6 +778,9 @@ Reval = { stock = 12, demand = 8 }
 Narva = { stock = 10, demand = 8 }
 Novgorod = { stock = 30, demand = 8 }
 Viborg = { stock = 12, demand = 8 }
+# The 4x charts' own harbours
+"Borgå" = { stock =  4, demand =  6 }
+"Koporye" = { stock =  8, demand =  6 }
 
 [wax]
 name = "Wax"
@@ -723,6 +804,9 @@ Riga   = { stock = 26, demand =  8, special = { sold = 40 } }
 Reval = { stock = 14, demand = 8 }
 Novgorod = { stock = 26, demand = 8 }
 Bougie = { stock = 16, demand = 8 }
+# The 4x charts' own harbours
+"Lynn" = { stock =  2, demand = 10 }
+"Koporye" = { stock =  8, demand =  6 }
 
 [timber]
 name = "Timber"
@@ -756,6 +840,9 @@ Narva = { stock = 16, demand = 8 }
 Viborg = { stock = 16, demand = 8 }
 Marseille = { stock = 4, demand = 8 }
 Bougie = { stock = 4, demand = 8 }
+# The 4x charts' own harbours
+"Lynn" = { stock =  4, demand = 16 }
+"Borgå" = { stock = 24, demand =  6 }
 
 [oil]
 name = "Olive oil"
@@ -786,6 +873,8 @@ Marseille = { stock = 16, demand = 10 }
 Genoa = { stock = 12, demand = 10 }
 Tunis = { stock = 18, demand = 10 }
 Bougie = { stock = 12, demand = 10 }
+# The 4x Red Sea's own harbours
+"al-Tur" = { stock =  3, demand = 12 }
 
 [fruit]
 name = "Fruit"
@@ -918,6 +1007,8 @@ Porto      = { stock = 4, demand = 12 }
 # The new seas
 Kirkwall = { stock = 16, demand = 8 }
 Bergen = { stock = 36, demand = 8 }
+# The 4x charts' own harbours
+"Lynn" = { stock =  6, demand = 18 }
 
 [honey]
 name = "Honey"
@@ -1076,6 +1167,8 @@ London  = { stock = 16, demand = 10 }
 Calais  = { stock = 3, demand = 12 }
 # The new seas
 Newcastle = { stock = 14, demand = 8 }
+# The 4x charts' own harbours
+"Clonmines" = { stock = 12, demand =  6 }
 
 [alum]
 name = "Alum"
@@ -1136,6 +1229,8 @@ Stockholm = { stock = 22, demand = 10 }
 Bayonne = { stock = 3, demand = 12 }
 # The new seas
 Viborg = { stock = 18, demand = 8 }
+# The 4x charts' own harbours
+"Borgå" = { stock = 16, demand =  6 }
 
 [hemp]
 name = "Hemp and rope"
@@ -1282,6 +1377,8 @@ Jeddah = { stock = 3, demand = 8 }
 
 # ---------------------------------------------------------------- unique goods
 # Each is made in one port of the world, and only while its circumstances hold: a handful of bales at a time.
+# The 4x Red Sea's own harbours
+"Zeila" = { stock =  6, demand =  4 }
 
 [tapestry]
 name = "Arras tapestry"
@@ -1523,6 +1620,8 @@ Cork = { stock = 10, demand = 8 }
 Limerick = { stock = 14, demand = 8 }
 Galway = { stock = 20, demand = 8 }
 Narva = { stock = 4, demand = 8 }
+# The 4x charts' own harbours
+"Borgå" = { stock = 10, demand =  8 }
 
 [frieze]
 name = "Frieze"
@@ -1560,6 +1659,12 @@ Waterford = { stock = 18, demand = 8 }
 Cork = { stock = 20, demand = 8 }
 Limerick = { stock = 16, demand = 8 }
 Galway = { stock = 18, demand = 8 }
+# The 4x charts' own harbours
+"New Ross" = { stock = 18, demand =  8 }
+"Clonmines" = { stock =  8, demand =  8 }
+"Koporye" = { stock =  6, demand =  8 }
+# The 4x Red Sea's own harbours
+"Zeila" = { stock = 14, demand =  6 }
 
 [slate]
 name = "Slate"
@@ -1589,6 +1694,8 @@ abroad = 0.7
 Reval = { stock = 22, demand = 8 }
 Narva = { stock = 22, demand = 8 }
 Viborg = { stock = 4, demand = 8 }
+# The 4x charts' own harbours
+"Koporye" = { stock =  8, demand =  6 }
 
 [potash]
 name = "Potash"
