@@ -18,6 +18,7 @@ What is drawn:
   - The ground of each land tile (fields, heath, desert, hills...) is carried over from the sea's hand-drawn
     chart at the same longitude and latitude, looked up through a small wander fixed to the world so its
     coarse blocks come out as ragged patches (the nearest old land where the old chart had sea).
+  - Terrain-tagged land polygons where a section corrects the traced coast.
   - River channels from the section, carved land to water, so river ports can still be reached.
   - Reefs, where the entry asks: Natural Earth's reef lines and a fringe of coral patches off the shore.
   - Each port on the nearest water off its real shore with room all round for the raft; the launch point
@@ -62,6 +63,7 @@ class Plan:
     start: tuple
     channels: list  # (polyline of (lon, lat))
     reefs: bool
+    fills: tuple = ()  # (ground tile, polygon of (lon, lat))
 
     def to_fine(self, lon, lat):
         return ((lon - self.west) / (self.east - self.west) * self.cols * FINE,
@@ -83,6 +85,7 @@ def entries():
 
 def plan_for(key):
     entry = entries()[key]
+    fills = ()
     if entry["grid"] == "europe":
         import europe
         module = importlib.import_module(entry.get("section", key))
@@ -101,6 +104,8 @@ def plan_for(key):
         ports.update({marker: (lon, lat) for marker, lon, lat in listed})
         start = ports.pop("@")
         channels = [line for line, _ in lines]
+        channels.extend(getattr(module, "TRACE_CHANNELS", ()))
+        fills = getattr(module, "TRACE_FILLS", ())
         cols, rows = cols * scale, rows * scale
     else:
         west, south, east, north = entry["bounds"]
@@ -110,7 +115,7 @@ def plan_for(key):
         channels = [[tuple(point) for point in line] for line in entry.get("channels", [])]
     ports.update({marker: tuple(place) for marker, place in entry.get("extra_ports", {}).items()})
     return Plan(key, west, south, east, north, cols, rows, ROOT / entry["ground"], ROOT / entry["output"], ports,
-                start, channels, entry.get("reefs", False))
+                start, channels, entry.get("reefs", False), fills)
 
 
 def markers_on(chart, west, south, east, north):
@@ -205,11 +210,18 @@ def nearest(candidates, row, col):
 
 def trace(plan, folder, say=print):
     land = land_mask(plan, folder)
-    if plan.channels:
-        land &= ~lines_mask(plan, plan.channels, CHANNEL_HALF_WIDTH * 2)
     rr, cc = np.mgrid[0:plan.rows, 0:plan.cols]
     lon, lat = plan.lonlat(rr, cc)
-    grid = np.where(land, ground_of(plan, lon, lat), "~")
+    ground = ground_of(plan, lon, lat)
+    for tile, polygon in plan.fills:
+        image = Image.new("1", (plan.cols * FINE, plan.rows * FINE))
+        ImageDraw.Draw(image).polygon([plan.to_fine(*point) for point in polygon], fill=1)
+        fill = np.asarray(image).reshape(plan.rows, FINE, plan.cols, FINE).mean(axis=(1, 3)) > 0.5
+        land |= fill
+        ground[fill] = tile
+    if plan.channels:
+        land &= ~lines_mask(plan, plan.channels, CHANNEL_HALF_WIDTH * 2)
+    grid = np.where(land, ground, "~")
     near = ndimage.distance_transform_edt(~land)
     reef = np.zeros_like(land)
     if plan.reefs:
