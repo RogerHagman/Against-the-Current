@@ -7,7 +7,8 @@ from unittest import mock
 from pygame import Vector2
 
 from market import MOST_WARES, CARGO_LIMIT, FOOD, PRODUCTS, SALT, SUPPLY_LIMIT, WATER, Hold, new_markets
-from sailing import LEAK_HULL, ORDERS, READ_WATER_SECONDS, SKILL_RECOVERY_SECONDS, Voyage, load_chart
+from sailing import DOCK_RANGE, LEAK_HULL, ORDERS, READ_WATER_SECONDS, SKILL_RECOVERY_SECONDS, Voyage, load_chart
+from ui import dock_key
 
 CHART = load_chart()
 # These tests read the base rates of fatigue and stores, so they keep the air comfortable; the Red Sea's
@@ -94,6 +95,15 @@ class Fatigue(unittest.TestCase):
 
 
 class Ports(unittest.TestCase):
+    def test_dock_hint_appears_within_pier_radius(self):
+        v = Voyage(CHART, Random(2))
+        self.assertEqual(dock_key(v), ())
+        port = CHART.ports[0]
+        v.position = port.position - Vector2(DOCK_RANGE + 0.01, 0)
+        self.assertEqual(dock_key(v), ())
+        v.position = port.position - Vector2(DOCK_RANGE - 0.01, 0)
+        self.assertEqual(dock_key(v), (("E", f"Dock at {port.name}"),))
+
     def test_port_rest_and_supplies(self):
         v = Voyage(CHART, Random(2))
         v.toggle_anchor()
