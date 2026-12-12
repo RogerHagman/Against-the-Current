@@ -246,6 +246,39 @@ class UnderTheChartTable(unittest.TestCase):
         self.assertIn(("close", 26), drawn)
 
 
+class MerchantRoutes(unittest.TestCase):
+    def test_lines_and_tiles_are_judged_as_point_by_point(self):
+        """can_sail_between tries a long line's points at once, and open_cell answers open water at once: the
+        same answers as is_navigable point by point, so the merchants' routes are the same."""
+        import random
+        from math import ceil
+        import sailing
+        from seas import NARROW_SEAS
+        chart = sailing.load_chart(NARROW_SEAS)
+        width, height = chart.size
+        rng = random.Random(11)
+        for _ in range(1500):
+            start = pygame.Vector2(rng.uniform(-2, width + 2), rng.uniform(-2, height + 2))
+            end = start + pygame.Vector2(rng.uniform(-30, 30), rng.uniform(-30, 30))
+            steps = max(1, ceil(start.distance_to(end) * 4))
+            expected = all(chart.is_navigable(start.lerp(end, step / steps)) for step in range(1, steps + 1))
+            self.assertEqual(chart.can_sail_between(start, end), expected, (start, end))
+        for _ in range(3000):
+            cell = rng.randrange(-2, width + 2), rng.randrange(-2, height + 2)
+            self.assertEqual(chart.open_cell(cell), chart.is_navigable(pygame.Vector2(cell) + (0.5, 0.5)), cell)
+
+    def test_a_port_s_search_taken_up_again_finds_the_same_routes(self):
+        import sailing
+        from seas import RED_SEA
+        chart = sailing.load_chart(RED_SEA)
+        searches = {}
+        for origin in chart.ports[:3]:
+            for destination in chart.ports:
+                if destination is not origin:
+                    self.assertEqual(sailing.port_route(chart, origin, destination, searches),
+                                     sailing.port_route(chart, origin, destination))
+
+
 class TextCache(unittest.TestCase):
     def test_lines_are_rendered_once_and_the_cache_stays_bounded(self):
         pygame.font.init()

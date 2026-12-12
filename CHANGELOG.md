@@ -14,6 +14,7 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - **The close view composes less:** its art is scaled straight into the view, and only the part of the ship layer with ships on it is scaled up and laid over, where every frame used to make and blend a whole-view layer that was mostly clear. The same pixels, cropped at the edges as before.
 - **Ship images drawn quicker:** a new ship image places all of her points, outlines, depths and face normals at once in numpy, instead of one point at a time. Every figure comes out as before, so the images are the same pixel for pixel; a cog's chart image takes about 3.4 ms instead of 4.4.
 - **Nothing drawn under the chart table:** with M open, the chart or close view beneath it (water, land, ships, weather) was drawn every frame and then covered. It isn't drawn now; the chart's blocks are still readied ahead of the ship.
+- **The merchants' routes found quicker:** loading the 4x Red Sea spent over five seconds working out the routes between its ports; it takes under one now. Each port's search for the others is taken up where it stopped instead of begun afresh, and a long line is tested in one numpy sweep, the same points as before. The routes are the same, tile for tile.
 
 ## 0.43.0 — 2026-12-12: Save slots on the 4x test
 
