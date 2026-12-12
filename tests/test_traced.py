@@ -15,6 +15,11 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from pygame import Vector2
+from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -36,11 +41,67 @@ class Traced(unittest.TestCase):
             with self.subTest(sea=report["sea"]):
                 self.assertEqual(report["problems"], [])
 
+    def test_baltic_leftovers_on_the_4x_chart(self):
+        from sailing import Chart
+
+        plan = trace_sea.plan_for("baltic")
+        rows = tuple(plan.output.read_text().splitlines())
+        chart = Chart(rows, (), (0, 0))
+        grid = np.array([list(row) for row in rows])
+        tile = plan.tile_of
+
+        def connected(mask, northwest, southeast, start, end):
+            # Restrict the search to this part of the coast (no sailing round Jutland).
+            top, left = tile(*northwest)
+            bottom, right = tile(*southeast)
+            labels, _ = ndimage.label(mask[top:bottom + 1, left:right + 1])
+            r, c = tile(*start)
+            label = labels[r - top, c - left]
+            r, c = tile(*end)
+            return label != 0 and labels[r - top, c - left] == label
+
+        inner = (8.4, 56.65)
+        north_sea = (8.13, 56.73)
+        water = ~chart.land()
+        self.assertEqual(grid[tile(8.28125, 56.7375)], ".")
+        self.assertTrue(water[tile(*north_sea)])
+        self.assertFalse(connected(water, (8.05, 57.1), (8.65, 56.5), inner, north_sea))
+
+        def ship_route(northwest, southeast, start, end):
+            top, left = tile(*northwest)
+            bottom, right = tile(*southeast)
+            fits = np.zeros_like(water)
+            for r in range(top, bottom + 1):
+                for c in range(left, right + 1):
+                    fits[r, c] = chart.is_navigable(Vector2(c + 0.5, r + 0.5))
+            return connected(fits, northwest, southeast, start, end)
+
+        self.assertTrue(ship_route((8.2, 57.12), (10.46, 56.53), inner, (10.44, 56.99)))
+        self.assertEqual(grid[tile(8.60, 54.50)], "f")
+        self.assertFalse(connected(chart.land(), (8.3, 54.75), (9.1, 54.35),
+                                   (8.60, 54.50), (8.86, 54.51)))  # Strand lies offshore
+        self.assertTrue(connected(grid == ".", (18.34, 54.84), (18.86, 54.57),
+                                  (18.37, 54.79), (18.81, 54.61)))  # sand from the mainland to Hel
+        self.assertTrue(ship_route((18.42, 54.78), (18.92, 54.54), (18.60, 54.65), (18.84, 54.72)))
+
     def test_the_red_sea_is_traced(self):
         self.assertIn("red_sea", traced())
 
 
 class Plans(unittest.TestCase):
+    def test_fills_make_land(self):
+        with tempfile.TemporaryDirectory() as folder:
+            ground = Path(folder) / "ground.txt"
+            ground.write_text("F\n")
+            plan = trace_sea.Plan("test", 0, 0, 20, 20, 20, 20, ground, Path(folder) / "trace.txt",
+                                  ports={}, start=(2, 2), channels=[[(10, 4), (10, 16)]], reefs=False,
+                                  fills=(("f", [(5, 5), (15, 5), (15, 15), (5, 15)]),))
+            with patch.object(trace_sea, "land_mask", return_value=np.zeros((20, 20), dtype=bool)):
+                grid = trace_sea.trace(plan, None, say=lambda *_: None)
+            self.assertEqual(grid[plan.tile_of(7, 10)], "f")
+            self.assertEqual(grid[plan.tile_of(10, 10)], "~")
+            self.assertEqual(grid[plan.tile_of(17, 10)], "~")
+
     def test_every_entry_has_a_plan_on_its_grid(self):
         import europe
         for key, entry in trace_sea.entries().items():
