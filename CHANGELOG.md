@@ -4,6 +4,13 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.61.0 — 2026-12-12: Reading the water pays
+
+- **The tide** (Roger: reading the water should be worth using): in the tidal seas the flood and ebb set in open water. Reading (C) says which way the stream sets, whether it is fair or foul for her, and when it turns. While you read, the helmsman rides a fair stream for extra speed (up to 1.5 knots at springs in the Narrow Seas) and keeps out of a foul one, so it never costs you. `[tides]` in `data/weather.toml`.
+- **Shoals:** 17 sandbanks and reefs across the seas (`data/shoals.toml`), plus the rutter's six and every reef or flats tile. While you read, the ones within sight are stippled on the chart with their names, and the helmsman keeps her clear. Sailing blind over one, she may take the ground, likelier at low water. Roger chose no hull harm: she lies aground until the rising tide lifts her off, or a few hours in a sea without tides. Space kedges her off in half an hour of hard work, and the plate says so in red. Just off, she won't ground again until she leaves the shoal water. A port's pilots bring her in clear of any shoal, and a raft draws too little to ground.
+- **Signs of land:** muddy river water, gulls or weed tell of a harbour not yet on your charts, up to two and a half times sight away. The notice gives its direction and distance, not its name, and a query marks the chart roughly where it lies (off by up to a fifth of the way) until you sight it. This fits the port fog: it is how you find harbours you haven't seen.
+- `waters.tide`, `turns_in`, `height`; `Voyage.tide_words`, `work_the_tide`, `shoals`, `shoal_here`, `shoal_signs`, `land_signs`, `sign_marks`, `take_ground`, `kedge`; `signs`, `aground` and `afloat` are saved (signs in degrees). `ui.draw_shoal`, `draw_sign`. Tests: `tests/test_reading_water.py`.
+
 ## 0.60.1 — 2026-12-12: Roger's painted icons, and a crowded title bar
 
 - The last code-drawn icons give way to Roger's paintings, in the trade goods' style: the coins and the ledger, the lost venture's wreck, the awning, the ten skies in the title bar (sun, moon, sun and cloud, moon and cloud, cloud, rain, snow, storm, fog and the Red Sea's haze), and the anchored, docked and beating marks under the compass. His vinegar and remedies replace the stand-ins drawn in 0.53.2.

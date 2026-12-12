@@ -131,6 +131,10 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
     for centre, radius, power, turning, churn, marked, name in voyage.race_signs():
         point = camera.to_view(chart_point(centre))
         ui.draw_race(scene, point, radius * tile, power, turning, elapsed, marked, churn)
+    for name, centre, radius in voyage.shoal_signs():  # read in the water: the sands she would ground on
+        ui.draw_shoal(scene, camera.to_view(chart_point(centre)), radius * tile, name, fonts["tiny"])
+    for centre, radius in voyage.sign_marks():  # a harbour the water told of, roughly where it lies
+        ui.draw_sign(scene, camera.to_view(chart_point(centre)), radius * tile, fonts["bold"])
     if voyage.course is not None:
         ui.draw_course(scene, camera.to_view(chart_point(voyage.position)),
                        *(camera.to_view(chart_point(mark)) for mark in (voyage.course, *voyage.route)))
@@ -806,6 +810,14 @@ def main(sea=None, autopilot=None, saving=None):
                     at, edge = close_view.screen_of(centre), close_view.screen_of(centre + Vector2(radius, 0))
                     if at is not None and edge is not None:
                         ui.draw_race(scene, at, edge[0] - at[0], power, turning, elapsed, marked, churn)
+                for name, centre, radius in voyage.shoal_signs():
+                    at, edge = close_view.screen_of(centre), close_view.screen_of(centre + Vector2(radius, 0))
+                    if at is not None and edge is not None:
+                        ui.draw_shoal(scene, at, edge[0] - at[0], name, fonts["tiny"])
+                for centre, radius in voyage.sign_marks():
+                    at, edge = close_view.screen_of(centre), close_view.screen_of(centre + Vector2(radius, 0))
+                    if at is not None and edge is not None:
+                        ui.draw_sign(scene, at, edge[0] - at[0], fonts["bold"])
                 if voyage.course is not None:
                     ship_at = close_view.screen_of(voyage.position)
                     if ship_at is not None:
