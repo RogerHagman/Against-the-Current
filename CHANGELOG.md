@@ -10,6 +10,19 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - feature: Terra checks the plan. The build stays on Codex's big model, and Opus keeps the plan and the review.
 - Both PR bodies are now written by a script (`.archon/scripts/pr_body.py`), with no model call: the newest CHANGELOG entry, the files changed, then each step's report.
 
+## 0.56.1 — 2026-12-12: The 4x harbours trade their own wares
+
+- The harbours that only the 4x charts have now trade their own wares, instead of borrowing their nearest market's at half stock:
+  - Lynn: wool, grain, herring and salt out; stockfish, wine, Baltic timber and wax in.
+  - Le Collet: the Bay of Bourgneuf's salt, and Poitou wine.
+  - New Ross: wool, hides and grain.
+  - Clonmines: lead from its mines, hides and herring.
+  - Borgå: timber, tar, salmon and some furs.
+  - Koporye: furs, wax, flax and hides.
+  - The 4x Red Sea's harbours: Aydhab (spices, ivory), Yanbu (dates for Medina), al-Tur (dates) and Zeila (myrrh, frankincense, ivory and hides).
+- Each of these wants salt, cloth and grain where it doesn't make them.
+- A test checks that every port on any chart has wares of its own, and the trace-sea workflow is told to add wares for any port it creates.
+
 ## 0.56.0 — 2026-12-12: Port fog
 
 - Only the ports of the sea you begin in are on your charts at first. Any other port comes onto them when she sails within about 15 miles of it ("Lynn in sight. It's on your charts now."), when you dock there, or when you take a job bound there.
