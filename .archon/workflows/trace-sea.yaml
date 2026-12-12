@@ -149,15 +149,20 @@ nodes:
       Geography points: $geography.output
       Roger's note: "$decide.output.text"
       Fix step said: $apply.output
+  # refix and pr_body continue apply's Codex session (context: resume), so they already know the
+  # geography points and the edits; the review stays a fresh Claude session for a true second opinion.
+  # Fixed instructions first, this run's text last, so each prompt's start stays in the cache.
   - id: refix
     depends_on: [review]
     provider: codex
+    context: { resume: apply }
     prompt: |
-      Claude reviewed your changes for tracing $ARGUMENTS: $review.output
-      Fix each real problem (check it against the code first; skip what is wrong and say why).
-      If anything changed, re-run .venv/bin/python tools/trace_sea.py $ARGUMENTS and
-      tools/check_traced.py $ARGUMENTS until it passes. If there is nothing to fix, change nothing.
-      Answer one line per point: fixed, or why not.
+      Claude has reviewed your changes. Fix each real problem (check it against the code first;
+      skip what is wrong and say why). If anything changed, re-run .venv/bin/python
+      tools/trace_sea.py <sea> and tools/check_traced.py <sea> until it passes. If there is nothing
+      to fix, change nothing. Answer one line per point: fixed, or why not.
+      The sea: $ARGUMENTS
+      The review: $review.output
   # Tests and commit are code: a red suite exits non-zero and the run stops before any PR.
   - id: commit
     depends_on: [refix]
@@ -165,19 +170,20 @@ nodes:
   - id: pr_body
     depends_on: [commit]
     provider: codex
+    context: { resume: apply }
     prompt: |
-      Write a PR body to the file $ARTIFACTS_DIR/pr-body.md (overwrite it; outside the repo, so it is never committed). Markdown, in this order:
-      one sentence on what is traced ($ARGUMENTS at 4x); the ports; the check result; the benchmark
-      numbers; the historical geography notes and what was done about each; what the fix step changed
-      and what it could not, and say the benchmark predates the fixes. Never put test commands or
-      run instructions in it (Roger's rule: they go to him in chat only). Answer "written".
+      Write a PR body for this trace. Markdown, in this order: one sentence on what is traced (the
+      sea at 4x); the ports; the check result; the benchmark numbers; the historical geography notes
+      and what was done about each; what you changed and what you could not, and Claude's review and
+      what was done about it; say the benchmark predates the fixes. Never put test commands or run
+      instructions in it (Roger's rule: they go to him in chat only). Write it to the file named
+      below (overwrite it; it is outside the repo, so it is never committed). Answer "written".
+      The sea: $ARGUMENTS
       Trace: $trace.output
       Checks: $check.output
       Benchmark (measured before any fixes): $bench.output
-      Claude's historical geography notes: $geography.output
-      What the fix step did ("nothing to apply" on keep): $apply.output
-      Claude's review of it: $review.output  What was done about it: $refix.output
       Commit: $commit.output
+      The file: $ARTIFACTS_DIR/pr-body.md
   - id: pr
     depends_on: [pr_body]
     bash: .archon/scripts/open_pr.sh trace-$ARGUMENTS $WORKFLOW_ID "$ARTIFACTS_DIR/pr-body.md" trace-sea
