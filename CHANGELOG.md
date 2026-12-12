@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.46.1 — 2026-12-12: Archon's PR step finds its body
+
+- trace-sea and feature write the PR body to Archon's `$ARTIFACTS_DIR` instead of `.git/`, which in a worktree is a file, not a folder, so the North Sea run failed at its PR step. `open_pr.sh` now stops with a clear message if the body is missing.
+
 ## 0.46.0 — 2026-12-12: Zoom and pan the chart
 
 - **The wheel zooms the chart.** At the chart table, an open boat's chart board or the raft's chart in hand, the mouse wheel zooms in up to four times and back out to the whole sea. The spot under the cursor stays where it is. While the chart is open the wheel never reefs, even over the tool tray. Everywhere else it reefs as before.

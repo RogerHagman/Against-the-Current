@@ -144,7 +144,7 @@ nodes:
     depends_on: [commit]
     provider: codex
     prompt: |
-      Write a PR body to the file .git/archon-pr-body.md (overwrite it). Markdown, in this order:
+      Write a PR body to the file $ARTIFACTS_DIR/pr-body.md (overwrite it; outside the repo, so it is never committed). Markdown, in this order:
       one sentence on what is traced ($ARGUMENTS at 4x); the ports; the check result; the benchmark
       numbers; the historical geography notes and what was done about each; what the fix step changed
       and what it could not, and say the benchmark predates the fixes. Never put test commands or
@@ -157,7 +157,7 @@ nodes:
       Commit: $commit.output
   - id: pr
     depends_on: [pr_body]
-    bash: .archon/scripts/open_pr.sh trace-$ARGUMENTS $WORKFLOW_ID .git/archon-pr-body.md trace-sea
+    bash: .archon/scripts/open_pr.sh trace-$ARGUMENTS $WORKFLOW_ID "$ARTIFACTS_DIR/pr-body.md" trace-sea
   - id: next
     depends_on: [pr]
     bash: .venv/bin/python .archon/scripts/to_next.py trace-$ARGUMENTS
