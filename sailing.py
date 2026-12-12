@@ -532,7 +532,7 @@ class Voyage:
     def meet(self, sea):
         """Open the books on a sea's ports the first time the voyage reaches it."""
         for name, listings in new_markets(sea).items():
-            if name not in self.markets:
+            if not self.markets.get(name):  # unopened, or left empty by a game whose harbour had no wares
                 # A sea's markets open where its trades stand now, not where they stood when the voyage began.
                 for product, listing in listings.items():
                     listing.level = trades.good_resting(self.trades[name][product.category])

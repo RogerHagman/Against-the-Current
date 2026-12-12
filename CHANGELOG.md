@@ -4,6 +4,17 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.55.0 — 2026-12-12: The sidebar's skills and the desk's book answer a click
+
+- Every picture in the sidebar's row of active skills can be clicked as well as given by its key. A click on the reef picture takes in a reef; a right-click shakes one out. Each tooltip says so.
+- The book on the chart table's desk opens the ledger, as L does. It glows under the pointer.
+
+Fixed:
+
+- Docking at one of the 4x charts' extra harbours (Lynn, Le Collet, New Ross, Clonmines, Borgå, Koporye) no longer crashes the market. Each now trades in its nearest market's wares, holding half that market's stock.
+- A save where such a harbour's market was left empty gets its wares when you next reach that sea.
+- A market with nothing on it greets you with a plain welcome.
+
 ## 0.54.0 — 2026-12-12: The chart table goes on across the seas, and docks you
 
 - The chart table (M) is seamless. The seas you've reached lie round the one you're in, each at its true place by longitude and latitude. The wheel zooms out until all of them fit, and a drag carries on across them. Waters you haven't reached stay blank vellum, and no mark can be laid there. A reached sea that isn't painted yet this session is drawn plainly from its chart.

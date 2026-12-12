@@ -367,6 +367,8 @@ def stall(size, port):
 
 def greeting(port, listings):
     """What the merchant says: a port's welcome, then the good most wanted and the one in glut."""
+    if not listings:  # a harbour with nothing on its market: the welcome alone
+        return [OPENINGS.get(port, "Welcome, traveller.")]
     wanted = min(listings.items(), key=lambda item: item[1].stock / item[1].demand)
     glutted = max(listings.items(), key=lambda item: item[1].stock / item[1].demand)
     lines = [OPENINGS.get(port, "Welcome, traveller.")]
