@@ -4,6 +4,11 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.45.4 — 2026-12-12: Archon KPIs for every project
+
+- `tools/archon/` holds a pack that isn't tied to this game: the `kpi-prs` workflow and four cards (PRs merged, Merge rate, Cost per merged PR, Share of lines that are tests). `tools/archon/install.sh` installs both into `~/.archon/workflows`, so they show for every project and under All projects. Then run `archon workflow run kpi-prs 30d` in a project.
+- `kpi-prs` counts a pull request when its body has an `Archon-Run: <run id>` line. It records opened, merged or abandoned, plus lines and test lines added, and ties each record to that run, so Archon can put the run's cost against the PR. The trace-sea workflow now writes that line.
+
 ## 0.45.1 — 2026-12-12: The tracing PR tells the whole story
 
 - The trace-sea workflow's PR step now gets Codex's geography notes, what the fix step changed and could not change, and the benchmark, so the PR no longer says no fixes were made when they were.
