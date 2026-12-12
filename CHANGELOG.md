@@ -17,6 +17,10 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - The benchmark painted 40 blocks in 6.4 s and peaked at 178 MB. Frame times were 16.1 ms median, 16.8 ms p90, 19.7 ms p99 and 32.5 ms max, with a 0.3% hitch rate. All measured budgets passed in the 23 s run.
 - The costliest calls were `Desk.draw` (3.37 ms), `CloseView.draw` (2.02 ms), `main.draw_chart` (1.83 ms), `main.present` (1.37 ms) and `ships.render` (0.91 ms).
 
+## 0.46.1 — 2026-12-12: Archon's PR step finds its body
+
+- trace-sea and feature write the PR body to Archon's `$ARTIFACTS_DIR` instead of `.git/`, which in a worktree is a file, not a folder, so the North Sea run failed at its PR step. `open_pr.sh` now stops with a clear message if the body is missing.
+
 ## 0.46.0 — 2026-12-12: Zoom and pan the chart
 
 - **The wheel zooms the chart.** At the chart table, an open boat's chart board or the raft's chart in hand, the mouse wheel zooms in up to four times and back out to the whole sea. The spot under the cursor stays where it is. While the chart is open the wheel never reefs, even over the tool tray. Everywhere else it reefs as before.
