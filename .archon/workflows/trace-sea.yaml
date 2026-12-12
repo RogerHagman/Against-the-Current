@@ -89,7 +89,6 @@ nodes:
     wait:
       form: select
       attention: "$brief.output"
-      other: true
       options:
         - { id: keep, label: Keep it and open the PR }
         - { id: fix, label: Fix the geography points, then PR }
@@ -104,9 +103,9 @@ nodes:
     depends_on: [decide]
     when: "$decide.output.decision != 'drop'"
     prompt: |
-      Roger's choice: $decide.output.decision. His note (may be empty): $decide.output.text
+      Roger's choice: $decide.output.decision.
       If the choice is keep, change nothing and answer "nothing to apply".
-      Otherwise (fix, or other with a note), fix before keeping.
+      On fix, fix the geography points before keeping.
       Geography points: $geography.output
       Apply the fixes in data only (channels in tools/<sea>.py, extra_ports, label or current
       places in seas.py; ports on the wrong side: a port's lon/lat in the section's PORTS).

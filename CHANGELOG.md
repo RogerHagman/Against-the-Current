@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.44.3 — 2026-12-12: The tracing gate loads
+
+- The trace-sea review gate no longer asks for a free-text answer, which Archon 0.19 refused to load ("'wait' Invalid input"). The gate offers keep, fix first or drop.
+
 ## 0.44.2 — 2026-12-12: The tracing workflow opens its own PR
 
 - `.archon/workflows/trace-sea.yaml` now finishes the release itself after Roger's review: it bumps the version and writes the changelog and README notes, commits, pushes a branch, opens the PR (never merges it) and merges the branch into `next`. Runs show up in Archon's Metrics.
