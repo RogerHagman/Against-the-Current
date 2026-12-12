@@ -4,6 +4,12 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.45.3 — 2026-12-12: No more straits a ship can't pass
+
+- **A chokepoint check.** `tools/check_traced.py` (run by tests/test_traced.py and by every trace-sea run) now finds straits that are water on the chart but too narrow for a ship's hull, where the way round is long: three times the straight line and 25 tiles more. For each one it reports the middle and both mouths in lon/lat, so the fix step can carve a channel from mouth to mouth.
+- **The 4x Baltic opened up.** Guldborgsund is carved out to both mouths, so a ship can sail from the Lübeck side up to Zealand (Roger got stuck there). Fehmarnsund is opened between Fehmarn and Wagrien. Sounds through Stockholm's skerries, the Åland islands past Mariehamn and the Turku archipelago are opened too.
+- **The 4x Red Sea:** the inner passage behind the reefs south of al-Wajh is opened.
+
 ## 0.45.1 — 2026-12-12: The tracing PR tells the whole story
 
 - The trace-sea workflow's PR step now gets Codex's geography notes, what the fix step changed and could not change, and the benchmark, so the PR no longer says no fixes were made when they were.

@@ -2,7 +2,8 @@
 
 Every traced chart in the repository is checked by tools/check_traced.py (run in a child process, since the
 4x test is chosen when the seas are built): its size and tile budget, its ports and launch point, that the
-game loads it and every port can be reached, the launch in open water, currents on water, names on the
+game loads it and every port can be reached, no strait too narrow for a hull where the way round is long,
+the launch in open water, currents on water, names on the
 right ground, and agreement with traced neighbours where they overlap. A sea listed but not yet traced is
 simply skipped, so the world can be traced a sea at a time.
 """
