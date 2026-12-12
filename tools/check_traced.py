@@ -5,7 +5,8 @@
 For each sea whose traced chart exists it checks: the chart's size and the tile budget, every port marked
 once and the launch point, that the game loads it (docks with room for the raft), that every port can be
 reached from the launch point, that the launch point is in open water, that currents start on water and the
-chart's names sit on the right ground, and how well it agrees with each traced neighbour where they overlap.
+chart's names sit on the right ground, that no strait is too narrow for a ship where going round costs a
+long detour (a chokepoint), and how well it agrees with each traced neighbour where they overlap.
 Prints one JSON object per sea, and exits 1 when anything fails.
 """
 import json
@@ -29,6 +30,8 @@ import trace_sea  # noqa: E402
 
 LAND = set(sailing.LAND_TILES)
 SLACK = 4  # tiles: a current or a name may sit this far from the ground it belongs on
+DETOUR = 3.0  # a narrow strait is a chokepoint when sailing round it is this many times longer than through
+DETOUR_MIN = 25  # tiles: and at least this much further
 
 
 def grid_of(path):
@@ -55,6 +58,55 @@ def reachable(chart):
                 seen.add((nx, ny))
                 queue.append((nx, ny))
     return seen
+
+
+def ship_distances(seen, start):
+    """Steps from start to every tile in seen, moving tile to tile as reachable() does."""
+    dist, queue = {start: 0}, deque([start])
+    while queue:
+        x, y = queue.popleft()
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            step = (x + dx, y + dy)
+            if step in seen and step not in dist:
+                dist[step] = dist[(x, y)] + 1
+                queue.append(step)
+    return dist
+
+
+def chokepoints(grid, seen, lonlat):
+    """Straits with water on the chart that a ship's hull won't fit through, where the way round is long.
+
+    A strait is a run of water tiles no ship can stand in that opens at two or more places onto water a ship
+    reaches. It counts when the shortest sail between two of its mouths is DETOUR times the straight line
+    and DETOUR_MIN tiles more. Returns, for each, its middle and the two mouths as [lon, lat], the tiles
+    straight and the tiles sailed: a channel from mouth to mouth opens it."""
+    from scipy import ndimage
+    water = np.isin(grid, ["~", "%", "@"]) | np.char.isdigit(grid)
+    ship = np.zeros(grid.shape, dtype=bool)
+    for x, y in seen:
+        ship[y, x] = True
+    narrow, count = ndimage.label(water & ~ship)
+    found = []
+    for index in range(1, count + 1):
+        strait = narrow == index
+        if strait.sum() > 400:
+            continue  # a lagoon or bay closed off whole, not a strait: the reach check covers ports in it
+        rim = ndimage.binary_dilation(strait) & ship
+        mouths, many = ndimage.label(rim, structure=np.ones((3, 3)))
+        if many < 2:
+            continue
+        ends = [tuple(int(v) for v in np.argwhere(mouths == m)[0][::-1]) for m in range(1, many + 1)]
+        dist = ship_distances(seen, ends[0])
+        for end in ends[1:]:
+            straight = abs(end[0] - ends[0][0]) + abs(end[1] - ends[0][1])
+            sailed = dist.get(end)
+            if sailed is None or (sailed > DETOUR * straight and sailed - straight > DETOUR_MIN):
+                row, col = np.argwhere(strait).mean(axis=0)
+                spot = lambda r, c: [round(float(v), 3) for v in lonlat(r, c)]
+                found.append({"at": spot(row, col), "mouths": [spot(ends[0][1], ends[0][0]), spot(end[1], end[0])],
+                              "straight": straight, "sailed": sailed})
+                break
+    return found
 
 
 def check(key):
@@ -89,6 +141,10 @@ def check(key):
     cut_off = [port.name for port in chart.ports if (int(port.x), int(port.y)) not in seen]
     if cut_off:
         problems.append(f"ports a ship can't reach from the launch point: {cut_off}")
+    report["chokepoints"] = chokepoints(grid, seen, plan.lonlat)
+    if report["chokepoints"]:
+        problems.append(f"{len(report['chokepoints'])} straits too narrow for a ship's hull, with a long way round "
+                        "(see chokepoints): carve a channel from mouth to mouth for each a ship used c. 1350")
     sx, sy = chart.spawn
     if near(land, sx, sy, 2):
         problems.append("the launch point has land within two tiles")
