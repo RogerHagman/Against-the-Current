@@ -38,6 +38,7 @@ def tallest_mast(model):
 def under_way(vessel=COG, wind=Vector2(0, 1.2), heading=0):
     ship = at_sea(vessel)
     ship.chart, ship.position, ship.heading = OPEN_SEA, Vector2(21, 21), heading  # the open Atlantic
+    ship.charted |= {port.name for port in OPEN_SEA.ports}  # so no landfall is sighted over what a test reads
     ship.set_wind(wind)
     return ship
 

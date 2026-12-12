@@ -43,6 +43,8 @@ LABEL_FLAGS = {}  # each nation's flag at the size port labels show it
 
 def draw_port_labels(scene, voyage, fonts, camera):
     for port in voyage.chart.ports:
+        if not voyage.on_charts(port.name):
+            continue  # port fog: not on your charts yet
         if not camera.visible(chart_point(port.position), margin=40):
             continue
         x, y = camera.to_view(chart_point(port.position))

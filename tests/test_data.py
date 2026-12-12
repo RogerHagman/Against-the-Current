@@ -1,4 +1,5 @@
 """The hand-edited data files in data/ hang together: every name they share points at something real."""
+import tomllib
 import unittest
 from random import Random
 
@@ -13,6 +14,9 @@ import ui
 from vessels import POLARS, RAFT, VESSELS
 
 PORT_NAMES = [port.name for sea in SEAS for port in sea.ports]
+with open("data/ports.toml", "rb") as _file:  # every port on any chart, the 4x charts' own harbours too
+    PORT_NAMES += [port["name"] for ports in tomllib.load(_file).values() if isinstance(ports, list)
+                   for port in ports if port["name"] not in PORT_NAMES]
 
 
 class Goods(unittest.TestCase):

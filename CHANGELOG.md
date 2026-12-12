@@ -4,11 +4,41 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.56.0 — 2026-12-12: Take up an earlier voyage on the 4x test
+## 0.57.0 — 2026-12-12: Take up an earlier voyage on the 4x test
 
 - Choose Continue or press F9 to find earlier voyages below the five save slots. The most recently set aside comes first. Each row shows the voyage summary and when you last saved.
 - Scroll with the mouse wheel or move with the arrow keys. Click a voyage or press Enter to take it up. Press R or right-click to give it a name.
 - Taking up an earlier voyage sets your current autosave aside and keeps the original copy of the voyage you chose. Docking or quitting saves your progress in the resumed voyage.
+
+## 0.56.2 — 2026-12-12: Archon workflows use smaller models where they can
+
+- trace-sea: the checker and the data edits (and their fixes after review) run on Codex's mid model, Terra. The changelog entry runs on Luna, the small one. Sonnet looks at the port shots and reviews the edits. Opus keeps the history research.
+- feature: Terra checks the plan. The build stays on Codex's big model, and Opus keeps the plan and the review.
+- Both PR bodies are now written by a script (`.archon/scripts/pr_body.py`), with no model call: the newest CHANGELOG entry, the files changed, then each step's report.
+
+## 0.56.1 — 2026-12-12: The 4x harbours trade their own wares
+
+- The harbours that only the 4x charts have now trade their own wares, instead of borrowing their nearest market's at half stock:
+  - Lynn: wool, grain, herring and salt out; stockfish, wine, Baltic timber and wax in.
+  - Le Collet: the Bay of Bourgneuf's salt, and Poitou wine.
+  - New Ross: wool, hides and grain.
+  - Clonmines: lead from its mines, hides and herring.
+  - Borgå: timber, tar, salmon and some furs.
+  - Koporye: furs, wax, flax and hides.
+  - The 4x Red Sea's harbours: Aydhab (spices, ivory), Yanbu (dates for Medina), al-Tur (dates) and Zeila (myrrh, frankincense, ivory and hides).
+- Each of these wants salt, cloth and grain where it doesn't make them.
+- A test checks that every port on any chart has wares of its own, and the trace-sea workflow is told to add wares for any port it creates.
+
+## 0.56.0 — 2026-12-12: Port fog
+
+- Only the ports of the sea you begin in are on your charts at first. Any other port comes onto them when she sails within about 15 miles of it ("Lynn in sight. It's on your charts now."), when you dock there, or when you take a job bound there.
+- A port not on your charts has no label on the chart, the close view or the chart table, and a route can't be hooked onto it.
+- A port named in talk at the inn or by a passing master is heard of: you know its name, but not where it lies.
+- An older save keeps every port it knew: those you've docked at and every port of the seas you've reached.
+
+Fixed:
+
+- The guildhall opened slowly on the 4x charts, because it searched the chart for each job's route. It now uses the routes the merchant ships already sail.
 
 ## 0.55.0 — 2026-12-12: The sidebar's skills and the desk's book answer a click
 

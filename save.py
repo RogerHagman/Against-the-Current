@@ -345,6 +345,7 @@ CODECS = {
     "stored_paid": (lambda value: {port: dict(kept) for port, kept in value.items()},
                     lambda value: {port: dict(kept) for port, kept in value.items()}),
     "rent": (dict, dict),
+    "charted": (sorted, set), "heard": (sorted, set),
     "stores": (dict, dict), "store_time": (dict, dict), "rations": (dict, dict), "tots": (dict, dict),
     "trades": (lambda value: {port: dict(levels) for port, levels in value.items()},
                lambda value: {port: dict(levels) for port, levels in value.items()}),
@@ -416,6 +417,10 @@ def to_voyage(data):
     restored.day = data.get("day", int(restored.hours // HOURS_PER_DAY))
     restored.docked = find_port(data["docked"])
     restored.visited = {find_port(ref) for ref in data["visited"]}
+    if "charted" not in data:  # a save from before the port fog (Roger): nothing you knew of goes dark
+        restored.charted = ({name for name, listings in restored.markets.items() if listings}
+                          | {port.name for port in restored.visited if port is not None}
+                          | {port.name for port in restored.sea.ports})
     return restored
 
 
