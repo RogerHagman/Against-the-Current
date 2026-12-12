@@ -98,7 +98,14 @@ CHANNELS = [
     ([(19.93, 54.53), (19.8, 54.63)], 1.6),  # the Balga passage through the Vistula spit (in use from 1311)
     ([(21.16, 55.58), (21.15, 55.68), (21.12, 55.725), (21.05, 55.745)], 1.6),  # the Curonian lagoon's mouth at Memel
     ([(13.7, 54.19), (13.8, 54.13), (13.78, 54.05), (13.8, 53.97), (13.86, 53.89), (13.95, 53.83)], 1.6),  # the Peenestrom past Wolgast into the Szczecin lagoon
-    ([(11.74, 54.9), (11.77, 54.86), (11.8, 54.82), (11.83, 54.78), (11.85, 54.73), (11.86, 54.7)], 1.4),  # Guldborgsund past Nykøbing
+    ([(11.691, 54.962), (11.74, 54.9), (11.77, 54.86), (11.8, 54.82), (11.83, 54.78), (11.85, 54.73), (11.86, 54.7),
+      (11.829, 54.638)], 1.8),  # Guldborgsund past Nykøbing, carved out to both mouths
+    ([(11.0, 54.425), (11.1, 54.42), (11.22, 54.42)], 1.8),  # Fehmarnsund, between Fehmarn and Wagrien
+    ([(18.319, 59.337), (18.378, 59.25), (18.456, 59.212)], 1.6),  # a sound in Stockholm's southern skerries
+    ([(18.649, 59.363), (18.658, 59.321), (18.649, 59.288)], 1.6),  # a skerry sound east of Stockholm
+    ([(20.271, 60.288), (20.143, 60.146), (20.354, 60.138)], 1.6),  # a sound through the Åland islands
+    ([(20.079, 60.163), (20.02, 60.113), (19.914, 60.038)], 1.6),  # and on past Mariehamn
+    ([(21.371, 60.613), (21.448, 60.559), (21.481, 60.488)], 1.6),  # a sound in the Turku archipelago
     ([(24.07, 57.09), (24.09, 57.055), (24.1, 57.0), (24.11, 56.95), (24.115, 56.925)], 1.8),  # the Vecdaugava past Dünamünde up to Riga
     ([(16.44, 56.662), (16.355, 56.658)], 1.6),  # Kalmar's harbour below the castle
     ([(19.05, 59.42), (18.6, 59.38), (18.3, 59.36), (18.1, 59.33)], 1.8),  # through the skerries to Stockholm
