@@ -47,7 +47,8 @@ class Script:
                 self.record(self)
             if self.frame > max(self.steps):
                 return [pygame.event.Event(pygame.QUIT)]
-            return self.steps.get(self.frame, [])
+            events = self.steps.get(self.frame, [])
+            return events(self) if callable(events) else events  # a step may be worked out as the frame comes
 
         game.Voyage = Watched
         pygame.event.get = get
@@ -72,6 +73,81 @@ class Play(unittest.TestCase):
             game.main(RED_SEA)
         self.assertIn("Anchor raised.", run.notices)
         self.assertIn("Repeatedly reading the water adds fatigue.", run.notices)
+
+    def at_the_chart(self, steps, prepare=None):
+        """A play-through with the chart table watched: where it is drawn, and its zoom each frame. The run's
+        watched table is there for steps worked out as the frame comes."""
+        tables = []
+
+        class Watched(game.ChartTable):
+            def __init__(self):
+                super().__init__()
+                self.zooms, self.sails = {}, {}
+                tables.append(self)
+
+            def draw(self, canvas, rect, overview, voyage, traffic, fonts, camera, cursor):
+                self.seen = (rect, overview, camera)
+                super().draw(canvas, rect, overview, voyage, traffic, fonts, camera, cursor)
+
+        def record(run):
+            if tables:
+                run.watched = tables[-1]
+                run.watched.zooms[run.frame] = run.watched.zoom
+                run.watched.sails[run.frame] = run.voyage.sail  # as it stands before this frame's events
+
+        real, game.ChartTable = game.ChartTable, Watched
+        try:
+            with Script(steps, start_port=None, prepare=prepare, record=record) as run:
+                game.main(RED_SEA)
+        finally:
+            game.ChartTable = real
+        return run, tables[-1]
+
+    @staticmethod
+    def board_click(run):
+        """A click on the chart table or board in the cabin or boat, wherever the desk has drawn it."""
+        corners = run.watched.cabin_table(run.watched.seen[0], run.voyage.vessel)
+        middle = (sum(x for x, _ in corners) / 4, sum(y for _, y in corners) / 4)
+        return [pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=middle)]
+
+    @staticmethod
+    def wheel(steps, where="chart"):
+        """A turn of the wheel over the middle of the chart on the table, over its tray, or anywhere (None)."""
+        def event(run):
+            at = (5, 5)
+            if where is not None:
+                rect, overview, camera = run.watched.seen
+                _, area, _ = run.watched.layout(rect, overview, camera)
+                at = area.center if where == "chart" else run.watched.tray_rects(rect)[1].center
+            return [pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=steps, flipped=False, precise_x=0.0,
+                                       precise_y=float(steps), pos=at)]
+        return event
+
+    def test_the_wheel_zooms_the_raft_s_chart_and_it_opens_on_the_whole_sea(self):
+        # M opens the raft's view, a click her chart, the wheel zooms; M shuts it, M and a click open it again.
+        steps = {5: [key(pygame.K_m)], 10: self.board_click, 15: self.wheel(3), 20: [key(pygame.K_m)],
+                 25: [key(pygame.K_m)], 30: self.board_click, 35: []}
+        run, table = self.at_the_chart(steps)
+        self.assertEqual(run.voyage.vessel.key, "raft")
+        self.assertGreater(table.zooms[18], 1.5)
+        self.assertEqual(table.zooms[33], 1.0)
+        self.assertEqual(table.room, "table")
+
+    def test_the_wheel_reefs_at_sea_and_zooms_at_the_table(self):
+        def sunbuq(voyage):
+            voyage.vessel, voyage.crew = SUNBUQ, SUNBUQ.crew_max
+        steps = {5: [key(pygame.K_SPACE)], 8: self.wheel(-1, where=None),  # at sea: a reef taken in
+                 12: [key(pygame.K_m)], 16: self.board_click,
+                 20: self.wheel(2), 24: self.wheel(-1, where="tray"), 28: []}  # at the table: zoom, never a reef
+        run, table = self.at_the_chart(steps, prepare=sunbuq)
+        self.assertEqual(run.voyage.vessel, SUNBUQ)
+        self.assertGreater(table.zooms[23], 1.4)
+        self.assertEqual(table.zooms[27], table.zooms[23])  # the tray isn't the chart
+        # Each frame's record is taken before its events: a wheel at frame f shows at f + 1.
+        sails = table.sails
+        self.assertEqual(sails[9], sails[8] - 1)  # at sea: a reef taken in
+        self.assertEqual(sails[21], sails[20])  # at the table: the wheel zooms, never reefs
+        self.assertEqual(sails[25], sails[24])  # nor over its tray
 
     def test_a_day_in_port(self):
         steps = {
