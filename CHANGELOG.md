@@ -4,6 +4,11 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.45.2 — 2026-12-12: Tracing stats on Archon's Metrics page
+
+- Archon's Metrics page only shows metric records that workflows write, and cards a workflow pack declares. It never counted our PRs on its own. The trace-sea workflow now ends with a `record` step. That step writes one record each for: the run, a sea kept or dropped, the PR opened, geography problems found and fixed, paint seconds, and frame P99.
+- `.archon/workflows/atc/.shared/metric-views.json` declares five cards: Seas traced, Cost per sea, Geography fixed, Frame P99 and Paint time.
+
 ## 0.45.1 — 2026-12-12: The tracing PR tells the whole story
 
 - The trace-sea workflow's PR step now gets Codex's geography notes, what the fix step changed and could not change, and the benchmark, so the PR no longer says no fixes were made when they were.
