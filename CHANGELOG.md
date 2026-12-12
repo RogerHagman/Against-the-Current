@@ -4,12 +4,22 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.57.0 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
+## 0.57.1 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
 
 - Enter the Limfjord from the Kattegat at Hals and sail west into the inner fjord. A sandbar at Thyborøn closes the passage to the North Sea.
 - Sail around Strand, the low fen island of Rungholt, off the North Frisian coast.
 - Round the tip of Hel to enter Puck Bay, now sheltered by a continuous sand spit.
 - An older 4x save may place your ship on land if you saved on water that is now shore.
+
+## 0.57.0 — 2026-12-12: Take up an earlier voyage on the 4x test
+
+- Choose Continue or press F9 to find earlier voyages below the five save slots. The most recently set aside comes first. Each row shows the voyage summary and when you last saved.
+- Scroll with the mouse wheel or move with the arrow keys. Click a voyage or press Enter to take it up. Press R or right-click to give it a name.
+- Taking up an earlier voyage sets your current autosave aside and keeps the original copy of the voyage you chose. Docking or quitting saves your progress in the resumed voyage.
+
+## 0.56.5 — 2026-12-12: renumber reads a fix as a fix
+
+- `renumber_pr.py` decided feature or fix by comparing the branch's version with where it branched from. After a catch-up merge moved that point, a fix such as PR 83 (0.55.1, caught up to 0.57.1) read as a feature and took 0.57.0. It now goes by the number the branch first took: X.Y.0 is a feature, anything else is a fix.
 
 ## 0.56.4 — 2026-12-12: Clashing PRs are renumbered by code, even inside the workflows
 

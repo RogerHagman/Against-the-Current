@@ -10,8 +10,8 @@ Usage:
 Add --no-tests to skip the test suite.
 
 Each fix: merges origin/main in (never a rebase or force-push); stops, untouched, on any conflict outside
-__version__.py and CHANGELOG.md; reads the kind from the branch's own bump against where it branched
-(a raised middle number is a feature: main 0.56.2 -> 0.57.0; a raised last number a fix: -> 0.56.3);
+__version__.py and CHANGELOG.md; reads the kind from the number the branch first took (X.Y.0 is a feature: main 0.56.2 -> 0.57.0;
+anything else a fix: -> 0.56.3);
 sets __version__.py; keeps both changelog sides, the branch's entry first and renumbered; runs the tests,
 stopping before any push if they fail. Prints one line a step; exits non-zero when it stopped.
 """
@@ -56,8 +56,14 @@ def next_version(main, kind):
     return (major, minor + 1, 0) if kind == "feature" else (major, minor, patch + 1)
 
 
-def kind_of(branch_version, base_version):
-    return "feature" if branch_version[:2] > base_version[:2] else "fix"
+def own_kind(ref):
+    """The kind of the branch's own bump, by the number it first took: a feature always lands on X.Y.0 and a
+    fix never does. It reads the first commit of the branch's own (not a merge, not on main) that changed
+    __version__.py, because a catch-up merge moves the merge base and may already have renumbered it."""
+    commits = git("log", "--reverse", "--no-merges", "--format=%H", f"origin/main..{ref}", "--",
+                  "__version__.py").stdout.split()
+    first = version_at(commits[0]) if commits else version_at(ref)
+    return "feature" if first[2] == 0 else "fix"
 
 
 def catch_up(label, tests=True):
@@ -69,7 +75,7 @@ def catch_up(label, tests=True):
     behind = git("merge-base", "--is-ancestor", "origin/main", "HEAD", check=False).returncode != 0
     if not behind and mine > main:
         return None
-    kind = kind_of(mine, version_at(git("merge-base", "HEAD", "origin/main").stdout.strip()))
+    kind = own_kind("HEAD")
     new = next_version(main, kind)
     old_name, new_name = name(mine), name(new)
     start = git("rev-parse", "HEAD").stdout.strip()

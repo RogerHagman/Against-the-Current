@@ -7,6 +7,7 @@ from dataclasses import fields
 from datetime import datetime, timedelta
 from pathlib import Path
 from random import Random
+from unittest import mock
 
 import pygame
 from pygame import Vector2
@@ -396,7 +397,6 @@ class Slots(unittest.TestCase):
     """Numbered save slots beside the autosave (on the 4x test first)."""
 
     def setUp(self):
-        from unittest import mock
         self.folder = Path(tempfile.mkdtemp(prefix="atc-slots-test-"))
         patch = mock.patch.dict(os.environ, {"AGAINST_THE_CURRENT_SAVES": str(self.folder)})
         patch.start()
@@ -445,7 +445,242 @@ class Slots(unittest.TestCase):
             panel.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_BACKSPACE, unicode="\b"))
         for letter in "Aden":
             panel.handle(pygame.event.Event(pygame.KEYDOWN, key=0, unicode=letter))
-        self.assertEqual(panel.handle(enter), ("rename", 1, "Aden"))
+        self.assertEqual(panel.handle(enter), ("rename", save.slot_path(1), "Aden"))
         panel.show("load")
         self.assertEqual(panel.chosen, 1)
         self.assertEqual(panel.handle(enter), ("load", save.slot_path(1)))
+
+    def shelf_row(self, second=0, name=None):
+        """A tiny save for tests that only show its label."""
+        data = {"format": save.FORMAT, "voyage": {}, "summary": f"{second} coins",
+                "saved": "2026-12-10T12:15:00", "name": name}
+        save.path().write_text(json.dumps(data))
+        return save.set_aside(now=datetime(2026, 12, 12, 14, 3, second))
+
+    def test_shelved_voyages_are_listed_newest_first_without_their_previous_saves(self):
+        older = self.shelf_row(1)
+        newest = self.shelf_row(3, "Indian Ocean")
+        middle = self.shelf_row(2)
+        os.utime(older, (2000000000, 2000000000))
+        newest.with_suffix(".previous.json").write_text("backup")
+        rows = save.shelved()
+        self.assertEqual([row[0] for row in rows], [newest, middle, older])
+        self.assertEqual(rows[0][1:], ("Indian Ocean", "3 coins", "2026-12-10T12:15:00", "Indian Ocean"))
+        self.assertEqual(rows[1][1], "Set aside 12 Dec, 14:03")
+        same_second = [self.shelf_row(3) for _ in range(10)]
+        self.assertEqual(save.earlier()[:10], same_second[::-1])
+
+    def test_shelf_refresh_reads_only_changed_files(self):
+        older = self.shelf_row(1)
+        newest = self.shelf_row(2)
+        original = save.shelved()
+        stat = newest.stat()
+        with mock.patch.object(save, "read", wraps=save.read) as read:
+            self.assertEqual(save.shelved(), original)
+            read.assert_not_called()
+            newest.write_text(newest.read_text().replace("2 coins", "9 coins"))
+            os.utime(newest, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+            self.assertEqual(save.shelved()[0][2], "9 coins")
+            read.assert_called_once_with(newest)
+            read.reset_mock()
+            newest.write_text(newest.read_text().replace("9 coins", "10 coins"))
+            os.utime(newest, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+            older.unlink()
+            rows = save.shelved()
+            self.assertEqual([row[2] for row in rows], ["10 coins"])
+            read.assert_called_once_with(newest)
+
+    def test_renaming_an_unnamed_earlier_voyage_starts_empty(self):
+        from slots_ui import SlotPanel
+        file = self.shelf_row()
+        panel = SlotPanel()
+        panel.show("load")
+        right_click = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3)
+        for event in (key(pygame.K_r), right_click):
+            panel.handle(event, panel.row_rect(panel.chosen).center)
+            action = panel.handle(key(pygame.K_RETURN))
+            self.assertEqual(action, ("rename", file, ""))
+            save.rename(*action[1:])
+            panel.refresh()
+            self.assertIsNone(save.read(file)["name"])
+            self.assertEqual(panel.listed[panel.chosen][2], "Set aside 12 Dec, 14:03")
+
+    def test_a_spoiled_shelved_voyage_is_listed_but_not_misread(self):
+        file = self.shelf_row()
+        file.write_text("spoiled")
+        self.assertEqual(save.shelved(), [(file, "Set aside 12 Dec, 14:03", "Can't be read", None, None)])
+        with self.assertRaises(save.SaveError):
+            save.load_from_panel(file)
+
+    def test_taking_up_an_earlier_voyage_sets_the_current_one_aside(self):
+        voyage, traffics = well_under_way()
+        for coins in (111, 222):
+            voyage.hold.coins = coins
+            save.save(voyage, NARROW_SEAS, traffics)
+        chosen = save.set_aside()
+        for coins in (333, 444):
+            voyage.hold.coins = coins
+            save.save(voyage, NARROW_SEAS, traffics)
+        self.assertEqual(save.load_from_panel(chosen).voyage.hold.coins, 222)
+        other, original = save.earlier()
+        self.assertEqual(original, chosen)
+        for file, current, previous in ((other, 444, 333), (chosen, 222, 111)):
+            self.assertEqual(save.load(file).voyage.hold.coins, current)
+            self.assertEqual(save.load(file.with_suffix(".previous.json")).voyage.hold.coins, previous)
+        self.assertFalse(save.exists())
+
+    def test_orphan_backups_on_either_side_survive_setting_aside(self):
+        stamp = datetime(2026, 12, 12, 14, 3)
+        first = self.shelf_row()
+        first.unlink()
+        on_shelf = first.with_suffix(".previous.json")
+        on_shelf.write_text("older backup")
+        (self.folder / save.PREVIOUS).write_text("current backup")
+        rescued = save.set_aside(now=stamp)
+        self.assertNotEqual(rescued, first)
+        self.assertEqual(rescued.read_text(), "current backup")
+        self.assertEqual(on_shelf.read_text(), "older backup")
+        self.assertEqual(save.earlier(), [rescued])
+
+    def test_failure_to_move_the_backup_restores_the_current_pair(self):
+        voyage, traffics = well_under_way()
+        save.save(voyage, NARROW_SEAS, traffics)
+        chosen = save.set_aside()
+        archive = chosen.read_bytes()
+        save.path().write_text("current")
+        previous = self.folder / save.PREVIOUS
+        previous.write_text("previous")
+        replace = os.replace
+
+        def fail_on_backup(source, target):
+            if source == previous:
+                raise OSError("backup is busy")
+            replace(source, target)
+
+        with mock.patch.object(os, "replace", side_effect=fail_on_backup):
+            with self.assertRaisesRegex(save.SaveError, "backup is busy"):
+                save.load_from_panel(chosen)
+        self.assertEqual(save.earlier(), [chosen])
+        self.assertEqual(chosen.read_bytes(), archive)
+        self.assertEqual((save.path().read_text(), previous.read_text()), ("current", "previous"))
+
+    def test_the_panel_lists_earlier_voyages_below_the_slots(self):
+        from slots_ui import SlotPanel
+        self.shelf_row()
+        newest = self.shelf_row(1)
+        save.slot_path(5).write_bytes(newest.read_bytes())
+        panel = SlotPanel()
+        panel.show("load")
+        self.assertEqual(panel.chosen, 5)
+        panel.handle(key(pygame.K_DOWN))
+        self.assertEqual(panel.handle(key(pygame.K_RETURN)), ("load", newest))
+
+    def test_save_mode_cannot_pick_an_earlier_voyage(self):
+        from slots_ui import SlotPanel
+        self.shelf_row()
+        panel = SlotPanel()
+        panel.show("save")
+        self.assertEqual(len(panel.listed), save.SLOTS + 1)
+        panel.chosen = save.SLOTS
+        panel.handle(key(pygame.K_DOWN))
+        self.assertEqual(panel.chosen, 0)
+        self.assertIsNone(panel.handle(key(pygame.K_RETURN)))
+
+    def test_renaming_an_earlier_voyage_keeps_it(self):
+        from slots_ui import SlotPanel
+        voyage, traffics = well_under_way()
+        save.save(voyage, NARROW_SEAS, traffics, name="Aden")
+        file = save.set_aside()
+        panel = SlotPanel()
+        panel.show("load")
+        panel.handle(key(pygame.K_r))
+        panel.handle(pygame.event.Event(pygame.KEYDOWN, key=0, unicode="!"))
+        action = panel.handle(key(pygame.K_RETURN))
+        self.assertEqual(action, ("rename", file, "Aden!"))
+        save.rename(*action[1:])
+        self.assertEqual(save.shelved()[0][1], "Aden!")
+        self.assertEqual(save.load(file).voyage.hold.coins, voyage.hold.coins)
+
+    def test_many_earlier_voyages_scroll_and_stay_inside_the_panel(self):
+        from slots_ui import SlotPanel
+        files = [self.shelf_row(i) for i in range(15)]
+        panel = SlotPanel()
+        panel.show("load")
+        area = panel.list_area()
+        self.assertTrue(area.contains(panel.row_rect(panel.chosen)))
+        for _ in files[1:]:
+            panel.handle(key(pygame.K_DOWN))
+        self.assertTrue(area.contains(panel.row_rect(panel.chosen)))
+        self.assertEqual(panel.handle(key(pygame.K_RETURN)), ("load", files[0]))
+        bottom = panel.scroll
+        panel.handle(pygame.event.Event(pygame.MOUSEWHEEL, y=-100))
+        self.assertEqual(panel.scroll, bottom)
+        visible = list(panel.row_rects())
+        self.assertTrue(all(rect.colliderect(area) for _, rect in visible))
+        index, rect = visible[1]
+        click = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1)
+        self.assertEqual(panel.handle(click, rect.center), ("load", panel.listed[index][1]))
+        self.assertIsNone(panel.handle(click, (rect.centerx, area.top - 1)))
+        self.assertTrue(panel.open)
+        panel.handle(pygame.event.Event(pygame.MOUSEWHEEL, y=100))
+        self.assertEqual(panel.scroll, 0)
+
+    def test_the_panel_draws_with_earlier_voyages(self):
+        import ui
+        from slots_ui import SlotPanel
+        self.shelf_row()
+        pygame.font.init()
+        panel = SlotPanel()
+        panel.show("load")
+        canvas = pygame.Surface(ui.CANVAS_SIZE)
+        clip = canvas.get_clip()
+        with mock.patch.object(ui, "text", wraps=ui.text) as printed:
+            panel.draw(canvas, ui.load_fonts())
+        labels = [call.args[2] for call in printed.call_args_list]
+        self.assertIn("Earlier voyages", labels)
+        self.assertIn("Set aside 12 Dec, 14:03", labels)
+        self.assertEqual(canvas.get_clip(), clip)
+
+    def test_a_failed_load_moves_nothing(self):
+        import main as game
+        file = self.shelf_row()
+        data = save.read(file)
+        data["format"] += 1
+        file.write_text(json.dumps(data))
+        save.path().write_text('{"summary":"Current voyage"}')
+        steps = {1: [key(pygame.K_RETURN)], 2: [key(pygame.K_UP), key(pygame.K_RETURN)]}
+        with mock.patch.object(game.seas, "TEST_4X", True), Script(steps) as run:
+            with mock.patch("ui.text", wraps=game.ui.text) as printed:
+                game.main()
+        self.assertIsNone(run.voyage)
+        self.assertTrue(any("newer game" in str(call.args[2]) and "Update" in str(call.args[2])
+                            for call in printed.call_args_list))
+        self.assertEqual(save.read(file), data)
+        self.assertEqual(save.read(), {"summary": "Current voyage"})
+        self.assertEqual(save.earlier(), [file])
+
+    def test_shelf_only_continue_and_in_play_f9_restore_through_quit(self):
+        import main as game
+        from seas import RED_SEA
+        voyage, traffics = well_under_way()
+        save.save(voyage, NARROW_SEAS, traffics)
+        normal = save.path().read_bytes()
+        with mock.patch.dict(os.environ), mock.patch.object(game.seas, "TEST_4X", True):
+            game.keep_test_apart()
+            save.save(voyage, NARROW_SEAS, traffics)
+            chosen = save.set_aside()
+            archive = chosen.read_bytes()
+            with Script({1: [key(pygame.K_RETURN)], 2: [key(pygame.K_RETURN)], 4: []}) as run:
+                game.main()
+            self.assertIsNone(run.voyage)
+            self.assertEqual(save.load().voyage.hold.coins, voyage.hold.coins)
+            # Start afresh, dock to autosave, then select the oldest shelf row with Up from Autosave.
+            steps = {1: [key(pygame.K_e)], 2: [key(pygame.K_F9)],
+                     3: [key(pygame.K_UP), key(pygame.K_RETURN)], 5: []}
+            with Script(steps, coins=1234):
+                game.main(RED_SEA)
+            self.assertEqual(save.load().voyage.hold.coins, voyage.hold.coins)
+            self.assertEqual(save.load(save.earlier()[0]).voyage.hold.coins, 1234)
+            self.assertEqual(chosen.read_bytes(), archive)
+        self.assertEqual(save.path().read_bytes(), normal)
+        self.assertFalse(save.earlier())
