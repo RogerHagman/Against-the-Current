@@ -4,6 +4,9 @@ Usage: to_next.py <branch>
 A conflict in __version__.py takes the branch's number; a conflict in CHANGELOG.md keeps both
 sides, the branch's entry first (newest first). Any other conflict aborts the merge.
 Prints "next updated" or why not, and always ends back on <branch>.
+Safe for runs side by side: each Archon run has its own worktree, so this merges on a detached HEAD
+(a shared local branch name would clash between worktrees) and, if another run pushed `next` first,
+fetches and merges again, up to three times.
 """
 import re
 import subprocess
@@ -19,26 +22,34 @@ def git(*args, check=True):
 
 
 def main(branch):
-    git("fetch", "origin", "next")
-    git("checkout", "-B", "next-local", "origin/next")
     try:
-        if git("merge", "--no-edit", branch, check=False).returncode != 0:
-            conflicted = set(git("diff", "--name-only", "--diff-filter=U").stdout.split())
-            if not conflicted <= EASY:
-                git("merge", "--abort")
-                return "conflict in " + ", ".join(sorted(conflicted - EASY))
-            if "__version__.py" in conflicted:
-                git("checkout", "--theirs", "__version__.py")
-            if "CHANGELOG.md" in conflicted:
-                path = Path("CHANGELOG.md")
-                # ours = next, theirs = the branch: the branch's new entry goes on top.
-                path.write_text(BLOCK.sub(lambda m: m.group(2) + "\n" + m.group(1), path.read_text()))
-            git("add", *sorted(conflicted))
-            git("commit", "--no-edit")
-        pushed = git("push", "origin", "next-local:next", check=False)
-        return "next updated" if pushed.returncode == 0 else "push refused: " + pushed.stderr.strip()
+        for _ in range(3):
+            result = attempt(branch)
+            if not result.startswith("push refused"):
+                return result
+        return result
     finally:
         git("checkout", branch, check=False)
+
+
+def attempt(branch):
+    git("fetch", "origin", "next")
+    git("checkout", "--detach", "origin/next")
+    if git("merge", "--no-edit", branch, check=False).returncode != 0:
+        conflicted = set(git("diff", "--name-only", "--diff-filter=U").stdout.split())
+        if not conflicted <= EASY:
+            git("merge", "--abort")
+            return "conflict in " + ", ".join(sorted(conflicted - EASY))
+        if "__version__.py" in conflicted:
+            git("checkout", "--theirs", "__version__.py")
+        if "CHANGELOG.md" in conflicted:
+            path = Path("CHANGELOG.md")
+            # ours = next, theirs = the branch: the branch's new entry goes on top.
+            path.write_text(BLOCK.sub(lambda m: m.group(2) + "\n" + m.group(1), path.read_text()))
+        git("add", *sorted(conflicted))
+        git("commit", "--no-edit")
+    pushed = git("push", "origin", "HEAD:next", check=False)
+    return "next updated" if pushed.returncode == 0 else "push refused: " + pushed.stderr.strip()
 
 
 if __name__ == "__main__":
