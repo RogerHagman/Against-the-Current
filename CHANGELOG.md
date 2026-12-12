@@ -4,6 +4,13 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.53.0 — 2026-12-12: Saves can't be lost
+
+- Every save first copies the file it replaces into a `Backups` folder, stamped with the time. The newest 12 copies of each save file are kept, then one a day for 30 days.
+- Each voyage now carries an id. The autosave never replaces another voyage: if the file holds a different voyage, or a save from before ids that is a day or more further along, or a save that can't be read, it is moved into Earlier voyages first, whatever code asked to save.
+- Taking up a save written by another version of the game keeps a copy named `voyage before <version>.json` in Backups, so an update that changes the save layout can always be undone.
+- The new save is flushed to disk before it is swapped in.
+
 ## 0.52.0 — 2026-12-12: Your 1x voyage goes on at 4x
 
 - `tools/import_1x_save.py` copies your 1x voyage into the first empty 4x save slot (or `--slot N`), so it goes on at 4x where it was: same sea, same port or spot at sea, same ship, crew, hold, books and merchants. Saves keep their places in degrees, so it is the game's own load and save, first on the 1x charts and then on the 4x ones.
