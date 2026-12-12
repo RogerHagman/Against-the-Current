@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.55.1 — 2026-12-12: The dock hint shows only within reach of a pier
+
+- The sailing footer offers E to dock only when the pier is close enough to reach over clear water. The hint stays hidden when you set out in open water on a traced sea.
+
 ## 0.55.0 — 2026-12-12: The sidebar's skills and the desk's book answer a click
 
 - Every picture in the sidebar's row of active skills can be clicked as well as given by its key. A click on the reef picture takes in a reef; a right-click shakes one out. Each tooltip says so.
