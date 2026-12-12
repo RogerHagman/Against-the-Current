@@ -34,7 +34,6 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - Round the tip of Hel to enter Puck Bay, now sheltered by a continuous sand spit.
 - An older 4x save may place your ship on land if you saved on water that is now shore.
 
-
 ## 0.56.4 — 2026-12-12: Clashing PRs are renumbered by code, even inside the workflows
 
 - `archon workflow run renumber <PR number>` (`.archon/workflows/renumber.yaml`, `.archon/scripts/renumber_pr.py`) fixes a PR whose only clashes with main are `__version__.py` and `CHANGELOG.md`. It merges main in (never a rebase), takes the next number after main's (feature or fix, read from the PR's own bump), puts the PR's changelog entry on top renumbered, runs the tests, pushes, retitles the PR and merges it into `next`. It has no model step.
@@ -112,14 +111,12 @@ Fixed:
 
 - `.archon/config.yaml` gives every Archon run its own saves and chart cache under `/tmp/against-the-current-archon/`, so an agent that starts the game to try a change can't write over your `voyage.json`. Something did on 12 Dec at 11:00, and the 1x import then copied a fresh raft.
 
-
 ## 0.53.0 — 2026-12-12: Saves can't be lost
 
 - Every save first copies the file it replaces into a `Backups` folder, stamped with the time. The newest 12 copies of each save file are kept, then one a day for 30 days.
 - Each voyage now carries an id. The autosave never replaces another voyage: if the file holds a different voyage, or a save from before ids that is a day or more further along, or a save that can't be read, it is moved into Earlier voyages first, whatever code asked to save.
 - Taking up a save written by another version of the game keeps a copy named `voyage before <version>.json` in Backups, so an update that changes the save layout can always be undone.
 - The new save is flushed to disk before it is swapped in.
-
 
 ## 0.52.1 — 2026-12-12: Archon runs keep away from your saves
 
@@ -134,7 +131,6 @@ Fixed:
 ## 0.51.1 — 2026-12-12: Lynn on the Narrow Seas
 
 - Extended the Wash up the Great Ouse and added a port at Lynn.
-
 
 ## 0.51.0 — 2026-12-12: The Gulf of Finland traced at 4x
 
@@ -193,7 +189,6 @@ Fixed:
 - The benchmark painted 50 blocks in 8.2 s at a peak of 189 MB. Frame times were 16.1 ms median, 16.8 ms at p90, 18.5 ms at p99 and 24.3 ms maximum, with 0.0% hitches and nothing over budget.
 - The costliest parts were Desk.draw (3.24 ms), CloseView.draw (2.16 ms), main.present (1.37 ms), main.draw_chart (1.34 ms) and ships.render (0.61 ms). The run took 27 s.
 
-
 ## 0.46.2 — 2026-12-12: Codex builds, Claude reviews
 
 - `feature.yaml`: Codex now builds, fixes, writes the changelog and the PR body; Claude plans and reviews Codex's diff. Codex still checks the plan.
@@ -217,11 +212,9 @@ Fixed:
 - `feature.yaml`: Codex now builds, fixes, writes the changelog and the PR body; Claude plans and reviews Codex's diff. Codex still checks the plan.
 - `trace-sea.yaml`: a second opinion after Codex's edits: Claude reviews the data changes (`review`), Codex fixes what is real (`refix`), then tests and commit. The PR body carries the review.
 
-
 ## 0.46.1 — 2026-12-12: Archon's PR step finds its body
 
 - trace-sea and feature write the PR body to Archon's `$ARTIFACTS_DIR` instead of `.git/`, which in a worktree is a file, not a folder, so the North Sea run failed at its PR step. `open_pr.sh` now stops with a clear message if the body is missing.
-
 
 ## 0.45.11 — 2026-12-12: The gate's text box is read
 
@@ -239,7 +232,6 @@ Fixed:
 
 - trace-sea's fix step and feature's build step now read what you type in the gate's text box (`$decide.output.text`, `$approve.output.text`), and your note wins: "skip 3, put Bergen inside Vågen" is followed. Keep with a note does only what the note asks.
 - `to_next.py` keeps the higher version when `next` and the branch disagree, so a fix made after a bigger release can't pull `next`'s number back.
-
 
 ## 0.45.10 — 2026-12-12: Archon worktrees find the Python
 
