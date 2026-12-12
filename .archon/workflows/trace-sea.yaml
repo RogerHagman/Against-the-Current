@@ -1,5 +1,5 @@
 name: trace-sea
-description: Trace one sea at 4x from Natural Earth, test it, benchmark it, screenshot it, Codex checks the geography, you decide
+description: Trace one sea at 4x from Natural Earth, test, benchmark, screenshot, Codex checks the geography, you decide, then version, PR and next
 provider: claude
 # Run:  archon workflow run trace-sea baltic
 # Seas and their order are in data/traces.toml (python tools/trace_sea.py --list).
@@ -41,9 +41,23 @@ nodes:
   - id: geography
     depends_on: [shots, bench]
     provider: codex
-    prompt: "You check a game map against real geography around 1350. Read maps/$ARGUMENTS_4x.txt (one character per tile; ~ and % are water, digits are ports, @ the start; data/traces.toml and tools/trace_sea.py say the bounds and grid) and the screenshots in /tmp/trace-shots/$ARGUMENTS. Name concrete problems only: straits or sounds shut that a ship used then, islands missing, ports on the wrong side of a headland or river, lakes joined to the sea, coasts badly off. For each give lon/lat and the fix. Checks: $check.output Shots: $shots.output"
-  - id: brief
+    prompt: "You check a game map against real geography around 1350. The sea is $ARGUMENTS; its traced chart is the output file named in its entry in data/traces.toml (one character per tile; ~ and % are water, digits are ports, @ the start; the entry and tools/trace_sea.py give the bounds and grid). Screenshots are in /tmp/trace-shots/$ARGUMENTS. Name concrete problems only: straits or sounds shut that a ship used then, islands missing, ports on the wrong side of a headland or river, lakes joined to the sea, coasts badly off. For each give lon/lat and the fix. Checks: $check.output Shots: $shots.output"
+  - id: version
     depends_on: [geography]
+    prompt: |
+      Prepare the release notes for tracing $ARGUMENTS, on branch trace-$ARGUMENTS. Do not commit.
+      Rules of this repo: a new feature raises the middle number of __version__.py and resets the
+      last (0.44.1 -> 0.45.0); every versioned commit has a CHANGELOG.md entry at the top (same
+      style as the entries below it: "## X.Y.0 — <date>: <title>", then plain bullets) and a line
+      in README.md's 4x section.
+      1. Read the version on main (git show main:__version__.py) and set the next middle number.
+      2. Write the CHANGELOG entry: the sea traced at 4x, its size in tiles, its ports, any fixes
+         made at the check step, and the benchmark numbers: $bench.output
+         Checks: $check.output
+      3. Add one line to README.md's "The 4x test" section saying this sea is traced.
+      Answer with the new version number only on the first line, then the CHANGELOG entry.
+  - id: brief
+    depends_on: [version]
     model: haiku
     prompt: |
       Brief Roger, the developer, so he can decide in 20 seconds.
@@ -52,6 +66,8 @@ nodes:
       Use exactly this layout, with blank lines between sections:
 
       VERDICT: keep, retrace or drop, one sentence why.
+
+      VERSION: the number it will ship as.
 
       CHECKS: passed, or each failure in one line.
 
@@ -67,6 +83,7 @@ nodes:
       Bench: $bench.output
       Shots: $shots.output
       Codex: $geography.output
+      Version: $version.output
   - id: decide
     depends_on: [brief]
     wait:
@@ -74,9 +91,15 @@ nodes:
       attention: "$brief.output"
       other: true
       options:
-        - { id: keep, label: Keep it (commit on the trace branch) }
-        - { id: fix, label: Fix the geography points, then keep }
+        - { id: keep, label: Keep it and open the PR }
+        - { id: fix, label: Fix the geography points, then PR }
         - { id: drop, label: Drop it }
+  - id: discard
+    depends_on: [decide]
+    when: "$decide.output.decision == 'drop'"
+    prompt: |
+      Roger dropped this trace. Throw it away: git checkout -- . && git clean -fd maps
+      then git checkout main && git branch -D trace-$ARGUMENTS. Report what was removed.
   - id: apply
     depends_on: [decide]
     when: "$decide.output.decision != 'drop'"
@@ -88,19 +111,55 @@ nodes:
       Apply the fixes in data only (channels in tools/<sea>.py, extra_ports, label or current
       places in seas.py; ports on the wrong side: a port's lon/lat in the section's PORTS).
       Re-run .venv/bin/python tools/trace_sea.py $ARGUMENTS and tools/check_traced.py $ARGUMENTS
-      until it passes. Report each change in one line.
+      until it passes, and add a line for each fix to the CHANGELOG entry you find at the top.
+      Report each change in one line.
   - id: commit
     depends_on: [apply]
     prompt: |
       Run the whole suite: SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q
-      If it passes, commit everything changed on branch trace-$ARGUMENTS with the message
-      "Trace $ARGUMENTS at 4x from Natural Earth" and the changes listed. Do not push.
-      If it fails, do not commit; report the failing tests.
+      If it passes, commit everything changed on branch trace-$ARGUMENTS. The message's first
+      line is "<version>: <the CHANGELOG entry's title>" (version: $version.output), then the
+      bullets. End the message with this line:
+      Co-Authored-By: Claude <noreply@anthropic.com>
+      If it fails, do not commit; report the failing tests and stop.
       Report: the commit hash, or what failed.
-  - id: done
+  - id: pr
     depends_on: [commit]
+    prompt: |
+      Commit step said: $commit.output
+      If nothing was committed, answer "no PR" and stop.
+      Otherwise push and open the pull request:
+      1. git push -u origin trace-$ARGUMENTS
+      2. Open a PR from trace-$ARGUMENTS into main, with the GitHub plugin's tool if you have
+         one, otherwise gh pr create. Title: the commit's first line.
+         Body, in this order: one sentence on what is traced; the ports; the check result;
+         the benchmark numbers; the Codex geography notes and what was done about each; any
+         fixes made. End with: "Generated by the trace-sea Archon workflow."
+         Never put test commands or run instructions in the PR body (Roger's rule: they go
+         to him in chat only).
+      3. Do not merge it. Roger merges.
+      Answer with the PR URL.
+  - id: next
+    depends_on: [pr]
+    prompt: |
+      PR step said: $pr.output. If there is no PR, answer "skipped" and stop.
+      Bring the test branch `next` forward so Roger can play it. It only ever moves forward:
+        git fetch origin next && git checkout -B next-local origin/next
+        git merge --no-edit trace-$ARGUMENTS
+        git push origin next-local:next
+      Never force-push, never rebase next. If the merge conflicts, abort it
+      (git merge --abort), leave next alone and report the conflicting files.
+      Then git checkout main. Report what happened in one line.
+  - id: done
+    depends_on: [next]
     model: haiku
     prompt: |
-      Plain text, no Markdown, at most 4 lines: committed or not, the branch,
-      and "push it with: git push -u origin trace-$ARGUMENTS" if committed.
-      Commit step said: $commit.output
+      Plain text, no Markdown. Lines, in this order:
+      PR: the URL, or "none" and why.
+      NEXT: updated, or why not.
+      TEST IT:
+      cd "/home/roger/ChatGPT/Against-the-Current Private"
+      git pull --rebase=false origin next && .venv/bin/python main.py --test-4x
+      BACK: git checkout main && git pull
+      PR step said: $pr.output
+      Next step said: $next.output

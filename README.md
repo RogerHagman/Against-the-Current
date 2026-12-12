@@ -172,7 +172,7 @@ Trade in lots of 1, 5, 10, or All (in the counting house, 100, 500, or 1,000 coi
 
 Every chart is painted in blocks of 64 x 64 tiles (chart_blocks.py), kept on disk and held in memory only around the view; noise, terrain borders and props are placed by their place in the world, not by a seed. Saves keep places in degrees of longitude and latitude (save format 2), so a voyage survives a change of grid. The game needs numpy (`pip install numpy`).
 
-**Tracing the world.** `python tools/trace_sea.py <sea>` traces a sea from Natural Earth's coastlines onto its 4x chart. Seas are entries in data/traces.toml; `--list` shows them. `tools/check_traced.py`, `tools/bench_sea.py` and `tools/port_shots.py` check, benchmark and photograph a traced sea, and `archon workflow run trace-sea <sea>` runs the whole round with a review gate. The tools need `pip install -r requirements-tools.txt` and `python tools/fetch_natural_earth.py` once.
+**Tracing the world.** `python tools/trace_sea.py <sea>` traces a sea from Natural Earth's coastlines onto its 4x chart. Seas are entries in data/traces.toml; `--list` shows them. `tools/check_traced.py`, `tools/bench_sea.py` and `tools/port_shots.py` check, benchmark and photograph a traced sea, and `archon workflow run trace-sea <sea>` runs the whole round with a review gate, then versions it, opens the PR and merges it into `next`. The tools need `pip install -r requirements-tools.txt` and `python tools/fetch_natural_earth.py` once.
 
 **Save slots.** On the 4x test, F5 opens five save slots beside the autosave, and F9 or Continue lets you take any of them up. R or a right-click renames a slot. `--benchmark --headless` with `--test-4x` measures the 4x Red Sea.
 
