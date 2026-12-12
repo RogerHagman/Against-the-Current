@@ -1,5 +1,5 @@
 name: trace-sea
-description: Trace one sea at 4x from Natural Earth, test, benchmark, screenshot, Codex checks the geography, you decide, then version, PR and next
+description: Trace one sea at 4x from Natural Earth, test, benchmark, screenshot, Claude researches the 1350 coasts, Codex makes the fixes, you decide, then version, PR and next
 provider: claude
 # Run:  archon workflow run trace-sea baltic
 # Prompt nodes do the thinking (fixing checks, looking at shots, geography, words). Bash nodes do
@@ -16,6 +16,7 @@ nodes:
       .venv/bin/python tools/trace_sea.py $ARGUMENTS
   - id: check
     depends_on: [trace]
+    provider: codex
     prompt: |
       Check the traced chart for $ARGUMENTS:
         .venv/bin/python tools/check_traced.py $ARGUMENTS
@@ -39,16 +40,31 @@ nodes:
       Look at every PNG in /tmp/trace-shots/$ARGUMENTS (the shot tool said: $shots.output).
       For each, one line: port, and anything wrong you see (port inland, cut-off harbour, blocky
       or odd ground, missing town, a strait closed). Do not change any code.
+  # Claude researches the history; Codex (check, apply, version, pr_body) does the edits.
   - id: geography
     depends_on: [look, bench]
-    provider: codex
-    prompt: "You check a game map against real geography around 1350. The sea is $ARGUMENTS; its traced chart is the output file named in its entry in data/traces.toml (one character per tile; ~ and % are water, digits are ports, @ the start; the entry and tools/trace_sea.py give the bounds and grid). Screenshots are in /tmp/trace-shots/$ARGUMENTS. Name concrete problems only: straits or sounds shut that a ship used then, islands missing, ports on the wrong side of a headland or river, lakes joined to the sea, coasts badly off. For each give lon/lat and the fix. Checks: $check.output Shots: $look.output"
+    prompt: |
+      Research how the coasts of $ARGUMENTS looked around 1350 and compare them with our traced
+      chart. Use web search for historical sources: medieval coastlines, storm floods that moved
+      shores (1362 Grote Mandrenke, Zuiderzee, Wadden, Dunwich, silted harbours like Zwin or
+      Brugge), sounds and channels ships used then, islands since lost or joined, ports that sat
+      elsewhere. Today's Natural Earth coast is our base, so list only differences that matter for
+      sailing or a port.
+      The chart: the output file named in this sea's entry in data/traces.toml (one character per
+      tile; ~ and % are water, digits are ports, @ the start; the entry and tools/trace_sea.py give
+      the bounds and grid). Screenshots are in /tmp/trace-shots/$ARGUMENTS.
+      Do not change any file. Answer with a numbered list, most important first. Each point: what
+      was different in 1350, lon/lat, the fix in our terms (a channel polyline in tools/<sea>.py
+      CHANNELS, land to add, a port's lon/lat), and the source in a few words.
+      Checks: $check.output
+      Shots: $look.output
   # Each traced sea is a new feature, so the middle number goes up.
   - id: bump
     depends_on: [geography]
     bash: .venv/bin/python .archon/scripts/bump_version.py feature
   - id: version
     depends_on: [bump]
+    provider: codex
     prompt: |
       The version is now $bump.output (__version__.py is already set; do not change it or commit).
       On branch trace-$ARGUMENTS:
@@ -86,7 +102,7 @@ nodes:
       Checks: $check.output
       Bench: $bench.output
       Shots: $look.output
-      Codex: $geography.output
+      History: $geography.output
       Version: $version.output
   - id: decide
     depends_on: [brief]
@@ -105,6 +121,7 @@ nodes:
       git checkout -q --detach origin/main && git branch -D trace-$ARGUMENTS && echo "dropped trace-$ARGUMENTS"
   - id: apply
     depends_on: [decide]
+    provider: codex
     when: "$decide.output.decision != 'drop'"
     prompt: |
       Roger's choice: $decide.output.decision.
@@ -122,17 +139,17 @@ nodes:
     bash: .venv/bin/python .archon/scripts/commit_release.py
   - id: pr_body
     depends_on: [commit]
-    model: haiku
+    provider: codex
     prompt: |
       Write a PR body to the file .git/archon-pr-body.md (overwrite it). Markdown, in this order:
       one sentence on what is traced ($ARGUMENTS at 4x); the ports; the check result; the benchmark
-      numbers; the Codex geography notes and what was done about each; what the fix step changed
+      numbers; the historical geography notes and what was done about each; what the fix step changed
       and what it could not, and say the benchmark predates the fixes. Never put test commands or
       run instructions in it (Roger's rule: they go to him in chat only). Answer "written".
       Trace: $trace.output
       Checks: $check.output
       Benchmark (measured before any fixes): $bench.output
-      Codex geography notes: $geography.output
+      Claude's historical geography notes: $geography.output
       What the fix step did ("nothing to apply" on keep): $apply.output
       Commit: $commit.output
   - id: pr
@@ -167,7 +184,7 @@ nodes:
       - If the choice was drop: name atc.traces_dropped, kind count, unit runs, value 1,
         subject "$ARGUMENTS".
       - name atc.geo_points, kind count, unit points, subject "$ARGUMENTS", value the number of
-        numbered geography problems Codex listed (0 if none).
+        numbered geography problems the research listed (0 if none).
       - name atc.geo_fixed, kind count, unit points, subject "$ARGUMENTS", value how many of
         them the fix step says it fixed (0 on keep or drop).
       - name atc.trace_paint_s, kind score, unit s, subject "$ARGUMENTS", value the paint
