@@ -190,6 +190,8 @@ Hals is the only way into the Limfjord, whose western end is closed by the sandb
 
 **The Gulf of Finland is traced** at 4x (`maps/gulf_4x.txt`, 384 × 224 tiles), with Reval, Narva, Novgorod, Viborg, Borgå and the Koporye landing.
 
+**The Western Mediterranean is traced** at 4x (`maps/western_med_4x.txt`, 456 × 360 tiles).
+
 **Your 1x voyage at 4x.** `.venv/bin/python tools/import_1x_save.py` copies your 1x autosave into the first empty 4x slot (`--slot N` to choose, `--from FILE` for another save); F9 on the 4x test takes it up. The 1x save is left as it is, and a full slot is never written over.
 
 **Save slots.** On the 4x test, F5 opens five save slots beside the autosave, and F9 or Continue lets you take any of them up. R or a right-click renames a slot. `--benchmark --headless` with `--test-4x` measures the 4x Red Sea.

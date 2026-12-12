@@ -971,3 +971,59 @@ shipwright = ["pescareza", "nef", "caravel"]
 landmarks = ["church"]
 town = { radius = 12, colours = "white", tower = "spire", houses = "flat" }
 label_offset = [90, 0]
+
+[[western_med_4x]]
+name = "Aigues-Mortes"
+marker = "8"
+nation = "france"
+faith = "christian"
+sailors = 10
+population = 2000
+shipwright = []
+amenities = ["market", "chandler", "inn"]
+landmarks = ["castle"]
+paintings = "mediterranean"
+town = { radius = 8, colours = "spanish", tower = "spire", houses = "flat" }
+label_offset = [-90, -35]
+
+[[western_med_4x]]
+name = "Narbonne"
+marker = "9"
+nation = "france"
+faith = "christian"
+sailors = 12
+population = 10000
+shipwright = []
+amenities = ["market", "chandler", "inn"]
+landmarks = ["church"]
+paintings = "mediterranean"
+town = { radius = 8, colours = "spanish", tower = "spire", houses = "flat" }
+label_offset = [-90, 0]
+
+[[western_med_4x]]
+name = "Arles"
+marker = "R"
+nation = "provence"
+faith = "christian"
+sailors = 12
+population = 10000
+shipwright = []
+amenities = ["market", "chandler", "inn"]
+landmarks = ["church"]
+paintings = "mediterranean"
+town = { radius = 8, colours = "spanish", tower = "spire", houses = "flat" }
+label_offset = [70, -40]
+
+[[western_med_4x]]
+name = "Castiglione della Pescaia"
+marker = "C"
+nation = "pisa"
+faith = "christian"
+sailors = 6
+population = 500
+shipwright = []
+amenities = ["market", "chandler", "inn"]
+landmarks = ["castle"]
+paintings = "mediterranean"
+town = { radius = 8, colours = "spanish", tower = "spire", houses = "flat" }
+label_offset = [-100, 45]

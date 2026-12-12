@@ -4,6 +4,21 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.57.0 — 2026-12-12: The Western Mediterranean traced at 4x
+
+- The 456 × 360 chart has eleven reachable ports and 98,759 tiles reachable by ship. Land covers 38.3% of the chart, with no reef tiles. The checker found no chokepoints, and every tile in the Bay of Biscay overlap matched.
+- Added Aigues-Mortes and opened the Canal Viel approach through the lagoons.
+- Moved Barcelona’s anchorage from the Llobregat mouth to the waters off the city beach.
+- Moved Marseille’s anchorage east to the approach to the old harbour, the Lacydon.
+- Moved Pisa’s anchorage to Porto Pisano and opened its lagoon entrance.
+- Cut through the later El Fangar spit to approximate the medieval Ebro delta.
+- Added Narbonne and opened a route through the Bages-Sigean lagoon.
+- Added Arles and opened the Grand Rhône from the sea to the town.
+- Added Castiglione della Pescaia at the mouth of Lake Castiglione.
+- Added local markets for all four new ports, including Peccais salt at Aigues-Mortes and cloth at Narbonne.
+- The benchmark painted 48 blocks in 11.1 s at a peak of 186 MB. Frame times were 16.1 ms median, 16.9 ms p90, 29.1 ms p99 and 41.0 ms maximum. The hitch rate was 1.8%, and all metrics stayed within budget.
+- The costliest parts were `Desk.draw` (3.48 ms), `CloseView.draw` (2.32 ms), `main.present` (1.68 ms), `main.draw_chart` (1.65 ms) and `ships.render` (0.61 ms). The run took 28 s.
+
 ## 0.57.0 — 2026-12-12: Take up an earlier voyage on the 4x test
 
 - Choose Continue or press F9 to find earlier voyages below the five save slots. The most recently set aside comes first. Each row shows the voyage summary and when you last saved.
