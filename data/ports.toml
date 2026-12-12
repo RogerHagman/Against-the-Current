@@ -798,7 +798,7 @@ landmarks = ["church", "castle"]
 town = { radius = 11, colours = "hanse", tower = "spire", houses = "gabled" }
 label_offset = [0, 56]
 
-# Narva, the Order's border castle facing Ivangorod: flax, and the road to Pskov.
+# Narva, the Order's border castle on the Narva: flax, and the road to Pskov.
 [[gulf]]
 name = "Narva"
 marker = "2"
@@ -838,6 +838,36 @@ amenities = ["market", "chandler", "shipwright", "inn"]
 landmarks = ["castle"]
 town = { radius = 9, colours = "hanse", tower = "spire", houses = "gabled" }
 label_offset = [0, -56]
+
+# Borgå on the Finnish river inlet.
+[[gulf_4x]]
+name = "Borgå"
+marker = "5"
+nation = "sweden"
+faith = "christian"
+sailors = 8
+population = 500
+shipwright = ["faering"]
+amenities = ["market", "chandler", "shipwright", "inn"]
+landmarks = ["church"]
+town = { radius = 7, colours = "hanse", tower = "spire", houses = "gabled" }
+label_offset = [0, -56]
+market_like = "Viborg"
+
+# The coastal landing serving the inland fortress of Koporye.
+[[gulf_4x]]
+name = "Koporye"
+marker = "6"
+nation = "novgorod"
+faith = "christian"
+sailors = 6
+population = 500
+shipwright = []
+amenities = ["market", "chandler", "inn"]
+landmarks = []
+town = { radius = 7, colours = "hanse", houses = "gabled" }
+label_offset = [0, 56]
+market_like = "Narva"
 
 
 # ------------------------------------------------------------ The Western Mediterranean, c. 1350
