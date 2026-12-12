@@ -1,26 +1,21 @@
 """Markets: what a harbour trades."""
+import tomllib
 import unittest
-class HarboursWithoutWares(unittest.TestCase):
-    """A harbour with no wares of its own in goods.toml (the 4x charts' extras, such as Lynn) trades in its
-    nearest market's, and the merchant still greets you if its market is bare."""
 
-    def test_a_harbour_without_wares_trades_in_its_neighbours(self):
-        from market import WHERE_SOLD, new_markets, SMALL_MARKET
-        from seas import NARROW_SEAS
-        kept = {key: dict(ports) for key, ports in WHERE_SOLD.items()}
-        try:
-            for ports in WHERE_SOLD.values():
-                ports.pop("London", None)
-            markets = new_markets(NARROW_SEAS)
-            self.assertTrue(markets["London"])
-            neighbour = next(name for name, listings in markets.items()
-                             if name != "London" and set(listings) == set(markets["London"]))
-            product = next(iter(markets["London"]))
-            self.assertAlmostEqual(markets["London"][product].stock, markets[neighbour][product].stock * SMALL_MARKET)
-        finally:
-            for key, ports in kept.items():
-                WHERE_SOLD[key].clear()
-                WHERE_SOLD[key].update(ports)
+
+class EveryHarbourTrades(unittest.TestCase):
+    """Every port on any chart, 1x or 4x, has wares of its own in goods.toml. A port without any crashed the
+    merchant's greeting (Lynn, 0.54.1), so a sea tracer that adds a port must add its wares too."""
+
+    def test_every_port_has_wares_of_its_own(self):
+        with open("data/ports.toml", "rb") as file:
+            seas = tomllib.load(file)
+        with open("data/goods.toml", "rb") as file:
+            goods = tomllib.load(file)
+        sold = {port for good in goods.values() if isinstance(good, dict) for port in good.get("markets", {})}
+        bare = [port["name"] for ports in seas.values() if isinstance(ports, list) for port in ports
+                if port["name"] not in sold and "market" in port.get("amenities", ["market"])]
+        self.assertEqual(bare, [])
 
     def test_a_bare_market_still_greets(self):
         import market_art

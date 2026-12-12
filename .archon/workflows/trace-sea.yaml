@@ -24,6 +24,7 @@ nodes:
       If there are problems, fix them in data only, at most 3 tries, re-tracing after each:
         - a port or river cut off: add a channel (polyline of lon/lat) to the sea's section in
           tools/<sea>.py CHANNELS, or an extra_ports entry
+          (a new port also needs its own wares in data/goods.toml, or tests/test_market.py fails)
         - a name or current on the wrong ground: move its lon/lat in seas.py
       Never add random numbers, never edit tools/trace_sea.py's drawing.
       Report: the final JSON line, each fix you made and why, anything still failing.
@@ -133,6 +134,9 @@ nodes:
       Geography points: $geography.output
       Apply the fixes in data only (channels in tools/<sea>.py, extra_ports, label or current
       places in seas.py; ports on the wrong side: a port's lon/lat in the section's PORTS).
+      A new port in data/ports.toml also needs its own wares in data/goods.toml (a line under each
+      good's [<good>.markets] it trades, with food and water, true to what the town traded c. 1350);
+      tests/test_market.py fails until it has them.
       Re-run .venv/bin/python tools/trace_sea.py $ARGUMENTS and tools/check_traced.py $ARGUMENTS
       until it passes, and add a line for each fix to the CHANGELOG entry you find at the top.
       Report each change in one line.
