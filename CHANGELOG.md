@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.43.1 — 2026-12-12: Smoother frames on the 4x test
+
+- **No pause on the first Z:** the close view is built while the sea loads, not the first time you press Z, which held that frame up for about 150 ms.
+
 ## 0.43.0 — 2026-12-12: Save slots on the 4x test
 
 - **Five save slots beside the autosave** (Roger), on the 4x test first (`--test-4x`). F5 opens the slot panel: click a slot to save into it. A slot that holds a voyage asks first ("Click again to write over it"), and the autosave can't be saved into. F9, and Continue on the opening menu, open the same panel to take up any saved voyage. Each save is named for where she is ("Cog off Jeddah, 14 Apr"). R or a right-click renames one: type, Enter keeps it, Escape leaves it as it was. Docking and quitting still write the autosave. The normal game keeps its single save for now.

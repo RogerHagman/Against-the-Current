@@ -349,6 +349,8 @@ def main(sea=None, autopilot=None, saving=None):
             voyage.ventures.extend(traffics[key].ventures)
         if key not in views:
             views[key] = SeaView(chart, fonts, desk, traffics[key])
+            # Build the close view now, while loading, not on the first Z (a 150 ms hitch mid-voyage).
+            views[key].close_view(voyage.prosperity, voyage.funded_towns())
         views[key].traffic = traffics[key]
         pygame.display.set_caption(f"{TITLE} · {chart.sea.name}")
         return views[key]
