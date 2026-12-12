@@ -44,13 +44,13 @@ nodes:
       attention: "$plan_brief.output"
       options:
         - { id: build, label: "Build the plan" }
-        - { id: build_codex, label: "Build it with Codex's changes" }
+        - { id: build-codex, label: "Build it with Codex's changes" }
         - { id: stop, label: "Stop here" }
   - id: build
     depends_on: [approve]
     when: "$approve.output.decision != 'stop'"
     prompt: |
-      Build this change. Roger chose: $approve.output.decision (build_codex = take Codex's points
+      Build this change. Roger chose: $approve.output.decision (build-codex = take Codex's points
       into account too).
       Task: $ARGUMENTS
       Plan: $plan.output
