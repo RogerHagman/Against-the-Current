@@ -1,0 +1,10 @@
+name: renumber
+description: >-
+  Bring an open PR up to date with main when only __version__.py and CHANGELOG.md clash (two runs
+  claimed the same version), and give it the next number after main's: merge main in, renumber its
+  changelog entry, run the tests, push, retitle the PR and put it on next. Pure code, no model.
+  Any other conflict, or a failing test, stops it before anything is pushed.
+  Run: archon workflow run renumber <PR number>
+nodes:
+  - id: renumber
+    bash: .venv/bin/python .archon/scripts/renumber_pr.py $ARGUMENTS
