@@ -80,4 +80,5 @@ grid = "europe"
 scale = 4
 ground = "maps/western_med.txt"
 output = "maps/western_med_4x.txt"
+extra_ports = { "8" = [4.19, 43.565], "9" = [3.0, 43.17], "R" = [4.63, 43.68], "C" = [10.88, 42.76] }
 budget = { tiles = 400_000, paint_seconds = 90, peak_mb = 3000, frame_p99_ms = 40 }

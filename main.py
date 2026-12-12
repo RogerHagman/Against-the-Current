@@ -256,8 +256,8 @@ def choose_sea(canvas, fonts, saving=True):
     numbered = saving and seas.TEST_4X  # save slots: on the 4x test first (Roger)
     saved = save.summary() if saving else None
     if numbered and not saved:
-        filled = [summary for _, _, name, summary, _ in save.slots() if name]
-        saved = f"{len(filled)} saved voyage{'s' if len(filled) != 1 else ''}" if filled else None
+        filled = sum(1 for _, _, name, _, _ in save.slots() if name) + len(save.earlier())
+        saved = f"{filled} saved voyage{'s' if filled != 1 else ''}" if filled else None
     menu = Menu(fonts, saved)
     slots = SlotPanel()
     clock = pygame.time.Clock()
@@ -268,11 +268,14 @@ def choose_sea(canvas, fonts, saving=True):
                 picked_slot = slots.handle(event, getattr(event, "pos", None))
                 if picked_slot and picked_slot[0] == "load":
                     try:
-                        return save.load(picked_slot[1])
+                        return save.load_from_panel(picked_slot[1])
                     except save.SaveError as error:
                         slots.notice = str(error)
                 elif picked_slot and picked_slot[0] == "rename":
-                    save.rename(save.slot_path(picked_slot[1]), picked_slot[2])
+                    try:
+                        save.rename(picked_slot[1], picked_slot[2])
+                    except (save.SaveError, OSError) as error:
+                        slots.notice = f"Couldn't rename it ({error})."
                     slots.refresh()
                 if event.type == pygame.QUIT:
                     return None
@@ -506,15 +509,15 @@ def main(sea=None, autopilot=None, saving=None):
                             voyage.notice = f"Voyage saved in slot {number}."
                     elif picked_slot and picked_slot[0] == "load":
                         try:
-                            take_up(save.load(picked_slot[1]))
+                            saved = save.load_from_panel(picked_slot[1])
                         except save.SaveError as error:
                             slots.notice = str(error)
                         else:
+                            take_up(saved)
                             slots.shut()
-                            voyage.notice = f"Back to your saved voyage: {save.summary_of(voyage)}."
                     elif picked_slot and picked_slot[0] == "rename":
                         try:
-                            save.rename(save.slot_path(picked_slot[1]), picked_slot[2])
+                            save.rename(picked_slot[1], picked_slot[2])
                         except (save.SaveError, OSError) as error:
                             slots.notice = f"Couldn't rename it ({error})."
                         slots.refresh()
@@ -740,13 +743,13 @@ def main(sea=None, autopilot=None, saving=None):
 
             port_open = port.open and voyage.docked is not None
             # Holding a key in the port screen or the hold keeps trading; in the ledger, keeps turning marks.
-            trading = port_open or hold.open or book.open or card.open or place.open or rations.open
+            trading = slots.open or port_open or hold.open or book.open or card.open or place.open or rations.open
             if trading != repeating:
                 pygame.key.set_repeat(*((380, 90) if trading else (0, 0)))
                 repeating = trading
             keys = pygame.key.get_pressed()
             if seconds:
-                steering = not (port_open or below.open or hold.open or book.open or card.open or place.open or rations.open)
+                steering = not (trading or below.open)
                 # The game itself runs on game hours, at the game speed, in short steps. In port the clock stands
                 # still but for the hours your business there takes, run a couple at a time so you see them pass.
                 passing = game_steps(seconds)

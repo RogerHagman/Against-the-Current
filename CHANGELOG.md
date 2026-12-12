@@ -4,10 +4,54 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.57.0 — 2026-12-12: The sandglass and the pilot’s rutter on the chart table
+## 0.59.0 — 2026-12-12: The sandglass and the pilot’s rutter on the chart table
 
 - Click the sandglass or press 3 once out of sight of port. The ship’s boy keeps it until your next fix, marking each intervening half hour with a cross between the hourly dots. Your dead-reckoning ring widens half as fast while he keeps time.
 - Carry the Narrow Seas rutter to see three tidal races marked with dashed rings and six named shoals marked with stippled patches. The marks follow those waters across the edge of a neighbouring chart.
+
+## 0.58.0 — 2026-12-12: The Western Mediterranean traced at 4x
+
+- The 456 × 360 chart has eleven reachable ports and 98,759 tiles reachable by ship. Land covers 38.3% of the chart, with no reef tiles. The checker found no chokepoints, and every tile in the Bay of Biscay overlap matched.
+- Added Aigues-Mortes and opened the Canal Viel approach through the lagoons.
+- Moved Barcelona’s anchorage from the Llobregat mouth to the waters off the city beach.
+- Moved Marseille’s anchorage east to the approach to the old harbour, the Lacydon.
+- Moved Pisa’s anchorage to Porto Pisano and opened its lagoon entrance.
+- Cut through the later El Fangar spit to approximate the medieval Ebro delta.
+- Added Narbonne and opened a route through the Bages-Sigean lagoon.
+- Added Arles and opened the Grand Rhône from the sea to the town.
+- Added Castiglione della Pescaia at the mouth of Lake Castiglione.
+- Added local markets for all four new ports, including Peccais salt at Aigues-Mortes and cloth at Narbonne.
+- The benchmark painted 48 blocks in 11.1 s at a peak of 186 MB. Frame times were 16.1 ms median, 16.9 ms p90, 29.1 ms p99 and 41.0 ms maximum. The hitch rate was 1.8%, and all metrics stayed within budget.
+- The costliest parts were `Desk.draw` (3.48 ms), `CloseView.draw` (2.32 ms), `main.present` (1.68 ms), `main.draw_chart` (1.65 ms) and `ships.render` (0.61 ms). The run took 28 s.
+
+## 0.57.1 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
+
+- Enter the Limfjord from the Kattegat at Hals and sail west into the inner fjord. A sandbar at Thyborøn closes the passage to the North Sea.
+- Sail around Strand, the low fen island of Rungholt, off the North Frisian coast.
+- Round the tip of Hel to enter Puck Bay, now sheltered by a continuous sand spit.
+- An older 4x save may place your ship on land if you saved on water that is now shore.
+
+## 0.57.0 — 2026-12-12: Take up an earlier voyage on the 4x test
+
+- Choose Continue or press F9 to find earlier voyages below the five save slots. The most recently set aside comes first. Each row shows the voyage summary and when you last saved.
+- Scroll with the mouse wheel or move with the arrow keys. Click a voyage or press Enter to take it up. Press R or right-click to give it a name.
+- Taking up an earlier voyage sets your current autosave aside and keeps the original copy of the voyage you chose. Docking or quitting saves your progress in the resumed voyage.
+
+## 0.56.5 — 2026-12-12: renumber reads a fix as a fix
+
+- `renumber_pr.py` decided feature or fix by comparing the branch's version with where it branched from. After a catch-up merge moved that point, a fix such as PR 83 (0.55.1, caught up to 0.57.1) read as a feature and took 0.57.0. It now goes by the number the branch first took: X.Y.0 is a feature, anything else is a fix.
+
+## 0.56.4 — 2026-12-12: Clashing PRs are renumbered by code, even inside the workflows
+
+- `archon workflow run renumber <PR number>` (`.archon/workflows/renumber.yaml`, `.archon/scripts/renumber_pr.py`) fixes a PR whose only clashes with main are `__version__.py` and `CHANGELOG.md`. It merges main in (never a rebase), takes the next number after main's (feature or fix, read from the PR's own bump), puts the PR's changelog entry on top renumbered, runs the tests, pushes, retitles the PR and merges it into `next`. It has no model step.
+- Any other conflict, or a failing test, stops it before anything is pushed.
+- feature and trace-sea run it themselves. Just before opening their PR, a `catchup` step merges main in and takes the next number if another PR merged while they worked. As their last step, a `sweep` fixes every open PR that GitHub says now clashes with main (`renumber_pr.py --all`), and reports any it can't fix.
+- Changelogs are merged by whole entries (`.archon/scripts/changelog_merge.py`), never by git's line hunks, which could give one entry's bullets to another's heading. `to_next.py` uses it too.
+- A PR's title now comes from the newest CHANGELOG heading, so a catch-up merge can't become the title.
+
+## 0.56.3 — 2026-12-12: The dock hint shows only within reach of a pier
+
+- The sailing footer offers E to dock only when the pier is close enough to reach over clear water. The hint stays hidden when you set out in open water on a traced sea.
 
 ## 0.56.2 — 2026-12-12: Archon workflows use smaller models where they can
 
