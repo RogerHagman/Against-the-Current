@@ -152,7 +152,7 @@ nodes:
     when: "$decide.output.decision == 'keep'"
     prompt: |
       Write a PR body to the file $ARTIFACTS_DIR/pr-body.md (overwrite it; outside the repo, so it is never committed). Markdown. Sections: what
-      the player gets, the files changed, the test result ($tests.output), Codex's review and what
+      the player gets, the files changed, the test result ($tests.output), the review and what
       was done about it. Never put test or run commands in it (Roger's rule: they go to him in chat
       only). Answer "written".
       Notes: $notes.output  Built: $build.output  Review: $review.output  Fixes: $fix.output
