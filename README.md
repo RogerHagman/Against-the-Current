@@ -178,6 +178,8 @@ Every chart is painted in blocks of 64 x 64 tiles (chart_blocks.py), kept on dis
 
 **The Baltic is traced** (maps/baltic_4x.txt, 680 × 320 tiles): on the 4x test it sails on its traced chart, with Lübeck, Copenhagen, Visby, Danzig, Riga, Stockholm, Kalmar and Hamburg.
 
+Hals is the only way into the Limfjord, whose western end is closed by the sandbar at Thyborøn. Off North Frisia you can sail around Strand, the fen island of Rungholt. On the approach to Danzig, round the tip of the Hel sand spit to enter Puck Bay.
+
 **The North Sea is traced** at 4x (`maps/north_sea_4x.txt`, 480 × 280 tiles), with ports at Leith, Aberdeen, Kirkwall and Bergen.
 
 **The Narrow Seas are traced** on the 4x chart (`maps/narrow_seas_4x.txt`, 584 × 320 tiles).

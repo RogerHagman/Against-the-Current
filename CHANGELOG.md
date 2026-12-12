@@ -4,6 +4,13 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.55.1 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
+
+- Enter the Limfjord from the Kattegat at Hals and sail west into the inner fjord. A sandbar at Thyborøn closes the passage to the North Sea.
+- Sail around Strand, the low fen island of Rungholt, off the North Frisian coast.
+- Round the tip of Hel to enter Puck Bay, now sheltered by a continuous sand spit.
+- An older 4x save may place your ship on land if you saved on water that is now shore.
+
 ## 0.56.4 — 2026-12-12: Clashing PRs are renumbered by code, even inside the workflows
 
 - `archon workflow run renumber <PR number>` (`.archon/workflows/renumber.yaml`, `.archon/scripts/renumber_pr.py`) fixes a PR whose only clashes with main are `__version__.py` and `CHANGELOG.md`. It merges main in (never a rebase), takes the next number after main's (feature or fix, read from the PR's own bump), puts the PR's changelog entry on top renumbered, runs the tests, pushes, retitles the PR and merges it into `next`. It has no model step.
