@@ -1,0 +1,6 @@
+# Archon runs each workflow run in its own git worktree, which only gets tracked files.
+# linkFiles makes these git-ignored paths in every new worktree a symlink to the same path in
+# this checkout, so bash nodes can call .venv/bin/python without a fresh install per run.
+worktree:
+  linkFiles:
+    - .venv
