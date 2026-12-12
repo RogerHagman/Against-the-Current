@@ -515,6 +515,20 @@ landmarks = ["church"]
 town = { radius = 11, colours = "spanish", tower = "spire", houses = "gabled" }
 label_offset = [110, 20]
 
+# Le Collet, the Bay of Bourgneuf's salt anchorage.
+[[biscay_4x]]
+name = "Le Collet"
+marker = "8"
+sailors = 12
+faith = "christian"
+nation = "brittany"
+population = 1000
+shipwright = ["pescareza"]
+landmarks = ["church"]
+town = { radius = 8, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [-30, -50]
+market_like = "Nantes"
+
 
 # ------------------------------------------------------------ Iberia and the Strait, c. 1350
 
@@ -731,6 +745,31 @@ amenities = ["market", "chandler", "shipwright", "inn", "bank"]
 landmarks = ["church"]
 town = { radius = 9, colours = "brick", tower = "spire", houses = "gabled" }
 label_offset = [0, -56]
+
+
+[[ireland_4x]]
+name = "New Ross"
+marker = "5"
+sailors = 14
+faith = "christian"
+nation = "england"
+population = 3000
+amenities = ["market", "chandler", "inn"]
+landmarks = ["church"]
+town = { radius = 9, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [-65, -40]
+
+[[ireland_4x]]
+name = "Clonmines"
+marker = "6"
+sailors = 6
+faith = "christian"
+nation = "england"
+population = 800
+amenities = ["market", "inn"]
+landmarks = ["church"]
+town = { radius = 7, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [70, -30]
 
 
 # ------------------------------------------------------------ The Gulf of Finland, c. 1350

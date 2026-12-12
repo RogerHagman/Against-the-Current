@@ -182,6 +182,10 @@ Every chart is painted in blocks of 64 x 64 tiles (chart_blocks.py), kept on dis
 
 **The Narrow Seas are traced** on the 4x chart (`maps/narrow_seas_4x.txt`, 584 × 320 tiles).
 
+**The Bay of Biscay is traced** at 4x on a 416 × 320 tile chart (`maps/biscay_4x.txt`).
+
+**Ireland is traced at 4x.** Its 360 × 280 chart includes Waterford, Cork, Limerick, Galway, New Ross and Clonmines.
+
 **The Gulf of Finland is traced** at 4x (`maps/gulf_4x.txt`, 384 × 224 tiles), with Reval, Narva, Novgorod, Viborg, Borgå and the Koporye landing.
 
 **Save slots.** On the 4x test, F5 opens five save slots beside the autosave, and F9 or Continue lets you take any of them up. R or a right-click renames a slot. `--benchmark --headless` with `--test-4x` measures the 4x Red Sea.

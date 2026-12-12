@@ -4,7 +4,7 @@ with the open Atlantic beyond.
 It lies directly west of the Narrow Seas, sharing the 6.5 W line, where Ireland's east coast runs on
 into the Narrow Seas chart (Dublin is there). Its south edge, 49.6 N, opens on nothing: a ship bound
 for Biscay goes by the Narrow Seas. Channels are carved up the Suir to Waterford, into Cork harbour,
-up the Shannon to Limerick and into Galway Bay.
+up the Shannon to Limerick and into Galway Bay. The Barrow and Bannow Bay lead to New Ross and Clonmines.
 """
 from europe import Section, box
 
@@ -29,15 +29,23 @@ ISLANDS = [
 ]
 LANDMASSES = [("ireland", IRELAND)] + [("island", polygon) for polygon in ISLANDS]
 FLATS = [
+    [(-9.02, 52.69), (-8.98, 52.78), (-8.94, 52.78), (-8.95, 52.70)],  # Fergus mouth
     [(-9.0, 52.66), (-8.7, 52.67), (-8.7, 52.62), (-9.0, 52.61)],  # the Shannon's mudflats below Limerick
 ]
 CHANNELS = [
     ([(-7.0, 52.05), (-6.98, 52.18), (-7.05, 52.24), (-7.1, 52.26)], 1.8),  # up the Suir to Waterford
-    ([(-8.27, 51.7), (-8.28, 51.8), (-8.38, 51.87)], 1.8),  # into Cork harbour
-    ([(-9.95, 52.58), (-9.4, 52.6), (-9.0, 52.63), (-8.68, 52.65)], 1.8),  # up the Shannon to Limerick
+    ([(-7.0, 52.26), (-6.99, 52.30), (-6.96, 52.34), (-6.95, 52.37), (-6.94, 52.395)], 1.8),  # Barrow
+    # Two arms of Bannow Bay retain one land tile for Bannow Island at this scale.
+    ([(-6.85, 52.18), (-6.85, 52.22), (-6.87, 52.255)], 1.8),
+    ([(-6.76, 52.245), (-6.85, 52.251)], 1.8),
+    # Offset the Fahan channel east so the 4x tracer leaves one land tile for Inch.
+    ([(-7.474, 55.043), (-7.40, 55.042), (-7.40, 55.13), (-7.47, 55.13)], 1.8),
+    ([(-8.27, 51.7), (-8.28, 51.8), (-8.38, 51.87), (-8.40, 51.89), (-8.44, 51.897),
+      (-8.475, 51.898)], 1.8),  # through Lough Mahon to Cork
+    ([(-9.95, 52.58), (-9.4, 52.6), (-9.0, 52.63), (-8.68, 52.65), (-8.65, 52.66), (-8.625, 52.667)], 1.8),  # up the Shannon to Limerick
     ([(-9.7, 53.2), (-9.3, 53.21), (-9.08, 53.24)], 1.8),  # into Galway Bay
 ]
-PORTS = (("1", -7.1, 52.25), ("2", -8.36, 51.86), ("3", -8.7, 52.64), ("4", -9.1, 53.23), ("@", -8.0, 51.55))
+PORTS = (("1", -7.1, 52.25), ("2", -8.475, 51.898), ("3", -8.625, 52.667), ("4", -9.053, 53.270), ("@", -8.0, 51.55))
 
 
 def land_kind(lon, lat, mass, coastal, random):
