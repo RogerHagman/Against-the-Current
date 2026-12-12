@@ -155,9 +155,14 @@ nodes:
   # Writing the PR body is words, so it stays a prompt; pushing and opening it is code.
   # The PR body is code (Roger: no model where code will do): the newest CHANGELOG entry, the files
   # changed, then the test result, Claude's review and Codex's fixes, as the run already has them.
-  - id: pr_body
+  # If main moved on while this run worked (another PR merged), catch up before the PR opens: merge main
+  # in and take the next number. Code, no model; any other clash or a failing test stops the run here.
+  - id: catchup
     depends_on: [decide]
     when: "$decide.output.decision == 'keep'"
+    bash: .venv/bin/python .archon/scripts/renumber_pr.py --here
+  - id: pr_body
+    depends_on: [catchup]
     bash: |
       tests=$tests.output
       review=$review.output
@@ -184,3 +189,9 @@ nodes:
       git checkout next && git pull --rebase=false origin next && .venv/bin/python main.py --test-4x
       BACK: git checkout main && git pull
       EOF
+  # Last: any open PR that now clashes with main only on the version and changelog (one merged before
+  # it) is caught up and renumbered. Reports what it can't fix; never fails the run.
+  - id: sweep
+    depends_on: [done, discard]
+    trigger_rule: one_success
+    bash: .venv/bin/python .archon/scripts/renumber_pr.py --all
