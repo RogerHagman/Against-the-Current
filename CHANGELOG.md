@@ -4,6 +4,11 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.56.0 — 2026-12-12: Take up an earlier voyage on the 4x test
+
+- Continue and F9 list earlier voyages below the save slots, newest set aside first. Scroll with the wheel or arrow keys to take one up or rename it.
+- Taking up an earlier voyage keeps the current autosave on the shelf alongside the selected archive.
+
 ## 0.55.0 — 2026-12-12: The sidebar's skills and the desk's book answer a click
 
 - Every picture in the sidebar's row of active skills can be clicked as well as given by its key. A click on the reef picture takes in a reef; a right-click shakes one out. Each tooltip says so.
