@@ -186,6 +186,8 @@ Hals is the only way into the Limfjord, whose western end is closed by the sandb
 
 **The Bay of Biscay is traced** at 4x on a 416 × 320 tile chart (`maps/biscay_4x.txt`).
 
+**Iberia and the Strait are traced** at 4x on a 584 × 320 tile chart (`maps/iberia_4x.txt`).
+
 **Ireland is traced at 4x.** Its 360 × 280 chart includes Waterford, Cork, Limerick, Galway, New Ross and Clonmines.
 
 **The Gulf of Finland is traced** at 4x (`maps/gulf_4x.txt`, 384 × 224 tiles), with Reval, Narva, Novgorod, Viborg, Borgå and the Koporye landing.
