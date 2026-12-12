@@ -58,6 +58,7 @@ nodes:
     prompt: |
       Build this change on the current branch, feature-$WORKFLOW_ID. Roger chose:
       $approve.output.decision (build-codex = take Codex's points into account too).
+      Roger's note at the gate (may be empty; it wins over the plan): "$approve.output.text"
       Task: $ARGUMENTS
       Plan: $plan.output
       Codex on the plan: $plan_check.output

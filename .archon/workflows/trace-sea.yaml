@@ -125,7 +125,10 @@ nodes:
     when: "$decide.output.decision != 'drop'"
     prompt: |
       Roger's choice: $decide.output.decision.
-      If the choice is keep, change nothing and answer "nothing to apply".
+      Roger's note at the gate (may be empty): "$decide.output.text"
+      His note wins over the points below: skip what he says to skip, do what he adds.
+      If the choice is keep and the note is empty, change nothing and answer "nothing to apply".
+      If the choice is keep with a note, do only what the note asks.
       On fix, fix the geography points before keeping.
       Geography points: $geography.output
       Apply the fixes in data only (channels in tools/<sea>.py, extra_ports, label or current
