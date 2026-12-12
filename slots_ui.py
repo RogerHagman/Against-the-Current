@@ -48,7 +48,7 @@ class SlotPanel:
         self.reveal()
 
     def refresh(self):
-        self.listed = save.slots()
+        self.listed = [(*row, row[2]) for row in save.slots()]
         if self.mode == "load":
             self.listed.extend((None, *row) for row in save.shelved())
         self.chosen = min(self.chosen, len(self.listed) - 1)
@@ -115,7 +115,7 @@ class SlotPanel:
                 self.reveal()
                 self.confirming = None
             elif event.key == pygame.K_r and self.chosen > 0 and self.listed[self.chosen][2]:
-                self.renaming = (self.chosen, self.listed[self.chosen][2])
+                self.renaming = (self.chosen, self.listed[self.chosen][5] or "")
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
                 return self.pick(self.chosen)
         elif event.type == pygame.MOUSEWHEEL:
@@ -134,7 +134,7 @@ class SlotPanel:
                 if rect.collidepoint(position):
                     self.chosen = number
                     if event.button == 3 and number > 0 and self.listed[number][2]:
-                        self.renaming = (number, self.listed[number][2])
+                        self.renaming = (number, self.listed[number][5] or "")
                         return None
                     if event.button == 1:
                         return self.pick(number)
@@ -184,7 +184,7 @@ class SlotPanel:
             if first.top - HEADING < area.bottom and first.top > area.top:
                 ui.text(canvas, fonts["heading"], "Earlier voyages", (first.x + 20, first.y - HEADING), ui.RUBRIC)
         for index, rect in self.row_rects():
-            number, _, name, summary, saved = self.listed[index]
+            number, _, name, summary, saved, _ = self.listed[index]
             chosen = index == self.chosen
             if chosen:
                 pygame.draw.rect(canvas, (226, 204, 156), rect)

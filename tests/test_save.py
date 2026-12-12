@@ -465,15 +465,50 @@ class Slots(unittest.TestCase):
         newest.with_suffix(".previous.json").write_text("backup")
         rows = save.shelved()
         self.assertEqual([row[0] for row in rows], [newest, middle, older])
-        self.assertEqual(rows[0][1:], ("Indian Ocean", "3 coins", "2026-12-10T12:15:00"))
+        self.assertEqual(rows[0][1:], ("Indian Ocean", "3 coins", "2026-12-10T12:15:00", "Indian Ocean"))
         self.assertEqual(rows[1][1], "Set aside 12 Dec, 14:03")
         same_second = [self.shelf_row(3) for _ in range(10)]
         self.assertEqual(save.earlier()[:10], same_second[::-1])
 
+    def test_shelf_refresh_reads_only_changed_files(self):
+        older = self.shelf_row(1)
+        newest = self.shelf_row(2)
+        original = save.shelved()
+        stat = newest.stat()
+        with mock.patch.object(save, "read", wraps=save.read) as read:
+            self.assertEqual(save.shelved(), original)
+            read.assert_not_called()
+            newest.write_text(newest.read_text().replace("2 coins", "9 coins"))
+            os.utime(newest, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+            self.assertEqual(save.shelved()[0][2], "9 coins")
+            read.assert_called_once_with(newest)
+            read.reset_mock()
+            newest.write_text(newest.read_text().replace("9 coins", "10 coins"))
+            os.utime(newest, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+            older.unlink()
+            rows = save.shelved()
+            self.assertEqual([row[2] for row in rows], ["10 coins"])
+            read.assert_called_once_with(newest)
+
+    def test_renaming_an_unnamed_earlier_voyage_starts_empty(self):
+        from slots_ui import SlotPanel
+        file = self.shelf_row()
+        panel = SlotPanel()
+        panel.show("load")
+        right_click = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=3)
+        for event in (key(pygame.K_r), right_click):
+            panel.handle(event, panel.row_rect(panel.chosen).center)
+            action = panel.handle(key(pygame.K_RETURN))
+            self.assertEqual(action, ("rename", file, ""))
+            save.rename(*action[1:])
+            panel.refresh()
+            self.assertIsNone(save.read(file)["name"])
+            self.assertEqual(panel.listed[panel.chosen][2], "Set aside 12 Dec, 14:03")
+
     def test_a_spoiled_shelved_voyage_is_listed_but_not_misread(self):
         file = self.shelf_row()
         file.write_text("spoiled")
-        self.assertEqual(save.shelved(), [(file, "Set aside 12 Dec, 14:03", "Can't be read", None)])
+        self.assertEqual(save.shelved(), [(file, "Set aside 12 Dec, 14:03", "Can't be read", None, None)])
         with self.assertRaises(save.SaveError):
             save.load_from_panel(file)
 

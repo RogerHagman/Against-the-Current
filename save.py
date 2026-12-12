@@ -680,28 +680,51 @@ def earlier(where=None):
                   key=shelf_order, reverse=True)
 
 
+def _shelf_row(file, data):
+    stamp = file.stem.removeprefix("voyage ").split(" (")[0]
+    try:
+        moment = datetime.strptime(stamp, STAMP)
+        label = "Set aside " + moment.strftime("%d %b, %H:%M").lstrip("0")
+    except ValueError:
+        label = file.stem
+    name, summary, saved = None, "Can't be read", None
+    if (isinstance(data, dict) and isinstance(data.get("voyage"), dict)
+            and isinstance(data.get("format", 0), int)
+            and all(isinstance(data.get(key), (str, type(None))) for key in ("name", "summary", "saved"))):
+        name = data.get("name")
+        summary = data.get("summary") if data.get("format", 0) <= FORMAT else "From a newer game"
+        saved = data.get("saved")
+    return file, name or label, summary, saved, name
+
+
+_shelf_rows = {}
+
+
 def shelved(where=None):
-    """The shelf rows, with the time set aside in the filename and the last save time in the file."""
+    """Return (path, display label, summary, saved time, saved name) for each earlier voyage."""
+    current = {}
     listed = []
     for file in earlier(where):
-        stamp = file.stem.removeprefix("voyage ").split(" (")[0]
         try:
-            moment = datetime.strptime(stamp, "%Y-%m-%d %H.%M.%S")
-            label = "Set aside " + moment.strftime("%d %b, %H:%M").lstrip("0")
-        except ValueError:
-            label = file.stem
-        try:
-            data = read(file)
-        except SaveError:
-            data = None
-        summary, saved = "Can't be read", None
-        if (isinstance(data, dict) and isinstance(data.get("voyage"), dict)
-                and isinstance(data.get("format", 0), int)
-                and all(isinstance(data.get(key), (str, type(None))) for key in ("name", "summary", "saved"))):
-            label = data.get("name") or label
-            summary = data.get("summary") if data.get("format", 0) <= FORMAT else "From a newer game"
-            saved = data.get("saved")
-        listed.append((file, label, summary, saved))
+            stat = file.stat()
+        except OSError:
+            listed.append(_shelf_row(file, None))
+            continue
+        key = (file, stat.st_mtime_ns, stat.st_size)
+        row = _shelf_rows.get(key)
+        if row is None:
+            try:
+                data = read(file)
+            except SaveError as error:
+                if isinstance(error.__cause__, OSError):
+                    listed.append(_shelf_row(file, None))
+                    continue
+                data = None
+            row = _shelf_row(file, data)
+        current[key] = row
+        listed.append(row)
+    _shelf_rows.clear()
+    _shelf_rows.update(current)
     return listed
 
 
