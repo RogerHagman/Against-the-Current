@@ -45,6 +45,7 @@ def made_good(voyage, heading, wind, seconds=6.0, sail=None):
     """Sail on a fixed heading in a steady wind, in the open Atlantic off Biscay; returns the ground made
     to windward (negative: blown back)."""
     voyage.chart, voyage.position, voyage.heading = OPEN_SEA, Vector2(21, 21), heading
+    voyage.charted |= {port.name for port in OPEN_SEA.ports}  # no landfall sighted over what a test reads
     voyage.velocity.update(0, 0)
     voyage.set_wind(wind)
     if sail is not None:
