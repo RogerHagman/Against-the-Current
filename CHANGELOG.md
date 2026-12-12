@@ -11,6 +11,14 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - **Everything follows the zoom.** The rhumb lines are inked on the chart, so they zoom and pan with it. Marks, the pricked track, ports and the dividers land true at any zoom, and the dividers read the same miles and hours. Pricks, port dots and labels keep their size, and the ring showing how far your reckoning may be out grows with the chart. Zoomed in, the chart's pixels stay crisp, and the straightedge, pencil line and dividers stay on the vellum. The dividers' reading always stays in view.
 - **The whole sea again.** The chart opens on the whole sea each time you open it, and when you sail into another sea.
 
+## 0.45.10 — 2026-12-12: Archon worktrees find the Python
+
+- `.archon/config.yaml`: Archon gives each run a fresh worktree with only tracked files, so `.venv/bin/python` was missing and trace-sea failed at its first step. `worktree.linkFiles` now links `.venv` in every new worktree to your checkout's.
+
+## 0.45.9 — 2026-12-12: Codex does the trace work, Claude does the history
+
+- `trace-sea.yaml`: Codex now fixes check failures, writes the changelog, applies the geography fixes and writes the PR body. Claude researches how the sea's coasts looked around 1350 (storm floods, silted harbours, lost islands, the sounds ships used) with web sources, and lists each difference with lon/lat, the fix and its source. Claude still looks at the screenshots; the briefs and the metrics record stay on haiku.
+
 ## 0.45.8 — 2026-12-12: Archon runs side by side
 
 - Archon gives each run its own worktree, so a trace and a feature can run at once. `to_next.py` now merges on a detached checkout instead of a shared `next-local` branch, which two worktrees could not both hold, and if another run pushed `next` first it fetches and merges again (up to three tries). Dropping a run no longer switches to `main`, which another worktree may hold.
