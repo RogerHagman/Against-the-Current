@@ -7,6 +7,7 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 ## 0.45.11 — 2026-12-12: The gate's text box is read
 
 - trace-sea's fix step and feature's build step now read what you type in the gate's text box (`$decide.output.text`, `$approve.output.text`), and your note wins: "skip 3, put Bergen inside Vågen" is followed. Keep with a note does only what the note asks.
+- `to_next.py` keeps the higher version when `next` and the branch disagree, so a fix made after a bigger release can't pull `next`'s number back.
 
 ## 0.45.10 — 2026-12-12: Archon worktrees find the Python
 

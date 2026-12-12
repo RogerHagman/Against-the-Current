@@ -1,7 +1,7 @@
 """Merge a branch into Roger's test branch `next`, which only moves forward (never force-pushed).
 
 Usage: to_next.py <branch>
-A conflict in __version__.py takes the branch's number; a conflict in CHANGELOG.md keeps both
+A conflict in __version__.py keeps the higher number; a conflict in CHANGELOG.md keeps both
 sides, the branch's entry first (newest first). Any other conflict aborts the merge.
 Prints "next updated" or why not, and always ends back on <branch>.
 Safe for runs side by side: each Archon run has its own worktree, so this merges on a detached HEAD
@@ -41,7 +41,11 @@ def attempt(branch):
             git("merge", "--abort")
             return "conflict in " + ", ".join(sorted(conflicted - EASY))
         if "__version__.py" in conflicted:
-            git("checkout", "--theirs", "__version__.py")
+            # Keep the higher number: next may already hold a later release than this branch.
+            def ver(side):
+                text = git("show", f"{side}:__version__.py").stdout
+                return tuple(map(int, re.search(r'"(\d+)\.(\d+)\.(\d+)"', text).groups()))
+            git("checkout", "--theirs" if ver(branch) >= ver("HEAD") else "--ours", "__version__.py")
         if "CHANGELOG.md" in conflicted:
             path = Path("CHANGELOG.md")
             # ours = next, theirs = the branch: the branch's new entry goes on top.
