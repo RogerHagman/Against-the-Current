@@ -12,6 +12,10 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - Changelogs are merged by whole entries (`.archon/scripts/changelog_merge.py`), never by git's line hunks, which could give one entry's bullets to another's heading. `to_next.py` uses it too.
 - A PR's title now comes from the newest CHANGELOG heading, so a catch-up merge can't become the title.
 
+## 0.56.3 — 2026-12-12: The dock hint shows only within reach of a pier
+
+- The sailing footer offers E to dock only when the pier is close enough to reach over clear water. The hint stays hidden when you set out in open water on a traced sea.
+
 ## 0.56.2 — 2026-12-12: Archon workflows use smaller models where they can
 
 - trace-sea: the checker and the data edits (and their fixes after review) run on Codex's mid model, Terra. The changelog entry runs on Luna, the small one. Sonnet looks at the port shots and reviews the edits. Opus keeps the history research.
