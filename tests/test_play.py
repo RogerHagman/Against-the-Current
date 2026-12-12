@@ -149,6 +149,32 @@ class Play(unittest.TestCase):
         self.assertEqual(sails[21], sails[20])  # at the table: the wheel zooms, never reefs
         self.assertEqual(sails[25], sails[24])  # nor over its tray
 
+    def test_turning_the_glass_needs_the_table_and_loading_starts_it_idle(self):
+        def offshore(voyage):
+            voyage.vessel = SUNBUQ
+            voyage.position = Vector2(voyage.chart.ports[0].position) + (18, 0)
+            voyage.hours = 12
+
+        def idle(run):
+            self.assertIsNone(run.watched.glass_started_at)
+            return []
+
+        def sail_on(run):
+            self.assertIsNotNone(run.watched.glass_started_at)
+            run.voyage.hours += 6
+            return []
+
+        def back_to_save(run):
+            self.assertEqual(len(run.watched.glasses), 6)
+            return [key(pygame.K_F9)]
+
+        steps = {2: [key(pygame.K_F5), key(pygame.K_m)], 3: [key(pygame.K_3)], 4: idle,
+                 5: self.board_click, 6: [key(pygame.K_l), key(pygame.K_3)], 7: idle,
+                 8: [key(pygame.K_l), key(pygame.K_3)], 9: sail_on, 10: back_to_save, 11: idle}
+        _, table = self.at_the_chart(steps, prepare=offshore)
+        self.assertAlmostEqual(table.fix_hour, 12, delta=0.1)
+        self.assertEqual(table.glasses, [])
+
     def test_a_day_in_port(self):
         steps = {
             5: [key(pygame.K_e)],  # dock: the port screen opens on the market

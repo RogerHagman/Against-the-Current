@@ -363,7 +363,7 @@ class Zoomed(AtTheTable):
         table = self.table
         self.wheel(tuple(self.expected(landmark, 1, (0, 0))) + Vector2(30, -20), 30)
         self.wheel(tuple(self.expected(landmark, table.zoom, table.pan)), -2)
-        sheet = table.sheet(overview, self.area, self.scale, inked=False)
+        sheet = table.sheet(self.voyage, overview, self.area, self.scale, None, inked=False)
         spot = self.expected(landmark, table.zoom, table.pan) - table.vellum.topleft  # the sheet is the vellum
         reds = [(x, y) for x in range(int(spot.x) - 30, int(spot.x) + 30) for y in range(int(spot.y) - 30,
                 int(spot.y) + 30) if 0 <= x < sheet.get_width() and 0 <= y < sheet.get_height()
@@ -380,12 +380,12 @@ class Zoomed(AtTheTable):
         build = table.build_sheet
         table.build_sheet = lambda *args: built.append(1) or build(*args)
         self.wheel(self.area.center, 5)
-        first = table.sheet(self.overview, self.area, self.scale)
-        self.assertIs(table.sheet(self.overview, self.area, self.scale), first)
+        first = table.sheet(self.voyage, self.overview, self.area, self.scale, None)
+        self.assertIs(table.sheet(self.voyage, self.overview, self.area, self.scale, None), first)
         self.assertEqual(len(built), 1)
         table.start_drag(self.area.center, self.rect, self.overview, self.camera)
         table.drag_to(self.area.center + Vector2(40, 0), self.rect, self.overview, self.camera)
-        self.assertIsNot(table.sheet(self.overview, self.area, self.scale), first)
+        self.assertIsNot(table.sheet(self.voyage, self.overview, self.area, self.scale, None), first)
         self.assertEqual(len(built), 2)
 
     def test_an_off_screen_rule_stays_small(self):
@@ -581,7 +581,7 @@ class Seamless(unittest.TestCase):
         self.assertAlmostEqual(table.zoom, table.least_zoom(area, scale))
         top = table.to_tile(table.vellum.midtop + Vector2(0, 2), area, scale)
         self.assertLess(top.y, -50)  # zoomed out, the North Sea is on the vellum above
-        sheet = table.sheet(self.overview, area, scale)
+        sheet = table.sheet(self.voyage, self.overview, area, scale, None)
         self.assertEqual(sheet.get_size(), table.vellum.size)
 
     def test_a_route_runs_over_the_seam_and_on_into_the_next_sea(self):
@@ -644,3 +644,198 @@ class TheLedgerOnTheDesk(AtTheTable):
         self.assertIsNone(self.voyage.course)  # no mark laid under it
         _, area, _ = self.table.layout(self.rect, self.overview, self.camera)
         self.assertFalse(book.colliderect(self.table.vellum))
+
+
+class Sandglass(unittest.TestCase):
+    def setUp(self):
+        from vessels import VESSELS
+        self.voyage = Voyage(chart_for(RED_SEA), Random(1))
+        self.voyage.vessel = VESSELS["cog"]
+        self.voyage.position = Vector2(self.voyage.chart.ports[0].position) + (18, 0)
+        self.voyage.docked = None
+        self.voyage.hours = 0
+        self.table = ChartTable()
+        self.table.tick(self.voyage)
+
+    def test_exact_marks_and_discount_from_the_turn(self):
+        voyage, table = self.voyage, self.table
+        start = Vector2(voyage.position)
+        voyage.hours = 1.25
+        voyage.position += (2.5, 0)
+        table.tick(voyage)
+        per_hour = table.doubt(voyage) / voyage.hours
+        table.turn_glass(voyage)
+        for hour in (1.3, 2.8, 4.25):
+            voyage.hours = hour
+            voyage.position = start + (2 * hour, 0)
+            table.turn_glass(voyage)  # turning a running glass leaves the reckoning alone
+            table.tick(voyage)
+        self.assertEqual([hour for hour, _ in table.track], [0, 1, 2, 3, 4])
+        self.assertEqual([hour for hour, _ in table.glasses], [1.5, 2.5, 3.5])
+        for hour, point in table.glasses + table.track:
+            self.assertLess(point.distance_to(start + (2 * hour, 0)), 1e-8)
+        self.assertAlmostEqual(table.doubt(voyage), (1.25 + 3 / 2) * per_hour)
+        self.assertGreater(table.doubt(voyage), 0)
+
+    def test_fix_dock_and_raft(self):
+        from vessels import VESSELS
+        voyage, table = self.voyage, self.table
+        offshore = Vector2(voyage.position)
+        table.turn_glass(voyage)
+        voyage.hours += 1
+        table.tick(voyage)
+        voyage.position = Vector2(voyage.chart.ports[0].position)
+        table.tick(voyage)
+        table.turn_glass(voyage)
+        self.assertIsNone(table.glass_started_at)
+        self.assertEqual(table.doubt(voyage), 0)
+        voyage.position = offshore
+        voyage.hours += chart_table.TRACK_HOURS
+        table.tick(voyage)
+        self.assertEqual(table.glasses, [])
+        table.turn_glass(voyage)
+        voyage.hours += 1
+        table.tick(voyage)
+        self.assertTrue(table.glasses)
+        voyage.docked = voyage.chart.ports[0]
+        table.tick(voyage)
+        table.turn_glass(voyage)
+        self.assertIsNone(table.glass_started_at)
+        self.assertEqual((table.glasses, table.track), ([], []))
+        self.assertEqual(table.doubt(voyage), 0)
+        voyage.docked = None
+        voyage.vessel = VESSELS["raft"]
+        table.turn_glass(voyage)
+        self.assertIsNone(table.glass_started_at)
+
+    def test_clicking_the_glass_preserves_the_dividers_point(self):
+        voyage, table = self.voyage, self.table
+        table.room = "table"
+        table.pick_tool("2")
+        table.divider = Vector2(32, 18)
+        rect = pygame.Rect((0, 0), chart_table.ART_SIZE)
+        camera = Camera(Vector2(voyage.chart.size) * TILE, rect.size, voyage.sea.bounds)
+        table.click(voyage, chart_table.RESTS["glass"].center, rect, pygame.Surface((8, 8)), camera)
+        self.assertEqual(table.glass_started_at, voyage.hours)
+        self.assertEqual((table.tool, table.divider), ("dividers", Vector2(32, 18)))
+
+    def test_marks_keep_their_coordinates_across_a_seam(self):
+        from seas import NARROW_SEAS, NORTH_SEA
+        voyage, table = self.voyage, self.table
+        voyage.chart = chart_for(NARROW_SEAS)
+        voyage.position = voyage.sea.tile(2, 55, voyage.chart.size)
+        table.tick(voyage)
+        table.turn_glass(voyage)
+        voyage.hours += 1
+        table.tick(voyage)
+        voyage.chart = chart_for(NORTH_SEA)
+        voyage.position = voyage.sea.tile(2, 55, voyage.chart.size)
+        table.tick(voyage)
+        self.assertEqual(table.glass_started_at, 0)
+        self.assertEqual(len(table.glasses), 1)
+        self.assertLess(table.glasses[0][1].distance_to(voyage.position), 1e-7)
+        voyage.chart = chart_for(RED_SEA)
+        table.tick(voyage)
+        self.assertIsNone(table.glass_started_at)
+        self.assertEqual(table.glasses, [])
+
+
+def narrow_chart_4x():
+    from dataclasses import replace
+    from unittest.mock import patch
+    import seas
+    from sailing import load_chart
+    with patch.dict(os.environ, AGAINST_THE_CURRENT_TEST_4X="1"), patch.object(seas, "TEST_4X", True):
+        sea = replace(seas.NARROW_SEAS, ports=seas.read_ports()["narrow_seas"])
+        return load_chart(seas.traced(sea))
+
+
+class RutterDangers(unittest.TestCase):
+    def setUp(self):
+        from seas import NARROW_SEAS
+        pygame.font.init()
+        self.chart = chart_for(NARROW_SEAS)
+        self.voyage = Voyage(self.chart, Random(1))
+
+    def test_the_book_covers_three_races_and_six_shoals_on_both_maps(self):
+        voyage = self.voyage
+        key = self.chart.sea.key
+        self.assertEqual(voyage.rutter_dangers(key), [])
+        voyage.rutter = True
+        dangers = voyage.rutter_dangers(key)
+        self.assertEqual([name for kind, name, *_ in dangers if kind == "race"],
+                         ["the Alderney Race", "the Portland Race", "the Raz de Sein"])
+        shoals = [(name, lon, lat) for kind, name, lon, lat, _ in dangers if kind == "shoal"]
+        self.assertEqual({name for name, *_ in shoals}, {"Goodwin Sands", "the Shambles", "Les Minquiers",
+                                                        "Les Écréhou", "the Owers", "the Casquets"})
+        self.assertEqual(voyage.rutter_dangers("north_sea"), [])
+        for chart in (self.chart, narrow_chart_4x()):
+            for name, lon, lat in shoals:
+                x, y = map(int, chart.sea.tile(lon, lat, chart.size))
+                self.assertTrue(any(chart.rows[y + dy][x + dx] in "~%" for dx in range(-2, 3)
+                                    for dy in range(-2, 3)), (name, chart.size))
+
+    def test_goodwin_sands_covers_the_same_water_on_the_large_chart(self):
+        voyage = self.voyage
+        voyage.rutter = True
+        overview = pygame.Surface((800, 600))
+        font = ui.load_fonts()["plate_italic_small"]
+        patches = []
+        for chart in (self.chart, narrow_chart_4x()):
+            voyage.chart = chart
+            table = ChartTable()
+            rect = pygame.Rect((0, 0), chart_table.ART_SIZE)
+            camera = Camera(Vector2(chart.size) * TILE, rect.size, chart.sea.bounds)
+            _, area, scale = table.prepare(voyage, rect, overview, camera)
+            table.zoom = chart_table.MOST_ZOOM
+            centre = chart.sea.tile(1.58, 51.25, chart.size)
+            table.pan = centre * TILE - Vector2(area.size) / (2 * scale * table.zoom)
+            ink = pygame.Surface(table.vellum.size)
+            table.ink_dangers(ink, voyage, area, scale, font)
+            box = pygame.Rect(0, 0, 31, 31)
+            box.center = Vector2(area.center) - table.vellum.topleft
+            dots = {(x, y) for x in range(box.width) for y in range(box.height)
+                    if ink.get_at((box.x + x, box.y + y))[:3] == chart_table.BLACK_WIND}
+            self.assertGreater(len(dots), 12)
+            patches.append(dots)
+        self.assertEqual(patches[0], patches[1])
+
+    def test_ownership_and_reached_seas_control_the_cached_ink(self):
+        from seas import NORTH_SEA
+        voyage = self.voyage
+        font = ui.load_fonts()["plate_italic_small"]
+        for neighbour in (False, True):
+            voyage.chart = chart_for(NORTH_SEA) if neighbour else self.chart
+            table = ChartTable()
+            overview = pygame.Surface((800, 600))
+            rect = pygame.Rect((0, 0), chart_table.ART_SIZE)
+            camera = Camera(Vector2(voyage.chart.size) * TILE, rect.size, voyage.sea.bounds)
+            _, area, scale = table.prepare(voyage, rect, overview, camera)
+            tile = voyage.sea.tile(-2.05, 49.72, voyage.chart.size)
+            table.zoom = 2
+            table.pan = tile * TILE - Vector2(area.size) / (2 * scale * table.zoom)
+
+            def sheet():
+                return table.sheet(voyage, overview, area, scale, font)
+
+            voyage.rutter = False
+            plain = sheet()
+            voyage.rutter = True
+            if neighbour:
+                self.assertEqual(pygame.image.tobytes(sheet(), "RGB"), pygame.image.tobytes(plain, "RGB"))
+                table.neighbours = lambda v: [(self.chart, overview)]
+                table.gather(voyage)
+                voyage.rutter = False
+                plain = sheet()
+                voyage.rutter = True
+            ink = sheet()
+            self.assertIs(sheet(), ink)
+            self.assertIsNot(plain, ink)
+            mark = pygame.Rect(0, 0, 18, 18)
+            mark.center = Vector2(area.center) - table.vellum.topleft
+
+            def patch(surface, box):
+                return pygame.image.tobytes(surface.subsurface(box), "RGB")
+
+            self.assertNotEqual(patch(plain, mark), patch(ink, mark))
+            self.assertEqual(patch(plain, (0, 0, 20, 20)), patch(ink, (0, 0, 20, 20)))
