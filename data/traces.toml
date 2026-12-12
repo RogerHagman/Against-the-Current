@@ -1,0 +1,78 @@
+# Seas traced from Natural Earth for the 4x world (tools/trace_sea.py). Listed in the order Roger chose
+# (2026-12-12): Baltic, North Sea, Narrow Seas, then the rest, the Western Mediterranean last.
+#
+# grid = "europe": the European seas' shared grid split `scale` ways each way, window, ports, launch point
+#                  and river channels from tools/<section>.py, so neighbouring seas meet at their seams.
+# grid = "own":    a sea on its own grid: bounds (west, south, east, north), size (cols, rows), ports, start.
+# ground:          the hand-drawn chart the ground (fields, heath, desert...) is carried over from.
+# reefs:           draw Natural Earth's reef lines and fringing coral (warm seas).
+# extra_ports:     ports on the 4x chart only, marker = [lon, lat] (their [[<sea>_4x]] entry in ports.toml).
+# budget:          limits the tests and benchmark hold the traced chart to.
+
+[red_sea]
+grid = "own"
+bounds = [31.998, 11.080, 46.013, 29.947]
+size = [476, 684]
+ground = "map.txt"
+output = "maps/red_sea_4x.txt"
+start = [37.96, 20.82]
+reefs = true
+ports = { "1" = [39.17, 21.48], "2" = [37.33, 19.11], "3" = [39.45, 15.61], "4" = [34.28, 26.10], "5" = [45.03, 12.78] }
+extra_ports = { "6" = [36.49, 22.33], "7" = [38.06, 24.09], "8" = [33.62, 28.24], "9" = [43.47, 11.36] }
+budget = { tiles = 400_000, paint_seconds = 60, peak_mb = 2500, frame_p99_ms = 40 }
+
+[baltic]
+grid = "europe"
+scale = 4
+ground = "maps/baltic.txt"
+output = "maps/baltic_4x.txt"
+budget = { tiles = 400_000, paint_seconds = 90, peak_mb = 3000, frame_p99_ms = 40 }
+
+[north_sea]
+grid = "europe"
+scale = 4
+ground = "maps/north_sea.txt"
+output = "maps/north_sea_4x.txt"
+budget = { tiles = 400_000, paint_seconds = 90, peak_mb = 3000, frame_p99_ms = 40 }
+
+[narrow_seas]
+grid = "europe"
+scale = 4
+ground = "maps/narrow_seas.txt"
+output = "maps/narrow_seas_4x.txt"
+budget = { tiles = 400_000, paint_seconds = 90, peak_mb = 3000, frame_p99_ms = 40 }
+
+[gulf]
+grid = "europe"
+scale = 4
+ground = "maps/gulf.txt"
+output = "maps/gulf_4x.txt"
+budget = { tiles = 400_000, paint_seconds = 90, peak_mb = 3000, frame_p99_ms = 40 }
+
+[ireland]
+grid = "europe"
+scale = 4
+ground = "maps/ireland.txt"
+output = "maps/ireland_4x.txt"
+budget = { tiles = 400_000, paint_seconds = 90, peak_mb = 3000, frame_p99_ms = 40 }
+
+[biscay]
+grid = "europe"
+scale = 4
+ground = "maps/biscay.txt"
+output = "maps/biscay_4x.txt"
+budget = { tiles = 400_000, paint_seconds = 90, peak_mb = 3000, frame_p99_ms = 40 }
+
+[iberia]
+grid = "europe"
+scale = 4
+ground = "maps/iberia.txt"
+output = "maps/iberia_4x.txt"
+budget = { tiles = 400_000, paint_seconds = 90, peak_mb = 3000, frame_p99_ms = 40 }
+
+[western_med]
+grid = "europe"
+scale = 4
+ground = "maps/western_med.txt"
+output = "maps/western_med_4x.txt"
+budget = { tiles = 400_000, paint_seconds = 90, peak_mb = 3000, frame_p99_ms = 40 }

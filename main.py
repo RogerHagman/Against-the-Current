@@ -785,6 +785,7 @@ if __name__ == "__main__":
     parser.add_argument("--frames", type=int, default=1700, help="benchmark length in frames")
     parser.add_argument("--headless", action="store_true", help="benchmark without opening a window")
     parser.add_argument("--window", help="benchmark in a window of this size, such as 1920x1080")
+    parser.add_argument("--sea", help="benchmark on this sea (its key, such as baltic), from its launch point")
     parser.add_argument("--test-4x", action="store_true",
                         help="play the 4x test: the Red Sea on tiles a quarter the size, with its own saves "
                              "(a '4x test' folder beside the usual ones), so your voyage is never touched")
@@ -794,6 +795,6 @@ if __name__ == "__main__":
     if options.benchmark:
         import benchmark
         window = tuple(int(side) for side in options.window.split("x")) if options.window else None
-        benchmark.run(options.frames, options.headless, window)
+        benchmark.run(options.frames, options.headless, window, sea=options.sea)
     else:
         main()

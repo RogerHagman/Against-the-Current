@@ -212,7 +212,7 @@ RED_SEA = Sea(
         (36.9, 28.0, "Madyan", "land"),
         (42.0, 27.2, "Najd", "land"),
         (45.3, 14.2, "al-Yaman", "land"),
-        (45.3, 11.55, "Bilād al-Barbar", "land"),
+        (43.0, 11.25, "Bilād al-Barbar", "land"),
     ),
     water={"deep": ((20, 58, 92), (26, 78, 114), (33, 101, 132), (44, 128, 146)),
            "flat": ((80, 178, 168), (100, 194, 178)), "detail": (58, 138, 138), "surf": (178, 226, 210),
@@ -667,6 +667,26 @@ WESTERN_MED = Sea(
     world="europe",
 )
 
+def traced(sea):
+    """On the 4x test, a European sea whose chart has been traced at 4x (tools/trace_sea.py, data/traces.toml)
+    sails on it: the same bounds and ports on tiles a quarter the size, its currents scaled to match. A sea not
+    yet traced stays as it is, so the world can be traced a sea at a time."""
+    import tomllib
+    from dataclasses import replace
+    if not TEST_4X or sea is RED_SEA:
+        return sea
+    with open(ROOT / "data" / "traces.toml", "rb") as file:
+        entry = tomllib.load(file).get(sea.key)
+    if not entry or entry.get("grid") != "europe" or not (ROOT / entry["output"]).exists():
+        return sea
+    scale = entry.get("scale", 4)
+    currents = tuple((Vector2(centre) * scale, direction, length * scale, width * scale, speed)
+                     for centre, direction, length, width, speed in sea.currents)
+    return replace(sea, chart_file=ROOT / entry["output"], currents=currents, name=f"{sea.name} (4x test)")
+
+
+NARROW_SEAS, BALTIC, BISCAY, IBERIA, NORTH_SEA, IRELAND, GULF, WESTERN_MED = (
+    traced(sea) for sea in (NARROW_SEAS, BALTIC, BISCAY, IBERIA, NORTH_SEA, IRELAND, GULF, WESTERN_MED))
 SEAS = (RED_SEA, NARROW_SEAS, BALTIC, BISCAY, IBERIA, NORTH_SEA, IRELAND, GULF, WESTERN_MED)
 
 
