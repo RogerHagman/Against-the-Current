@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.45.1 — 2026-12-12: The tracing PR tells the whole story
+
+- The trace-sea workflow's PR step now gets Codex's geography notes, what the fix step changed and could not change, and the benchmark, so the PR no longer says no fixes were made when they were.
+
 ## 0.45.0 — 2026-12-12: The Baltic traced at 4x
 
 - **The Baltic is traced at 4x** (maps/baltic_4x.txt, by `python tools/trace_sea.py baltic`): 680 × 320 tiles from Natural Earth's coastlines, 84,147 of them reachable by sea, with land 57.8% of the chart. On the 4x test the Baltic now sails on this chart.
@@ -22,10 +26,6 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
   - Copenhagen's harbour is open between Zealand and Amager, with its dock at Gammel Strand.
   - The Trave is carried up to Lübeck's old-town island, and the dock lies about 1.5 km from the waterfront.
 - **Benchmark** (tools/bench_sea.py): painted in 9.6 s at a peak of 194 MB, 55 blocks. Frames: median 16.1 ms, p90 16.7 ms, p99 17.7 ms, max 21.5 ms, no hitches, nothing over budget. The costliest parts: Desk.draw 3.29 ms, CloseView.draw 2.29 ms, main.present 1.36 ms, main.draw_chart 1.36 ms, CloseView.paint_some 0.77 ms. The run took 28 s.
-
-## 0.44.5 — 2026-12-12: The tracing PR tells the whole story
-
-- The trace-sea workflow's PR step now gets Codex's geography notes, what the fix step changed and could not change, and the benchmark, so the PR no longer says no fixes were made when they were.
 
 ## 0.44.4 — 2026-12-12: The tracing gate loads, really
 
