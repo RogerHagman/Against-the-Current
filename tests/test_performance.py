@@ -113,6 +113,24 @@ class TextCache(unittest.TestCase):
         self.assertLessEqual(len(font.rendered), font.CACHED)
 
 
+    def test_the_footer_is_fitted_once_for_the_same_keys_and_room(self):
+        pygame.font.init()
+        font = ui.load_fonts()["small"]
+        keys = (("Up / Down", "Shake out / take in a reef"), ("F11", "Full screen"), ("M", "Whole chart"))
+        tight = ui.fitted_footer(font, keys, 400)
+        self.assertEqual(ui.fit_footer(font, keys, 400), tight)
+        measured = []
+        real = font.size
+        font.size = lambda words: measured.append(words) or real(words)
+        try:
+            self.assertEqual(ui.fit_footer(font, keys, 400), tight)
+            self.assertEqual(measured, [])  # kept from the first time
+            self.assertEqual(ui.fit_footer(font, keys, 5000), keys)  # more room is fitted afresh
+            self.assertTrue(measured)
+        finally:
+            del font.size
+
+
 class Benchmark(unittest.TestCase):
     def test_a_short_headless_benchmark_writes_its_report(self):
         import benchmark

@@ -8,6 +8,7 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 
 - **No pause on the first Z:** the close view is built while the sea loads, not the first time you press Z, which held that frame up for about 150 ms.
 - **The sidebar's portrait waits its turn:** a new picture of your ship (6–7 ms to draw) is drawn on a frame after one where the chart drew no new ship image, or at most six frames late while she turns without pause. The close view now also notices a portrait drawn that frame and lets its painting of the land wait, so the two no longer pile into one 20 ms frame.
+- **The footer is fitted once:** its keys were measured afresh every frame to see which words fit (about 270 measurements, half a millisecond). The fit is kept now by the keys and the room, and worked out again only when either changes.
 
 ## 0.43.0 — 2026-12-12: Save slots on the 4x test
 
