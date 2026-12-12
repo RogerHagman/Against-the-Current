@@ -149,14 +149,14 @@ nodes:
     when: "$decide.output.decision == 'keep'"
     model: haiku
     prompt: |
-      Write a PR body to the file .git/archon-pr-body.md (overwrite it). Markdown. Sections: what
+      Write a PR body to the file $ARTIFACTS_DIR/pr-body.md (overwrite it; outside the repo, so it is never committed). Markdown. Sections: what
       the player gets, the files changed, the test result ($tests.output), Codex's review and what
       was done about it. Never put test or run commands in it (Roger's rule: they go to him in chat
       only). Answer "written".
       Notes: $notes.output  Built: $build.output  Review: $review.output  Fixes: $fix.output
   - id: pr
     depends_on: [pr_body]
-    bash: .archon/scripts/open_pr.sh feature-$WORKFLOW_ID $WORKFLOW_ID .git/archon-pr-body.md feature
+    bash: .archon/scripts/open_pr.sh feature-$WORKFLOW_ID $WORKFLOW_ID "$ARTIFACTS_DIR/pr-body.md" feature
   - id: next
     depends_on: [pr]
     bash: .venv/bin/python .archon/scripts/to_next.py feature-$WORKFLOW_ID
