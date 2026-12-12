@@ -101,6 +101,47 @@ class CloseViewPainting(unittest.TestCase):
         self.assertEqual(len(painted), 2)
 
 
+class MovingWater(unittest.TestCase):
+    def test_the_crests_picked_at_once_are_the_ones_the_old_loop_drew(self):
+        """WaterMotion.draw picks each block's crests in numpy; the picture is the one crest-by-crest gave."""
+        import random
+        from math import sin
+        import chart_blocks
+        import sailing
+        from seas import NARROW_SEAS
+        from terrain import WaterMotion
+        pygame.display.init()
+        pygame.font.init()
+        pygame.display.set_mode((8, 8))
+        chart = sailing.load_chart(NARROW_SEAS)
+        blocks = chart_blocks.Blocks(chart, ui.chart_fonts(ui.load_fonts()))
+        water = WaterMotion(chart, blocks)
+        size, rng, crests_seen = (640, 420), random.Random(7), 0
+        for trial in range(40):
+            ox = rng.uniform(0, blocks.size[0] - size[0])
+            oy = rng.uniform(0, blocks.size[1] - size[1])
+            offset = (int(ox), int(oy)) if trial % 2 else (ox, oy)
+            elapsed = rng.uniform(0, 3000)
+            drawn, expected = pygame.Surface(size), pygame.Surface(size)
+            water.draw(drawn, elapsed, pygame.Vector2(), 0, offset)
+            # The loop it replaced, crest by crest.
+            crests = []
+            for x, y, phase, speed in water.in_view(0, offset, size, 16):
+                x, y = x - offset[0], y - offset[1]
+                if -16 < x < size[0] and -8 < y < size[1]:
+                    swell = sin(elapsed * speed * 1.3 + phase)
+                    if swell > 0.35:
+                        crests.append((water.frames[min(2, int((swell - 0.35) * 4.6))], (x, y)))
+            expected.fblits(crests)
+            for x, y, phase in water.in_view(1, offset, size, 0):
+                x, y = x - offset[0], y - offset[1]
+                if 0 <= x < size[0] and 0 <= y < size[1] and sin(elapsed * 2.1 + phase) > 0.55:
+                    expected.fill((226, 244, 236), (x, y, 3, 3))
+            crests_seen += len(crests)
+            self.assertEqual(pygame.image.tobytes(drawn, "RGB"), pygame.image.tobytes(expected, "RGB"), trial)
+        self.assertGreater(crests_seen, 100)
+
+
 class TextCache(unittest.TestCase):
     def test_lines_are_rendered_once_and_the_cache_stays_bounded(self):
         pygame.font.init()
