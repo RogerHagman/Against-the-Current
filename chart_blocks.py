@@ -514,9 +514,9 @@ class Blocks:
         kinds = self.block(bx, by)[1]
         return int(kinds[y - by * BLOCK_ART, x - bx * BLOCK_ART])
 
-    def overview(self, factor):
+    def overview(self, factor, paint=True):
         """The whole chart scaled by factor, put together from every block (painting any not yet on disk),
-        and kept on disk as one small image."""
+        and kept on disk as one small image. With paint False, only the image on disk, or None."""
         width, height = max(1, round(self.size[0] * factor)), max(1, round(self.size[1] * factor))
         path = self.folder / f"overview-{width}x{height}.png"
         if self.cache:
@@ -524,6 +524,8 @@ class Blocks:
                 return pygame.image.load(str(path))
             except (OSError, pygame.error):
                 pass
+        if not paint:
+            return None
         art = pygame.Surface(self.art_size)
         for (bx, by), paint in self.paint_all():
             art.blit(paint, (bx * BLOCK_ART, by * BLOCK_ART))

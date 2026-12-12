@@ -4,6 +4,13 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.54.0 — 2026-12-12: The chart table goes on across the seas, and docks you
+
+- The chart table (M) is seamless. The seas you've reached lie round the one you're in, each at its true place by longitude and latitude. The wheel zooms out until all of them fit, and a drag carries on across them. Waters you haven't reached stay blank vellum, and no mark can be laid there. A reached sea that isn't painted yet this session is drawn plainly from its chart.
+- A route can run on into the next sea. The helm steers to the seam, and her marks, track and reckoning carry over onto the new chart.
+- Click on a port (or near it) to make it the route's end. The mark goes on open water by its pier, and she docks by herself when she arrives. A gold ring and pennant on the port, on the chart table and on the chart at sea, show where she's bound. Hovering a port with the straightedge shows the same mark faintly before you click. It works for marks laid in port too, taken up when you cast off.
+- Saves keep the port a route is bound for.
+
 ## 0.53.3 — 2026-12-12: Archon steps share Codex's session
 
 - In the feature workflow, fix, notes and pr_body now continue build's Codex session (`context: { resume: build }`). In trace-sea, refix and pr_body continue apply's. They already know the plan and the code, so they stop paying to read it all again. Claude's review stays a fresh session, so it is still a true second opinion.
