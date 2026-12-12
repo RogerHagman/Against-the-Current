@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.48.1 — 2026-12-12: Lynn on the Narrow Seas
+
+- Extended the Wash up the Great Ouse and added a port at Lynn.
+
 ## 0.48.0 — 2026-12-12: The Narrow Seas are traced at 4x
 
 - The 4x chart covers 584 × 320 tiles, with 57.7% land and no reef tiles. Its ten ports are London, Brugge, Southampton, Calais, Harfleur, Bremen, Bristol, Newcastle, Dublin and Chester.

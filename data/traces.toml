@@ -41,6 +41,7 @@ grid = "europe"
 scale = 4
 ground = "maps/narrow_seas.txt"
 output = "maps/narrow_seas_4x.txt"
+extra_ports = { "L" = [0.39, 52.75] }
 budget = { tiles = 400_000, paint_seconds = 90, peak_mb = 3000, frame_p99_ms = 40 }
 
 [gulf]
