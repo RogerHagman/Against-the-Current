@@ -606,10 +606,23 @@ class CloseView:
             for x, y, phase in breakers:
                 if sin(flicker * 2.2 + phase) > 0.35:
                     art.fill(water["surf"], (at[0] + x, at[1] + y, 2, 1))
-        pygame.transform.scale(art, self.big.get_size(), self.big)
-        scene.blit(self.big, (0, 0))
-        scene.blit(pygame.transform.scale_by(self.layer, SHIP_SCALE), (0, 0))
+        self.composite(scene)
         self.draw_labels(scene, voyage, fonts)
+
+    def composite(self, scene):
+        """The art scaled up onto the scene, cropped at its right and bottom edges, and the ship layer over it.
+        Where the scene is a whole number of art pixels across, the art's part in view is scaled straight into
+        it; and only the part of the ship layer with ships on it is scaled and laid over (the rest is clear)."""
+        width, height = scene.get_size()
+        if width % ART == 0 and height % ART == 0 and self.art.get_bitsize() == scene.get_bitsize():
+            pygame.transform.scale(self.art.subsurface((0, 0, width // ART, height // ART)), (width, height), scene)
+        else:
+            pygame.transform.scale(self.art, self.big.get_size(), self.big)
+            scene.blit(self.big, (0, 0))
+        shown = self.layer.get_bounding_rect()
+        if shown.width and shown.height:
+            scene.blit(pygame.transform.scale_by(self.layer.subsurface(shown), SHIP_SCALE),
+                       (shown.x * SHIP_SCALE, shown.y * SHIP_SCALE))
 
     def draw_ships(self, voyage, traffic, fleet, elapsed, fx=None):
         """The ships in view, onto the ship layer at half the scene's scale."""

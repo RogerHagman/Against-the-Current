@@ -101,6 +101,42 @@ class CloseViewPainting(unittest.TestCase):
         self.assertEqual(len(painted), 2)
 
 
+    def test_the_scene_is_composed_as_it_was_scaling_only_what_shows(self):
+        """composite() scales the art straight into the scene and only the ship layer's busy part: the same
+        pixels as scaling all of both up and cropping them."""
+        import random
+        import shipyard
+        view = self.close.CloseView(self.chart, self.painted)
+        rng = random.Random(3)
+        art = shipyard.art("cog")
+        ships_drawn = 0
+        for size in ((540, 336), (541, 337), (300, 200)):
+            canvas = pygame.Surface((size[0] + 40, size[1] + 30))
+            scene = canvas.subsurface(pygame.Rect((20, 10), size))
+            vw, vh = view.view_size(scene)
+            view.art = pygame.Surface((vw, vh))
+            view.big = pygame.Surface((vw * self.close.ART, vh * self.close.ART))
+            view.layer = pygame.Surface((size[0] // self.close.SHIP_SCALE + 1, size[1] // self.close.SHIP_SCALE + 1),
+                                        pygame.SRCALPHA)
+            for _ in range(4):
+                pixels = bytes(rng.randrange(256) for _ in range(vw * vh * 3))
+                view.art.blit(pygame.image.frombytes(pixels, (vw, vh), "RGB"), (0, 0))
+                view.layer.fill((0, 0, 0, 0))
+                for _ in range(rng.randrange(4)):
+                    point = (rng.uniform(0, view.layer.get_width()), rng.uniform(0, view.layer.get_height()))
+                    art.draw(view.layer, point, rng.uniform(0, 360), pygame.Vector2(1, 0.3), 1.0, 0.7, 1)
+                ships_drawn += view.layer.get_bounding_rect().width > 0
+                canvas.fill((9, 9, 9))
+                view.composite(scene)
+                composed = pygame.image.tobytes(canvas, "RGB")
+                canvas.fill((9, 9, 9))
+                pygame.transform.scale(view.art, view.big.get_size(), view.big)  # the old way
+                scene.blit(view.big, (0, 0))
+                scene.blit(pygame.transform.scale_by(view.layer, self.close.SHIP_SCALE), (0, 0))
+                self.assertEqual(composed, pygame.image.tobytes(canvas, "RGB"), size)
+        self.assertGreater(ships_drawn, 3)
+
+
 class MovingWater(unittest.TestCase):
     def test_the_crests_picked_at_once_are_the_ones_the_old_loop_drew(self):
         """WaterMotion.draw picks each block's crests in numpy; the picture is the one crest-by-crest gave."""
