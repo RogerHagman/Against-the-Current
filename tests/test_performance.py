@@ -49,6 +49,48 @@ class ShipImages(unittest.TestCase):
         self.assertIsNot(art.portrait(15, wind, ships.FULL_SAIL, room=(224, 164), frame=1)[0], shown)
 
 
+class ShipPlacing(unittest.TestCase):
+    """render() places a ship's points, outlines and normals all at once in numpy; every float must come out as
+    the point-by-point arithmetic gave it, so the images stay the same pixel for pixel."""
+
+    def test_points_are_placed_as_one_by_one(self):
+        from math import cos, radians, sin
+        import shipyard
+        from pygame import Vector3
+        for key in ("cog", "carrack", "junk", "faering"):
+            art = shipyard.art(key)
+            model = art.build(5, ships.FULL_SAIL, 1)
+            for heading, heel in ((0, 0.0), (90, 0.0), (163.7, 4.0), (271.3, -6.5)):
+                turns = {}
+
+                def turn_for(rig):
+                    if rig is not None and rig not in turns:
+                        turns[rig] = ships.rig_turn(rig, heading)
+                    return turns.get(rig)
+
+                runs = [(points, False, turn_for(rig)) for points, _, _, rig in model.faces]
+                placed, counts, x, y, z = ships.place_all(runs, None, heading, heel, 0.0)
+                ch, sh = cos(radians(heading)), sin(radians(heading))
+                hc, hs = cos(radians(heel)), sin(radians(heel))
+                for (points, _, turn), run in zip(runs, placed):
+                    for point, got in zip(points, run):
+                        world = ships.face_viewer(Vector3(point.x * ch - point.y * sh, point.x * sh + point.y * ch,
+                                                          point.z), turn)
+                        if heel:
+                            along, across = world.x * ch + world.y * sh, world.y * ch - world.x * sh
+                            across, up = across * hc + world.z * hs, world.z * hc - across * hs
+                            world = Vector3(along * ch - across * sh, along * sh + across * ch, up)
+                        self.assertEqual(tuple(got), tuple(world), (key, heading))
+                faces = [(run, None, None) for run in placed]
+                starts = [0]
+                for count in counts:
+                    starts.append(starts[-1] + count)
+                normals = ships.face_normals(faces, starts, x, y, z)
+                for run in placed:
+                    if len(run) >= 3:
+                        self.assertEqual(tuple(normals[id(run)]), tuple(ships.normal_of(run)), key)
+
+
 class CloseViewPainting(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

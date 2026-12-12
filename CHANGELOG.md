@@ -12,6 +12,7 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - **The moving water in one sweep:** each block's wave crests are held as numpy columns, so a frame picks out the ones in view and on the swell at once instead of crest by crest. The same crests are drawn.
 - **The compass dials turn by the degree:** the course needle and wind markers are turned to the nearest whole degree, and each turning is kept (the last 96 shown), instead of turned smoothly afresh every frame.
 - **The close view composes less:** its art is scaled straight into the view, and only the part of the ship layer with ships on it is scaled up and laid over, where every frame used to make and blend a whole-view layer that was mostly clear. The same pixels, cropped at the edges as before.
+- **Ship images drawn quicker:** a new ship image places all of her points, outlines, depths and face normals at once in numpy, instead of one point at a time. Every figure comes out as before, so the images are the same pixel for pixel; a cog's chart image takes about 3.4 ms instead of 4.4.
 
 ## 0.43.0 — 2026-12-12: Save slots on the 4x test
 

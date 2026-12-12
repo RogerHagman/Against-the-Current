@@ -28,6 +28,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from math import atan2, cos, degrees, pi, radians, sin
 
+import numpy
 import pygame
 from pygame import Vector2, Vector3
 
@@ -752,8 +753,9 @@ def normal_of(points):
     return normal.normalize() if normal.length_squared() else Vector3(0, 0, 1)
 
 
-def shade(points, ramp, two_sided=True, axis=None, dither=True):
-    normal = normal_of(points)
+def shade(points, ramp, two_sided=True, axis=None, dither=True, normal=None):
+    """normal: the face's normal_of(), when already worked out."""
+    normal = normal_of(points) if normal is None else normal
     if axis is not None:
         # Damp the turn of the bilge along the hull, so a side shades in clean horizontal
         # bands as a pixel artist paints it, with only the ends falling into shadow.
@@ -865,54 +867,86 @@ def render(model, heading, frame=0, heel=0.0, fall=0.0, rig_only=False, detail=D
     axis = to_world(Vector3(1, 0, 0), heading)
     # The pennant's free end lifts and falls through a few frames, so flags flutter on the chart.
     wave = [0.0, 0.0, 0.9 * sin(2 * pi * frame / FLUTTER_FRAMES), 1.2 * sin(2 * pi * frame / FLUTTER_FRAMES + 2.0)]
-    faces = []
+    facing = cos(radians(heading))  # how squarely the starboard side faces the viewer
+    # Every point to place, in runs of (points, rigged, turn): the faces, the lines' two ends, the marks on
+    # the side facing the viewer, the trims and the crew's feet. They are placed all at once (place_all).
+    runs = []
     for points, ramp, layer, rig in model.faces:
-        turn = turn_for(rig)
         if layer == "pennant":
             points = [point + Vector3(0, 0, lift) for point, lift in zip(points, wave)]
-        rigged = layer in RIG_LAYERS or layer == "mast"
-        faces.append(([place(point, rigged, turn) for point in points], ramp, layer))
-    lines = [(place(start, turn=turn_for(rig)), place(end)) for start, end, rig in model.lines]
-    facing = cos(radians(heading))  # how squarely the starboard side faces the viewer
-    marks = [([place(point) for point in points], color)
-             for points, side, color in model.marks if side == 0 or side * facing > 0.15]
-    trims = [([place(point, True, turn_for(rig)) for point in points], color) for points, color, rig in model.trims]
+        runs.append((points, layer in RIG_LAYERS or layer == "mast", turn_for(rig)))
+    for start, end, rig in model.lines:
+        runs.append(((start,), False, turn_for(rig)))
+        runs.append(((end,), False, None))
+    shown_marks = [(points, color) for points, side, color in model.marks if side == 0 or side * facing > 0.15]
+    runs += [(points, False, None) for points, _ in shown_marks]
+    runs += [(points, True, turn_for(rig)) for points, _, rig in model.trims]
+    runs.append(([foot for foot, *_ in model.figures], False, None))
+    placed, counts, x, y, z = place_all(runs, place, heading, heel, fall)
+    starts = numpy.cumsum([0] + counts).tolist()
+    faces = [(placed[index], ramp, layer) for index, (_, ramp, layer, _) in enumerate(model.faces)]
+    at = len(model.faces)
+    line_runs = [(placed[at + index * 2], placed[at + index * 2 + 1]) for index in range(len(model.lines))]
+    at += len(model.lines) * 2
+    marks = [(placed[at + index], color) for index, (_, color) in enumerate(shown_marks)]
+    at += len(shown_marks)
+    trims = [(placed[at + index], color) for index, (_, color, _) in enumerate(model.trims)]
+    feet = placed[-1]
 
     lift_y, lift_z = SIN_E * detail, COS_E * detail
 
     def flat(point):
         return Vector2(point.x * detail, point.y * lift_y - point.z * lift_z)
 
-    # Each face's outline on the picture plane, worked out once for the bounds and again for the fill.
-    screen = {id(points): [flat(point) for point in points] for points, _, _ in faces}
-    every = [point for outline in screen.values() for point in outline]
-    every += [flat(place(foot)) + Vector2(0, -figure_height(detail) - 2) for foot, *_ in model.figures]
-    left = min(point.x for point in every) - 4
-    top = min(point.y for point in every) - 4
-    width = int(max(point.x for point in every) - left) + 6
-    height = int(max(point.y for point in every) - top) + 6
+    # Every point on the picture plane (flat(), all at once). The bounds take every face's outline, and room
+    # over each figure's head.
+    fx, fy = x * detail, y * lift_y - z * lift_z
+    shown, last = starts[len(model.faces)], starts[-2]
+    xs = numpy.concatenate((fx[:shown], fx[last:]))
+    ys = numpy.concatenate((fy[:shown], fy[last:] + float(-figure_height(detail) - 2)))
+    left = float(xs.min()) - 4
+    top = float(ys.min()) - 4
+    width = int(float(xs.max()) - left) + 6
+    height = int(float(ys.max()) - top) + 6
     offset = Vector2(-left, -top)
+    # Each run's outline in the image, by the id of its placed points: the faces' for the fill, the rest's
+    # for strokes.
+    sx, sy = (fx + offset.x).tolist(), (fy + offset.y).tolist()
+    screen = {id(run): list(zip(sx[begin:end], sy[begin:end])) for run, begin, end in zip(placed, starts, starts[1:])}
+    # How deep each run lies (depth()), and each face's normal (normal_of()), worked out alike at once.
+    terms = (y * COS_E + z * SIN_E).tolist()
+    depths = {id(run): sum(terms[begin:end]) / (end - begin)
+              for run, begin, end in zip(placed[:len(model.faces)], starts, starts[1:])}
+    normals = face_normals(faces, starts, x, y, z)
+    line_ends = [(screen[id(start)], screen[id(end)]) for start, end in line_runs]
     # Everything is painted twice, once in each colour of a dithered pair, then merged through a checkerboard.
     body = pygame.Surface((width, height), pygame.SRCALPHA)
     alternate = pygame.Surface((width, height), pygame.SRCALPHA)
 
     def fill(points, colors):
-        outline = [point + offset for point in screen[id(points)]]
+        outline = screen[id(points)]
         pygame.draw.polygon(body, colors[0], outline)
         pygame.draw.polygon(alternate, colors[1], outline)
 
     dot = max(1, int(detail // 2))
 
-    def stroke(points, color, width=1):
+    def stroke(outline, color, width=1):
+        """A line along an outline in the image (screen's), or a dot where it is a single point."""
         for surface in (body, alternate):
-            if len(points) == 1:
-                spot = flat(points[0]) + offset
+            if len(outline) == 1:
+                spot = outline[0]
                 if dot == 1:
-                    surface.set_at((int(spot.x), int(spot.y)), color)
+                    surface.set_at((int(spot[0]), int(spot[1])), color)
                 else:
-                    surface.fill(color, (int(spot.x), int(spot.y), dot, dot))
+                    surface.fill(color, (int(spot[0]), int(spot[1]), dot, dot))
             else:
-                pygame.draw.lines(surface, color, False, [flat(point) + offset for point in points], width)
+                pygame.draw.lines(surface, color, False, outline, width)
+
+    def shaded(points, ramp, **how):
+        return shade(points, ramp, normal=normals[id(points)], **how)
+
+    def deep(face):
+        return depths[id(face[0])]
 
     hem = max(1, round(detail * 0.6))  # sail hems, battens and painted crosses
     rope = max(1, int(detail // 4))
@@ -925,31 +959,30 @@ def render(model, heading, frame=0, heel=0.0, fall=0.0, rig_only=False, detail=D
 
     if rig_only:
         for points, ramp, layer in sorted((face for face in faces if face[2] in RIG_LAYERS or face[2] == "mast"),
-                                          key=lambda face: depth(face[0])):
-            fill(points, shade(points, ramp, dither=layer == "sail"))
+                                          key=deep):
+            fill(points, shaded(points, ramp, dither=layer == "sail"))
         for points, color in trims:
-            stroke(points, color, hem)
+            stroke(screen[id(points)], color, hem)
         return finished(outlined(body, alternate, width, height))
 
-    hull_faces = sorted((face for face in faces if face[2] == "hull"), key=lambda face: depth(face[0]))
+    hull_faces = sorted((face for face in faces if face[2] == "hull"), key=deep)
     # Outboard fittings on the far side hide behind the hull; those on the near side hang in front of it.
-    outboard = sorted((face for face in faces if face[2] == "outboard"), key=lambda face: depth(face[0]))
+    outboard = sorted((face for face in faces if face[2] == "outboard"), key=deep)
     near = [face for face in outboard if sum(point.y for point in face[0]) > 0]
     far = [face for face in outboard if sum(point.y for point in face[0]) <= 0]
     for points, ramp, _ in far:
-        fill(points, shade(points, ramp, dither=False))
+        fill(points, shaded(points, ramp, dither=False))
     # Back-facing planks are the inside of the far wall, seen over the near gunwale.
     for points, ramp, _ in hull_faces:
-        if normal_of(points).dot(TOWARD_CAMERA) <= 0:
-            fill(points, shade(points, inside_of(ramp), axis=axis))
-    standing = [(layer != "floor", depth(points), "face", (points, ramp, layer))
+        if normals[id(points)].dot(TOWARD_CAMERA) <= 0:
+            fill(points, shaded(points, inside_of(ramp), axis=axis))
+    standing = [(layer != "floor", depths[id(points)], "face", (points, ramp, layer))
                 for points, ramp, layer in faces if layer in STANDING_LAYERS]
     mirror = cos(radians(heading)) < 0  # figures face the bow
     # Crew on the far side of the masts stand behind the sails; those on the near side are drawn
     # after the rig, in front of it, but still hidden where the near side of the hull covers them.
     in_front = []
-    for foot, pose, clothing, headgear in model.figures:
-        world = place(foot)
+    for world, (_, pose, clothing, headgear) in zip(feet, model.figures):
         if world.y > -1.0:
             in_front.append((depth([world]), world, pose, clothing, headgear))
         else:
@@ -958,26 +991,26 @@ def render(model, heading, frame=0, heel=0.0, fall=0.0, rig_only=False, detail=D
     for _, _, kind, item in sorted(standing, key=lambda entry: entry[:2]):
         if kind == "face":
             points, ramp, layer = item
-            fill(points, shade(points, ramp, dither=layer == "floor"))
+            fill(points, shaded(points, ramp, dither=layer == "floor"))
         else:
             world, pose, clothing, headgear = item
             draw_figure((body, alternate), flat(world) + offset, pose, clothing, headgear, mirror, detail=detail)
     cover = pygame.Surface((width, height), pygame.SRCALPHA)
     for points, ramp, _ in hull_faces:
-        if normal_of(points).dot(TOWARD_CAMERA) > 0:
-            fill(points, shade(points, ramp, two_sided=False, axis=axis))
-            pygame.draw.polygon(cover, (255, 255, 255), [point + offset for point in screen[id(points)]])
+        if normals[id(points)].dot(TOWARD_CAMERA) > 0:
+            fill(points, shaded(points, ramp, two_sided=False, axis=axis))
+            pygame.draw.polygon(cover, (255, 255, 255), screen[id(points)])
     for points, color in marks:
-        stroke(points, color)
+        stroke(screen[id(points)], color)
     for points, ramp, _ in near:
-        fill(points, shade(points, ramp, dither=False))
-    for start, end in lines:
-        stroke((start, end), RAMPS["rope"][0], rope)
-    rig_faces = sorted((face for face in faces if face[2] in RIG_LAYERS), key=lambda face: depth(face[0]))
+        fill(points, shaded(points, ramp, dither=False))
+    for start, end in line_ends:
+        stroke(start + end, RAMPS["rope"][0], rope)
+    rig_faces = sorted((face for face in faces if face[2] in RIG_LAYERS), key=deep)
     for points, ramp, layer in rig_faces:
-        fill(points, shade(points, ramp, dither=layer == "sail"))
+        fill(points, shaded(points, ramp, dither=layer == "sail"))
     for points, color in trims:
-        stroke(points, color, hem)
+        stroke(screen[id(points)], color, hem)
     hull_cover = pygame.mask.from_surface(cover, 60)
     for _, world, pose, clothing, headgear in sorted(in_front, key=lambda entry: entry[0]):
         draw_figure((body, alternate), flat(world) + offset, pose, clothing, headgear, mirror, hull_cover,
@@ -996,6 +1029,66 @@ def render(model, heading, frame=0, heel=0.0, fall=0.0, rig_only=False, detail=D
             pygame.draw.lines(sprite, SPRAY, False, spray)
     sprite.blit(outlined(body, alternate, width, height), (0, 0))
     return finished(sprite)
+
+
+def face_normals(faces, starts, x, y, z):
+    """normal_of() each face, all at once, by the id of its placed points: from the face's first three points,
+    by Vector3.cross and normalize's arithmetic step for step (normalize divides by the length)."""
+    first = numpy.array(starts[:len(faces)], dtype=int)
+    counted = numpy.array([len(points) for points, _, _ in faces], dtype=int)
+    whole = first[counted >= 3]
+    ax, ay, az = x[whole + 1] - x[whole], y[whole + 1] - y[whole], z[whole + 1] - z[whole]
+    bx, by, bz = x[whole + 2] - x[whole], y[whole + 2] - y[whole], z[whole + 2] - z[whole]
+    nx, ny, nz = ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+    squared = nx * nx + ny * ny + nz * nz
+    length = numpy.sqrt(squared)
+    flat = squared == 0
+    length[flat] = 1.0
+    nx, ny, nz = nx / length, ny / length, nz / length
+    nx[flat], ny[flat], nz[flat] = 0.0, 0.0, 1.0
+    made = iter(map(Vector3, nx.tolist(), ny.tolist(), nz.tolist()))
+    return {id(points): next(made) if len(points) >= 3 else None for points, _, _ in faces}
+
+
+def place_all(runs, place, heading, heel, fall):
+    """render's place() for every point of the runs of (points, rigged, turn) at once, in numpy. Returns each
+    run's points placed (as lists of Vector3), the runs' lengths, and every placed point's x, y and z as numpy
+    columns. The arithmetic is place()'s step for step, so every float comes out the same. A falling rig is
+    rare, and placed point by point."""
+    counts = [len(points) for points, _, _ in runs]
+    if fall:
+        placed = [[place(point, rigged, turn) for point in points] for points, rigged, turn in runs]
+        array = numpy.array([(point.x, point.y, point.z) for run in placed for point in run], dtype=float)
+    else:
+        array = numpy.array([(point.x, point.y, point.z) for points, _, _ in runs for point in points], dtype=float)
+    array = array.reshape(-1, 3)
+    x, y, z = array[:, 0].copy(), array[:, 1].copy(), array[:, 2].copy()
+    if not fall:
+        ch, sh = cos(radians(heading)), sin(radians(heading))
+        x, y = x * ch - y * sh, x * sh + y * ch
+        # Each rig turned toward the viewer about its mast (face_viewer), with Vector2.rotate_rad's cosine and
+        # sine, taken from a unit vector so turned (pygame turns right angles exactly).
+        index = numpy.repeat(numpy.arange(len(runs)), counts)
+        turns = {}
+        for number, (_, _, turn) in enumerate(runs):
+            if turn is not None:
+                turns.setdefault(id(turn), (turn, []))[1].append(number)
+        for (pivot, angle), numbers in turns.values():
+            mask = numpy.isin(index, numbers)
+            c, s = Vector2(1, 0).rotate_rad(angle)
+            ox, oy = x[mask] - pivot.x, y[mask] - pivot.y
+            x[mask], y[mask] = pivot.x + (c * ox - s * oy), pivot.y + (s * ox + c * oy)
+        if heel:  # a roll about her own fore-and-aft line
+            hc, hs = cos(radians(heel)), sin(radians(heel))
+            along, across = x * ch + y * sh, y * ch - x * sh
+            across, z = across * hc + z * hs, z * hc - across * hs
+            x, y = along * ch - across * sh, along * sh + across * ch
+        every = list(map(Vector3, x.tolist(), y.tolist(), z.tolist()))
+        placed, start = [], 0
+        for count in counts:
+            placed.append(every[start:start + count])
+            start += count
+    return placed, counts, x, y, z
 
 
 SEL_OUT = (82, 72, 76)  # an edge pixel takes the colour inside it, darkened this far (out of 255)
