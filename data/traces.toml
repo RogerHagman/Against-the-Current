@@ -55,6 +55,7 @@ grid = "europe"
 scale = 4
 ground = "maps/ireland.txt"
 output = "maps/ireland_4x.txt"
+extra_ports = { "5" = [-6.945, 52.395], "6" = [-6.87, 52.26] }
 budget = { tiles = 400_000, paint_seconds = 90, peak_mb = 3000, frame_p99_ms = 40 }
 
 [biscay]
