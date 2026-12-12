@@ -4,6 +4,19 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.47.0 — 2026-12-12: The North Sea traced at 4x
+
+- The 4x North Sea chart (`maps/north_sea_4x.txt`) spans 480 × 280 tiles, with 15.7% land and 107,717 tiles reachable by sea. Its ports are Leith, Aberdeen, Kirkwall and Bergen.
+- The sailing check found six passages too narrow for the hull. Channels now follow existing water east of Yell, through Yell Sound, through the outer skerries northwest of Bergen, around southern Askøy, on the southwest approach to Bergen and between Eday and Sanday. After the re-trace, the checker found no chokepoints and all 6 tests and 23 subtests passed.
+- Opened Karmsund at its northern end so ships can follow the sheltered route past Avaldsnes.
+- Moved Bergen’s port to Vågen and replaced the east–west approach with a channel from the north through Byfjorden.
+- Reopened Loch Spynie to the Moray Firth near Lossiemouth.
+- Moved Aberdeen’s port into the Dee estuary and opened the approach to Shore Brae.
+- Extended the Tay channel past Dundee to Perth’s medieval harbour.
+- Reopened the Loch of Strathbeg inlet to Rattray.
+- The benchmark painted 40 blocks in 6.4 s and peaked at 178 MB. Frame times were 16.1 ms median, 16.8 ms p90, 19.7 ms p99 and 32.5 ms max, with a 0.3% hitch rate. All measured budgets passed in the 23 s run.
+- The costliest calls were `Desk.draw` (3.37 ms), `CloseView.draw` (2.02 ms), `main.draw_chart` (1.83 ms), `main.present` (1.37 ms) and `ships.render` (0.91 ms).
+
 ## 0.46.2 — 2026-12-12: Codex builds, Claude reviews
 
 - `feature.yaml`: Codex now builds, fixes, writes the changelog and the PR body; Claude plans and reviews Codex's diff. Codex still checks the plan.
