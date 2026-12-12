@@ -1,5 +1,5 @@
 name: trace-sea
-description: Trace one sea at 4x from Natural Earth, test, benchmark, screenshot, Claude researches the 1350 coasts, Codex makes the fixes and Claude reviews them, you decide, then version, PR and next
+description: Trace one sea at 4x from Natural Earth, test, benchmark, screenshot, Claude researches the 1350 coasts, you decide, Codex makes the fixes, Claude reviews them, then tests, PR and next
 provider: claude
 # Run:  archon workflow run trace-sea baltic
 # Prompt nodes do the thinking (fixing checks, looking at shots, geography, words). Bash nodes do
