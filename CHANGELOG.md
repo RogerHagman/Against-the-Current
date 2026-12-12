@@ -9,6 +9,11 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - `tools/archon/` holds a pack that isn't tied to this game: the `kpi-prs` workflow and four cards (PRs merged, Merge rate, Cost per merged PR, Share of lines that are tests). `tools/archon/install.sh` installs both into `~/.archon/workflows`, so they show for every project and under All projects. Then run `archon workflow run kpi-prs 30d` in a project.
 - `kpi-prs` counts a pull request when its body has an `Archon-Run: <run id>` line. It records opened, merged or abandoned, plus lines and test lines added, and ties each record to that run, so Archon can put the run's cost against the PR. The trace-sea workflow now writes that line.
 
+## 0.45.2 — 2026-12-12: Tracing stats on Archon's Metrics page
+
+- Archon's Metrics page only shows metric records that workflows write, and cards a workflow pack declares. It never counted our PRs on its own. The trace-sea workflow now ends with a `record` step. That step writes one record each for: the run, a sea kept or dropped, the PR opened, geography problems found and fixed, paint seconds, and frame P99.
+- `.archon/workflows/atc/.shared/metric-views.json` declares five cards: Seas traced, Cost per sea, Geography fixed, Frame P99 and Paint time.
+
 ## 0.45.1 — 2026-12-12: The tracing PR tells the whole story
 
 - The trace-sea workflow's PR step now gets Codex's geography notes, what the fix step changed and could not change, and the benchmark, so the PR no longer says no fixes were made when they were.
