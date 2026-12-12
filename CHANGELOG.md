@@ -23,6 +23,10 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
   - The Trave is carried up to Lübeck's old-town island, and the dock lies about 1.5 km from the waterfront.
 - **Benchmark** (tools/bench_sea.py): painted in 9.6 s at a peak of 194 MB, 55 blocks. Frames: median 16.1 ms, p90 16.7 ms, p99 17.7 ms, max 21.5 ms, no hitches, nothing over budget. The costliest parts: Desk.draw 3.29 ms, CloseView.draw 2.29 ms, main.present 1.36 ms, main.draw_chart 1.36 ms, CloseView.paint_some 0.77 ms. The run took 28 s.
 
+## 0.44.5 — 2026-12-12: The tracing PR tells the whole story
+
+- The trace-sea workflow's PR step now gets Codex's geography notes, what the fix step changed and could not change, and the benchmark, so the PR no longer says no fixes were made when they were.
+
 ## 0.44.4 — 2026-12-12: The tracing gate loads, really
 
 - A comma in the "fix" option's label split it in two, which Archon refused ("'wait' Invalid input"). The label is now quoted.
