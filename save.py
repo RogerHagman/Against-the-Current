@@ -6,6 +6,16 @@ you press F5, and when you quit; F9 or Continue in the opening menu takes it up 
 the last is kept beside it, in case the last one is somehow spoiled. Setting out on a new voyage never
 writes over the saved one: it is set aside first, into the Earlier voyages folder (set_aside below).
 
+Safeguards, so a player never loses a voyage to a bug, a stray tool or an update:
+- Every save first copies the file it replaces into the Backups folder, stamped with the time. The newest
+  BACKUPS_RECENT are kept, then one a day for BACKUPS_DAILY days (prune_backups).
+- Each voyage carries an id. The autosave never replaces another voyage's save: if the file holds a
+  different voyage (or, for saves from before ids, one further along), it is set aside into Earlier
+  voyages first, whatever code path asked to save.
+- Taking up a save written by another version of the game keeps a copy named "before <version>" in
+  Backups, so an update that changes a save's layout can always be undone.
+- The new file is flushed to disk before it is swapped in.
+
 What is saved is the voyage itself (sailing.Voyage: the ship, crew, hold, books, weather, and every port's
 market, inn and prosperity), the merchant traffic of every sea the voyage has reached (where each ship is
 bound, with what, and how her venture stands), and the ship's log. Charts, art and the close view are
@@ -18,7 +28,10 @@ notice rather than misread.
 """
 import json
 import os
+import re
+import shutil
 import sys
+import uuid
 from collections import deque
 from dataclasses import fields
 from datetime import datetime
@@ -46,6 +59,10 @@ FILE_NAME = "voyage.json"  # the autosave: written on docking, on quitting, and 
 SLOTS = 5  # numbered saves the player writes and names (slot 1..SLOTS), beside the autosave
 PREVIOUS = "voyage.previous.json"
 EARLIER = "Earlier voyages"  # where a voyage is set aside when a new one begins
+BACKUPS = "Backups"  # a stamped copy of every save file before it is written over
+BACKUPS_RECENT = 12  # the newest copies of each save file kept whole
+BACKUPS_DAILY = 30  # and after those, one copy a day for this many days
+STAMP = "%Y-%m-%d %H.%M.%S"
 
 PRODUCT = {product.key: product for product in PRODUCTS}
 SEA = {sea.key: sea for sea in SEAS}
@@ -450,6 +467,7 @@ def snapshot(state, home, traffics, log=(), name=None):
     """Everything to save, as plain data. traffics maps each reached sea's key to its PortTraffic."""
     return {
         "name": name,
+        "id": voyage_id(state),
         "format": FORMAT,
         "game": __version__,
         "saved": datetime.now().isoformat(timespec="seconds"),
@@ -459,6 +477,14 @@ def snapshot(state, home, traffics, log=(), name=None):
         "traffic": {key: traffic(value, SEA[key]) for key, value in traffics.items()},
         "log": [[hours, notice] for hours, notice in log],
     }
+
+
+def voyage_id(state):
+    """The voyage's own id, made when it is first saved and kept for good, so a save of one voyage is never
+    mistaken for another's."""
+    if not getattr(state, "voyage_id", None):
+        state.voyage_id = uuid.uuid4().hex
+    return state.voyage_id
 
 
 def summary_of(state):
@@ -483,6 +509,7 @@ def restore(data):
         for key in traffics:
             state.meet(SEA[key])
         log = [(hours, notice) for hours, notice in data.get("log", [])]
+        state.voyage_id = data.get("id") or None
         return Saved(state, SEA.get(data.get("home"), state.sea), traffics, log)
     except SaveError:
         raise
@@ -491,17 +518,78 @@ def restore(data):
 
 
 def save(state, home, traffics, log=(), where=None, name=None):
-    """Write the voyage, keeping the save before it. Writes to a temporary file first and swaps it in, so
-    a crash mid-save never leaves a half-written voyage. Returns the path."""
+    """Write the voyage, keeping the save before it beside it and a stamped copy in Backups. Writes to a
+    temporary file first, flushed to disk, and swaps it in, so a crash mid-save never leaves a
+    half-written voyage. The autosave never replaces another voyage: that one is set aside first.
+    Returns the path."""
     target = Path(where) if where else path()
     target.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(snapshot(state, home, traffics, log, name), separators=(",", ":"))
+    data = snapshot(state, home, traffics, log, name)
+    if target.exists() and target.name == FILE_NAME and another_voyage(target, data):
+        set_aside(target)
+    text = json.dumps(data, separators=(",", ":"))
     temporary = target.with_suffix(".tmp")
-    temporary.write_text(text, encoding="utf-8")
+    with open(temporary, "w", encoding="utf-8") as out:
+        out.write(text)
+        out.flush()
+        os.fsync(out.fileno())
     if target.exists():
+        back_up(target)
         os.replace(target, target.with_name(f"{target.stem}.previous.json"))
     os.replace(temporary, target)
     return target
+
+
+def another_voyage(target, data):
+    """Whether the save at target holds a different voyage from data. A save that can't be read counts
+    as another, so it is set aside rather than lost. Saves from before ids count as another when they
+    are a day or more further along."""
+    try:
+        there = json.loads(target.read_text(encoding="utf-8"))
+        theirs, ours = there.get("id"), data.get("id")
+        if theirs and ours:
+            return theirs != ours
+        return float(there["voyage"]["hours"]) > float(data["voyage"]["hours"]) + 24
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return True
+
+
+def backups(where=None):
+    return (Path(where).parent if where else folder()) / BACKUPS
+
+
+def back_up(source, label=None, now=None):
+    """Copy a save file into Backups: stamped with the time, or named for label. Returns the copy."""
+    shelf = source.parent / BACKUPS
+    shelf.mkdir(parents=True, exist_ok=True)
+    if label:
+        copy = shelf / f"{source.stem} {label}.json"
+        if not copy.exists():
+            shutil.copy2(source, copy)
+        return copy
+    stamp = (now or datetime.now()).strftime(STAMP)
+    copy, count = shelf / f"{source.stem} {stamp}.json", 1
+    while copy.exists():
+        count += 1
+        copy = shelf / f"{source.stem} {stamp} ({count}).json"
+    shutil.copy2(source, copy)
+    prune_backups(shelf, source.stem)
+    return copy
+
+
+def prune_backups(shelf, stem):
+    """Keep the newest BACKUPS_RECENT stamped copies of one save file, then the newest copy of each day
+    for BACKUPS_DAILY more days. Named copies ("before 0.53.0") are never pruned."""
+    pattern = re.compile(re.escape(stem) + r" (\d{4}-\d{2}-\d{2}) \d{2}\.\d{2}\.\d{2}( \(\d+\))?\.json")
+    stamped = sorted((file for file in shelf.iterdir() if pattern.fullmatch(file.name)),
+                     key=lambda file: file.name, reverse=True)
+    days = set()
+    for file in stamped[BACKUPS_RECENT:]:
+        day = pattern.fullmatch(file.name).group(1)
+        if day in days or len(days) >= BACKUPS_DAILY:
+            file.unlink()
+        else:
+            days.add(day)
 
 
 def read(where=None):
@@ -516,8 +604,17 @@ def read(where=None):
 
 
 def load(where=None):
-    """Take up the saved voyage. Raises SaveError when there is none or it can't be read."""
-    return restore(read(where))
+    """Take up the saved voyage. Raises SaveError when there is none or it can't be read. A save written
+    by another version of the game is first copied into Backups as "before <this version>"."""
+    source = Path(where) if where else path()
+    data = read(source)
+    saved = restore(data)
+    if isinstance(data, dict) and data.get("game") != __version__:
+        try:
+            back_up(source, f"before {__version__}")
+        except OSError:
+            pass
+    return saved
 
 
 def summary(where=None):
