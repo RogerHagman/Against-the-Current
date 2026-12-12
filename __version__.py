@@ -1,4 +1,4 @@
-__version__ = "0.56.2"
+__version__ = "0.56.4"
 __author__ = "Roger Hagman"
 __license__ = "GPL-3.0"
 __email__ = "rogerhagman84@gmail.com"
