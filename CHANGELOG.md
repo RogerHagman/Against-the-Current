@@ -4,12 +4,13 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.45.7 — 2026-12-12: Fixed steps in the feature workflow are code
+## 0.45.7 — 2026-12-12: Fixed steps in the Archon workflows are code
 
 - `feature.yaml`: the branch, the test check, the version number, opening the PR, the merge into `next` and the closing summary are now bash steps instead of prompts. They give the same result every time, cost nothing, and can't skip a rule. Prompts still plan, build, review, fix and write the words.
 - A `tests` step runs the whole suite after the fixes; a red suite stops the run before any PR.
 - `.archon/scripts/`: `bump_version.py` (feature or fix), `open_pr.sh` (always adds the `Archon-Run` line, so the KPI cards count the PR) and `to_next.py` (merges into `next`; settles version and changelog conflicts, aborts on any other).
-- The test command at the end now checks out `next` first, so your main stays clean.
+- `trace-sea.yaml` the same way: trace, bench, screenshots, the version number, tests and commit (`commit_release.py`), PR, `next` and the summary are bash. Prompts still fix check failures, look at the screenshots, check the geography, apply fixes and write the words. The trace starts from `origin/main`, so a messy local main no longer matters.
+- The test command at the end of both now checks out `next` first, so your main stays clean.
 
 ## 0.45.6 — 2026-12-12: The feature workflow loads
 
