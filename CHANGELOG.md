@@ -4,6 +4,11 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.53.3 — 2026-12-12: Archon steps share Codex's session
+
+- In the feature workflow, fix, notes and pr_body now continue build's Codex session (`context: { resume: build }`). In trace-sea, refix and pr_body continue apply's. They already know the plan and the code, so they stop paying to read it all again. Claude's review stays a fresh session, so it is still a true second opinion.
+- In those prompts the fixed instructions come first and this run's text comes last, so the start of each prompt is the same every run and stays cached.
+
 ## 0.53.2 — 2026-12-12: Painted vinegar and remedies
 
 - The chandler's vinegar (a green-glazed crock with a cup of posca) and remedies (a linen bandage, a phial of tincture, a salve box and herbs) get painted icons in the goods paintings' style, in place of the old 8-pixel ones. The barber-surgeon's job uses the remedies painting too.
