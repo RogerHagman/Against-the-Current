@@ -500,6 +500,8 @@ Saves are JSON files in your own data folder, with the save before the last kept
 | macOS | `~/Library/Application Support/Against the Current/` |
 | Windows | `%APPDATA%\Against the Current\` |
 
+**Safeguards.** Before any save file is written over, a copy goes into a `Backups` folder beside it, stamped with the time: the newest 12 are kept, then one a day for 30 days. Each voyage carries an id, and the autosave never replaces a different voyage (or an older save that is a day or more further along): that one is moved into `Earlier voyages` first, whatever asked to save. A save that can't be read is set aside the same way rather than written over. When you take up a save written by another version of the game, a copy named `voyage before <version>.json` is kept in `Backups`, so an update can always be undone. To go back to any of them, copy it into the saves folder as `voyage.json`.
+
 Set `AGAINST_THE_CURRENT_SAVES` to use another folder. The tests use a folder of their own, and the benchmark never touches your save.
 
 ### Sound
