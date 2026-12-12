@@ -4,6 +4,17 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.48.0 — 2026-12-12: The Narrow Seas are traced at 4x
+
+- The 4x chart covers 584 × 320 tiles, with 57.7% land and no reef tiles. Its ten ports are London, Brugge, Southampton, Calais, Harfleur, Bremen, Bristol, Newcastle, Dublin and Chester.
+- Opened the Marsdiep south of Texel, where ships had to sail 32 tiles to cross a six-tile gap. Both checks passed after the channel was traced again.
+- Restored the Zuiderzee from the Wadden Sea to the IJ, Harderwijk and Kampen, with Wieringen as an island.
+- Opened the Wantsum from Reculver to Pegwell Bay so ships can sail inside Thanet.
+- Opened the Maas past Brielle to Dordrecht along the northern edge of the Grote Waard.
+- Opened the Lauwerszee inlet and its approach to Dokkum.
+- The benchmark painted 50 blocks in 8.2 s at a peak of 189 MB. Frame times were 16.1 ms median, 16.8 ms at p90, 18.5 ms at p99 and 24.3 ms maximum, with 0.0% hitches and nothing over budget.
+- The costliest parts were Desk.draw (3.24 ms), CloseView.draw (2.16 ms), main.present (1.37 ms), main.draw_chart (1.34 ms) and ships.render (0.61 ms). The run took 27 s.
+
 ## 0.47.0 — 2026-12-12: The North Sea traced at 4x
 
 - The 4x North Sea chart (`maps/north_sea_4x.txt`) spans 480 × 280 tiles, with 15.7% land and 107,717 tiles reachable by sea. Its ports are Leith, Aberdeen, Kirkwall and Bergen.
