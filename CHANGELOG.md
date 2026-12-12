@@ -4,7 +4,7 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.43.1 — 2026-12-12: Smoother frames on the 4x test
+## 0.44.1 — 2026-12-12: Smoother frames on the 4x test
 
 - **No pause on the first Z:** the close view is built while the sea loads, not the first time you press Z, which held that frame up for about 150 ms.
 - **The sidebar's portrait waits its turn:** a new picture of your ship (6–7 ms to draw) is drawn on a frame after one where the chart drew no new ship image, or at most six frames late while she turns without pause. The close view now also notices a portrait drawn that frame and lets its painting of the land wait, so the two no longer pile into one 20 ms frame.
@@ -15,6 +15,24 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - **Ship images drawn quicker:** a new ship image places all of her points, outlines, depths and face normals at once in numpy, instead of one point at a time. Every figure comes out as before, so the images are the same pixel for pixel; a cog's chart image takes about 3.4 ms instead of 4.4.
 - **Nothing drawn under the chart table:** with M open, the chart or close view beneath it (water, land, ships, weather) was drawn every frame and then covered. It isn't drawn now; the chart's blocks are still readied ahead of the ship.
 - **The merchants' routes found quicker:** loading the 4x Red Sea spent over five seconds working out the routes between its ports; it takes under one now. Each port's search for the others is taken up where it stopped instead of begun afresh, and a long line is tested in one numpy sweep, the same points as before. The routes are the same, tile for tile.
+
+## 0.44.0 — 2026-12-12: Tracing the world a sea at a time
+
+- **Any sea can be traced at 4x** (Roger: "a workflow we can run many times as we build the rest of the world map"). `python tools/trace_sea.py <sea>` traces a sea from Natural Earth's coastlines. Each sea is one entry in data/traces.toml, so adding a sea means adding data, not code. The European seas are traced on their shared grid split four ways, so neighbours meet exactly at their seams. Window, ports, launch point and river channels come from each sea's section, and the ground carries over from its hand-drawn chart. On the 4x test, a European sea sails on its traced chart once that chart exists, with its currents scaled to match. Seas not yet traced stay as they are. The Red Sea now traces through the same tool, to the identical chart.
+- **Checks for every traced chart** (tools/check_traced.py, tests/test_traced.py):
+  - size within its tile budget
+  - every port marked once
+  - the game loads the chart
+  - every port can be reached from the launch point
+  - the launch point is in open water
+  - currents start on water
+  - names sit on the right ground
+  - overlapping neighbours agree on land and water
+  - no random numbers, and tracing again draws the same chart
+- **A per-sea benchmark** (tools/bench_sea.py): paint time, peak memory and frame times, held to the sea's budget. `main.py --benchmark --sea <key>` sails any sea from its launch point.
+- **Screenshots of every port** as the game draws them (tools/port_shots.py).
+- **An Archon workflow** (.archon/workflows/trace-sea.yaml) chains the steps: trace, check, benchmark, screenshots, then Codex reviews the geography and you get a brief at the gate (keep, fix then keep, or drop). Kept work is committed on a trace-<sea> branch. Tools need `pip install -r requirements-tools.txt` and the data from `python tools/fetch_natural_earth.py`.
+- **Fixes:** Bilād al-Barbar's name now sits on the Somali shore rather than in the Gulf of Aden, a misplacement the new checks found. The 4x Red Sea's launch point keeps two tiles of water all round.
 
 ## 0.43.0 — 2026-12-12: Save slots on the 4x test
 
