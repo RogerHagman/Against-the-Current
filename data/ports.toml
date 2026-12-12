@@ -515,6 +515,20 @@ landmarks = ["church"]
 town = { radius = 11, colours = "spanish", tower = "spire", houses = "gabled" }
 label_offset = [110, 20]
 
+# Le Collet, the Bay of Bourgneuf's salt anchorage.
+[[biscay_4x]]
+name = "Le Collet"
+marker = "8"
+sailors = 12
+faith = "christian"
+nation = "brittany"
+population = 1000
+shipwright = ["pescareza"]
+landmarks = ["church"]
+town = { radius = 8, colours = "brick", tower = "spire", houses = "gabled" }
+label_offset = [-30, -50]
+market_like = "Nantes"
+
 
 # ------------------------------------------------------------ Iberia and the Strait, c. 1350
 
