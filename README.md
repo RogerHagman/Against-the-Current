@@ -178,6 +178,8 @@ Every chart is painted in blocks of 64 x 64 tiles (chart_blocks.py), kept on dis
 
 **The Baltic is traced** (maps/baltic_4x.txt, 680 × 320 tiles): on the 4x test it sails on its traced chart, with Lübeck, Copenhagen, Visby, Danzig, Riga, Stockholm, Kalmar and Hamburg.
 
+**The North Sea is traced** at 4x (`maps/north_sea_4x.txt`, 480 × 280 tiles), with ports at Leith, Aberdeen, Kirkwall and Bergen.
+
 **The Narrow Seas are traced** on the 4x chart (`maps/narrow_seas_4x.txt`, 584 × 320 tiles).
 
 **Save slots.** On the 4x test, F5 opens five save slots beside the autosave, and F9 or Continue lets you take any of them up. R or a right-click renames a slot. `--benchmark --headless` with `--test-4x` measures the 4x Red Sea.

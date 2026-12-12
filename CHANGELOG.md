@@ -4,7 +4,7 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.47.0 — 2026-12-12: The Narrow Seas are traced at 4x
+## 0.48.0 — 2026-12-12: The Narrow Seas are traced at 4x
 
 - The 4x chart covers 584 × 320 tiles, with 57.7% land and no reef tiles. Its ten ports are London, Brugge, Southampton, Calais, Harfleur, Bremen, Bristol, Newcastle, Dublin and Chester.
 - Opened the Marsdiep south of Texel, where ships had to sail 32 tiles to cross a six-tile gap. Both checks passed after the channel was traced again.
@@ -14,6 +14,24 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - Opened the Lauwerszee inlet and its approach to Dokkum.
 - The benchmark painted 50 blocks in 8.2 s at a peak of 189 MB. Frame times were 16.1 ms median, 16.8 ms at p90, 18.5 ms at p99 and 24.3 ms maximum, with 0.0% hitches and nothing over budget.
 - The costliest parts were Desk.draw (3.24 ms), CloseView.draw (2.16 ms), main.present (1.37 ms), main.draw_chart (1.34 ms) and ships.render (0.61 ms). The run took 27 s.
+
+## 0.47.0 — 2026-12-12: The North Sea traced at 4x
+
+- The 4x North Sea chart (`maps/north_sea_4x.txt`) spans 480 × 280 tiles, with 15.7% land and 107,717 tiles reachable by sea. Its ports are Leith, Aberdeen, Kirkwall and Bergen.
+- The sailing check found six passages too narrow for the hull. Channels now follow existing water east of Yell, through Yell Sound, through the outer skerries northwest of Bergen, around southern Askøy, on the southwest approach to Bergen and between Eday and Sanday. After the re-trace, the checker found no chokepoints and all 6 tests and 23 subtests passed.
+- Opened Karmsund at its northern end so ships can follow the sheltered route past Avaldsnes.
+- Moved Bergen’s port to Vågen and replaced the east–west approach with a channel from the north through Byfjorden.
+- Reopened Loch Spynie to the Moray Firth near Lossiemouth.
+- Moved Aberdeen’s port into the Dee estuary and opened the approach to Shore Brae.
+- Extended the Tay channel past Dundee to Perth’s medieval harbour.
+- Reopened the Loch of Strathbeg inlet to Rattray.
+- The benchmark painted 40 blocks in 6.4 s and peaked at 178 MB. Frame times were 16.1 ms median, 16.8 ms p90, 19.7 ms p99 and 32.5 ms max, with a 0.3% hitch rate. All measured budgets passed in the 23 s run.
+- The costliest calls were `Desk.draw` (3.37 ms), `CloseView.draw` (2.02 ms), `main.draw_chart` (1.83 ms), `main.present` (1.37 ms) and `ships.render` (0.91 ms).
+
+## 0.46.2 — 2026-12-12: Codex builds, Claude reviews
+
+- `feature.yaml`: Codex now builds, fixes, writes the changelog and the PR body; Claude plans and reviews Codex's diff. Codex still checks the plan.
+- `trace-sea.yaml`: a second opinion after Codex's edits: Claude reviews the data changes (`review`), Codex fixes what is real (`refix`), then tests and commit. The PR body carries the review.
 
 ## 0.46.1 — 2026-12-12: Archon's PR step finds its body
 
