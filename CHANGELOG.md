@@ -4,6 +4,13 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.55.1 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
+
+- Enter the Limfjord from the Kattegat at Hals and sail west into the inner fjord. A sandbar at Thyborøn closes the passage to the North Sea.
+- Sail around Strand, the low fen island of Rungholt, off the North Frisian coast.
+- Round the tip of Hel to enter Puck Bay, now sheltered by a continuous sand spit.
+- An older 4x save may place your ship on land if you saved on water that is now shore.
+
 ## 0.51.1 — 2026-12-12: Lynn on the Narrow Seas
 
 - Extended the Wash up the Great Ouse and added a port at Lynn.
