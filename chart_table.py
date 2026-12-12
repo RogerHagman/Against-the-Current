@@ -21,7 +21,7 @@ from pygame import Vector2
 
 import ui
 from sailing import KNOTS_PER_TILE_PER_SECOND, MOST_MARKS
-from terrain import TILE, chart_point
+from terrain import TILE
 
 WINDS = 32
 SNAP = 4.0  # degrees: a leg this near a rhumb line is laid along it
@@ -60,6 +60,9 @@ STAND_INS = {"open_boat_chart/raft.jpg": "open_boat_chart/faering.jpg",  # until
              "open_boat_chart/raft-chart-board.jpg": OPEN_BOAT_DESK}
 TIER_PRICES = (5000, 10000, 15000)  # a ship dearer than each of these has the next finer cabin
 DIVIDER_TIPS, DIVIDER_HINGE = ((0, 418), (236, 418)), (118, 20)  # in dividers-open.png
+MOST_DIVIDER_SPREAD = 2.5  # the farthest the dividers' artwork opens, as times its painted span
+MOST_ZOOM = 4.0  # the wheel brings the chart up to this many times nearer than the whole sea
+ZOOM_STEP = 1.25  # each notch of the wheel
 _ART = {}
 
 
@@ -176,6 +179,9 @@ class ChartTable:
         self.plan = None  # {"start": hour, "hours": reckoned, "end": final mark}
         self.watching = False
         self.chart = None
+        self.zoom = 1.0  # the wheel's zoom, from the whole sea (1) up to MOST_ZOOM
+        self.pan = Vector2()  # chart pixels: the top left of the stretch of chart in view when zoomed in
+        self.grab = None  # a middle-button drag under way: (where the cursor went down, the pan then)
         self._sheet = None
 
     # Where things are -----------------------------------------------------------------------------------------
@@ -205,14 +211,73 @@ class ChartTable:
         corners = OPEN_BOAT_VIEWS.get(vessel.key, CABIN_TABLE) if vessel is not None else CABIN_TABLE
         return [(area.x + x * area.width, area.y + y * area.height) for x, y in corners]
 
+    def lens(self, area, scale):
+        """Where the chart's top left falls on the canvas, and how many canvas pixels a chart pixel takes, at the
+        zoom in hand. The one place the zoom is applied: everything drawn or clicked on the chart goes through it."""
+        zoomed = scale * self.zoom
+        return Vector2(area.topleft) - self.pan * zoomed, zoomed
+
     def to_canvas(self, tile, area, scale):
-        x, y = chart_point(Vector2(tile))
-        return Vector2(area.x + x * scale, area.y + y * scale)
+        origin, zoomed = self.lens(area, scale)
+        return origin + Vector2(tile) * TILE * zoomed
 
     def to_tile(self, point, area, scale):
+        """The tile under a point on the canvas, or None off the stretch of chart in view."""
         if not area.collidepoint(point):
             return None
-        return Vector2((point[0] - area.x) / scale / TILE, (point[1] - area.y) / scale / TILE)
+        origin, zoomed = self.lens(area, scale)
+        return (Vector2(point) - origin) / zoomed / TILE
+
+    def view_rect(self, overview, area, scale):
+        """The stretch of chart in view, in the overview's own pixels (floats: left, top, width, height)."""
+        world = Vector2(area.size) / scale
+        across, down = overview.get_width() / world.x, overview.get_height() / world.y
+        return (self.pan.x * across, self.pan.y * down, overview.get_width() / self.zoom,
+                overview.get_height() / self.zoom)
+
+    # Zoom and pan -----------------------------------------------------------------------------------------------
+    def keep_in(self, area, scale):
+        """Hold the view inside the sea: no panning past its edge, and none at all at the whole sea."""
+        most = Vector2(area.size) / scale * (1 - 1 / self.zoom)
+        self.pan = Vector2(max(0.0, min(most.x, self.pan.x)), max(0.0, min(most.y, self.pan.y)))
+
+    def zoom_at(self, point, steps, rect, overview, camera):
+        """The wheel over the chart: nearer (steps up) or farther, keeping the spot under the cursor where it is.
+        Whether the cursor was over the chart."""
+        _, area, scale = self.layout(rect, overview, camera)
+        spot = self.to_tile(point, area, scale)
+        if spot is None:
+            return False
+        self.zoom = max(1.0, min(MOST_ZOOM, self.zoom * ZOOM_STEP ** steps))
+        if self.zoom < 1.001:
+            self.zoom = 1.0
+        zoomed = scale * self.zoom
+        self.pan = spot * TILE - (Vector2(point) - area.topleft) / zoomed
+        self.keep_in(area, scale)
+        return True
+
+    def start_drag(self, point, rect, overview, camera):
+        """The middle button down on the chart takes hold of it, to pan."""
+        _, area, _ = self.layout(rect, overview, camera)
+        if self.room == "table" and area.collidepoint(point):
+            self.grab = (Vector2(point), Vector2(self.pan))
+            return True
+        return False
+
+    def drag_to(self, point, rect, overview, camera):
+        if self.grab is None:
+            return
+        _, area, scale = self.layout(rect, overview, camera)
+        start, pan = self.grab
+        self.pan = pan - (Vector2(point) - start) / (scale * self.zoom)
+        self.keep_in(area, scale)
+
+    def end_drag(self):
+        self.grab = None
+
+    def reset_view(self):
+        """The whole sea again: each time the chart is opened, and in a new sea."""
+        self.zoom, self.pan, self.grab = 1.0, Vector2(), None
 
     # Reckoning ------------------------------------------------------------------------------------------------
     def speed(self, voyage):
@@ -249,6 +314,7 @@ class ChartTable:
             self.chart, self.track, self.plan, self.divider = voyage.chart, [], None, None
             self.pending = []
             self.fix_hour = voyage.hours
+            self.reset_view()
         if voyage.docked or any(voyage.position.distance_to(port.position) < FIX_DISTANCE
                                 for port in voyage.chart.ports):
             self.fix_hour = voyage.hours
@@ -291,6 +357,7 @@ class ChartTable:
         if self.room == "cabin" and not self.bare:
             if not back and inside(point, self.cabin_table(rect, voyage.vessel)):
                 self.room = "table"
+                self.reset_view()
             return
         vellum, area, scale = self.layout(rect, overview, camera)
         if back:
@@ -370,17 +437,37 @@ class ChartTable:
         self.plan = {"start": voyage.hours, "hours": max(1.0, hours), "end": marks[-1]}
 
     # Drawing --------------------------------------------------------------------------------------------------
-    def sheet(self, overview, size):
-        """The chart on vellum: the overview faded warm, cached for its size."""
-        key = (id(overview), size)
+    def sheet(self, overview, area, scale, inked=True):
+        """The stretch of chart in view on vellum, the size of the area: the overview faded warm with the rhumb
+        lines inked over it (inked), or plain (the chart in hand). Cached, so it is built again only while the
+        view moves under the wheel or a drag."""
+        key = (id(overview), area.size, scale, self.zoom, round(self.pan.x, 2), round(self.pan.y, 2), inked)
         if self._sheet is None or self._sheet[0] != key:
-            chart = pygame.transform.smoothscale(overview, size)
-            wash = pygame.Surface(size)
+            self._sheet = (key, self.build_sheet(overview, area, scale, inked))
+        return self._sheet[1]
+
+    def build_sheet(self, overview, area, scale, inked):
+        left, top, width, height = self.view_rect(overview, area, scale)
+        # Crop on whole overview pixels just covering the view, then set the crop so its fractions fall true.
+        x0, y0 = max(0, int(left)), max(0, int(top))
+        x1 = min(overview.get_width(), int(left + width + 0.999))
+        y1 = min(overview.get_height(), int(top + height + 0.999))
+        across, down = area.width / width, area.height / height  # canvas pixels an overview pixel takes
+        size = (max(1, round((x1 - x0) * across)), max(1, round((y1 - y0) * down)))
+        crop = overview.subsurface((x0, y0, x1 - x0, y1 - y0))
+        # Nearer than the overview's own pixels, they are kept square rather than blurred.
+        grow = size[0] > crop.get_width()
+        chart = pygame.transform.scale(crop, size) if grow else pygame.transform.smoothscale(crop, size)
+        sheet = pygame.Surface(area.size)
+        sheet.fill(VELLUM)
+        sheet.blit(chart, (round((x0 - left) * across), round((y0 - top) * down)))
+        if inked:
+            wash = pygame.Surface(area.size)
             wash.fill(VELLUM)
             wash.set_alpha(70)
-            chart.blit(wash, (0, 0))
-            self._sheet = (key, chart)
-        return self._sheet[1]
+            sheet.blit(wash, (0, 0))
+            self.ink_rhumbs(sheet, area, scale)
+        return sheet
 
     def draw(self, canvas, rect, overview, voyage, traffic, fonts, camera, cursor):
         canvas.fill(ui.NIGHT, rect)
@@ -398,13 +485,13 @@ class ChartTable:
         if key not in _ART:
             _ART[key] = pygame.transform.smoothscale(art(desk), table.size)
         canvas.blit(_ART[key], table)
-        canvas.blit(self.sheet(overview, area.size), area)
+        canvas.blit(self.sheet(overview, area, scale), area)
         pygame.draw.rect(canvas, (150, 120, 80), area, 2)
         clip = canvas.get_clip()
         canvas.set_clip(area)
-        self.draw_rhumbs(canvas, area)
+        self.draw_rose(canvas, *self.rose_place(area, scale))
         to = lambda tile: self.to_canvas(tile, area, scale)
-        self.draw_track(canvas, voyage, to, scale)
+        self.draw_track(canvas, voyage, to, scale * self.zoom)
         self.draw_ports(canvas, voyage, traffic, fonts, to)
         self.draw_route(canvas, voyage, fonts, to)
         self.draw_ship(canvas, voyage, fonts, to, scale)
@@ -412,23 +499,31 @@ class ChartTable:
         self.draw_tray(canvas, rect, fonts)
         spot = self.to_tile(cursor, area, scale) if cursor is not None else None
         if spot is not None:
+            # Zoomed in, the last mark or the dividers' first point may lie off the stretch in view: what runs to
+            # it stays on the vellum rather than across the painted table.
+            if self.zoom > 1:
+                canvas.set_clip(area)
             if self.tool == "rule" and not voyage.failed:
-                self.draw_pencil(canvas, voyage, fonts, to, spot)
+                self.draw_pencil(canvas, voyage, fonts, to, spot, area)
             elif self.tool == "dividers":
                 self.draw_dividers(canvas, voyage, fonts, to, spot)
+            canvas.set_clip(clip)
         self.draw_summary(canvas, table, voyage, fonts)
 
     def draw_bare(self, canvas, rect, overview, voyage, traffic, fonts, camera, cursor):
         """A raft: the chart in hand, marks laid by eye, no rose, rule or reckoning."""
         _, area, scale = self.layout(rect, overview, camera)
-        canvas.blit(pygame.transform.smoothscale(overview, area.size), area)
+        canvas.blit(self.sheet(overview, area, scale, inked=False), area)
+        clip = canvas.get_clip()
+        canvas.set_clip(area)
         to = lambda tile: self.to_canvas(tile, area, scale)
         self.draw_ports(canvas, voyage, traffic, fonts, to)
         if self.marks(voyage):
             marks = [voyage.position, *self.marks(voyage)]
             ui.draw_course(canvas, to(marks[0]), *(to(mark) for mark in marks[1:]))
         self.draw_ship(canvas, voyage, fonts, to, scale)
-        lines = ["The chart in hand  ·  click to lay a mark, right-click to take it up  ·  M to return",
+        canvas.set_clip(clip)
+        lines = ["The chart in hand  ·  click to lay a mark, right-click to take it up  ·  wheel zooms  ·  M to return",
                  "A raft has no instruments: any boat gives you rule and dividers, a decked ship a cabin too."]
         y = rect.y + 18
         for line, font in zip(lines, (fonts["heading"], fonts["small"])):
@@ -457,27 +552,36 @@ class ChartTable:
         pygame.draw.rect(canvas, (20, 12, 8), box.inflate(24, 8), border_radius=4)
         canvas.blit(hint, box)
 
-    def draw_rhumbs(self, canvas, area):
-        """A great rose in the middle and eight about it on a ring, their 32 winds crossing the sheet."""
-        centre = Vector2(area.center)
-        ring = min(area.width, area.height) * 0.36
-        reach = Vector2(area.size).length()
+    def roses(self, area, scale):
+        """The rhumb lines' roses on the canvas: a great rose in the middle of the sea and eight about it on a
+        ring. They are inked on the chart, so they zoom and pan with it."""
+        world = Vector2(area.size) / scale
+        centre, ring = world / 2, min(world.x, world.y) * 0.36
+        origin, zoomed = self.lens(area, scale)
         roses = [centre] + [centre + along_bearing(index * 45) * ring for index in range(8)]
+        return [origin + rose * zoomed for rose in roses]
+
+    def ink_rhumbs(self, sheet, area, scale):
+        """The 32 winds of each rose crossing the sheet (a surface the size of the area), lines kept fine."""
+        reach = Vector2(area.size).length() * self.zoom
+        roses = [rose - area.topleft for rose in self.roses(area, scale)]
         lines = pygame.Surface(area.size, pygame.SRCALPHA)
-        offset = Vector2(area.topleft)
         for rose in roses:
             for wind in range(WINDS):
                 colour = BLACK_WIND if wind % 4 == 0 else GREEN_WIND if wind % 2 == 0 else RED_WIND
                 alpha = 110 if wind % 4 == 0 else 80
                 end = rose + along_bearing(wind * 360 / WINDS) * reach
-                pygame.draw.line(lines, (*colour, alpha), rose - offset, end - offset, 1)
-        canvas.blit(lines, area)
+                pygame.draw.line(lines, (*colour, alpha), rose, end, 1)
+        sheet.blit(lines, (0, 0))
         for rose in roses[1:]:
-            pygame.draw.circle(canvas, VELLUM_EDGE, rose, 6)
-            pygame.draw.circle(canvas, RED_WIND, rose, 3)
-        # The rose itself sits in the sheet's top right corner, out of the way of the sea.
-        size = min(100, ring * 0.3)
-        self.draw_rose(canvas, Vector2(area.right - size - 40, area.y + size + 40), size)
+            pygame.draw.circle(sheet, VELLUM_EDGE, rose, 6)
+            pygame.draw.circle(sheet, RED_WIND, rose, 3)
+
+    def rose_place(self, area, scale):
+        """Roger's wind rose sits in the sheet's top right corner, out of the way of the sea, the same size at
+        any zoom."""
+        size = min(100, min(area.width, area.height) * 0.36 * 0.3)
+        return Vector2(area.right - size - 40, area.y + size + 40), size
 
     def draw_rose(self, canvas, centre, size):
         """Roger's wind rose, its fleur to the north."""
@@ -534,7 +638,7 @@ class ChartTable:
         pygame.draw.line(canvas, ui.INK_FAINT if pencil else ui.INK, a, b, 2)
         if boards:
             (u1, len1), (u2, len2) = boards
-            count = boards_for(a.distance_to(b))
+            count = boards_for(a.distance_to(b) / self.zoom)  # as many boards at any zoom
             here = Vector2(start)
             points = [to(here)]
             for _ in range(count):
@@ -558,24 +662,33 @@ class ChartTable:
         canvas.blit(label, box)
         return box
 
-    def draw_pencil(self, canvas, voyage, fonts, to, spot):
+    def draw_pencil(self, canvas, voyage, fonts, to, spot, area=None):
         last = self.last_mark(voyage)
         end, wind = self.laid(voyage, last, spot)
         self.draw_leg(canvas, voyage, fonts, to, last, end, pencil=True)
         ring = ui.BRASS_LIGHT if wind is not None else ui.INK_FAINT
         pygame.draw.circle(canvas, ui.INK, to(end), 10, 4)
         pygame.draw.circle(canvas, ring, to(end), 9, 2)
-        self.draw_straightedge(canvas, to(last), to(end))
+        self.draw_straightedge(canvas, to(last), to(end), area)
 
-    def draw_straightedge(self, canvas, a, b):
-        """The rule lying along the pencilled leg, just off it."""
+    def draw_straightedge(self, canvas, a, b, area=None):
+        """The rule lying along the pencilled leg, just off it, reaching a little past each end. Zoomed in, only
+        the length of it over the vellum is made, however far off the last mark lies."""
         gap = b - a
         if gap.length() < 10:
             return
         ahead = gap.normalize()
         side = Vector2(-ahead.y, ahead.x)
         image = art("chart_table/instruments/straightedge.png")
-        length = round(gap.length() + 120)
+        a, b = a - ahead * 60, b + ahead * 60
+        if area is not None and self.zoom > 1:
+            seen = area.inflate(image.get_height() * 2 + 20, image.get_height() * 2 + 20).clipline(a, b)
+            if not seen:
+                return
+            a, b = Vector2(seen[0]), Vector2(seen[1])
+        length = round(a.distance_to(b))
+        if length < 2:
+            return
         rule = pygame.transform.smoothscale(image, (length, image.get_height()))
         rule = pygame.transform.rotate(rule, -degrees(atan2(gap.y, gap.x)))
         canvas.blit(rule, rule.get_rect(center=(a + b) / 2 + side * (image.get_height() / 2 + 6)))
@@ -586,7 +699,13 @@ class ChartTable:
         image = art("chart_table/instruments/dividers-open.png")
         spread = max(40.0, a.distance_to(b))
         span = DIVIDER_TIPS[1][0] - DIVIDER_TIPS[0][0]
-        factor = min(2.5, spread / span)
+        factor = min(MOST_DIVIDER_SPREAD, spread / span)
+        if spread > span * MOST_DIVIDER_SPREAD:
+            # Wider than the dividers open (zoomed in, the first point may be far off): the span measured is
+            # stepped out along a fine line between its two points, so the reading is plain whatever the art shows.
+            pygame.draw.line(canvas, ui.INK, a, b, 1)
+            for tip in (a, b):
+                pygame.draw.circle(canvas, ui.INK, tip, 5, 2)
         legs = pygame.transform.smoothscale(image, (round(image.get_width() * factor), image.get_height()))
         angle = degrees(atan2(b.y - a.y, b.x - a.x)) if a.distance_to(b) > 1 else 0
         turned = pygame.transform.rotate(legs, -angle)
@@ -595,16 +714,18 @@ class ChartTable:
         offset = (tip_mid - Vector2(legs.get_size()) / 2).rotate(angle)
         canvas.blit(turned, turned.get_rect(center=(a + b) / 2 - offset))
         hinge = (a + b) / 2 - Vector2(0, image.get_height() - DIVIDER_HINGE[1]).rotate(angle)
-        if self.divider is None:
-            words = "Click to set the dividers' first point"
-        else:
-            tiles = first.distance_to(spot)
-            miles = tiles * KNOTS_PER_TILE_PER_SECOND
-            words = f"{miles:.0f} miles  ·  about {tiles / self.speed(voyage):.0f} hours at her pace"
-        label = fonts["small"].render(words, True, ui.INK)
+        label = fonts["small"].render(self.measure(voyage, spot), True, ui.INK)
         box = label.get_rect(midbottom=hinge - Vector2(0, 14))
         pygame.draw.rect(canvas, VELLUM, box.inflate(12, 4), border_radius=3)
         canvas.blit(label, box)
+
+    def measure(self, voyage, spot):
+        """The dividers' reading from their first point to the spot: on the sea, so the same at any zoom."""
+        if self.divider is None:
+            return "Click to set the dividers' first point"
+        tiles = self.divider.distance_to(spot)
+        miles = tiles * KNOTS_PER_TILE_PER_SECOND
+        return f"{miles:.0f} miles  ·  about {tiles / self.speed(voyage):.0f} hours at her pace"
 
     def draw_ship(self, canvas, voyage, fonts, to, scale):
         at = to(voyage.position)
@@ -655,7 +776,7 @@ class ChartTable:
             parts.append(f"reckoned within {doubt:.0f} miles" if doubt >= 1 else "a sure fix")
         parts.append(f"her pace about {self.speed(voyage) * KNOTS_PER_TILE_PER_SECOND:.1f} miles an hour")
         lines = ["  ·  ".join(parts),
-                 "1 straightedge, 2 dividers  ·  right-click takes up  ·  "
+                 "1 straightedge, 2 dividers  ·  right-click takes up  ·  wheel zooms, middle-drag pans  ·  "
                  + ("Backspace to the boat  ·  " if open_boat(voyage.vessel) else "Backspace to the cabin  ·  ")
                  + "M to the deck"]
         scale = table.width / ART_SIZE[0]
