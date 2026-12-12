@@ -162,7 +162,9 @@ class Job:
 @cache
 def route(sea_key, origin, destination):
     """The sea route between two ports of a sea, as points in tiles (sailing.port_route)."""
-    from sailing import chart_for, port_route
+    from sailing import ROUTES, chart_for, port_route
+    if (sea_key, origin, destination) in ROUTES:  # the merchants already sail it
+        return ROUTES[sea_key, origin, destination]
     chart = chart_for(SEA[sea_key])
     ports = {port.name: port for port in chart.ports}
     return port_route(chart, ports[origin], ports[destination])
