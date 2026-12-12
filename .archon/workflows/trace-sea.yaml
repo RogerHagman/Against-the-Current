@@ -102,7 +102,7 @@ nodes:
     when: "$decide.output.decision == 'drop'"
     bash: |
       git checkout -q -- . && git clean -fdq maps
-      git checkout -q main && git branch -D trace-$ARGUMENTS && echo "dropped trace-$ARGUMENTS"
+      git checkout -q --detach origin/main && git branch -D trace-$ARGUMENTS && echo "dropped trace-$ARGUMENTS"
   - id: apply
     depends_on: [decide]
     when: "$decide.output.decision != 'drop'"

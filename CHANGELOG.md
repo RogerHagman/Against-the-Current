@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.45.8 — 2026-12-12: Archon runs side by side
+
+- Archon gives each run its own worktree, so a trace and a feature can run at once. `to_next.py` now merges on a detached checkout instead of a shared `next-local` branch, which two worktrees could not both hold, and if another run pushed `next` first it fetches and merges again (up to three tries). Dropping a run no longer switches to `main`, which another worktree may hold.
+
 ## 0.45.7 — 2026-12-12: Fixed steps in the Archon workflows are code
 
 - `feature.yaml`: the branch, the test check, the version number, opening the PR, the merge into `next` and the closing summary are now bash steps instead of prompts. They give the same result every time, cost nothing, and can't skip a rule. Prompts still plan, build, review, fix and write the words.

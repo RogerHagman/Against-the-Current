@@ -141,7 +141,7 @@ nodes:
   - id: discard
     depends_on: [decide]
     when: "$decide.output.decision == 'drop'"
-    bash: git checkout -q main && git branch -D feature-$WORKFLOW_ID && echo dropped
+    bash: git checkout -q --detach origin/main && git branch -D feature-$WORKFLOW_ID && echo dropped
   # Writing the PR body is words, so it stays a prompt; pushing and opening it is code.
   - id: pr_body
     depends_on: [decide]
