@@ -10,8 +10,6 @@ from dataclasses import dataclass, field, replace
 from functools import cache
 from math import ceil, copysign, floor
 
-from pygame import Vector2
-
 from gamedata import ECONOMY, load
 from vessels import RAFT
 
@@ -193,32 +191,19 @@ class Listing:
         return self.standard(product) * self.level * self.worth * swing
 
 
-SMALL_MARKET = 0.5  # a harbour trading in its neighbour's wares holds this share of the neighbour's stock
-
-
 def new_markets(sea=None):
     """Every port's market: a listing for each good it sells, pairing a starting stock with what local buyers
     comfortably absorb."""
     if sea is None:
         from seas import RED_SEA as sea
-    traded = {port.name for port in sea.ports if any(port.name in WHERE_SOLD[product.key] for product in PRODUCTS)}
-    markets = {}
-    for port in sea.ports:
-        # A small port with no wares of its own in goods.toml (the 4x charts' extra harbours, such as Lynn)
-        # trades in what its nearest market does, at a smaller market's depth.
-        source, depth = port.name, DEPTH
-        if port.name not in traded and traded:
-            from sailing import chart_for  # here, not at the top: sailing imports this module
-            pier = {each.name: Vector2(each.position) for each in chart_for(sea).ports}
-            here = pier.get(port.name, Vector2())
-            source = min(sorted(traded), key=lambda name: here.distance_squared_to(pier.get(name, Vector2(1e9, 1e9))))
-            depth = DEPTH * SMALL_MARKET
-        markets[port.name] = {product: Listing(WHERE_SOLD[product.key][source][0] * depth,
-                                               WHERE_SOLD[product.key][source][1] * depth,
-                                               worth=product.worth_in(port.faith), base=base_price(product, source),
-                                               rarity=rarity(product, source))
-                              for product in PRODUCTS if source in WHERE_SOLD[product.key]}
-    return markets
+    return {
+        port.name: {product: Listing(WHERE_SOLD[product.key][port.name][0] * DEPTH,
+                                     WHERE_SOLD[product.key][port.name][1] * DEPTH,
+                                     worth=product.worth_in(port.faith), base=base_price(product, port.name),
+                                     rarity=rarity(product, port.name))
+                    for product in PRODUCTS if port.name in WHERE_SOLD[product.key]}
+        for port in sea.ports
+    }
 
 
 def with_customs(prices, tax):
