@@ -1,5 +1,6 @@
 """Saving a voyage and taking it up again: nothing lost, nothing changed, and bad saves refused."""
 import json
+import os
 import tempfile
 import unittest
 from dataclasses import fields
@@ -314,3 +315,62 @@ class Playing(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Slots(unittest.TestCase):
+    """Numbered save slots beside the autosave (on the 4x test first)."""
+
+    def setUp(self):
+        from unittest import mock
+        self.folder = Path(tempfile.mkdtemp(prefix="atc-slots-test-"))
+        patch = mock.patch.dict(os.environ, {"AGAINST_THE_CURRENT_SAVES": str(self.folder)})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_slot_is_written_apart_from_the_autosave_and_named_for_where_she_is(self):
+        voyage, traffics = well_under_way()
+        save.save(voyage, NARROW_SEAS, traffics)
+        voyage.hold.coins = 7
+        save.save(voyage, NARROW_SEAS, traffics, where=save.slot_path(2), name=save.default_name(voyage))
+        save.save(voyage, NARROW_SEAS, traffics, where=save.slot_path(2), name=save.default_name(voyage))
+        listed = save.slots()
+        self.assertEqual([number for number, *_ in listed], list(range(save.SLOTS + 1)))
+        self.assertEqual(listed[0][2], "Autosave")
+        self.assertNotEqual(save.load().voyage.hold.coins, 7)  # the autosave is untouched
+        self.assertEqual(save.load(save.slot_path(2)).voyage.hold.coins, 7)
+        self.assertIn(voyage.vessel.name if voyage.vessel.sails else "Raft", listed[2][2])
+        self.assertIsNone(listed[1][2])
+        # A slot's save before the last is its own, never the autosave's.
+        self.assertTrue((self.folder / "slot 2.previous.json").exists())
+        self.assertTrue((self.folder / save.PREVIOUS).exists() is False or
+                        save.load(self.folder / save.PREVIOUS).voyage.hold.coins != 7)
+
+    def test_renaming_keeps_the_voyage(self):
+        voyage, traffics = well_under_way()
+        save.save(voyage, NARROW_SEAS, traffics, where=save.slot_path(1), name="first")
+        save.rename(save.slot_path(1), "  Before the storm  ")
+        self.assertEqual(save.slots()[1][2], "Before the storm")
+        self.assertEqual(save.load(save.slot_path(1)).voyage.hold.coins, voyage.hold.coins)
+
+    def test_the_panel_asks_before_writing_over_and_takes_a_typed_name(self):
+        import pygame
+        from slots_ui import SlotPanel
+        voyage, traffics = well_under_way()
+        save.save(voyage, NARROW_SEAS, traffics, where=save.slot_path(1), name="first")
+        panel = SlotPanel()
+        panel.show("save")
+        enter = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, unicode="\r")
+        self.assertIsNone(panel.handle(enter))  # slot 1 holds a voyage: asks first
+        self.assertEqual(panel.handle(enter), ("save", 1))
+        panel.chosen = 0
+        self.assertIsNone(panel.handle(enter))  # the autosave can't be chosen to save into
+        panel.chosen = 1
+        panel.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_r, unicode="r"))
+        for _ in "first":
+            panel.handle(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_BACKSPACE, unicode="\b"))
+        for letter in "Aden":
+            panel.handle(pygame.event.Event(pygame.KEYDOWN, key=0, unicode=letter))
+        self.assertEqual(panel.handle(enter), ("rename", 1, "Aden"))
+        panel.show("load")
+        self.assertEqual(panel.chosen, 1)
+        self.assertEqual(panel.handle(enter), ("load", save.slot_path(1)))
