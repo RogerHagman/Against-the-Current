@@ -4,6 +4,13 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.57.0 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
+
+- Enter the Limfjord from the Kattegat at Hals and sail west into the inner fjord. A sandbar at Thyborøn closes the passage to the North Sea.
+- Sail around Strand, the low fen island of Rungholt, off the North Frisian coast.
+- Round the tip of Hel to enter Puck Bay, now sheltered by a continuous sand spit.
+- An older 4x save may place your ship on land if you saved on water that is now shore.
+
 ## 0.57.0 — 2026-12-12: The sandglass and the pilot’s rutter on the chart table
 
 - Click the sandglass or press 3 once out of sight of port. The ship’s boy keeps it until your next fix, marking each intervening half hour with a cross between the hourly dots. Your dead-reckoning ring widens half as fast while he keeps time.
