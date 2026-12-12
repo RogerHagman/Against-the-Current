@@ -4,7 +4,7 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.46.0 — 2026-12-12: The North Sea traced at 4x
+## 0.47.0 — 2026-12-12: The North Sea traced at 4x
 
 - The 4x North Sea chart (`maps/north_sea_4x.txt`) spans 480 × 280 tiles, with 15.7% land and 107,717 tiles reachable by sea. Its ports are Leith, Aberdeen, Kirkwall and Bergen.
 - The sailing check found six passages too narrow for the hull. Channels now follow existing water east of Yell, through Yell Sound, through the outer skerries northwest of Bergen, around southern Askøy, on the southwest approach to Bergen and between Eday and Sanday. After the re-trace, the checker found no chokepoints and all 6 tests and 23 subtests passed.
@@ -16,6 +16,18 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - Reopened the Loch of Strathbeg inlet to Rattray.
 - The benchmark painted 40 blocks in 6.4 s and peaked at 178 MB. Frame times were 16.1 ms median, 16.8 ms p90, 19.7 ms p99 and 32.5 ms max, with a 0.3% hitch rate. All measured budgets passed in the 23 s run.
 - The costliest calls were `Desk.draw` (3.37 ms), `CloseView.draw` (2.02 ms), `main.draw_chart` (1.83 ms), `main.present` (1.37 ms) and `ships.render` (0.91 ms).
+
+## 0.46.0 — 2026-12-12: Zoom and pan the chart
+
+- **The wheel zooms the chart.** At the chart table, an open boat's chart board or the raft's chart in hand, the mouse wheel zooms in up to four times and back out to the whole sea. The spot under the cursor stays where it is. While the chart is open the wheel never reefs, even over the tool tray. Everywhere else it reefs as before.
+- **The middle button pans.** Hold it down and drag to move about the chart when zoomed in. The view stops at the edge of the sea.
+- **Everything follows the zoom.** The rhumb lines are inked on the chart, so they zoom and pan with it. Marks, the pricked track, ports and the dividers land true at any zoom, and the dividers read the same miles and hours. Pricks, port dots and labels keep their size, and the ring showing how far your reckoning may be out grows with the chart. Zoomed in, the chart's pixels stay crisp, and the straightedge, pencil line and dividers stay on the vellum. The dividers' reading always stays in view.
+- **The whole sea again.** The chart opens on the whole sea each time you open it, and when you sail into another sea.
+
+## 0.45.11 — 2026-12-12: The gate's text box is read
+
+- trace-sea's fix step and feature's build step now read what you type in the gate's text box (`$decide.output.text`, `$approve.output.text`), and your note wins: "skip 3, put Bergen inside Vågen" is followed. Keep with a note does only what the note asks.
+- `to_next.py` keeps the higher version when `next` and the branch disagree, so a fix made after a bigger release can't pull `next`'s number back.
 
 ## 0.45.10 — 2026-12-12: Archon worktrees find the Python
 
