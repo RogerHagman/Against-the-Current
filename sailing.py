@@ -1046,6 +1046,14 @@ class Voyage:
         return [(race, self.sea.tile(race.lon, race.lat, self.chart.size)) for race in waters.PLACES
                 if race.sea == self.sea.key]
 
+    def rutter_dangers(self, sea_key):
+        """The dangers in this sea covered by the book aboard. Race radii are local tiles, shoals degrees of longitude."""
+        if not self.rutter or sea_key not in RUTTER["book"]["seas"]:
+            return []
+        return ([("race", r.name, r.lon, r.lat, r.radius) for r in waters.PLACES if r.sea == sea_key]
+                + [("shoal", s["name"], s["lon"], s["lat"], s["radius"]) for s in RUTTER["shoals"]
+                   if s["sea"] == sea_key])
+
     def race_signs(self):
         """What the chart shows of the sea's tidal races, as (centre in tiles, radius in tiles, power, turning,
         churn, marked, name): the churn of one running or brewing shows to a captain reading the water within
@@ -2032,8 +2040,8 @@ class Voyage:
             return
         self.hold.coins -= price
         self.rutter = True
-        self.notice = (f"You buy {RUTTER['title']}. Its races are marked on your chart; read it in your ledger (L), "
-                       f"on the Books page.")
+        self.notice = (f"You buy {RUTTER['title']}. Its races are marked on the deck chart. "
+                       "Find its races and shoals on the chart table, and read it on the Books page of your ledger (L).")
 
     def student(self):
         """Who aboard can study the book: the best navigator, if they know navigation well enough."""

@@ -18,7 +18,7 @@ Waters she has not reached stay blank vellum, with no marks laid on them.
 
 All of it is drawn in code for now; the art Roger paints (art/chart-table-prompts.md) is to replace it.
 """
-from math import atan2, cos, degrees, radians, sin
+from math import atan2, cos, degrees, floor, radians, sin
 from pathlib import Path
 
 import pygame
@@ -33,6 +33,8 @@ SNAP = 4.0  # degrees: a leg this near a rhumb line is laid along it
 PLAN_SPEED = 1.5  # times her full_way: the speed reckoned before she has sailed enough to know her own
 SPEED_HOURS = 12  # the last hours of her track that her reckoned speed comes from
 TRACK_HOURS = 240  # pricks kept on the chart
+GLASS_HOURS = 0.5
+GLASS_DOUBT = 0.5  # growth of the reckoning ring while the glass is kept
 FIX_DISTANCE = 6.0  # tiles: a port this near is a fix, and the reckoning starts again
 REWARD_SLACK = 1.25  # a route sailed in no more than this times the hours reckoned is well laid
 REWARD_HEART = 6.0
@@ -47,7 +49,8 @@ TOOLS = (("rule", "Straightedge", "1", "lay a course"), ("dividers", "Dividers",
 ART = Path(__file__).resolve().parent / "assets"
 ART_SIZE = (1600, 1000)  # Roger's paintings: the table and the cabins
 VIEWPORT = pygame.Rect(336, 166, 890, 664)  # the vellum on the table, where the chart is drawn
-RESTS = {"rule": pygame.Rect(360, 900, 520, 70), "dividers": pygame.Rect(960, 895, 300, 80)}  # on the table's edge
+RESTS = {"rule": pygame.Rect(360, 900, 520, 70), "dividers": pygame.Rect(960, 895, 300, 80),
+         "glass": pygame.Rect(1300, 865, 170, 110)}  # on the table's edge
 CABINS = ("01-working-skippers-cabin", "02-established-captains-cabin", "03-prosperous-masters-cabin",
           "04-grand-flagship-cabin")
 CABIN_TABLE = ((0.273, 0.414), (0.726, 0.414), (0.793, 0.746), (0.204, 0.746))  # the table, as parts of the picture
@@ -218,6 +221,9 @@ class ChartTable:
         self.bare = False  # a raft: no cabin or instruments, only the chart in hand
         self.divider = None
         self.track = []  # (hour, position) each game hour at sea
+        self.glasses = []  # crosses between the hourly dots
+        self.glass_started_at = None
+        self.last_observation = None  # hour and position last frame, to prick a crossed boundary in place
         self.fix_hour = 0.0
         self.plan = None  # {"start": hour, "hours": reckoned, "end": final mark}
         self.watching = False
@@ -258,7 +264,7 @@ class ChartTable:
     def tray_rects(self, rect):
         table, art_scale = fitted(rect)
         return [pygame.Rect(table.x + RESTS[tool].x * art_scale, table.y + RESTS[tool].y * art_scale,
-                            RESTS[tool].width * art_scale, RESTS[tool].height * art_scale) for tool, *_ in TOOLS]
+                            RESTS[tool].width * art_scale, RESTS[tool].height * art_scale) for tool in RESTS]
 
     def cabin_table(self, rect, vessel=None):
         """Where the chart table (or an open boat's chart board) is in the cabin's picture."""
@@ -492,7 +498,40 @@ class ChartTable:
         better navigator."""
         hours = max(0.0, voyage.hours - self.fix_hour)
         per_hour = max(0.08, 0.3 - 0.04 * voyage.best("navigation"))
-        return min(40.0, hours * per_hour)
+        kept = voyage.hours - self.glass_started_at if self.glass_started_at is not None else 0
+        return min(40.0, (hours - kept + kept * GLASS_DOUBT) * per_hour)
+
+    def has_fix(self, voyage):
+        return voyage.docked is not None or any(voyage.position.distance_to(port.position) < FIX_DISTANCE
+                                                for port in voyage.chart.ports)
+
+    def turn_glass(self, voyage):
+        if voyage.vessel.key == "raft" or voyage.failed or self.glass_started_at is not None or self.has_fix(voyage):
+            return
+        self.glass_started_at = voyage.hours
+        voyage.notice = "You turn the glass. The ship's boy will keep it until your next fix."
+
+    def prick_track(self, voyage):
+        """Interpolate dots on whole hours and, while the glass runs, crosses on intervening half hours."""
+        hour, position = voyage.hours, Vector2(voyage.position)
+        if self.last_observation is None:
+            self.track.append((hour, position))
+        else:
+            before, start = self.last_observation
+            first = floor(max(before, hour - TRACK_HOURS) / GLASS_HOURS) + 1
+            for half in range(first, floor(hour / GLASS_HOURS) + 1):
+                when = half * GLASS_HOURS
+                if half % 2 == 0:
+                    marks = self.track
+                elif self.glass_started_at is not None and when > self.glass_started_at:
+                    marks = self.glasses
+                else:
+                    continue
+                marks.append((when, start.lerp(position, (when - before) / (hour - before))))
+        self.last_observation = hour, position
+        for marks in (self.track, self.glasses):
+            while marks and marks[0][0] <= hour - TRACK_HOURS:
+                marks.pop(0)
 
     def tick(self, voyage):
         """Each frame: prick the track on the hour, take a fix by a port, and see a route laid here home."""
@@ -502,23 +541,29 @@ class ChartTable:
                 # Over a seam into the next sea of her world: her track and the reckoning go on with her.
                 carry = lambda p: voyage.sea.tile(*old.sea.lonlat(p, old.size), voyage.chart.size)
                 self.track = [(hour, carry(point)) for hour, point in self.track]
+                self.glasses = [(hour, carry(point)) for hour, point in self.glasses]
+                if self.last_observation is not None:
+                    hour, point = self.last_observation
+                    self.last_observation = hour, carry(point)
                 if self.plan is not None:
                     self.plan = dict(self.plan, end=carry(self.plan["end"]))
                 self.divider = None
             else:
+                self.glasses, self.glass_started_at, self.last_observation = [], None, None
                 self.track, self.plan, self.divider = [], None, None
                 self.pending, self.pending_port = [], None
                 self.fix_hour = voyage.hours
             self.chart = voyage.chart
             self.reset_view()
-        if voyage.docked or any(voyage.position.distance_to(port.position) < FIX_DISTANCE
-                                for port in voyage.chart.ports):
+        if voyage.docked:
+            self.track.clear()
+            self.glasses.clear()
+            self.last_observation = None
+        else:
+            self.prick_track(voyage)
+        if self.has_fix(voyage):
             self.fix_hour = voyage.hours
-        if not voyage.docked and (not self.track or voyage.hours - self.track[-1][0] >= 1):
-            self.track.append((voyage.hours, Vector2(voyage.position)))
-            del self.track[:-TRACK_HOURS]
-        if voyage.docked and self.track:
-            self.track = []
+            self.glass_started_at = None
         if self.was_docked and not voyage.docked and self.pending and not voyage.failed:
             marks, self.pending = self.pending, []
             voyage.set_course(marks[0])
@@ -577,7 +622,11 @@ class ChartTable:
                 self.plan = None
             self.replan(voyage)
             return
-        for (tool, *_), tray in zip(TOOLS, self.tray_rects(rect)):
+        trays = self.tray_rects(rect)
+        if not self.bare and trays[2].collidepoint(point):
+            self.turn_glass(voyage)
+            return
+        for (tool, *_), tray in zip(TOOLS, trays):
             if tray.collidepoint(point) and not self.bare:
                 self.tool, self.divider = tool, None
                 return
@@ -657,18 +706,18 @@ class ChartTable:
         self.plan = {"start": voyage.hours, "hours": max(1.0, hours), "end": marks[-1]}
 
     # Drawing --------------------------------------------------------------------------------------------------
-    def sheet(self, overview, area, scale, inked=True):
+    def sheet(self, voyage, overview, area, scale, font, inked=True):
         """The stretch of chart in view on vellum, the size of the area: the overview faded warm with the rhumb
         lines inked over it (inked), or plain (the chart in hand). Cached, so it is built again only while the
         view moves under the wheel or a drag."""
         others = tuple((id(chart), id(picture)) for chart, picture, _ in self.others)
         key = (id(overview), area.size, self.vellum.size, scale, self.zoom, round(self.pan.x, 2),
-               round(self.pan.y, 2), inked, others)
+               round(self.pan.y, 2), inked, others, id(voyage.chart), voyage.rutter, font)
         if self._sheet is None or self._sheet[0] != key:
-            self._sheet = (key, self.build_sheet(overview, area, scale, inked))
+            self._sheet = (key, self.build_sheet(voyage, overview, area, scale, font, inked))
         return self._sheet[1]
 
-    def build_sheet(self, overview, area, scale, inked):
+    def build_sheet(self, voyage, overview, area, scale, font, inked):
         """The vellum: the reached seas about this one first, then this sea over them, each at its place."""
         sheet = pygame.Surface(self.vellum.size)
         sheet.fill(VELLUM)
@@ -685,6 +734,7 @@ class ChartTable:
             wash.set_alpha(70)
             sheet.blit(wash, (0, 0))
             self.ink_rhumbs(sheet, area, scale, Vector2(area.topleft) - self.vellum.topleft)
+        self.ink_dangers(sheet, voyage, area, scale, font)
         return sheet
 
     def chart_size(self, area, scale):
@@ -727,7 +777,7 @@ class ChartTable:
         if key not in _ART:
             _ART[key] = pygame.transform.smoothscale(art(desk), table.size)
         canvas.blit(_ART[key], table)
-        canvas.blit(self.sheet(overview, area, scale), self.vellum)
+        canvas.blit(self.sheet(voyage, overview, area, scale, fonts["plate_italic_small"]), self.vellum)
         pygame.draw.rect(canvas, (150, 120, 80), self.vellum, 2)
         clip = canvas.get_clip()
         canvas.set_clip(self.vellum)
@@ -738,7 +788,7 @@ class ChartTable:
         self.draw_route(canvas, voyage, fonts, to)
         self.draw_ship(canvas, voyage, fonts, to, scale)
         canvas.set_clip(clip)
-        self.draw_tray(canvas, rect, fonts)
+        self.draw_tray(canvas, rect, fonts, voyage)
         spot = self.to_tile(cursor, area, scale) if cursor is not None else None
         if spot is not None:
             # The last mark or the dividers' first point may lie off the stretch in view: what runs to it stays
@@ -766,7 +816,7 @@ class ChartTable:
     def draw_bare(self, canvas, rect, overview, voyage, traffic, fonts, camera, cursor):
         """A raft: the chart in hand, marks laid by eye, no rose, rule or reckoning."""
         _, area, scale = self.prepare(voyage, rect, overview, camera)
-        canvas.blit(self.sheet(overview, area, scale, inked=False), self.vellum)
+        canvas.blit(self.sheet(voyage, overview, area, scale, fonts["plate_italic_small"], inked=False), self.vellum)
         clip = canvas.get_clip()
         canvas.set_clip(self.vellum)
         to = lambda tile: self.to_canvas(tile, area, scale)
@@ -832,6 +882,43 @@ class ChartTable:
             pygame.draw.circle(sheet, VELLUM_EDGE, rose, 6)
             pygame.draw.circle(sheet, RED_WIND, rose, 3)
 
+    def ink_dangers(self, sheet, voyage, area, scale, font):
+        """Fixed rutter marks on the reached seas, all projected onto the current sea's vellum."""
+        labels = []
+        west, _, east, _ = voyage.sea.bounds
+        pixels_per_degree = voyage.chart.size[0] * TILE * scale * self.zoom / (east - west)
+        for chart in [voyage.chart, *(chart for chart, *_ in self.others)]:
+            for kind, name, lon, lat, radius in voyage.rutter_dangers(chart.sea.key):
+                tile = voyage.sea.tile(lon, lat, voyage.chart.size)
+                at = self.to_canvas(tile, area, scale) - self.vellum.topleft
+                if kind == "race":
+                    left, _, right, _ = chart.sea.bounds
+                    radius *= (right - left) / chart.size[0]  # this race's simulated tiles to longitude
+                r = max(4, round(radius * pixels_per_degree))
+                ring = pygame.Rect(0, 0, 2 * r, 2 * r)
+                ring.center = at
+                if not sheet.get_rect().colliderect(ring):
+                    continue
+                if kind == "race":
+                    for angle in range(0, 360, 60):
+                        pygame.draw.arc(sheet, RED_WIND, ring, radians(angle), radians(angle + 38), 2)
+                else:
+                    for y in range(-r, r + 1, 3):
+                        for x in range(-r + y % 2, r + 1, 3):
+                            if x * x + 2 * y * y <= r * r:
+                                pygame.draw.circle(sheet, BLACK_WIND, at + (x, y), 1)
+                label = font.render(name, True, ui.INK)
+                box = label.get_rect(midleft=(ring.right + 3, at.y))
+                if box.right > sheet.get_width():
+                    box.right = ring.left - 3
+                box.clamp_ip(sheet.get_rect())
+                while any(box.colliderect(other) for other in labels) and box.bottom + box.height <= sheet.get_height():
+                    box.y += box.height
+                if abs(box.centery - at.y) > box.height:
+                    pygame.draw.line(sheet, ui.INK_FAINT, at, box.midleft)
+                sheet.blit(label, box)
+                labels.append(box)
+
     def rose_place(self, area, scale):
         """Roger's wind rose sits in the sheet's top right corner, out of the way of the sea, the same size at
         any zoom."""
@@ -849,6 +936,10 @@ class ChartTable:
         canvas.blit(image, image.get_rect(center=centre))
 
     def draw_track(self, canvas, voyage, to, scale):
+        for _, position in self.glasses:
+            x, y = to(position)
+            pygame.draw.line(canvas, ui.INK, (x - 2, y - 2), (x + 2, y + 2))
+            pygame.draw.line(canvas, ui.INK, (x - 2, y + 2), (x + 2, y - 2))
         for _, position in self.track:
             pygame.draw.circle(canvas, ui.INK, to(position), 3)
             pygame.draw.circle(canvas, VELLUM, to(position), 1)
@@ -1009,13 +1100,16 @@ class ChartTable:
             tail = at - voyage.wind.normalize() * 60
             pygame.draw.line(canvas, ui.WIND_BLUE, tail, at - voyage.wind.normalize() * 22, 3)
 
-    def draw_tray(self, canvas, rect, fonts):
+    def draw_tray(self, canvas, rect, fonts, voyage):
         """The straightedge and dividers at rest on the table's edge; the one in hand leaves its place empty."""
-        for (tool, name, number, use), rest in zip(TOOLS, self.tray_rects(rect)):
+        items = TOOLS if voyage.vessel.key == "raft" else (*TOOLS, ("glass", "Sandglass", "3", "turn"))
+        for (tool, name, number, use), rest in zip(items, self.tray_rects(rect)):
             if tool != self.tool:
                 key = ("rest", tool, rest.size)
                 if key not in _ART:
-                    if tool == "rule":
+                    if tool == "glass":
+                        image = art("chart_table/instruments/sandglass.png")
+                    elif tool == "rule":
                         image = art("chart_table/instruments/straightedge.png")
                     else:
                         image = pygame.transform.rotate(art("chart_table/instruments/dividers-closed.png"), -54)
@@ -1024,7 +1118,10 @@ class ChartTable:
                     _ART[key] = pygame.transform.smoothscale_by(image, scale)
                 image = _ART[key]
                 canvas.blit(image, image.get_rect(center=rest.center))
-            label = fonts["small"].render(f"{number}  {name}" + ("  (in hand)" if tool == self.tool else ""), True,
+            state = "  (in hand)" if tool == self.tool else ""
+            if tool == "glass":
+                state = "  (kept)" if self.glass_started_at is not None else "  (idle)"
+            label = fonts["small"].render(f"{number}  {name}{state}", True,
                                           ui.BRASS_LIGHT if tool == self.tool else ui.PARCHMENT)
             box = label.get_rect(midtop=(rest.centerx, rest.bottom - 6))
             pygame.draw.rect(canvas, (20, 12, 8), box.inflate(14, 4), border_radius=4)
@@ -1046,15 +1143,21 @@ class ChartTable:
         if not voyage.docked:
             parts.append(f"reckoned within {doubt:.0f} miles" if doubt >= 1 else "a sure fix")
         parts.append(f"her pace about {self.speed(voyage) * KNOTS_PER_TILE_PER_SECOND:.1f} miles an hour")
+        keys = "1 straightedge, 2 dividers"
+        if voyage.vessel.key != "raft":
+            parts.append("the glass is kept" if self.glass_started_at is not None else "the glass stands idle")
+            keys += ", 3 sandglass"
         lines = ["  ·  ".join(parts),
-                 "1 straightedge, 2 dividers  ·  right-click takes up  ·  wheel zooms, middle-drag pans  ·  "
+                 keys + "  ·  right-click takes up  ·  wheel zooms, middle-drag pans  ·  "
                  + ("Backspace to the boat  ·  " if open_boat(voyage.vessel) else "Backspace to the cabin  ·  ")
                  + "M to the deck"]
         scale = table.width / ART_SIZE[0]
         y = table.y + 40 * scale
         for line, font in zip(lines, (fonts["bold"], fonts["small"])):
             image = font.render(line, True, ui.PARCHMENT)
-            box = image.get_rect(midtop=(table.x + 780 * scale, y))
+            if image.get_width() > table.width - 30:
+                image = pygame.transform.smoothscale_by(image, (table.width - 30) / image.get_width())
+            box = image.get_rect(midtop=(table.centerx, y))
             pygame.draw.rect(canvas, (20, 12, 8), box.inflate(18, 6), border_radius=4)
             canvas.blit(image, box)
             y += box.height + 8

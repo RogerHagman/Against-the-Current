@@ -4,6 +4,11 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.57.0 — 2026-12-12: The sandglass and the pilot’s rutter on the chart table
+
+- Click the sandglass or press 3 once out of sight of port. The ship’s boy keeps it until your next fix, marking each intervening half hour with a cross between the hourly dots. Your dead-reckoning ring widens half as fast while he keeps time.
+- Carry the Narrow Seas rutter to see three tidal races marked with dashed rings and six named shoals marked with stippled patches. The marks follow those waters across the edge of a neighbouring chart.
+
 ## 0.57.1 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
 
 ## 0.57.0 — 2026-12-12: The Western Mediterranean traced at 4x

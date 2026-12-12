@@ -221,6 +221,59 @@ class MovingWater(unittest.TestCase):
 
 
 class UnderTheChartTable(unittest.TestCase):
+    def test_full_track_and_rutter_at_both_zooms_on_the_large_chart(self):
+        from statistics import median
+        from time import perf_counter
+        from types import SimpleNamespace
+        from chart_table import ChartTable, MOST_ZOOM, TRACK_HOURS
+        from main import frame_rate
+        from sailing import Voyage, chart_for
+        from seas import NARROW_SEAS
+        from terrain import Camera, TILE
+        from tests.test_chart_table import narrow_chart_4x
+        from vessels import SUNBUQ
+
+        pygame.display.init()
+        pygame.display.set_mode((8, 8))
+        pygame.font.init()
+        fonts = ui.load_fonts()
+        chart = narrow_chart_4x()
+        voyage = Voyage(chart_for(NARROW_SEAS))
+        voyage.chart = chart
+        voyage.vessel, voyage.rutter = SUNBUQ, True
+        voyage.position = chart.sea.tile(-2.05, 49.72, chart.size)
+        table = ChartTable()
+        table.room = "table"
+        table.tick(voyage)
+        table.turn_glass(voyage)
+        voyage.hours += TRACK_HOURS
+        voyage.position += (24, 0)
+        table.tick(voyage)
+        self.assertEqual(len(table.glasses), TRACK_HOURS)
+        canvas = pygame.Surface((1600, 1000))
+        rect = canvas.get_rect()
+        camera = Camera(pygame.Vector2(chart.size) * TILE, rect.size, chart.sea.bounds)
+        overview = pygame.Surface((1400, 1000))
+        traffic = SimpleNamespace(ships=[])
+
+        def draw():
+            start = perf_counter()
+            table.draw(canvas, rect, overview, voyage, traffic, fonts, camera, None)
+            return perf_counter() - start
+
+        budget = 1 / frame_rate()
+        for zoom in (1, MOST_ZOOM):
+            table.zoom = zoom
+            _, area, scale = table.prepare(voyage, rect, overview, camera)
+            table.pan = voyage.position * TILE - pygame.Vector2(area.size) / (2 * scale * zoom)
+            draw()  # load the paintings before timing redraws
+            rebuilds = []
+            for _ in range(7):
+                table._sheet = None
+                rebuilds.append(draw())
+            self.assertLess(median(rebuilds), budget, ("rebuild", zoom))
+            self.assertLess(median(draw() for _ in range(9)), budget, ("cached", zoom))
+
     def test_the_sea_under_the_chart_table_is_not_drawn(self):
         """M covers the chart with the chart table: the chart and close view aren't drawn beneath it, in either
         view, and are drawn again once it is put away."""
