@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.45.5 — 2026-12-12: A feature workflow for Archon
+
+- `.archon/workflows/feature.yaml`: `archon workflow run feature "<what you want>"` plans the change with Claude and has Codex check the plan. You approve a short brief. Claude then builds the change with tests, Codex reviews the diff and Claude fixes what is real. The workflow writes the version, changelog and README notes, and you keep or drop the result. A kept change becomes a PR, carrying an `Archon-Run` line for the KPI cards, and goes onto `next`.
+
 ## 0.45.4 — 2026-12-12: Archon KPIs for every project
 
 - `tools/archon/` holds a pack that isn't tied to this game: the `kpi-prs` workflow and four cards (PRs merged, Merge rate, Cost per merged PR, Share of lines that are tests). `tools/archon/install.sh` installs both into `~/.archon/workflows`, so they show for every project and under All projects. Then run `archon workflow run kpi-prs 30d` in a project.

@@ -1,0 +1,157 @@
+name: feature
+description: Build one feature or fix from a plain description. Claude plans, Codex checks the plan, you approve, Claude builds and tests, Codex reviews, Claude fixes, you decide, then version, PR and next
+provider: claude
+nodes:
+  - id: plan
+    prompt: |
+      You plan a change to Against the Current, a pygame-ce game (read README.md and CLAUDE.md if present).
+      The task, in Roger's words: $ARGUMENTS
+      Read the code it touches. Do not change any file. Write a short plan:
+      1. What the player will see and do, in plain words.
+      2. The files and functions to change, each with what changes.
+      3. The tests to add (tests/, unittest style, run headless with SDL_VIDEODRIVER=dummy).
+      4. Risks: performance (the 4x charts are large; frames must stay smooth), saves, other screens.
+      5. Whether it is a new feature (middle version number) or a fix (last number).
+      Repo rules to respect: never pulse light over large areas; no random seeds in map drawing;
+      4x test saves stay apart from normal saves.
+  - id: plan_check
+    depends_on: [plan]
+    provider: codex
+    prompt: "Check this plan against the code. Name anything wrong, missing or risky, with file:line, and a simpler way if there is one. Task: $ARGUMENTS Plan: $plan.output"
+  - id: plan_brief
+    depends_on: [plan_check]
+    model: haiku
+    prompt: |
+      Brief Roger so he can approve in 20 seconds. Plain text, no Markdown, no file paths.
+      Every line at most 14 words. Layout, blank lines between sections:
+
+      WHAT YOU GET: two or three lines.
+
+      HOW: two or three lines.
+
+      CODEX: agrees, or each concern in one line.
+
+      RISK: one line.
+
+      RECOMMEND: build, build with Codex's changes, or stop, and why in one line.
+
+      Plan: $plan.output
+      Codex: $plan_check.output
+  - id: approve
+    depends_on: [plan_brief]
+    wait:
+      form: select
+      attention: "$plan_brief.output"
+      options:
+        - { id: build, label: "Build the plan" }
+        - { id: build_codex, label: "Build it with Codex's changes" }
+        - { id: stop, label: "Stop here" }
+  - id: build
+    depends_on: [approve]
+    when: "$approve.output.decision != 'stop'"
+    prompt: |
+      Build this change. Roger chose: $approve.output.decision (build_codex = take Codex's points
+      into account too).
+      Task: $ARGUMENTS
+      Plan: $plan.output
+      Codex on the plan: $plan_check.output
+      1. git fetch origin main && git checkout -B feature-$WORKFLOW_ID origin/main
+      2. Implement it, with the tests the plan names. Keep the code style of the files you touch.
+      3. Run SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q until it passes. Never skip or
+         delete a test to get green.
+      4. Commit with a clear message ending in "Co-Authored-By: Claude <noreply@anthropic.com>".
+         Do not push.
+      Answer with what you changed, file by file, and the test result line.
+  - id: review
+    depends_on: [build]
+    provider: codex
+    prompt: "Review the change on the current branch against origin/main (git diff origin/main...HEAD). The task was: $ARGUMENTS Name real problems only: bugs, missed cases, performance on large charts, broken saves, tests that prove nothing. Give file:line and the fix for each. Say 'nothing to fix' if it is sound."
+  - id: fix
+    depends_on: [review]
+    prompt: |
+      Codex reviewed the change on branch feature-$WORKFLOW_ID: $review.output
+      Fix each real problem (check it against the code first; skip what is wrong and say why).
+      Run SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q until it passes, then commit.
+      If there is nothing to fix, change nothing. Answer one line per point: fixed, or why not.
+  - id: version
+    depends_on: [fix]
+    prompt: |
+      Prepare the release on branch feature-$WORKFLOW_ID. Rules: a new feature raises the middle
+      number of __version__.py and resets the last (0.45.4 -> 0.46.0); a fix raises the last
+      (0.45.4 -> 0.45.5). Read the version on origin/main (git show origin/main:__version__.py).
+      Add a CHANGELOG.md entry at the top in the style of the ones below it ("## X.Y.Z — <date>:
+      <title>", then plain bullets saying what the player gets), and a short paragraph or line in
+      README.md where the feature belongs. Commit ("X.Y.Z: <title>", ending in
+      "Co-Authored-By: Claude <noreply@anthropic.com>").
+      Plan: $plan.output  Built: $build.output  Fixes: $fix.output
+      Answer with the version on the first line, then the CHANGELOG entry.
+  - id: brief
+    depends_on: [version]
+    model: haiku
+    prompt: |
+      Brief Roger so he can decide in 20 seconds. Plain text, no Markdown, no file paths.
+      Every line at most 14 words. Layout, blank lines between sections:
+
+      VERDICT: keep or drop, one sentence why.
+
+      VERSION: the number.
+
+      WHAT CHANGED: two to four lines.
+
+      TESTS: the result line.
+
+      CODEX REVIEW: nothing found, or each point and whether it was fixed.
+
+      Built: $build.output
+      Review: $review.output
+      Fixes: $fix.output
+      Version: $version.output
+  - id: decide
+    depends_on: [brief]
+    wait:
+      form: select
+      attention: "$brief.output"
+      options:
+        - { id: keep, label: "Keep it: open the PR and put it on next" }
+        - { id: drop, label: "Drop it" }
+  - id: discard
+    depends_on: [decide]
+    when: "$decide.output.decision == 'drop'"
+    prompt: |
+      Roger dropped it. git checkout main, then git branch -D feature-$WORKFLOW_ID. Answer "dropped".
+  - id: pr
+    depends_on: [decide]
+    when: "$decide.output.decision == 'keep'"
+    prompt: |
+      1. git push -u origin feature-$WORKFLOW_ID
+      2. Open a PR from feature-$WORKFLOW_ID into main, with the GitHub plugin's tool if you have one,
+         otherwise gh pr create. Title: the last commit's first line. Body: what the player gets, the
+         files changed, the test result, Codex's review and what was done about it. Never put test or
+         run commands in the body (Roger's rule: they go to him in chat only). End the body with two
+         lines: "Generated by the feature Archon workflow." and "Archon-Run: $WORKFLOW_ID"
+      3. Do not merge it. Roger merges.
+      Answer with the PR URL.
+      Version: $version.output  Built: $build.output  Review: $review.output  Fixes: $fix.output
+  - id: next
+    depends_on: [pr]
+    prompt: |
+      PR step said: $pr.output. If there is no PR, answer "skipped" and stop.
+      Put the branch on Roger's test branch `next`, which only moves forward:
+      git fetch origin next && git checkout -B next-local origin/next && git merge --no-edit feature-$WORKFLOW_ID
+      If CHANGELOG.md or __version__.py conflict, keep this branch's version number and both
+      changelog entries, newest first. Any other conflict: git merge --abort and answer "conflict".
+      Then git push origin next-local:next (never force) and git checkout feature-$WORKFLOW_ID.
+      Answer "next updated" or what stopped it.
+  - id: done
+    depends_on: [next]
+    model: haiku
+    prompt: |
+      Plain text, no Markdown. Lines, in this order:
+      PR: the URL.
+      NEXT: updated, or why not.
+      TEST IT:
+      cd "/home/roger/ChatGPT/Against-the-Current Private"
+      git pull --rebase=false origin next && .venv/bin/python main.py --test-4x
+      BACK: git checkout main && git pull
+      PR step said: $pr.output
+      Next step said: $next.output
