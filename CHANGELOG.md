@@ -4,6 +4,17 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.51.0 — 2026-12-12: The Gulf of Finland traced at 4x
+
+- The 384 × 224 Gulf chart has 6,351 tiles reachable by ship, 88.6% land and no reefs. All six ports are reachable, the checker found no chokepoints, and the Baltic overlap agrees on 99.91% of tiles.
+- Extended the Neva approach through the delta and traced the river past the Okhta to Oreshek.
+- Moved Reval’s quay into Tallinn Bay and confirmed that Reval and Narva both fly the Teutonic Order’s flag.
+- Traced the Narva inland and moved its quay upriver to the falls.
+- Added Swedish Borgå (Porvoo) and opened its river inlet to ships.
+- Added a Novgorodian landing on the coast serving the inland fortress of Koporye.
+- The benchmark painted 24 blocks in 4.5 s at a peak of 170 MB. Frame times were 16.2 ms median, 17.2 ms p90, 28.2 ms p99 and 62.4 ms maximum. The hitch rate was 2.0%, and all metrics stayed within budget.
+- The costliest parts were `Desk.draw` (3.78 ms), `CloseView.draw` (2.42 ms), `main.present` (1.65 ms), `main.draw_chart` (1.43 ms) and `CloseView.paint_some` (0.69 ms). The run took 21 s.
+
 ## 0.50.0 — 2026-12-12: Ireland traced at 4x
 
 - The 4x test uses Ireland’s traced chart (`maps/ireland_4x.txt`). Its 360 × 280 tiles include six ports. Land covers 14.2% of the chart, with no reef tiles.
