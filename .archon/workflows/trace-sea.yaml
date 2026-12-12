@@ -1,5 +1,5 @@
 name: trace-sea
-description: Trace one sea at 4x from Natural Earth, test, benchmark, screenshot, Claude researches the 1350 coasts, Codex makes the fixes, you decide, then version, PR and next
+description: Trace one sea at 4x from Natural Earth, test, benchmark, screenshot, Claude researches the 1350 coasts, Codex makes the fixes and Claude reviews them, you decide, then version, PR and next
 provider: claude
 # Run:  archon workflow run trace-sea baltic
 # Prompt nodes do the thinking (fixing checks, looking at shots, geography, words). Bash nodes do
@@ -136,9 +136,31 @@ nodes:
       Re-run .venv/bin/python tools/trace_sea.py $ARGUMENTS and tools/check_traced.py $ARGUMENTS
       until it passes, and add a line for each fix to the CHANGELOG entry you find at the top.
       Report each change in one line.
+  # Second opinion: Codex made the edits (check and apply), so Claude reviews them.
+  - id: review
+    depends_on: [apply]
+    prompt: |
+      Review Codex's uncommitted changes for tracing $ARGUMENTS (git diff origin/main, and
+      git status for new files). Do not change any file. Check against the geography points and
+      Roger's note: each fix in the right place (lon/lat sensible, channel along real water, port
+      on the right shore), nothing outside data changed (tools/trace_sea.py drawing untouched, no
+      random numbers), the CHANGELOG lines true to the diff. Name real problems only, each with
+      file:line and the fix. Say "nothing to fix" if it is sound.
+      Geography points: $geography.output
+      Roger's note: "$decide.output.text"
+      Fix step said: $apply.output
+  - id: refix
+    depends_on: [review]
+    provider: codex
+    prompt: |
+      Claude reviewed your changes for tracing $ARGUMENTS: $review.output
+      Fix each real problem (check it against the code first; skip what is wrong and say why).
+      If anything changed, re-run .venv/bin/python tools/trace_sea.py $ARGUMENTS and
+      tools/check_traced.py $ARGUMENTS until it passes. If there is nothing to fix, change nothing.
+      Answer one line per point: fixed, or why not.
   # Tests and commit are code: a red suite exits non-zero and the run stops before any PR.
   - id: commit
-    depends_on: [apply]
+    depends_on: [refix]
     bash: .venv/bin/python .archon/scripts/commit_release.py
   - id: pr_body
     depends_on: [commit]
@@ -154,6 +176,7 @@ nodes:
       Benchmark (measured before any fixes): $bench.output
       Claude's historical geography notes: $geography.output
       What the fix step did ("nothing to apply" on keep): $apply.output
+      Claude's review of it: $review.output  What was done about it: $refix.output
       Commit: $commit.output
   - id: pr
     depends_on: [pr_body]
