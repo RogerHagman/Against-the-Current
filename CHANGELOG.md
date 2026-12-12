@@ -4,6 +4,11 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.45.4 — 2026-12-12: Archon KPIs for every project
+
+- `tools/archon/` holds a pack that isn't tied to this game: the `kpi-prs` workflow and four cards (PRs merged, Merge rate, Cost per merged PR, Share of lines that are tests). `tools/archon/install.sh` installs both into `~/.archon/workflows`, so they show for every project and under All projects. Then run `archon workflow run kpi-prs 30d` in a project.
+- `kpi-prs` counts a pull request when its body has an `Archon-Run: <run id>` line. It records opened, merged or abandoned, plus lines and test lines added, and ties each record to that run, so Archon can put the run's cost against the PR. The trace-sea workflow now writes that line.
+
 ## 0.45.3 — 2026-12-12: No more straits a ship can't pass
 
 - **A chokepoint check.** `tools/check_traced.py` (run by tests/test_traced.py and by every trace-sea run) now finds straits that are water on the chart but too narrow for a ship's hull, where the way round is long: three times the straight line and 25 tiles more. For each one it reports the middle and both mouths in lon/lat, so the fix step can carve a channel from mouth to mouth.

@@ -1,0 +1,40 @@
+{
+  "names": {
+    "kpi.prs_opened": "PRs opened by Archon workflows",
+    "kpi.prs_merged": "PRs merged",
+    "kpi.prs_abandoned": "PRs closed without merging",
+    "kpi.lines_added": "Lines added by merged PRs",
+    "kpi.test_lines_added": "Test lines added by merged PRs"
+  },
+  "cards": [
+    {
+      "shape": "count",
+      "title": "PRs merged",
+      "metric": "kpi.prs_merged",
+      "breakdown": [
+        { "metric": "kpi.prs_opened", "label": "opened" },
+        { "metric": "kpi.prs_abandoned", "label": "abandoned" }
+      ]
+    },
+    {
+      "shape": "ratio",
+      "title": "Merge rate",
+      "numerator": "kpi.prs_merged",
+      "denominator": "kpi.prs_opened",
+      "denominator_label": "opened"
+    },
+    {
+      "shape": "cost_per",
+      "title": "Cost per merged PR",
+      "metric": "kpi.prs_merged",
+      "cost_of": "kpi.prs_opened"
+    },
+    {
+      "shape": "ratio",
+      "title": "Share of lines that are tests",
+      "numerator": "kpi.test_lines_added",
+      "denominator": "kpi.lines_added",
+      "denominator_label": "lines added"
+    }
+  ]
+}

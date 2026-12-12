@@ -174,6 +174,8 @@ Every chart is painted in blocks of 64 x 64 tiles (chart_blocks.py), kept on dis
 
 **Tracing the world.** `python tools/trace_sea.py <sea>` traces a sea from Natural Earth's coastlines onto its 4x chart. Seas are entries in data/traces.toml; `--list` shows them. `tools/check_traced.py`, `tools/bench_sea.py` and `tools/port_shots.py` check, benchmark and photograph a traced sea, and `archon workflow run trace-sea <sea>` runs the whole round with a review gate, then versions it, opens the PR and merges it into `next`. The tools need `pip install -r requirements-tools.txt` and `python tools/fetch_natural_earth.py` once.
 
+**Archon KPIs for every project.** `tools/archon/install.sh` puts the `kpi-prs` workflow and its cards in `~/.archon/workflows`, so Archon's Metrics page (All projects too) shows PRs merged, merge rate, cost per merged PR and the share of lines that are tests. A PR counts when its body has an `Archon-Run: <run id>` line, which trace-sea writes. Run `archon workflow run kpi-prs 30d` in a project to record them.
+
 **The Baltic is traced** (maps/baltic_4x.txt, 680 × 320 tiles): on the 4x test it sails on its traced chart, with Lübeck, Copenhagen, Visby, Danzig, Riga, Stockholm, Kalmar and Hamburg.
 
 **Save slots.** On the 4x test, F5 opens five save slots beside the autosave, and F9 or Continue lets you take any of them up. R or a right-click renames a slot. `--benchmark --headless` with `--test-4x` measures the 4x Red Sea.
