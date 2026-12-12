@@ -4,6 +4,25 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.45.0 — 2026-12-12: The Baltic traced at 4x
+
+- **The Baltic is traced at 4x** (maps/baltic_4x.txt, by `python tools/trace_sea.py baltic`): 680 × 320 tiles from Natural Earth's coastlines, 84,147 of them reachable by sea, with land 57.8% of the chart. On the 4x test the Baltic now sails on this chart.
+- **Its ports:** Lübeck, Copenhagen, Visby, Danzig, Riga, Stockholm, Kalmar and Hamburg.
+- **Checks:** tools/check_traced.py found no problems and tests/test_traced.py passed (6 passed, 21 subtests).
+- **Fixed for c. 1350 after Roger's review** (river and strait channels and port places in tools/baltic.py, re-traced and re-checked with no problems):
+  - The Peenestrom is open past Wolgast, so the Szczecin lagoon can be reached from the Greifswalder Bodden.
+  - The Curonian lagoon opens to the sea at Memel. The spit stays on the west side of the approach.
+  - The Vistula lagoon is restored behind its spit, from Elbing to Königsberg, and the Balga passage (in use from 1311) opens it to the sea.
+  - Guldborgsund is open from Guldborg past Nykøbing to the south.
+  - Langeland is whole again. The channel to Smålandsfarvandet no longer cuts across Tranekær, so ships sail round the island's northern tip.
+  - Ven and Saltholm are islands again: the Sound's channel runs west of Ven and stops before Saltholm.
+  - Danzig's dock has moved up the Vistula mouth to the Motława, about 1.5 km from the medieval waterfront instead of 12 km.
+  - Kalmarsund's channel no longer splits Öland lengthwise. Kalmar's dock is on the mainland side, about 3 km south of the castle.
+  - Riga is reached by the Vecdaugava past Dünamünde, and its dock is upriver, about 1.5 km from the Rīdzene harbour.
+  - Copenhagen's harbour is open between Zealand and Amager, with its dock at Gammel Strand.
+  - The Trave is carried up to Lübeck's old-town island, and the dock lies about 1.5 km from the waterfront.
+- **Benchmark** (tools/bench_sea.py): painted in 9.6 s at a peak of 194 MB, 55 blocks. Frames: median 16.1 ms, p90 16.7 ms, p99 17.7 ms, max 21.5 ms, no hitches, nothing over budget. The costliest parts: Desk.draw 3.29 ms, CloseView.draw 2.29 ms, main.present 1.36 ms, main.draw_chart 1.36 ms, CloseView.paint_some 0.77 ms. The run took 28 s.
+
 ## 0.44.4 — 2026-12-12: The tracing gate loads, really
 
 - A comma in the "fix" option's label split it in two, which Archon refused ("'wait' Invalid input"). The label is now quoted.
