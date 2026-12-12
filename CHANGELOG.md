@@ -4,6 +4,14 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.56.0 — 2026-12-12: Iberia and the Strait traced at 4x
+
+- The 584 × 320 tile chart has seven ports: Lisbon, Lagos, Seville, Ceuta, Málaga, Cartagena and Salé. Land covers 58.8% of the chart, with no reef tiles.
+- The Guadalquivir now bends through the marshes from Bonanza past Coria to Seville. The 4x tracer still uses its fixed channel width.
+- Salé’s quay now sits inside the Bou Regreg, reachable from the Atlantic.
+- The regenerated chart check found 74,884 tiles reachable by ship and no chokepoints.
+- The benchmark painted 50 blocks in 9.9 s at a peak of 189 MB. Frame times were 16.2 ms median, 17.4 ms p90, 23.8 ms p99 and 29.6 ms maximum. The hitch rate was 0.9%, and all metrics stayed within budget.
+
 ## 0.55.0 — 2026-12-12: The sidebar's skills and the desk's book answer a click
 
 - Every picture in the sidebar's row of active skills can be clicked as well as given by its key. A click on the reef picture takes in a reef; a right-click shakes one out. Each tooltip says so.
