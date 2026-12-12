@@ -4,6 +4,12 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.56.2 — 2026-12-12: Archon workflows use smaller models where they can
+
+- trace-sea: the checker and the data edits (and their fixes after review) run on Codex's mid model, Terra. The changelog entry runs on Luna, the small one. Sonnet looks at the port shots and reviews the edits. Opus keeps the history research.
+- feature: Terra checks the plan. The build stays on Codex's big model, and Opus keeps the plan and the review.
+- Both PR bodies are now written by a script (`.archon/scripts/pr_body.py`), with no model call: the newest CHANGELOG entry, the files changed, then each step's report.
+
 ## 0.56.0 — 2026-12-12: Port fog
 
 - Only the ports of the sea you begin in are on your charts at first. Any other port comes onto them when she sails within about 15 miles of it ("Lynn in sight. It's on your charts now."), when you dock there, or when you take a job bound there.
