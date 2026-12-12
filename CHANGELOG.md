@@ -4,7 +4,7 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.49.0 — 2026-12-12: Ireland traced at 4x
+## 0.50.0 — 2026-12-12: Ireland traced at 4x
 
 - The 4x test uses Ireland’s traced chart (`maps/ireland_4x.txt`). Its 360 × 280 tiles include six ports. Land covers 14.2% of the chart, with no reef tiles.
 - The chart check reached all six docks and counted 84,297 reachable tiles, with no chokepoints or other problems.
@@ -17,6 +17,23 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - Added tidal flats at the Fergus mouth to the Ireland section data. The 4x tracer does not draw flats.
 - The benchmark painted 30 blocks in 5.3 s with peak memory of 171 MB. Frame times were 16.1 ms median, 16.7 ms at p90, 18.2 ms at p99 and 21.0 ms maximum. The hitch rate was 0.0%, and all measurements stayed within budget.
 - The costliest calls were `Desk.draw` (3.31 ms), `CloseView.draw` (2.29 ms), `main.draw_chart` (1.64 ms), `main.present` (1.48 ms) and `ships.render` (0.76 ms). The benchmark took 22 s.
+
+## 0.49.0 — 2026-12-12: The Bay of Biscay traced at 4x
+
+- The 4x Bay of Biscay chart spans 416 × 320 tiles, with 42.2% land, 75,115 tiles reachable by sea and no reef tiles.
+- Routed the Adour from Bayonne to its medieval mouth at Vieux-Boucau. The river merges with the sea along part of its course at this scale.
+- Moved Bayonne’s dock inland to the southern end of the Adour channel.
+- Opened the Dain behind Bouin towards Machecoul, making Bouin an island.
+- Added Le Collet as the eighth port on the 4x chart, serving the Bay of Bourgneuf salt trade.
+- Opened the Gulf of Brouage east to the anchorage at Broue.
+- Extended the Sèvre Niortaise from the Anse de l’Aiguillon to Marans.
+- Opened Aveiro’s medieval bay through the later sand spit.
+- Moved A Coruña’s dock into the ría.
+- Moved La Rochelle’s dock from the approach by Ré to the harbour.
+- Opened the Minho mouth and connected its inner pool to the sea.
+- Opened two passages that were too narrow for a ship’s hull, one east of Île de Ré and the other through the Pertuis de Maumusson by Île d’Oléron. After one re-trace, the checker found no chokepoints or seam problems. All 6 tests and 23 subtests passed.
+- The benchmark painted 35 blocks in 5.7 s and peaked at 177 MB. Frame times were 16.1 ms median, 16.7 ms at p90, 17.1 ms at p99 and 20.6 ms maximum, with 0.0% hitches. The run took 22 s.
+- The largest measured costs were `Desk.draw` (3.18 ms), `CloseView.draw` (1.94 ms), `main.draw_chart` (1.44 ms), `main.present` (1.32 ms) and `ships.render` (0.63 ms). All stayed within budget.
 
 ## 0.48.0 — 2026-12-12: The Narrow Seas are traced at 4x
 
