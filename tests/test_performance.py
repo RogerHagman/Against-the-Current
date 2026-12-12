@@ -26,6 +26,28 @@ class ShipImages(unittest.TestCase):
         self.assertIsNot(art.sprite(34, wind, 0), first)  # next frame it is drawn for real
         self.assertEqual(len(art.cache), 2)
 
+    def test_the_portrait_waits_for_a_frame_the_chart_drew_no_ship_but_not_for_ever(self):
+        import shipyard
+        art = shipyard.art("cog")
+        wind = pygame.Vector2(1, 0)
+        ships.next_frame()
+        shown, _ = art.portrait(15, wind, room=(224, 164))
+        heading = 0
+        for frame in range(ships.PORTRAIT_PATIENCE):
+            ships.next_frame()
+            art.sprite(heading, wind, 0)  # the chart turning, a new image each frame
+            heading += 12
+            ships.next_frame()
+            self.assertIs(art.portrait(15, wind, ships.FURLED, room=(224, 164))[0], shown, frame)
+            self.assertEqual(ships.renders_left, ships.RENDERS_PER_FRAME)  # the chart's turn this frame
+        ships.next_frame()
+        art.sprite(heading, wind, 0)
+        ships.next_frame()
+        self.assertIsNot(art.portrait(15, wind, ships.FURLED, room=(224, 164))[0], shown)  # waited long enough
+        ships.next_frame()
+        ships.next_frame()  # a quiet frame: a new portrait is drawn at once
+        self.assertIsNot(art.portrait(15, wind, ships.FULL_SAIL, room=(224, 164), frame=1)[0], shown)
+
 
 class CloseViewPainting(unittest.TestCase):
     @classmethod
@@ -52,6 +74,31 @@ class CloseViewPainting(unittest.TestCase):
         self.assertGreater(calls, 4)
         self.assertEqual(pygame.image.tobytes(whole.chunks[6, 4][0], "RGB"),
                          pygame.image.tobytes(staged.chunks[6, 4][0], "RGB"))
+
+    def test_painting_gives_way_to_a_ship_drawn_before_the_close_view(self):
+        """The sidebar's portrait is drawn before the close view: painting waits on it as on the chart's ships,
+        though never two frames running."""
+        import sailing
+        from types import SimpleNamespace
+        view = self.close.CloseView(self.chart, self.painted)
+        painted = []
+        view.paint_some = lambda keys, budget: painted.append(budget)
+        view.draw_ships = lambda *args, **kwargs: None
+        view.draw_labels = lambda *args, **kwargs: None
+        scene = pygame.Surface((300, 200))
+        voyage = sailing.Voyage(self.chart)
+        traffic = SimpleNamespace(ships=[])
+        ships.next_frame()
+        ships.renders_left -= 1  # the portrait took this frame's drawing
+        view.draw(scene, voyage, traffic, {}, None, 0.0)
+        self.assertEqual(painted, [])
+        ships.next_frame()
+        ships.renders_left -= 1
+        view.draw(scene, voyage, traffic, {}, None, 0.0)
+        self.assertEqual(len(painted), 1)  # never two frames running
+        ships.next_frame()
+        view.draw(scene, voyage, traffic, {}, None, 0.0)
+        self.assertEqual(len(painted), 2)
 
 
 class TextCache(unittest.TestCase):

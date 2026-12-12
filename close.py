@@ -580,9 +580,9 @@ class CloseView:
         missing = [key for key in visible if key not in self.chunks]
         # The ships first: a frame that has drawn a new ship image has spent its time, and the land waits a
         # frame (an unpainted chunk shows the chart's painting meanwhile), but never two running.
-        drawing = ships.renders_left
+        # Any image drawn this frame counts, the sidebar's portrait (drawn before this) too.
         self.draw_ships(voyage, traffic, fleet, elapsed, fx)
-        self.waited = ships.renders_left != drawing and not self.waited
+        self.waited = ships.renders_left < ships.RENDERS_PER_FRAME and not self.waited
         if not self.waited:
             self.paint_some(missing or around, PAINT_BUDGET if missing else PAINT_BUDGET / 2)
 

@@ -1066,6 +1066,12 @@ def wake_dot(alpha):
 # one already drawn stands in for it.
 RENDERS_PER_FRAME = 1
 renders_left = RENDERS_PER_FRAME
+# The sidebar's portrait is drawn before the chart, so it can't know whether the chart will draw a ship this
+# frame. It waits instead for a frame after one where the chart drew none, but never more than this many
+# frames, so a ship turning without pause still has her portrait kept up.
+PORTRAIT_PATIENCE = 6
+charted = 0  # ship images the chart has drawn this frame
+charted_last = 0  # and in the frame before
 
 
 # Your ship's images in trims other than full sail (reefed, heeling and so on) are kept up to this many,
@@ -1082,8 +1088,9 @@ STAND_IN_STEPS = sorted(((dh, dw) for dh in range(-3, 4) for dw in range(-3, 4))
 
 def next_frame():
     """A new frame: ship images may be drawn again (main.py calls this once a frame)."""
-    global renders_left
+    global renders_left, charted, charted_last
     renders_left = RENDERS_PER_FRAME
+    charted_last, charted = charted, 0
 
 
 class ShipArt:
@@ -1100,6 +1107,7 @@ class ShipArt:
         self.portraits = {}  # her picture drawn finer, by (heading, wind, frame, trim, room)
         self.portrait_details = {}  # the detail her portrait takes in each room
         self.portrait_shown = {}  # the key of the portrait last shown in each room
+        self.portrait_waited = {}  # frames a new portrait in each room has waited for a quiet frame
         shape = builder(0.0)
         self.stern = -min(point.x for point in shape.waterline) if shape.waterline else 8.0
         self.beam = max(abs(point.y) for point in shape.waterline) if shape.waterline else 4.0
@@ -1140,8 +1148,9 @@ class ShipArt:
         if image is None:
             image = self.stand_in(key)
         if image is None:
-            global renders_left
+            global renders_left, charted
             renders_left -= 1
+            charted += 1
             self.trims.add(trim)
             image = self.cache[key] = render(self.build(wind_step, trim, frame % FLUTTER_FRAMES), snapped,
                                              frame % FLUTTER_FRAMES, heel=self.heel(trim, wind_step))
@@ -1167,10 +1176,15 @@ class ShipArt:
                 PORTRAIT_DETAILS[-1])
         key = heading_step, wind_step, frame % FLUTTER_FRAMES, trim, room
         global renders_left
-        if key not in self.portraits and renders_left <= 0 and self.portrait_shown.get(room) in self.portraits:
-            key = self.portrait_shown[room]  # this frame's drawing is spent: the last one shown stands in
+        if key not in self.portraits and self.portrait_shown.get(room) in self.portraits:
+            # This frame's drawing is spent, or the chart is busy drawing ships: the last one shown stands in.
+            busy = charted_last and self.portrait_waited.get(room, 0) < PORTRAIT_PATIENCE
+            if renders_left <= 0 or busy:
+                self.portrait_waited[room] = self.portrait_waited.get(room, 0) + 1
+                key = self.portrait_shown[room]
         if key not in self.portraits:
             renders_left -= 1
+            self.portrait_waited[room] = 0
             while len(self.portraits) >= MOST_PORTRAITS:  # let the oldest go
                 image, _ = self.portraits.pop(next(iter(self.portraits)))
                 for flown in [flown for flown in self.flown if flown[0] == id(image)]:
