@@ -11,6 +11,11 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - **Everything follows the zoom.** The rhumb lines are inked on the chart, so they zoom and pan with it. Marks, the pricked track, ports and the dividers land true at any zoom, and the dividers read the same miles and hours. Pricks, port dots and labels keep their size, and the ring showing how far your reckoning may be out grows with the chart. Zoomed in, the chart's pixels stay crisp, and the straightedge, pencil line and dividers stay on the vellum. The dividers' reading always stays in view.
 - **The whole sea again.** The chart opens on the whole sea each time you open it, and when you sail into another sea.
 
+## 0.45.11 — 2026-12-12: The gate's text box is read
+
+- trace-sea's fix step and feature's build step now read what you type in the gate's text box (`$decide.output.text`, `$approve.output.text`), and your note wins: "skip 3, put Bergen inside Vågen" is followed. Keep with a note does only what the note asks.
+- `to_next.py` keeps the higher version when `next` and the branch disagree, so a fix made after a bigger release can't pull `next`'s number back.
+
 ## 0.45.10 — 2026-12-12: Archon worktrees find the Python
 
 - `.archon/config.yaml`: Archon gives each run a fresh worktree with only tracked files, so `.venv/bin/python` was missing and trace-sea failed at its first step. `worktree.linkFiles` now links `.venv` in every new worktree to your checkout's.
