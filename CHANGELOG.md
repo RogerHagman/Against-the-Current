@@ -4,6 +4,12 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.56.2 — 2026-12-12: Archon workflows use smaller models where they can
+
+- trace-sea: the checker and the data edits (and their fixes after review) run on Codex's mid model, Terra. The changelog entry runs on Luna, the small one. Sonnet looks at the port shots and reviews the edits. Opus keeps the history research.
+- feature: Terra checks the plan. The build stays on Codex's big model, and Opus keeps the plan and the review.
+- Both PR bodies are now written by a script (`.archon/scripts/pr_body.py`), with no model call: the newest CHANGELOG entry, the files changed, then each step's report.
+
 ## 0.56.1 — 2026-12-12: The 4x harbours trade their own wares
 
 - The harbours that only the 4x charts have now trade their own wares, instead of borrowing their nearest market's at half stock:
