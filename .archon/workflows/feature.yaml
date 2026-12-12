@@ -1,5 +1,5 @@
 name: feature
-description: Build one feature or fix from a plain description. Claude plans, Codex checks the plan, you approve, Claude builds and tests, Codex reviews, Claude fixes, you decide, then version, PR and next
+description: Build one feature or fix from a plain description. Claude plans, Codex checks the plan, you approve, Codex builds and tests, Claude reviews, Codex fixes, you decide, then version, PR and next
 # Prompt nodes do the thinking (plan, build, review, fix, words). Bash nodes do every fixed step
 # (branch, tests, version number, PR, next), using the scripts in .archon/scripts/.
 provider: claude
@@ -55,6 +55,7 @@ nodes:
     bash: git fetch -q origin main && git checkout -B feature-$WORKFLOW_ID origin/main
   - id: build
     depends_on: [branch]
+    provider: codex
     prompt: |
       Build this change on the current branch, feature-$WORKFLOW_ID. Roger chose:
       $approve.output.decision (build-codex = take Codex's points into account too).
@@ -70,12 +71,12 @@ nodes:
       Answer with what you changed, file by file.
   - id: review
     depends_on: [build]
-    provider: codex
-    prompt: "Review the change on the current branch against origin/main (git diff origin/main...HEAD). The task was: $ARGUMENTS Name real problems only: bugs, missed cases, performance on large charts, broken saves, tests that prove nothing. Give file:line and the fix for each. Say 'nothing to fix' if it is sound."
+    prompt: "Review Codex's change on the current branch against origin/main (git diff origin/main...HEAD). The task was: $ARGUMENTS Name real problems only: bugs, missed cases, performance on large charts, broken saves, tests that prove nothing. Give file:line and the fix for each. Say 'nothing to fix' if it is sound."
   - id: fix
     depends_on: [review]
+    provider: codex
     prompt: |
-      Codex reviewed the change on branch feature-$WORKFLOW_ID: $review.output
+      Claude reviewed the change on branch feature-$WORKFLOW_ID: $review.output
       Fix each real problem (check it against the code first; skip what is wrong and say why).
       Run SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q until it passes, then commit.
       If there is nothing to fix, change nothing. Answer one line per point: fixed, or why not.
@@ -102,6 +103,7 @@ nodes:
     bash: .venv/bin/python .archon/scripts/bump_version.py $kind.output.kind
   - id: notes
     depends_on: [bump]
+    provider: codex
     prompt: |
       The version is now $bump.output (__version__.py is already set; do not change it).
       On branch feature-$WORKFLOW_ID, add a CHANGELOG.md entry at the top in the style of the ones
@@ -125,7 +127,7 @@ nodes:
 
       TESTS: $tests.output
 
-      CODEX REVIEW: nothing found, or each point and whether it was fixed.
+      REVIEW: nothing found, or each point and whether it was fixed.
 
       Built: $build.output
       Review: $review.output
@@ -146,8 +148,8 @@ nodes:
   # Writing the PR body is words, so it stays a prompt; pushing and opening it is code.
   - id: pr_body
     depends_on: [decide]
+    provider: codex
     when: "$decide.output.decision == 'keep'"
-    model: haiku
     prompt: |
       Write a PR body to the file $ARTIFACTS_DIR/pr-body.md (overwrite it; outside the repo, so it is never committed). Markdown. Sections: what
       the player gets, the files changed, the test result ($tests.output), Codex's review and what

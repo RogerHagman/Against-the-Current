@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.46.2 — 2026-12-12: Codex builds features
+
+- `feature.yaml`: Codex now builds, fixes, writes the changelog and the PR body; Claude plans and reviews Codex's diff. Codex still checks the plan.
+
 ## 0.46.1 — 2026-12-12: Archon's PR step finds its body
 
 - trace-sea and feature write the PR body to Archon's `$ARTIFACTS_DIR` instead of `.git/`, which in a worktree is a file, not a folder, so the North Sea run failed at its PR step. `open_pr.sh` now stops with a clear message if the body is missing.
