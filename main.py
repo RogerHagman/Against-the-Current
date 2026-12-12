@@ -32,7 +32,7 @@ from seadog_card import SeadogCard
 from place_card import PlaceCard, building_at
 from ship_card import ShipCard, picked
 from chart_blocks import Blocks
-from chart_table import ChartTable
+from chart_table import ChartTable, draw_harbour_flag
 from terrain import TILE, Camera, WaterMotion, chart_point
 
 PORT_HOURS_A_FRAME = 2.0  # how fast the hours your business in port takes run by, a frame at a time
@@ -132,6 +132,10 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
     if voyage.course is not None:
         ui.draw_course(scene, camera.to_view(chart_point(voyage.position)),
                        *(camera.to_view(chart_point(mark)) for mark in (voyage.course, *voyage.route)))
+        bound = next((port for port in voyage.chart.ports if port.name == voyage.bound_for), None)
+        if bound is not None:  # the port the route ends at: she docks there on arriving
+            draw_harbour_flag(scene, camera.to_view(chart_point(bound.position)), fonts,
+                              f"Bound for {bound.name}")
     sight = voyage.sight()  # in fog, ships beyond it are hidden
     for position, heading, art, way, phase, flag in sorted(vessels, key=lambda vessel: vessel[0].y):
         if phase and position.distance_to(voyage.position) > sight:
@@ -339,6 +343,28 @@ def main(sea=None, autopilot=None, saving=None):
     views = {}  # each sea's painted chart, by key, once the voyage reaches it
     traffics = {}  # and its merchant traffic, which keeps sailing whichever sea you're in
     home = sea  # where a fresh voyage sets out, after a wreck
+    pictures = {}  # each other reached sea's overview for the chart table: its view's, or the one kept on disk
+
+    def charted(voyage):
+        """The other seas of her world the voyage has reached, for the chart table's seamless vellum: each chart
+        with its painted overview, or None where it isn't painted yet (the table draws it plainly)."""
+        found = []
+        for key in traffics:
+            other = save.SEA.get(key)
+            if other is None or other is voyage.sea or not other.world or other.world != voyage.sea.world:
+                continue
+            chart = chart_for(other)
+            if key in views:
+                pictures[key] = views[key].overview
+            elif key not in pictures:
+                width, height = chart.size[0] * TILE, chart.size[1] * TILE
+                factor = min(desk.chart_rect.width / width, (desk.chart_rect.height - 90) / height)
+                picture = Blocks(chart, ui.chart_fonts(fonts)).overview(factor, paint=False)
+                pictures[key] = picture.convert() if picture is not None else None
+            found.append((chart, pictures[key]))
+        return found
+
+    table.neighbours = charted
 
     def reach(chart):
         """The view of a sea the voyage has come to: its traffic set sailing the first time (shares can be
@@ -757,6 +783,10 @@ def main(sea=None, autopilot=None, saving=None):
                     if ship_at is not None:
                         ui.draw_course(scene, ship_at, *(close_view.screen_of(mark)
                                                          for mark in (voyage.course, *voyage.route)))
+                    bound = next((port for port in voyage.chart.ports if port.name == voyage.bound_for), None)
+                    bound_at = close_view.screen_of(bound.position) if bound is not None else None
+                    if bound_at is not None:
+                        draw_harbour_flag(scene, bound_at, fonts, f"Bound for {bound.name}")
                 ship_at = close_view.screen_of(voyage.position)
                 beside = close_view.screen_of(voyage.position + Vector2(1, 0))
                 tile_size = beside[0] - ship_at[0] if ship_at is not None and beside is not None else None
