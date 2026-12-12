@@ -2,18 +2,18 @@ name: trace-sea
 description: Trace one sea at 4x from Natural Earth, test, benchmark, screenshot, Codex checks the geography, you decide, then version, PR and next
 provider: claude
 # Run:  archon workflow run trace-sea baltic
+# Prompt nodes do the thinking (fixing checks, looking at shots, geography, words). Bash nodes do
+# every fixed step (trace, bench, shots, version, commit, PR, next) with .archon/scripts/.
 # Seas and their order are in data/traces.toml (python tools/trace_sea.py --list).
 nodes:
   - id: trace
-    prompt: |
-      Sea to trace: $ARGUMENTS (a key in data/traces.toml).
-      From the repo root, using the repo's Python at .venv/bin/python:
-      1. git checkout main && git pull, then git checkout -B trace-$ARGUMENTS
-      2. .venv/bin/python -m pip install -q -r requirements-tools.txt
-      3. .venv/bin/python tools/fetch_natural_earth.py
-      4. .venv/bin/python tools/trace_sea.py $ARGUMENTS
-      Report the tool's output lines verbatim (ports and their tiles, size, land share).
-      Do not change any code.
+    bash: |
+      set -e
+      git fetch -q origin main
+      git checkout -q -B trace-$ARGUMENTS origin/main
+      .venv/bin/python -m pip install -q -r requirements-tools.txt
+      .venv/bin/python tools/fetch_natural_earth.py
+      .venv/bin/python tools/trace_sea.py $ARGUMENTS
   - id: check
     depends_on: [trace]
     prompt: |
@@ -28,34 +28,38 @@ nodes:
       Report: the final JSON line, each fix you made and why, anything still failing.
   - id: bench
     depends_on: [check]
-    prompt: |
-      Run: .venv/bin/python tools/bench_sea.py $ARGUMENTS
-      Report the JSON line verbatim. Do not change any code.
+    bash: .venv/bin/python tools/bench_sea.py $ARGUMENTS
   - id: shots
     depends_on: [check]
+    bash: .venv/bin/python tools/port_shots.py $ARGUMENTS /tmp/trace-shots/$ARGUMENTS
+  # Running the screenshot tool is code; looking at the pictures needs eyes, so it stays a prompt.
+  - id: look
+    depends_on: [shots]
     prompt: |
-      Run: .venv/bin/python tools/port_shots.py $ARGUMENTS /tmp/trace-shots/$ARGUMENTS
-      Then look at every PNG it made. For each, one line: port, and anything wrong you see
-      (port inland, cut-off harbour, blocky or odd ground, missing town, a strait closed).
-      Do not change any code.
+      Look at every PNG in /tmp/trace-shots/$ARGUMENTS (the shot tool said: $shots.output).
+      For each, one line: port, and anything wrong you see (port inland, cut-off harbour, blocky
+      or odd ground, missing town, a strait closed). Do not change any code.
   - id: geography
-    depends_on: [shots, bench]
+    depends_on: [look, bench]
     provider: codex
-    prompt: "You check a game map against real geography around 1350. The sea is $ARGUMENTS; its traced chart is the output file named in its entry in data/traces.toml (one character per tile; ~ and % are water, digits are ports, @ the start; the entry and tools/trace_sea.py give the bounds and grid). Screenshots are in /tmp/trace-shots/$ARGUMENTS. Name concrete problems only: straits or sounds shut that a ship used then, islands missing, ports on the wrong side of a headland or river, lakes joined to the sea, coasts badly off. For each give lon/lat and the fix. Checks: $check.output Shots: $shots.output"
-  - id: version
+    prompt: "You check a game map against real geography around 1350. The sea is $ARGUMENTS; its traced chart is the output file named in its entry in data/traces.toml (one character per tile; ~ and % are water, digits are ports, @ the start; the entry and tools/trace_sea.py give the bounds and grid). Screenshots are in /tmp/trace-shots/$ARGUMENTS. Name concrete problems only: straits or sounds shut that a ship used then, islands missing, ports on the wrong side of a headland or river, lakes joined to the sea, coasts badly off. For each give lon/lat and the fix. Checks: $check.output Shots: $look.output"
+  # Each traced sea is a new feature, so the middle number goes up.
+  - id: bump
     depends_on: [geography]
+    bash: .venv/bin/python .archon/scripts/bump_version.py feature
+  - id: version
+    depends_on: [bump]
     prompt: |
-      Prepare the release notes for tracing $ARGUMENTS, on branch trace-$ARGUMENTS. Do not commit.
-      Rules of this repo: a new feature raises the middle number of __version__.py and resets the
-      last (0.44.1 -> 0.45.0); every versioned commit has a CHANGELOG.md entry at the top (same
-      style as the entries below it: "## X.Y.0 — <date>: <title>", then plain bullets) and a line
-      in README.md's 4x section.
-      1. Read the version on main (git show main:__version__.py) and set the next middle number.
-      2. Write the CHANGELOG entry: the sea traced at 4x, its size in tiles, its ports, any fixes
-         made at the check step, and the benchmark numbers: $bench.output
+      The version is now $bump.output (__version__.py is already set; do not change it or commit).
+      On branch trace-$ARGUMENTS:
+      1. Add a CHANGELOG.md entry at the top, in the style of the entries below it
+         ("## $bump.output — <date>: <title>", then plain bullets): the sea traced at 4x, its size
+         in tiles, its ports, any fixes made at the check step, and the benchmark numbers.
+         Trace: $trace.output
+         Benchmark: $bench.output
          Checks: $check.output
-      3. Add one line to README.md's "The 4x test" section saying this sea is traced.
-      Answer with the new version number only on the first line, then the CHANGELOG entry.
+      2. Add one line to README.md's "The 4x test" section saying this sea is traced.
+      Answer with the CHANGELOG entry.
   - id: brief
     depends_on: [version]
     model: haiku
@@ -67,7 +71,7 @@ nodes:
 
       VERDICT: keep, retrace or drop, one sentence why.
 
-      VERSION: the number it will ship as.
+      VERSION: $bump.output
 
       CHECKS: passed, or each failure in one line.
 
@@ -81,7 +85,7 @@ nodes:
       Trace: $trace.output
       Checks: $check.output
       Bench: $bench.output
-      Shots: $shots.output
+      Shots: $look.output
       Codex: $geography.output
       Version: $version.output
   - id: decide
@@ -96,9 +100,9 @@ nodes:
   - id: discard
     depends_on: [decide]
     when: "$decide.output.decision == 'drop'"
-    prompt: |
-      Roger dropped this trace. Throw it away: git checkout -- . && git clean -fd maps
-      then git checkout main && git branch -D trace-$ARGUMENTS. Report what was removed.
+    bash: |
+      git checkout -q -- . && git clean -fdq maps
+      git checkout -q --detach origin/main && git branch -D trace-$ARGUMENTS && echo "dropped trace-$ARGUMENTS"
   - id: apply
     depends_on: [decide]
     when: "$decide.output.decision != 'drop'"
@@ -112,60 +116,42 @@ nodes:
       Re-run .venv/bin/python tools/trace_sea.py $ARGUMENTS and tools/check_traced.py $ARGUMENTS
       until it passes, and add a line for each fix to the CHANGELOG entry you find at the top.
       Report each change in one line.
+  # Tests and commit are code: a red suite exits non-zero and the run stops before any PR.
   - id: commit
     depends_on: [apply]
-    prompt: |
-      Run the whole suite: SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q
-      If it passes, commit everything changed on branch trace-$ARGUMENTS. The message's first
-      line is "<version>: <the CHANGELOG entry's title>" (version: $version.output), then the
-      bullets. End the message with this line:
-      Co-Authored-By: Claude <noreply@anthropic.com>
-      If it fails, do not commit; report the failing tests and stop.
-      Report: the commit hash, or what failed.
-  - id: pr
+    bash: .venv/bin/python .archon/scripts/commit_release.py
+  - id: pr_body
     depends_on: [commit]
-    prompt: |
-      Commit step said: $commit.output
-      If nothing was committed, answer "no PR" and stop.
-      Codex geography notes: $geography.output
-      What the fix step did ("nothing to apply" on keep): $apply.output
-      Benchmark (measured before any fixes): $bench.output
-      Otherwise push and open the pull request:
-      1. git push -u origin trace-$ARGUMENTS
-      2. Open a PR from trace-$ARGUMENTS into main, with the GitHub plugin's tool if you have
-         one, otherwise gh pr create. Title: the commit's first line.
-         Body, in this order: one sentence on what is traced; the ports; the check result;
-         the benchmark numbers; the Codex geography notes and what was done about each; what
-         the fix step changed and what it could not, and say the benchmark predates the fixes. End with two lines: "Generated by the trace-sea Archon workflow." and
-         "Archon-Run: $WORKFLOW_ID" (the kpi-prs metrics workflow counts PRs by that line)
-         Never put test commands or run instructions in the PR body (Roger's rule: they go
-         to him in chat only).
-      3. Do not merge it. Roger merges.
-      Answer with the PR URL.
-  - id: next
-    depends_on: [pr]
-    prompt: |
-      PR step said: $pr.output. If there is no PR, answer "skipped" and stop.
-      Bring the test branch `next` forward so Roger can play it. It only ever moves forward:
-        git fetch origin next && git checkout -B next-local origin/next
-        git merge --no-edit trace-$ARGUMENTS
-        git push origin next-local:next
-      Never force-push, never rebase next. If the merge conflicts, abort it
-      (git merge --abort), leave next alone and report the conflicting files.
-      Then git checkout main. Report what happened in one line.
-  - id: done
-    depends_on: [next]
     model: haiku
     prompt: |
-      Plain text, no Markdown. Lines, in this order:
-      PR: the URL, or "none" and why.
-      NEXT: updated, or why not.
+      Write a PR body to the file .git/archon-pr-body.md (overwrite it). Markdown, in this order:
+      one sentence on what is traced ($ARGUMENTS at 4x); the ports; the check result; the benchmark
+      numbers; the Codex geography notes and what was done about each; what the fix step changed
+      and what it could not, and say the benchmark predates the fixes. Never put test commands or
+      run instructions in it (Roger's rule: they go to him in chat only). Answer "written".
+      Trace: $trace.output
+      Checks: $check.output
+      Benchmark (measured before any fixes): $bench.output
+      Codex geography notes: $geography.output
+      What the fix step did ("nothing to apply" on keep): $apply.output
+      Commit: $commit.output
+  - id: pr
+    depends_on: [pr_body]
+    bash: .archon/scripts/open_pr.sh trace-$ARGUMENTS $WORKFLOW_ID .git/archon-pr-body.md trace-sea
+  - id: next
+    depends_on: [pr]
+    bash: .venv/bin/python .archon/scripts/to_next.py trace-$ARGUMENTS
+  - id: done
+    depends_on: [next]
+    bash: |
+      cat <<'EOF'
+      PR: $pr.output
+      NEXT: $next.output
       TEST IT:
       cd "/home/roger/ChatGPT/Against-the-Current Private"
-      git pull --rebase=false origin next && .venv/bin/python main.py --test-4x
+      git checkout next && git pull --rebase=false origin next && .venv/bin/python main.py --test-4x
       BACK: git checkout main && git pull
-      PR step said: $pr.output
-      Next step said: $next.output
+      EOF
   - id: record
     depends_on: [done, discard]
     trigger_rule: one_success
