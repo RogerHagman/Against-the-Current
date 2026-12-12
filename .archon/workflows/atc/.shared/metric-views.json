@@ -1,0 +1,50 @@
+{
+  "names": {
+    "atc.traces_run": "Trace runs",
+    "atc.traces_kept": "Seas traced and kept",
+    "atc.traces_dropped": "Traces dropped",
+    "atc.trace_prs_opened": "Trace PRs opened",
+    "atc.geo_points": "Geography problems found",
+    "atc.geo_fixed": "Geography problems fixed",
+    "atc.trace_paint_s": "Paint time per sea (s)",
+    "atc.trace_p99_ms": "Frame P99 per sea (ms)"
+  },
+  "cards": [
+    {
+      "shape": "count",
+      "title": "Seas traced",
+      "metric": "atc.traces_kept",
+      "breakdown": [
+        { "metric": "atc.traces_run", "label": "runs" },
+        { "metric": "atc.traces_dropped", "label": "dropped" }
+      ]
+    },
+    {
+      "shape": "cost_per",
+      "title": "Cost per sea",
+      "metric": "atc.traces_kept",
+      "cost_of": "atc.traces_run"
+    },
+    {
+      "shape": "ratio",
+      "title": "Geography fixed",
+      "numerator": "atc.geo_fixed",
+      "denominator": "atc.geo_points",
+      "denominator_label": "problems found"
+    },
+    {
+      "shape": "score",
+      "title": "Frame P99",
+      "metric": "atc.trace_p99_ms",
+      "statistic": "median",
+      "unit": "ms"
+    },
+    {
+      "shape": "score",
+      "title": "Paint time",
+      "metric": "atc.trace_paint_s",
+      "statistic": "median",
+      "unit": "s"
+    }
+  ]
+}

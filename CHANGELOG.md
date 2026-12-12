@@ -10,6 +10,11 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - **The 4x Baltic opened up.** Guldborgsund is carved out to both mouths, so a ship can sail from the Lübeck side up to Zealand (Roger got stuck there). Fehmarnsund is opened between Fehmarn and Wagrien. Sounds through Stockholm's skerries, the Åland islands past Mariehamn and the Turku archipelago are opened too.
 - **The 4x Red Sea:** the inner passage behind the reefs south of al-Wajh is opened.
 
+## 0.45.2 — 2026-12-12: Tracing stats on Archon's Metrics page
+
+- Archon's Metrics page only shows metric records that workflows write, and cards a workflow pack declares. It never counted our PRs on its own. The trace-sea workflow now ends with a `record` step. That step writes one record each for: the run, a sea kept or dropped, the PR opened, geography problems found and fixed, paint seconds, and frame P99.
+- `.archon/workflows/atc/.shared/metric-views.json` declares five cards: Seas traced, Cost per sea, Geography fixed, Frame P99 and Paint time.
+
 ## 0.45.1 — 2026-12-12: The tracing PR tells the whole story
 
 - The trace-sea workflow's PR step now gets Codex's geography notes, what the fix step changed and could not change, and the benchmark, so the PR no longer says no fixes were made when they were.

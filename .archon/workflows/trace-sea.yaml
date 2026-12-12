@@ -165,3 +165,47 @@ nodes:
       BACK: git checkout main && git pull
       PR step said: $pr.output
       Next step said: $next.output
+  - id: record
+    depends_on: [done, discard]
+    trigger_rule: one_success
+    model: haiku
+    prompt: |
+      Record this trace-sea run as Archon metric records for the Metrics page. Sea: $ARGUMENTS.
+      Roger's choice: $decide.output.decision.
+      Return a "metrics" array with these records (omit any whose number you cannot find):
+      - name atc.traces_run, kind count, unit runs, value 1, subject "$ARGUMENTS".
+      - Only if a PR URL appears in the PR step's output: name atc.traces_kept, kind count,
+        unit seas, value 1, subject "$ARGUMENTS"; and name atc.trace_prs_opened, kind count,
+        unit prs, value 1, subject the PR URL.
+      - If the choice was drop: name atc.traces_dropped, kind count, unit runs, value 1,
+        subject "$ARGUMENTS".
+      - name atc.geo_points, kind count, unit points, subject "$ARGUMENTS", value the number of
+        numbered geography problems Codex listed (0 if none).
+      - name atc.geo_fixed, kind count, unit points, subject "$ARGUMENTS", value how many of
+        them the fix step says it fixed (0 on keep or drop).
+      - name atc.trace_paint_s, kind score, unit s, subject "$ARGUMENTS", value the paint
+        seconds from the benchmark.
+      - name atc.trace_p99_ms, kind score, unit ms, subject "$ARGUMENTS", value the p99 frame
+        interval in ms from the benchmark.
+      Use exactly these names, kinds and units. No other fields.
+      Geography: $geography.output
+      Fix step: $apply.output
+      Benchmark: $bench.output
+      PR step: $pr.output
+    output_format:
+      type: object
+      required: [metrics]
+      additionalProperties: false
+      properties:
+        metrics:
+          type: array
+          items:
+            type: object
+            required: [name, unit, subject, kind, value]
+            additionalProperties: false
+            properties:
+              name: { type: string, pattern: "^[a-z0-9_]+(\\.[a-z0-9_]+)*$" }
+              unit: { type: string, pattern: "^[a-z0-9_%/.-]{1,32}$" }
+              subject: { type: string, maxLength: 256 }
+              kind: { type: string, enum: [count, score] }
+              value: { type: number, minimum: 0 }
