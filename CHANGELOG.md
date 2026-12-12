@@ -10,6 +10,10 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - Scroll with the mouse wheel or move with the arrow keys. Click a voyage or press Enter to take it up. Press R or right-click to give it a name.
 - Taking up an earlier voyage sets your current autosave aside and keeps the original copy of the voyage you chose. Docking or quitting saves your progress in the resumed voyage.
 
+## 0.56.5 — 2026-12-12: renumber reads a fix as a fix
+
+- `renumber_pr.py` decided feature or fix by comparing the branch's version with where it branched from. After a catch-up merge moved that point, a fix such as PR 83 (0.55.1, caught up to 0.57.1) read as a feature and took 0.57.0. It now goes by the number the branch first took: X.Y.0 is a feature, anything else is a fix.
+
 ## 0.56.4 — 2026-12-12: Clashing PRs are renumbered by code, even inside the workflows
 
 - `archon workflow run renumber <PR number>` (`.archon/workflows/renumber.yaml`, `.archon/scripts/renumber_pr.py`) fixes a PR whose only clashes with main are `__version__.py` and `CHANGELOG.md`. It merges main in (never a rebase), takes the next number after main's (feature or fix, read from the PR's own bump), puts the PR's changelog entry on top renumbered, runs the tests, pushes, retitles the PR and merges it into `next`. It has no model step.
