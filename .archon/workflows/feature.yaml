@@ -72,14 +72,20 @@ nodes:
   - id: review
     depends_on: [build]
     prompt: "Review Codex's change on the current branch against origin/main (git diff origin/main...HEAD). The task was: $ARGUMENTS Name real problems only: bugs, missed cases, performance on large charts, broken saves, tests that prove nothing. Give file:line and the fix for each. Say 'nothing to fix' if it is sound."
+  # fix, notes and pr_body continue build's Codex session (context: resume), so they already know the
+  # plan and the code and don't pay to read it all again; the review stays a fresh Claude session, so
+  # it is a true second opinion. Fixed instructions come first and this run's text last, so the start
+  # of each prompt is the same every run and stays in the provider's cache.
   - id: fix
     depends_on: [review]
     provider: codex
+    context: { resume: build }
     prompt: |
-      Claude reviewed the change on branch feature-$WORKFLOW_ID: $review.output
-      Fix each real problem (check it against the code first; skip what is wrong and say why).
-      Run SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q until it passes, then commit.
-      If there is nothing to fix, change nothing. Answer one line per point: fixed, or why not.
+      Claude has reviewed your change. Fix each real problem (check it against the code first;
+      skip what is wrong and say why). Run SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q
+      until it passes, then commit. If there is nothing to fix, change nothing.
+      Answer one line per point: fixed, or why not.
+      The review: $review.output
   # The agents say the tests pass; this checks it. A red suite stops the run before any PR.
   - id: tests
     depends_on: [fix]
@@ -104,14 +110,14 @@ nodes:
   - id: notes
     depends_on: [bump]
     provider: codex
+    context: { resume: build }
     prompt: |
-      The version is now $bump.output (__version__.py is already set; do not change it).
-      On branch feature-$WORKFLOW_ID, add a CHANGELOG.md entry at the top in the style of the ones
-      below it ("## $bump.output — <date>: <title>", then plain bullets saying what the player gets),
-      and a short paragraph or line in README.md where the feature belongs. Commit everything
-      ("$bump.output: <title>", ending in "Co-Authored-By: Claude <noreply@anthropic.com>").
-      Plan: $plan.output  Built: $build.output  Fixes: $fix.output
-      Answer with the CHANGELOG entry.
+      __version__.py is already set to the new version; do not change it. Add a CHANGELOG.md entry
+      at the top in the style of the ones below it ("## <version> — <date>: <title>", then plain
+      bullets saying what the player gets), and a short paragraph or line in README.md where the
+      feature belongs. Commit everything ("<version>: <title>", ending in
+      "Co-Authored-By: Claude <noreply@anthropic.com>"). Answer with the CHANGELOG entry.
+      The version: $bump.output
   - id: brief
     depends_on: [notes]
     model: haiku
@@ -150,12 +156,14 @@ nodes:
     depends_on: [decide]
     provider: codex
     when: "$decide.output.decision == 'keep'"
+    context: { resume: build }
     prompt: |
-      Write a PR body to the file $ARTIFACTS_DIR/pr-body.md (overwrite it; outside the repo, so it is never committed). Markdown. Sections: what
-      the player gets, the files changed, the test result ($tests.output), the review and what
-      was done about it. Never put test or run commands in it (Roger's rule: they go to him in chat
-      only). Answer "written".
-      Notes: $notes.output  Built: $build.output  Review: $review.output  Fixes: $fix.output
+      Write a PR body for this change. Markdown. Sections: what the player gets, the files changed,
+      the test result, the review and what was done about it. Never put test or run commands in it
+      (Roger's rule: they go to him in chat only). Write it to the file named below (overwrite it;
+      it is outside the repo, so it is never committed). Answer "written".
+      The test result: $tests.output
+      The file: $ARTIFACTS_DIR/pr-body.md
   - id: pr
     depends_on: [pr_body]
     bash: .archon/scripts/open_pr.sh feature-$WORKFLOW_ID $WORKFLOW_ID "$ARTIFACTS_DIR/pr-body.md" feature
