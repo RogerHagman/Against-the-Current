@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.56.5 — 2026-12-12: renumber reads a fix as a fix
+
+- `renumber_pr.py` decided feature or fix by comparing the branch's version with where it branched from. After a catch-up merge moved that point, a fix such as PR 83 (0.55.1, caught up to 0.57.1) read as a feature and took 0.57.0. It now goes by the number the branch first took: X.Y.0 is a feature, anything else is a fix.
+
 ## 0.56.0 — 2026-12-12: Iberia and the Strait traced at 4x
 
 - The 584 × 320 tile chart has seven ports: Lisbon, Lagos, Seville, Ceuta, Málaga, Cartagena and Salé. Land covers 58.8% of the chart, with no reef tiles.
