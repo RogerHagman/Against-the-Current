@@ -42,7 +42,8 @@ from seas import SEAS
 from vessels import VESSELS
 
 FORMAT = 2  # 2: places on the charts are kept in degrees of longitude and latitude, not tiles
-FILE_NAME = "voyage.json"
+FILE_NAME = "voyage.json"  # the autosave: written on docking, on quitting, and where F9 goes back to
+SLOTS = 5  # numbered saves the player writes and names (slot 1..SLOTS), beside the autosave
 PREVIOUS = "voyage.previous.json"
 EARLIER = "Earlier voyages"  # where a voyage is set aside when a new one begins
 
@@ -69,6 +70,53 @@ def folder():
 
 def path():
     return folder() / FILE_NAME
+
+
+def slot_path(number):
+    """Where a numbered save lives; 0 is the autosave."""
+    return path() if number == 0 else folder() / f"slot {number}.json"
+
+
+def default_name(state):
+    """A slot's name until the player renames it: "Cog off Jeddah, 14 Apr"."""
+    import almanac
+    ship = "Raft" if not state.vessel.sails else state.vessel.name
+    if state.docked:
+        where = f"at {state.docked.name}"
+    else:
+        near = min(state.chart.ports, key=lambda port: state.position.distance_to(Vector2(port.x, port.y)),
+                   default=None)
+        where = f"off {near.name}" if near else f"in {state.sea.called}"
+    return f"{ship} {where}, {almanac.date(int(state.hours // HOURS_PER_DAY), short=True)}"
+
+
+def slots():
+    """Every save there is room for, autosave first: (number, path, name, summary, saved) with None for an
+    empty slot's name, summary and time."""
+    listed = []
+    for number in range(SLOTS + 1):
+        where = slot_path(number)
+        name = summary = saved = None
+        try:
+            data = read(where)
+        except SaveError:
+            data = None
+        if isinstance(data, dict):
+            name = data.get("name") or ("Autosave" if number == 0 else f"Slot {number}")
+            summary = data.get("summary") if data.get("format", 0) <= FORMAT else "From a newer game"
+            saved = data.get("saved")
+        listed.append((number, where, name, summary, saved))
+    return listed
+
+
+def rename(where, name):
+    """Give a save a name of the player's own, leaving the voyage in it untouched."""
+    data = read(where)
+    data["name"] = name.strip()[:40] or None
+    target = Path(where)
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    os.replace(temporary, target)
 
 
 # ---------------------------------------------------------------- small codecs
@@ -398,9 +446,10 @@ class Saved:
         self.voyage, self.home, self.traffics, self.log = voyage, home, traffics, log
 
 
-def snapshot(state, home, traffics, log=()):
+def snapshot(state, home, traffics, log=(), name=None):
     """Everything to save, as plain data. traffics maps each reached sea's key to its PortTraffic."""
     return {
+        "name": name,
         "format": FORMAT,
         "game": __version__,
         "saved": datetime.now().isoformat(timespec="seconds"),
@@ -441,16 +490,16 @@ def restore(data):
         raise SaveError(f"The save could not be read ({type(error).__name__}: {error}).") from error
 
 
-def save(state, home, traffics, log=(), where=None):
+def save(state, home, traffics, log=(), where=None, name=None):
     """Write the voyage, keeping the save before it. Writes to a temporary file first and swaps it in, so
     a crash mid-save never leaves a half-written voyage. Returns the path."""
     target = Path(where) if where else path()
     target.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(snapshot(state, home, traffics, log), separators=(",", ":"))
+    text = json.dumps(snapshot(state, home, traffics, log, name), separators=(",", ":"))
     temporary = target.with_suffix(".tmp")
     temporary.write_text(text, encoding="utf-8")
     if target.exists():
-        os.replace(target, target.with_name(PREVIOUS))
+        os.replace(target, target.with_name(f"{target.stem}.previous.json"))
     os.replace(temporary, target)
     return target
 

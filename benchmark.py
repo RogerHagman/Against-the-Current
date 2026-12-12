@@ -67,9 +67,12 @@ class Autopilot:
         return "\n".join(rows) + "\n"
 
     def begin(self, voyage):
-        from seas import NARROW_SEAS
+        import seas
         from vessels import COG
-        voyage.position = NARROW_SEAS.tile(-1.0, 50.3, voyage.chart.size)
+        if seas.TEST_4X:  # --test-4x: the 4x Red Sea, in open water off Jeddah
+            voyage.position = seas.RED_SEA.tile(38.6, 21.4, voyage.chart.size)
+        else:
+            voyage.position = seas.NARROW_SEAS.tile(-1.0, 50.3, voyage.chart.size)
         voyage.vessel, voyage.crew, voyage.anchored, voyage.heading = COG, 10, False, 200
 
     def frame(self, voyage, events):
@@ -197,16 +200,16 @@ def run(frames=1700, headless=False, window=None, folder=None):
         os.environ["SDL_VIDEODRIVER"] = "dummy"
         os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
     import main as game
-    from seas import NARROW_SEAS
+    from seas import NARROW_SEAS, RED_SEA, TEST_4X
     autopilot = Autopilot(frames, headless, window)
     restore = autopilot.instrument()
     try:
-        game.main(NARROW_SEAS, autopilot=autopilot)
+        game.main(RED_SEA if TEST_4X else NARROW_SEAS, autopilot=autopilot)
     finally:
         restore()
     text = autopilot.summary
     print(text)
-    path = Path(folder or Path(__file__).parent) / f"benchmark-{__version__}-{datetime.now():%Y%m%d-%H%M%S}.txt"
+    path = Path(folder or Path(__file__).parent) / f"benchmark-{__version__}{'-4x' if TEST_4X else ''}-{datetime.now():%Y%m%d-%H%M%S}.txt"
     path.write_text(text + "\n")
     path.with_suffix(".csv").write_text(autopilot.frame_table())
     print(f"\nSaved to {path}, and every frame's times to {path.with_suffix('.csv').name}")
