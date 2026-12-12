@@ -4,6 +4,8 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.57.1 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
+
 ## 0.57.0 — 2026-12-12: The Western Mediterranean traced at 4x
 
 - The 456 × 360 chart has eleven reachable ports and 98,759 tiles reachable by ship. Land covers 38.3% of the chart, with no reef tiles. The checker found no chokepoints, and every tile in the Bay of Biscay overlap matched.
@@ -31,6 +33,7 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - Sail around Strand, the low fen island of Rungholt, off the North Frisian coast.
 - Round the tip of Hel to enter Puck Bay, now sheltered by a continuous sand spit.
 - An older 4x save may place your ship on land if you saved on water that is now shore.
+
 
 ## 0.56.4 — 2026-12-12: Clashing PRs are renumbered by code, even inside the workflows
 
