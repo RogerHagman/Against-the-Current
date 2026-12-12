@@ -325,7 +325,6 @@ def main(sea=None, autopilot=None, saving=None):
     fx = ship_fx.ShipFx()
     weather = WeatherLayer()  # the sky's rain, dust, gloom and lightning, over the chart
     show_overview = False
-    table = ChartTable()  # the chart table, shown in place of the whole chart
     show_close = False
     fleet = Fleet()
     desk.fleet = fleet
@@ -366,7 +365,10 @@ def main(sea=None, autopilot=None, saving=None):
             found.append((chart, pictures[key]))
         return found
 
-    table.neighbours = charted
+    def fresh_table():
+        table = ChartTable()
+        table.neighbours = charted
+        return table
 
     def use_skill(key, more=False):
         """A skill from the sidebar's row, clicked: the same as its key (Roger)."""
@@ -395,8 +397,9 @@ def main(sea=None, autopilot=None, saving=None):
 
     def take_up(saved):
         """Continue a saved voyage: its ship, its seas' traffic, its log."""
-        nonlocal voyage, home, here
+        nonlocal voyage, home, here, table
         voyage, home = saved.voyage, saved.home
+        table = fresh_table()
         traffics.clear()
         traffics.update(saved.traffics)
         log.clear()
@@ -451,6 +454,7 @@ def main(sea=None, autopilot=None, saving=None):
     if resumed:
         take_up(resumed)
     else:
+        table = fresh_table()
         start = chart_for(sea)
         traffics[sea.key] = PortTraffic(start)
         voyage = Voyage(start, ventures=list(traffics[sea.key].ventures))
@@ -681,7 +685,9 @@ def main(sea=None, autopilot=None, saving=None):
                 elif event.key == pygame.K_BACKSPACE and show_overview and not port.open:
                     table.room = "cabin"
                     table.reset_view()
-                elif show_overview and not port.open and table.pick_tool(event.unicode):
+                elif on_table and not voyage.failed and event.key == pygame.K_3:
+                    table.turn_glass(voyage)
+                elif on_table and not voyage.failed and table.pick_tool(event.unicode):
                     pass
                 elif event.key == pygame.K_z and not port.open:
                     # The close view: the water round the ship four times nearer, ports drawn in full.
@@ -716,6 +722,7 @@ def main(sea=None, autopilot=None, saving=None):
                 elif event.key == pygame.K_r:
                     voyage.repair()
                 elif event.key == pygame.K_RETURN and voyage.failed:
+                    table = fresh_table()
                     start = chart_for(home)
                     voyage = Voyage(start, ventures=[venture for traffic in traffics.values()
                                                      for venture in traffic.ventures])

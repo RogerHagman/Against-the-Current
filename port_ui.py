@@ -739,12 +739,12 @@ class PortScreen:
             rows = [Row("ledger", "Meteorologica", [(262, "no copy on these shelves this year", italic, INK_SOFT)],
                         (None, None), "", "")]
         if voyage.rutter:
-            rows.append(Row("ledger", "Pilot's rutter", [(262, "the races and fogs of the Narrow Seas", italic,
+            rows.append(Row("ledger", "Pilot's rutter", [(262, "races, shoals and fog in the Narrow Seas", italic,
                                                            INK_SOFT)], (Button("Yours", False, False), None), "",
                             "Aboard"))
         elif voyage.sells_rutter(voyage.docked.name):
             price = RUTTER["book"]["price"]
-            rows.append(Row("ledger", "Pilot's rutter", [(262, "the races and fogs of the Narrow Seas", italic,
+            rows.append(Row("ledger", "Pilot's rutter", [(262, "races, shoals and fog in the Narrow Seas", italic,
                                                            INK_SOFT)],
                             (Button(f"{price:,}", voyage.hold.coins >= price), None), "", ""))
         return rows
@@ -1054,7 +1054,7 @@ class PortScreen:
                     f"if done today. Given up, it costs you {job.advance + job.forfeit:,}.")
         if key == "charthouse" and focus == 1:
             return (f"{RUTTER['title']}, {RUTTER['glossator']}: the tides, the races of Alderney, Portland and the "
-                    f"Raz, and the spring fogs. Aboard, it marks the races on your chart.")
+                    f"Raz, and the spring fogs. It marks races on deck, and races and shoals on the chart table.")
         if key == "charthouse":
             reader = voyage.forecaster()
             if reader:
