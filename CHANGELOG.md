@@ -4,6 +4,12 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.60.1 — 2026-12-12: Roger's painted icons
+
+- The last code-drawn icons give way to Roger's paintings, in the trade goods' style: the coins and the ledger, the lost venture's wreck, the awning, the ten skies in the title bar (sun, moon, sun and cloud, moon and cloud, cloud, rain, snow, storm, fog and the Red Sea's haze), and the anchored, docked and beating marks under the compass. His vinegar and remedies replace the stand-ins drawn in 0.53.2.
+- They are 256-pixel paintings in `assets/goods/`, named after the icon they replace, so the game picks them up without any code change.
+- The eight town shop signs Roger painted are kept in the project's art folder, not in the game: at the close view's 5 pixels they blur, and the drawn signs read better.
+
 ## 0.60.0 — 2026-12-12: Iberia and the Strait traced at 4x
 
 - The 584 × 320 tile chart has seven ports: Lisbon, Lagos, Seville, Ceuta, Málaga, Cartagena and Salé. Land covers 58.8% of the chart, with no reef tiles.
