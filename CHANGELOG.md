@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.45.1 — 2026-12-12: The tracing PR tells the whole story
+
+- The trace-sea workflow's PR step now gets Codex's geography notes, what the fix step changed and could not change, and the benchmark, so the PR no longer says no fixes were made when they were.
+
 ## 0.45.0 — 2026-12-12: The Baltic traced at 4x
 
 - **The Baltic is traced at 4x** (maps/baltic_4x.txt, by `python tools/trace_sea.py baltic`): 680 × 320 tiles from Natural Earth's coastlines, 84,147 of them reachable by sea, with land 57.8% of the chart. On the 4x test the Baltic now sails on this chart.
