@@ -709,12 +709,22 @@ def main(sea=None, autopilot=None, saving=None):
             cursor = pygame.mouse.get_pos()
             scene = canvas.subsurface(desk.chart_rect)
             elapsed = pygame.time.get_ticks() / 1000
+            # The chart table covers the whole chart, so the sea under it isn't drawn; the chart's blocks are
+            # still readied ahead of the ship.
+            covered = show_overview and not port_open
             if show_close:
                 close_view = here.close_view(voyage.prosperity, voyage.funded_towns())
                 close_view.update_towns(voyage.prosperity, voyage.funded_towns())
                 close_view.follow(voyage.position, close_view.view_size(scene), seconds)
                 desk.draw(canvas, voyage, log, port_open, fullscreen, close_view.bounds(scene), close=True,
                           hold_open=hold.open, ledger_open=book.open, rations_open=rations.open)
+            else:
+                desk.draw(canvas, voyage, log, port_open, fullscreen, here.camera.bounds(), hold_open=hold.open,
+                          ledger_open=book.open, rations_open=rations.open)
+            if covered:
+                if not show_close and here.terrain.prefetch(here.camera.offset, scene.get_size()) is None:
+                    here.water.prefetch(here.camera.offset, scene.get_size())
+            elif show_close:
                 close_view.draw(scene, voyage, here.traffic, fleet, fonts, elapsed, seconds, fx)
                 for wreck in voyage.wrecks():
                     if (wreck_at := close_view.screen_of(wreck)) is not None:
@@ -728,19 +738,16 @@ def main(sea=None, autopilot=None, saving=None):
                     if ship_at is not None:
                         ui.draw_course(scene, ship_at, *(close_view.screen_of(mark)
                                                          for mark in (voyage.course, *voyage.route)))
-            else:
-                desk.draw(canvas, voyage, log, port_open, fullscreen, here.camera.bounds(), hold_open=hold.open,
-                          ledger_open=book.open, rations_open=rations.open)
-                draw_chart(scene, here.terrain, here.water, voyage, here.traffic, fleet, fonts, elapsed, here.camera, fx)
-            if show_close:
                 ship_at = close_view.screen_of(voyage.position)
                 beside = close_view.screen_of(voyage.position + Vector2(1, 0))
                 tile_size = beside[0] - ship_at[0] if ship_at is not None and beside is not None else None
+                weather.draw(scene, voyage, elapsed, ship_at, tile_size)
             else:
+                draw_chart(scene, here.terrain, here.water, voyage, here.traffic, fleet, fonts, elapsed, here.camera, fx)
                 ship_at = here.camera.to_view(chart_point(voyage.position))
                 tile_size = chart_point(Vector2(1, 0))[0] - chart_point(Vector2())[0]
-            weather.draw(scene, voyage, elapsed, ship_at, tile_size)
-            if show_overview and not port_open:
+                weather.draw(scene, voyage, elapsed, ship_at, tile_size)
+            if covered:
                 table.draw(canvas, desk.chart_rect, here.overview, voyage, here.traffic, fonts, here.camera, cursor)
             if port_open:
                 port.draw(canvas, voyage, here.traffic.ventures, cursor)

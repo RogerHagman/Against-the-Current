@@ -220,6 +220,32 @@ class MovingWater(unittest.TestCase):
         self.assertGreater(crests_seen, 100)
 
 
+class UnderTheChartTable(unittest.TestCase):
+    def test_the_sea_under_the_chart_table_is_not_drawn(self):
+        """M covers the chart with the chart table: the chart and close view aren't drawn beneath it, in either
+        view, and are drawn again once it is put away."""
+        import main as game
+        from seas import RED_SEA
+        from tests.test_play import key
+        drawn = []
+        real_chart, real_close = game.draw_chart, game.CloseView.draw
+        game.draw_chart = lambda *args, **kwargs: drawn.append(("chart", run.frame)) or real_chart(*args, **kwargs)
+        game.CloseView.draw = lambda *args, **kwargs: drawn.append(("close", run.frame)) or real_close(*args, **kwargs)
+        steps = {4: [key(pygame.K_m)], 10: [key(pygame.K_m)], 14: [key(pygame.K_z)], 18: [key(pygame.K_m)],
+                 24: [key(pygame.K_m)], 28: []}
+        try:
+            with Script(steps, start_port=None) as run:
+                game.main(RED_SEA)
+        finally:
+            game.draw_chart, game.CloseView.draw = real_chart, real_close
+        frames = {frame for _, frame in drawn}
+        self.assertFalse(frames & set(range(5, 10)))  # the table over the chart
+        self.assertFalse(frames & set(range(19, 24)))  # and over the close view
+        self.assertIn(("chart", 12), drawn)
+        self.assertIn(("close", 16), drawn)
+        self.assertIn(("close", 26), drawn)
+
+
 class TextCache(unittest.TestCase):
     def test_lines_are_rendered_once_and_the_cache_stays_bounded(self):
         pygame.font.init()
