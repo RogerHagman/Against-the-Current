@@ -13,8 +13,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from changelog_merge import merge as merge_changelog  # noqa: E402
+
 EASY = {"CHANGELOG.md", "__version__.py"}
-BLOCK = re.compile(r"<<<<<<< [^\n]*\n(.*?)=======\n(.*?)>>>>>>> [^\n]*\n", re.S)
 
 
 def git(*args, check=True):
@@ -47,9 +49,11 @@ def attempt(branch):
                 return tuple(map(int, re.search(r'"(\d+)\.(\d+)\.(\d+)"', text).groups()))
             git("checkout", "--theirs" if ver(branch) >= ver("HEAD") else "--ours", "__version__.py")
         if "CHANGELOG.md" in conflicted:
-            path = Path("CHANGELOG.md")
-            # ours = next, theirs = the branch: the branch's new entry goes on top.
-            path.write_text(BLOCK.sub(lambda m: m.group(2) + "\n" + m.group(1), path.read_text()))
+            # By whole entries (changelog_merge), not git's hunks: next as it stands, with the entries the
+            # branch added on top.
+            show = lambda ref: git("show", f"{ref}:CHANGELOG.md").stdout
+            base = git("merge-base", "HEAD", branch).stdout.strip()
+            Path("CHANGELOG.md").write_text(merge_changelog(show(base), show(branch), show("HEAD")))
         git("add", *sorted(conflicted))
         git("commit", "--no-edit")
     pushed = git("push", "origin", "HEAD:next", check=False)
