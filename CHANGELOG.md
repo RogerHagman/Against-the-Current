@@ -4,12 +4,88 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
-## 0.55.1 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
+## 0.57.1 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
 
 - Enter the Limfjord from the Kattegat at Hals and sail west into the inner fjord. A sandbar at Thyborøn closes the passage to the North Sea.
 - Sail around Strand, the low fen island of Rungholt, off the North Frisian coast.
 - Round the tip of Hel to enter Puck Bay, now sheltered by a continuous sand spit.
 - An older 4x save may place your ship on land if you saved on water that is now shore.
+
+## 0.56.2 — 2026-12-12: Archon workflows use smaller models where they can
+
+- trace-sea: the checker and the data edits (and their fixes after review) run on Codex's mid model, Terra. The changelog entry runs on Luna, the small one. Sonnet looks at the port shots and reviews the edits. Opus keeps the history research.
+- feature: Terra checks the plan. The build stays on Codex's big model, and Opus keeps the plan and the review.
+- Both PR bodies are now written by a script (`.archon/scripts/pr_body.py`), with no model call: the newest CHANGELOG entry, the files changed, then each step's report.
+
+## 0.56.1 — 2026-12-12: The 4x harbours trade their own wares
+
+- The harbours that only the 4x charts have now trade their own wares, instead of borrowing their nearest market's at half stock:
+  - Lynn: wool, grain, herring and salt out; stockfish, wine, Baltic timber and wax in.
+  - Le Collet: the Bay of Bourgneuf's salt, and Poitou wine.
+  - New Ross: wool, hides and grain.
+  - Clonmines: lead from its mines, hides and herring.
+  - Borgå: timber, tar, salmon and some furs.
+  - Koporye: furs, wax, flax and hides.
+  - The 4x Red Sea's harbours: Aydhab (spices, ivory), Yanbu (dates for Medina), al-Tur (dates) and Zeila (myrrh, frankincense, ivory and hides).
+- Each of these wants salt, cloth and grain where it doesn't make them.
+- A test checks that every port on any chart has wares of its own, and the trace-sea workflow is told to add wares for any port it creates.
+
+## 0.56.0 — 2026-12-12: Port fog
+
+- Only the ports of the sea you begin in are on your charts at first. Any other port comes onto them when she sails within about 15 miles of it ("Lynn in sight. It's on your charts now."), when you dock there, or when you take a job bound there.
+- A port not on your charts has no label on the chart, the close view or the chart table, and a route can't be hooked onto it.
+- A port named in talk at the inn or by a passing master is heard of: you know its name, but not where it lies.
+- An older save keeps every port it knew: those you've docked at and every port of the seas you've reached.
+
+Fixed:
+
+- The guildhall opened slowly on the 4x charts, because it searched the chart for each job's route. It now uses the routes the merchant ships already sail.
+
+## 0.55.0 — 2026-12-12: The sidebar's skills and the desk's book answer a click
+
+- Every picture in the sidebar's row of active skills can be clicked as well as given by its key. A click on the reef picture takes in a reef; a right-click shakes one out. Each tooltip says so.
+- The book on the chart table's desk opens the ledger, as L does. It glows under the pointer.
+
+Fixed:
+
+- Docking at one of the 4x charts' extra harbours (Lynn, Le Collet, New Ross, Clonmines, Borgå, Koporye) no longer crashes the market. Each now trades in its nearest market's wares, holding half that market's stock.
+- A save where such a harbour's market was left empty gets its wares when you next reach that sea.
+- A market with nothing on it greets you with a plain welcome.
+
+## 0.54.0 — 2026-12-12: The chart table goes on across the seas, and docks you
+
+- The chart table (M) is seamless. The seas you've reached lie round the one you're in, each at its true place by longitude and latitude. The wheel zooms out until all of them fit, and a drag carries on across them. Waters you haven't reached stay blank vellum, and no mark can be laid there. A reached sea that isn't painted yet this session is drawn plainly from its chart.
+- A route can run on into the next sea. The helm steers to the seam, and her marks, track and reckoning carry over onto the new chart.
+- Click on a port (or near it) to make it the route's end. The mark goes on open water by its pier, and she docks by herself when she arrives. A gold ring and pennant on the port, on the chart table and on the chart at sea, show where she's bound. Hovering a port with the straightedge shows the same mark faintly before you click. It works for marks laid in port too, taken up when you cast off.
+- Saves keep the port a route is bound for.
+
+## 0.53.3 — 2026-12-12: Archon steps share Codex's session
+
+- In the feature workflow, fix, notes and pr_body now continue build's Codex session (`context: { resume: build }`). In trace-sea, refix and pr_body continue apply's. They already know the plan and the code, so they stop paying to read it all again. Claude's review stays a fresh session, so it is still a true second opinion.
+- In those prompts the fixed instructions come first and this run's text comes last, so the start of each prompt is the same every run and stays cached.
+
+## 0.53.2 — 2026-12-12: Painted vinegar and remedies
+
+- The chandler's vinegar (a green-glazed crock with a cup of posca) and remedies (a linen bandage, a phial of tincture, a salve box and herbs) get painted icons in the goods paintings' style, in place of the old 8-pixel ones. The barber-surgeon's job uses the remedies painting too.
+- Any icon with a painting of its own name in `assets/goods` now uses it, not only trade goods.
+- `tools/icon_art/` holds the small painter that drew them, so they can be redrawn.
+
+## 0.53.1 — 2026-12-12: Archon runs keep away from your saves
+
+- `.archon/config.yaml` gives every Archon run its own saves and chart cache under `/tmp/against-the-current-archon/`, so an agent that starts the game to try a change can't write over your `voyage.json`. Something did on 12 Dec at 11:00, and the 1x import then copied a fresh raft.
+
+## 0.53.0 — 2026-12-12: Saves can't be lost
+
+- Every save first copies the file it replaces into a `Backups` folder, stamped with the time. The newest 12 copies of each save file are kept, then one a day for 30 days.
+- Each voyage now carries an id. The autosave never replaces another voyage: if the file holds a different voyage, or a save from before ids that is a day or more further along, or a save that can't be read, it is moved into Earlier voyages first, whatever code asked to save.
+- Taking up a save written by another version of the game keeps a copy named `voyage before <version>.json` in Backups, so an update that changes the save layout can always be undone.
+- The new save is flushed to disk before it is swapped in.
+
+## 0.52.0 — 2026-12-12: Your 1x voyage goes on at 4x
+
+- `tools/import_1x_save.py` copies your 1x voyage into the first empty 4x save slot (or `--slot N`), so it goes on at 4x where it was: same sea, same port or spot at sea, same ship, crew, hold, books and merchants. Saves keep their places in degrees, so it is the game's own load and save, first on the 1x charts and then on the 4x ones.
+- Where the finer 4x coast would leave her ashore, she is moved to the nearest open water; a docked ship is put at her port's pier; a merchant left ashore goes back to port and picks a fresh voyage.
+- The 1x save is only read, and a 4x slot that holds a voyage is never written over.
 
 ## 0.51.1 — 2026-12-12: Lynn on the Narrow Seas
 

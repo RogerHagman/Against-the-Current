@@ -32,7 +32,7 @@ from seadog_card import SeadogCard
 from place_card import PlaceCard, building_at
 from ship_card import ShipCard, picked
 from chart_blocks import Blocks
-from chart_table import ChartTable
+from chart_table import ChartTable, draw_harbour_flag
 from terrain import TILE, Camera, WaterMotion, chart_point
 
 PORT_HOURS_A_FRAME = 2.0  # how fast the hours your business in port takes run by, a frame at a time
@@ -43,6 +43,8 @@ LABEL_FLAGS = {}  # each nation's flag at the size port labels show it
 
 def draw_port_labels(scene, voyage, fonts, camera):
     for port in voyage.chart.ports:
+        if not voyage.on_charts(port.name):
+            continue  # port fog: not on your charts yet
         if not camera.visible(chart_point(port.position), margin=40):
             continue
         x, y = camera.to_view(chart_point(port.position))
@@ -132,6 +134,10 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
     if voyage.course is not None:
         ui.draw_course(scene, camera.to_view(chart_point(voyage.position)),
                        *(camera.to_view(chart_point(mark)) for mark in (voyage.course, *voyage.route)))
+        bound = next((port for port in voyage.chart.ports if port.name == voyage.bound_for), None)
+        if bound is not None:  # the port the route ends at: she docks there on arriving
+            draw_harbour_flag(scene, camera.to_view(chart_point(bound.position)), fonts,
+                              f"Bound for {bound.name}")
     sight = voyage.sight()  # in fog, ships beyond it are hidden
     for position, heading, art, way, phase, flag in sorted(vessels, key=lambda vessel: vessel[0].y):
         if phase and position.distance_to(voyage.position) > sight:
@@ -339,6 +345,38 @@ def main(sea=None, autopilot=None, saving=None):
     views = {}  # each sea's painted chart, by key, once the voyage reaches it
     traffics = {}  # and its merchant traffic, which keeps sailing whichever sea you're in
     home = sea  # where a fresh voyage sets out, after a wreck
+    pictures = {}  # each other reached sea's overview for the chart table: its view's, or the one kept on disk
+
+    def charted(voyage):
+        """The other seas of her world the voyage has reached, for the chart table's seamless vellum: each chart
+        with its painted overview, or None where it isn't painted yet (the table draws it plainly)."""
+        found = []
+        for key in traffics:
+            other = save.SEA.get(key)
+            if other is None or other is voyage.sea or not other.world or other.world != voyage.sea.world:
+                continue
+            chart = chart_for(other)
+            if key in views:
+                pictures[key] = views[key].overview
+            elif key not in pictures:
+                width, height = chart.size[0] * TILE, chart.size[1] * TILE
+                factor = min(desk.chart_rect.width / width, (desk.chart_rect.height - 90) / height)
+                picture = Blocks(chart, ui.chart_fonts(fonts)).overview(factor, paint=False)
+                pictures[key] = picture.convert() if picture is not None else None
+            found.append((chart, pictures[key]))
+        return found
+
+    table.neighbours = charted
+
+    def use_skill(key, more=False):
+        """A skill from the sidebar's row, clicked: the same as its key (Roger)."""
+        if key == "reef":
+            if voyage.vessel.sails:
+                voyage.trim(1 if more else -1)
+            return
+        {"read_water": voyage.read_water, "bowlines": voyage.haul_bowlines, "ready_about": voyage.ready_about,
+         "plot_beat": voyage.plot_beat, "all_hands": voyage.call_all_hands, "anchor": voyage.toggle_anchor,
+         "repair": voyage.repair}[key]()
 
     def reach(chart):
         """The view of a sea the voyage has come to: its traffic set sailing the first time (shares can be
@@ -501,6 +539,8 @@ def main(sea=None, autopilot=None, saving=None):
                         rations.handle_click(point, voyage)
                     elif hold.open:
                         hold.handle_click(point, voyage)
+                    elif desk.skill_at(point) and not voyage.failed and not (port.open and voyage.docked):
+                        use_skill(desk.skill_at(point))  # the sidebar's skills answer a click as their keys do
                     elif desk.hold_rect.collidepoint(point) and not voyage.failed:
                         if hold_scene.present() and desk.dials is not None:
                             below.open = not below.open  # down into the hold
@@ -529,7 +569,9 @@ def main(sea=None, autopilot=None, saving=None):
                         every = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
                         port.handle_click(point, every, voyage, here.traffic.ventures)
                     elif show_overview and desk.chart_rect.collidepoint(point) and not voyage.failed:
-                        table.click(voyage, point, desk.chart_rect, here.overview, here.camera)
+                        if table.click(voyage, point, desk.chart_rect, here.overview, here.camera) == "ledger":
+                            book.toggle()  # the book on the chart table's desk opens the captain's ledger
+                            hold.open = rations.open = False
                     elif desk.chart_rect.collidepoint(point) and not voyage.failed:
                         ship = picked(here.traffic.ships, ship_places, point)
                         if ship is not None:
@@ -543,7 +585,9 @@ def main(sea=None, autopilot=None, saving=None):
                             voyage.set_course(spot, add=bool(pygame.key.get_mods() & pygame.KMOD_SHIFT))
                 busy = card.open or place.open or book.open or rations.open or hold.open or (port.open and voyage.docked)
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3 and not busy:
-                    if show_overview and not port.open:
+                    if desk.skill_at(event.pos) == "reef" and not voyage.failed and not (port.open and voyage.docked):
+                        use_skill("reef", more=True)  # a right-click on the reef shakes one out
+                    elif show_overview and not port.open:
                         table.click(voyage, event.pos, desk.chart_rect, here.overview, here.camera, back=True)
                     else:
                         voyage.clear_course("You let go of your mark and take the helm.")
@@ -757,6 +801,10 @@ def main(sea=None, autopilot=None, saving=None):
                     if ship_at is not None:
                         ui.draw_course(scene, ship_at, *(close_view.screen_of(mark)
                                                          for mark in (voyage.course, *voyage.route)))
+                    bound = next((port for port in voyage.chart.ports if port.name == voyage.bound_for), None)
+                    bound_at = close_view.screen_of(bound.position) if bound is not None else None
+                    if bound_at is not None:
+                        draw_harbour_flag(scene, bound_at, fonts, f"Bound for {bound.name}")
                 ship_at = close_view.screen_of(voyage.position)
                 beside = close_view.screen_of(voyage.position + Vector2(1, 0))
                 tile_size = beside[0] - ship_at[0] if ship_at is not None and beside is not None else None

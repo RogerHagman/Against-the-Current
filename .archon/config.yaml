@@ -4,3 +4,9 @@
 worktree:
   linkFiles:
     - .venv
+
+# Every Archon run (its agents and bash steps) saves and paints apart from Roger's own game, so an agent
+# that launches main.py to try a change can never write over his voyage.json or shelve it.
+env:
+  AGAINST_THE_CURRENT_SAVES: /tmp/against-the-current-archon/saves
+  AGAINST_THE_CURRENT_CACHE: /tmp/against-the-current-archon/cache

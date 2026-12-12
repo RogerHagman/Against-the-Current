@@ -315,3 +315,17 @@ class Layout(unittest.TestCase):
         desk.draw_title(canvas, voyage)  # huge sums shorten to fit between the port and the day
         figures = ui.fit_row(desk.fonts["bold"], [voyage.hold.coins, 0, 98765432], [200, 200, 200], 500)
         self.assertNotEqual(figures, [f"{voyage.hold.coins:,}", "0", f"{98765432:,}"])
+
+
+class ClickableSkills(unittest.TestCase):
+    def test_each_skill_in_the_sidebar_row_can_be_found_under_the_pointer(self):
+        pygame.init()
+        desk = ui.Desk()
+        canvas = pygame.Surface((1600, 1000))
+        voyage = sailing()
+        desk.draw_skills(canvas, desk.paper.x + 20, desk.paper.right - 20, 300, voyage)
+        keys = [key for key, _active, _hours in desk.active_skills(voyage)]
+        self.assertEqual(sorted(desk.skill_spots), sorted(keys))
+        for key, ring in desk.skill_spots.items():
+            self.assertEqual(desk.skill_at(ring.center), key)
+        self.assertIsNone(desk.skill_at((0, 0)))

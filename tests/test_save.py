@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 from dataclasses import fields
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from random import Random
 
@@ -151,7 +151,9 @@ class Files(unittest.TestCase):
         save.save(voyage, NARROW_SEAS, traffics, where=self.file)
         self.assertEqual(save.load(self.file).voyage.hold.coins, 7)
         self.assertNotEqual(save.load(self.folder / save.PREVIOUS).voyage.hold.coins, 7)
-        self.assertEqual(sorted(path.name for path in self.folder.iterdir()), sorted([save.PREVIOUS, save.FILE_NAME]))
+        self.assertEqual(sorted(path.name for path in self.folder.iterdir()),
+                         sorted([save.PREVIOUS, save.FILE_NAME, save.BACKUPS]))
+        self.assertEqual(len(list((self.folder / save.BACKUPS).iterdir())), 1)
         self.assertIn("7 coins", save.summary(self.file))
 
     def test_no_save_a_spoiled_save_and_a_newer_game_s_save_are_refused(self):
@@ -191,6 +193,79 @@ class Files(unittest.TestCase):
         again = save.set_aside(self.file, now=when)
         self.assertNotEqual(again, shelved)
         self.assertEqual(set(save.earlier(self.file)), {shelved, again})
+
+
+class Safeguards(unittest.TestCase):
+    """A voyage is never lost to a stray save, a bug or an update."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp(prefix="atc-guard-test-"))
+        self.file = self.folder / save.FILE_NAME
+
+    def test_the_autosave_never_replaces_another_voyage(self):
+        voyage, traffics = well_under_way()
+        voyage.hours = 300 * 24
+        save.save(voyage, NARROW_SEAS, traffics, where=self.file)
+        fresh, fresh_traffics = well_under_way()  # a new voyage saved without setting the old one aside
+        fresh.hold.coins = 7
+        save.save(fresh, NARROW_SEAS, fresh_traffics, where=self.file)
+        self.assertEqual(save.load(self.file).voyage.hold.coins, 7)
+        shelved = save.earlier(self.file)
+        self.assertEqual(len(shelved), 1)
+        self.assertEqual(save.load(shelved[0]).voyage.hours, 300 * 24)
+
+    def test_the_same_voyage_saves_over_itself_and_keeps_its_id(self):
+        voyage, traffics = well_under_way()
+        save.save(voyage, NARROW_SEAS, traffics, where=self.file)
+        taken_up = save.load(self.file).voyage
+        self.assertEqual(taken_up.voyage_id, voyage.voyage_id)
+        taken_up.hold.coins = 9
+        save.save(taken_up, NARROW_SEAS, traffics, where=self.file)
+        self.assertEqual(save.earlier(self.file), [])
+        self.assertEqual(save.read(self.file)["id"], voyage.voyage_id)
+
+    def test_a_save_from_before_ids_is_set_aside_only_when_further_along(self):
+        voyage, traffics = well_under_way()
+        voyage.hours = 100 * 24
+        data = save.snapshot(voyage, NARROW_SEAS, traffics)
+        del data["id"]
+        self.file.write_text(json.dumps(data))
+        taken_up = save.load(self.file).voyage  # an old save taken up and sailed on: no setting aside
+        taken_up.hours += 5
+        save.save(taken_up, NARROW_SEAS, traffics, where=self.file)
+        self.assertEqual(save.earlier(self.file), [])
+        self.file.write_text(json.dumps(data))  # but a day 1 voyage never replaces a day 100 one
+        fresh, fresh_traffics = well_under_way()
+        save.save(fresh, NARROW_SEAS, fresh_traffics, where=self.file)
+        self.assertEqual(len(save.earlier(self.file)), 1)
+
+    def test_backups_keep_the_recent_ones_then_one_a_day(self):
+        shelf = self.folder / save.BACKUPS
+        self.file.write_text("{}")
+        for day in range(1, 41):
+            for hour in (9, 18):
+                save.back_up(self.file, now=datetime(1350, 1, 1) + timedelta(days=day, hours=hour))
+        names = sorted(file.name for file in shelf.iterdir())
+        self.assertEqual(len(names), save.BACKUPS_RECENT + save.BACKUPS_DAILY)
+        self.assertEqual(len({name[:18] for name in names[:-save.BACKUPS_RECENT]}), save.BACKUPS_DAILY)
+        save.back_up(self.file, "before 9.9.9")
+        save.back_up(self.file, now=datetime(1351, 1, 1))
+        self.assertTrue((shelf / "voyage before 9.9.9.json").exists())
+
+    def test_a_save_from_another_version_is_kept_before_it_is_taken_up(self):
+        voyage, traffics = well_under_way()
+        data = save.snapshot(voyage, NARROW_SEAS, traffics)
+        data["game"] = "0.1.0"
+        self.file.write_text(json.dumps(data))
+        save.load(self.file)
+        kept = self.folder / save.BACKUPS / f"voyage before {save.__version__}.json"
+        self.assertEqual(json.loads(kept.read_text())["game"], "0.1.0")
+
+    def test_a_spoiled_autosave_is_set_aside_not_written_over(self):
+        self.file.write_text("{ half a voy")
+        voyage, traffics = well_under_way()
+        save.save(voyage, NARROW_SEAS, traffics, where=self.file)
+        self.assertEqual(save.earlier(self.file)[0].read_text(), "{ half a voy")
 
 
 class TheMenuAsksFirst(unittest.TestCase):

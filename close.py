@@ -647,6 +647,8 @@ class CloseView:
         area = scene.get_rect()
         placed = []
         for port in self.chart.ports:
+            if not voyage.on_charts(port.name):
+                continue  # port fog: its name isn't on your charts yet
             town = self.towns[port.name]
             for point, text, kind in town.labels:
                 x, y = self.to_screen(point)

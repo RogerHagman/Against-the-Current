@@ -318,11 +318,16 @@ class Zoomed(AtTheTable):
         self.wheel(self.area.center, 30)
         self.assertTrue(table.start_drag(self.area.center, self.rect, self.overview, self.camera))
         table.drag_to(self.area.center + Vector2(-5000, -5000), self.rect, self.overview, self.camera)
+        # Zoomed in, the sea's edges come to the vellum's edges (the vellum is a little wider than the sea's area).
         world = Vector2(self.area.size) / self.scale
-        self.assertAlmostEqual(table.pan.x, world.x * 0.75, places=4)
-        self.assertAlmostEqual(table.pan.y, world.y * 0.75, places=4)
+        zoomed = self.scale * table.zoom
+        off = (Vector2(table.vellum.topleft) - self.area.topleft) / zoomed
+        seen = Vector2(table.vellum.size) / zoomed
+        self.assertAlmostEqual(table.pan.x, world.x - seen.x - off.x, places=4)
+        self.assertAlmostEqual(table.pan.y, world.y - seen.y - off.y, places=4)
         table.drag_to(self.area.center + Vector2(5000, 5000), self.rect, self.overview, self.camera)
-        self.assertEqual(table.pan, Vector2())
+        self.assertAlmostEqual(table.pan.x, -off.x, places=4)
+        self.assertAlmostEqual(table.pan.y, -off.y, places=4)
         table.end_drag()
         self.assertIsNone(table.grab)
         self.assertFalse(table.start_drag(self.rect.topleft, self.rect, self.overview, self.camera))
@@ -359,9 +364,9 @@ class Zoomed(AtTheTable):
         self.wheel(tuple(self.expected(landmark, 1, (0, 0))) + Vector2(30, -20), 30)
         self.wheel(tuple(self.expected(landmark, table.zoom, table.pan)), -2)
         sheet = table.sheet(overview, self.area, self.scale, inked=False)
-        spot = self.expected(landmark, table.zoom, table.pan) - self.area.topleft
+        spot = self.expected(landmark, table.zoom, table.pan) - table.vellum.topleft  # the sheet is the vellum
         reds = [(x, y) for x in range(int(spot.x) - 30, int(spot.x) + 30) for y in range(int(spot.y) - 30,
-                int(spot.y) + 30) if 0 <= x < self.area.width and 0 <= y < self.area.height
+                int(spot.y) + 30) if 0 <= x < sheet.get_width() and 0 <= y < sheet.get_height()
                 and sheet.get_at((x, y))[0] > 200]
         self.assertTrue(reds)
         middle = Vector2(sum(x for x, _ in reds) / len(reds), sum(y for _, y in reds) / len(reds))
@@ -522,3 +527,120 @@ class Zoomed(AtTheTable):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Seamless(unittest.TestCase):
+    """The vellum goes on across the reached seas of a world (Roger): marks laid in the next sea, routes that run
+    over the seam, and a mark laid on a port that docks her there."""
+
+    def setUp(self):
+        from seas import NARROW_SEAS, NORTH_SEA
+        from vessels import VESSELS
+        pygame.init()
+        self.here, self.north = chart_for(NARROW_SEAS), chart_for(NORTH_SEA)
+        self.voyage = Voyage(self.here, Random(1))
+        self.voyage.vessel = VESSELS["cog"]
+        self.voyage.docked = None
+        cols, rows = self.here.size
+        self.camera = Camera((cols * TILE, rows * TILE), (1200, 800), NARROW_SEAS.bounds)
+        self.overview = pygame.Surface((cols * TILE // 10, rows * TILE // 10))
+        self.rect = pygame.Rect(0, 0, 2000, 1100)
+        self.table = ChartTable()
+        self.table.room = "table"
+        self.reached = [(self.north, None)]
+        self.table.neighbours = lambda voyage: self.reached
+        self.table.prepare(self.voyage, self.rect, self.overview, self.camera)
+
+    def north_water(self):
+        """A tile of open North Sea well beyond the Narrow Seas' chart, as a tile on the Narrow Seas' chart."""
+        cols, rows = self.north.size
+        for y in range(rows // 4, rows // 2):
+            for x in range(cols // 3, cols):
+                if self.north.is_navigable(Vector2(x + 0.5, y + 0.5)):
+                    lon, lat = self.north.sea.lonlat((x + 0.5, y + 0.5), self.north.size)
+                    return self.voyage.sea.tile(lon, lat, self.here.size)
+        raise AssertionError("no North Sea water")
+
+    def test_the_next_sea_lies_beyond_the_edge_and_takes_marks(self):
+        table, voyage = self.table, self.voyage
+        x0, y0, x1, y1 = table.bounds_for(None, None)
+        self.assertLess(y0, -50)  # the North Sea lies above the Narrow Seas' chart
+        spot = self.north_water()
+        self.assertLess(spot.y, 0)
+        self.assertTrue(table.water(voyage, spot))
+        self.assertIs(table.on_chart(voyage, spot)[0], self.north)
+        self.reached = []  # not reached: no chart of it, and no mark laid there
+        table.prepare(voyage, self.rect, self.overview, self.camera)
+        self.assertIsNone(table.water(voyage, spot))
+
+    def test_the_view_zooms_out_and_pans_over_the_reached_seas(self):
+        table = self.table
+        _, area, scale = table.prepare(self.voyage, self.rect, self.overview, self.camera)
+        self.assertLess(table.least_zoom(area, scale), 1.0)
+        table.zoom_at(area.center, -20, self.rect, self.overview, self.camera)
+        self.assertAlmostEqual(table.zoom, table.least_zoom(area, scale))
+        top = table.to_tile(table.vellum.midtop + Vector2(0, 2), area, scale)
+        self.assertLess(top.y, -50)  # zoomed out, the North Sea is on the vellum above
+        sheet = table.sheet(self.overview, area, scale)
+        self.assertEqual(sheet.get_size(), table.vellum.size)
+
+    def test_a_route_runs_over_the_seam_and_on_into_the_next_sea(self):
+        voyage = self.voyage
+        cols, rows = self.here.size
+        mark = self.north_water()
+        lon, lat = voyage.sea.lonlat(mark, self.here.size)
+        for x in range(cols):  # somewhere along the top edge with water on both sides of the seam
+            voyage.chart, voyage.position = self.here, Vector2(x + 0.5, 0.8)
+            if not self.here.is_navigable(voyage.position):
+                continue
+            voyage.set_course(mark)
+            if voyage.cross_edge(Vector2(0, -1)):
+                break
+        else:
+            self.fail("no open seam between the Narrow Seas and the North Sea")
+        self.assertIs(voyage.chart, self.north)
+        self.assertLess(voyage.course.distance_to(self.north.sea.tile(lon, lat, self.north.size)), 1e-6)
+
+    def test_a_mark_laid_on_a_port_docks_her_on_arriving(self):
+        table, voyage = self.table, self.voyage
+        london = next(port for port in self.here.ports if port.name == "London")
+        voyage.position = next(Vector2(london.position) + Vector2(dx, dy) for dx in range(-12, 13) for dy in range(-12, 13)
+                               if 6 < Vector2(dx, dy).length() < 12
+                               and self.here.is_navigable(Vector2(london.position) + Vector2(dx, dy)))
+        _, area, scale = table.prepare(voyage, self.rect, self.overview, self.camera)
+        point = table.to_canvas(london.position, area, scale) + Vector2(4, 3)  # a near miss still hooks the port
+        table.click(voyage, point, self.rect, self.overview, self.camera)
+        self.assertEqual(voyage.bound_for, "London")
+        self.assertLess(voyage.course.distance_to(london.position), 2.8)
+        self.assertIn("London", voyage.notice)
+        voyage.position = Vector2(voyage.course)
+        voyage.next_mark()
+        self.assertIs(voyage.docked, london)
+        self.assertIn("docked", voyage.notice)
+        # A mark laid after the port's: the port is no longer the route's end.
+        voyage.toggle_dock()
+        voyage.set_course(Vector2(voyage.position))
+        self.assertIsNone(voyage.bound_for)
+
+    def test_marks_laid_in_port_on_a_port_dock_her_after_casting_off(self):
+        table, voyage = self.table, self.voyage
+        london, calais = (next(port for port in self.here.ports if port.name == name) for name in ("London", "Calais"))
+        voyage.position = Vector2(calais.position)
+        voyage.docked = calais
+        table.tick(voyage)
+        _, area, scale = table.prepare(voyage, self.rect, self.overview, self.camera)
+        table.click(voyage, table.to_canvas(london.position, area, scale), self.rect, self.overview, self.camera)
+        self.assertEqual(table.pending_port, "London")
+        voyage.docked = None
+        table.tick(voyage)
+        self.assertEqual(voyage.bound_for, "London")
+        self.assertIn("docks at London", voyage.notice)
+
+
+class TheLedgerOnTheDesk(AtTheTable):
+    def test_the_book_on_the_desk_opens_the_ledger(self):
+        book = self.table.ledger_rect(self.rect, self.voyage.vessel)
+        self.assertEqual(self.table.click(self.voyage, book.center, self.rect, self.overview, self.camera), "ledger")
+        self.assertIsNone(self.voyage.course)  # no mark laid under it
+        _, area, _ = self.table.layout(self.rect, self.overview, self.camera)
+        self.assertFalse(book.colliderect(self.table.vellum))
