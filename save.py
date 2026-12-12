@@ -349,7 +349,7 @@ CODECS = {
         "heading", "wind_time", "gust", "steady", "strain", "dismasted", "press_warned", "anchored", "hull",
         "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time", "bowline_time", "beating", "beat_tacked",
         "tack_to", "tack_crisp", "tack_time", "hands_time", "mending", "mend_left", "mend_hours", "mend_from",
-        "skill_recovery", "hours", "crew", "sail", "spread", "flag", "home", "report", "last_market", "awning",
+        "skill_recovery", "hours", "bound_for", "crew", "sail", "spread", "flag", "home", "report", "last_market", "awning",
         "recruit_seed", "foretold", "morale", "short_hours", "short_day", "owed", "pay", "book", "rutter", "meteorologist", "studied", "port_hours", "sleeping")},
 }
 SPECIAL = {"chart", "visited", "docked", "ventures",

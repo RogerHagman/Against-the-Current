@@ -388,6 +388,7 @@ class Voyage:
     bowline_time: float = 0.0  # game hours the bowlines (W) stay taut
     course: Vector2 | None = None  # a mark on the chart the helm steers for, set with the mouse
     route: list = field(default_factory=list)  # the marks after it, in order (shift-click adds one)
+    bound_for: str | None = None  # a port the route's last mark was laid on: she docks there on arriving
     # The officers' orders ([officers.orders]): plotting the beat for the mark (B), a tack under way and
     # whether it's put about smartly (K), the hours all hands stay on deck (Q).
     beating: bool = False
@@ -561,6 +562,11 @@ class Voyage:
         arrival.y = min(max(arrival.y, EDGE + 0.3), rows - EDGE - 0.3)
         if not chart.is_navigable(arrival):
             return False
+        old_sea, old_size = self.sea, self.chart.size
+        carry = lambda point: sea.tile(*old_sea.lonlat(point, old_size), chart.size)
+        if self.course is not None:  # a route laid on across the seam goes on, its marks on the new chart
+            self.course = carry(self.course)
+            self.route = [carry(mark) for mark in self.route]
         self.chart, self.position = chart, arrival
         self.meet(sea)
         self.notice = f"You sail on into {sea.called}."
@@ -3142,6 +3148,7 @@ class Voyage:
         if self.failed or self.docked:
             return
         point = Vector2(point)
+        self.bound_for = None  # a mark laid after a port's: the port is no longer the end of the route
         if add and self.course is not None:
             if 1 + len(self.route) >= MOST_MARKS:
                 self.notice = f"A route holds {MOST_MARKS} marks; that's as far ahead as you can plot."
@@ -3159,6 +3166,7 @@ class Voyage:
     def clear_course(self, words="You take the helm."):
         self.beating = False
         self.route = []
+        self.bound_for = None
         if self.course is not None:
             self.course = None
             if words:
@@ -3167,7 +3175,15 @@ class Voyage:
     def next_mark(self):
         """A mark reached: on to the route's next, the navigator still plotting, or the route is done."""
         if not self.route:
-            self.clear_course("You've reached your mark.")
+            bound, port = self.bound_for, self.nearby_port()
+            if bound and port is not None and port.name == bound:
+                self.clear_course(None)
+                self.toggle_dock()
+                if self.docked is port:
+                    self.notice = f"Made {port.name} as laid at the chart table, and docked."
+                return
+            self.clear_course("You've reached your mark." if not bound else
+                              f"You've reached your mark, but {bound}'s pier is out of reach: dock by hand.")
             return
         self.course = self.route.pop(0)
         left = len(self.route)
