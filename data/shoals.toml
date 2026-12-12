@@ -1,0 +1,133 @@
+# Shoals: sandbanks and reefs out in the sea, where a ship sailing blind can run aground. Reading the water (C)
+# shows them, and while it lasts the helmsman keeps her off. Unread, she may ground on one: stuck, with no harm
+# to her hull, until the rising tide lifts her off, or until the crew kedges her off (Space). The rutter's
+# shoals of the Narrow Seas (data/rutter.toml) count too, and so does every tile of reef or flats ("%").
+# `radius` is in degrees of longitude, as the rutter's.
+
+[grounding]
+chance = 0.9          # each hour in shoal water, unread and at low water, the chance she takes the ground
+harbour = 0.12        # degrees round a port where its pilots bring her in clear of any shoal
+float_hours = 3.0     # in a sea without tides, how long she lies aground before she works free by herself
+low = 0.3             # in a tidal sea she floats off once the tide's height (-1 low water, 1 high) rises past this
+kedge_hours = 0.5     # kedging off: the crew carries the anchor out in the boat and heaves her off in this long
+kedge_fatigue = 14    # and it is this hard work
+signs = 2.5           # reading the water shows signs of a harbour not on your charts this many times sight away
+
+[[shoals]]
+name = "Haisborough Sand"
+sea = "north_sea"
+lon = 1.55
+lat = 52.95
+radius = 0.08
+
+[[shoals]]
+name = "Smith's Knoll"
+sea = "north_sea"
+lon = 2.18
+lat = 52.75
+radius = 0.05
+
+[[shoals]]
+name = "the Inner Dowsing"
+sea = "north_sea"
+lon = 0.55
+lat = 53.33
+radius = 0.06
+
+[[shoals]]
+name = "Horns Rev"
+sea = "north_sea"
+lon = 7.85
+lat = 55.55
+radius = 0.1
+
+[[shoals]]
+name = "Falsterbo Reef"
+sea = "baltic"
+lon = 12.8
+lat = 55.33
+radius = 0.05
+
+[[shoals]]
+name = "Kriegers Flak"
+sea = "baltic"
+lon = 12.95
+lat = 55.05
+radius = 0.08
+
+[[shoals]]
+name = "the Adlergrund"
+sea = "baltic"
+lon = 14.35
+lat = 54.85
+radius = 0.08
+
+[[shoals]]
+name = "Gedser Reef"
+sea = "baltic"
+lon = 12.05
+lat = 54.5
+radius = 0.05
+
+[[shoals]]
+name = "Hoburg Bank"
+sea = "baltic"
+lon = 18.2
+lat = 56.6
+radius = 0.1
+
+[[shoals]]
+name = "the Kish Bank"
+sea = "ireland"
+lon = -5.92
+lat = 53.32
+radius = 0.05
+
+[[shoals]]
+name = "the Codling"
+sea = "ireland"
+lon = -5.92
+lat = 53.1
+radius = 0.05
+
+[[shoals]]
+name = "the Arklow Bank"
+sea = "ireland"
+lon = -5.95
+lat = 52.8
+radius = 0.06
+
+[[shoals]]
+name = "the Plateau of Rochebonne"
+sea = "biscay"
+lon = -2.4
+lat = 46.2
+radius = 0.08
+
+[[shoals]]
+name = "the Chaussée de Sein"
+sea = "biscay"
+lon = -4.95
+lat = 48.03
+radius = 0.06
+
+[[shoals]]
+name = "the Salmedina"
+sea = "iberia"
+lon = -6.45
+lat = 36.77
+radius = 0.04
+
+[[shoals]]
+name = "Kalbådagrund"
+sea = "gulf"
+lon = 25.6
+lat = 59.98
+radius = 0.05
+
+[[shoals]]
+name = "the Skerki Bank"
+sea = "western_med"
+lon = 11.0
+lat = 37.8
+radius = 0.1

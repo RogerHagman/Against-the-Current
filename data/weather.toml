@@ -576,3 +576,17 @@ aqua_vitae = 0.10
 wine = 0.05
 wax = 0.05
 herring = 0.06
+
+# ---------------------------------------------------------------- the tide's stream
+#
+# In the tidal seas the half-day tide (as the races', [races] `period` and `springs`) sets along the coasts in open
+# water too: the flood one way, the ebb the other, slack between. It never pushes a ship you don't steer for it;
+# while you read the water (C) your helmsman finds the fair stream and rides it, and keeps out of a foul one.
+# `bearing` is the way the flood sets, `speed` its strength at springs in tiles an hour (1 is 1.5 knots), `phase`
+# the hours its tide runs behind the races'. Seas not listed have no tide worth the name.
+[tides]
+narrow_seas = { bearing = 70, speed = 1.0, phase = 0.0 }
+north_sea = { bearing = 160, speed = 0.6, phase = 3.0 }
+ireland = { bearing = 0, speed = 0.8, phase = 5.0 }
+biscay = { bearing = 90, speed = 0.4, phase = 1.0 }
+iberia = { bearing = 0, speed = 0.3, phase = 1.5 }

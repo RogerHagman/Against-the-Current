@@ -655,6 +655,8 @@ def trouble_note(voyage):
         return "Mutiny brewing  ·  Pay them, feed them"
     if voyage.docked or voyage.anchored:
         return ""
+    if voyage.aground:
+        return f"Aground, {ceil(voyage.aground)} h  ·  Kedge off (Space)"
     if warning := heavy_weather(voyage):
         return warning
     if voyage.alone() and vessel.sails and not voyage.docked:  # the canvas comes in by itself
@@ -1179,6 +1181,8 @@ WRECK_LOOP = wreck_loop()
 # The churn of a running tidal race: flecks of foam on rings round its heart, each ring turning at its own pace.
 RACE_FLECKS = tuple((ring / 5, Random(ring * 31 + spot).random() * 2 * pi, 0.6 + 0.8 * Random(ring * 17 + spot).random())
                     for ring in range(1, 6) for spot in range(4 + ring * 3))
+SHOAL_EDGE = (226, 196, 128)
+SHOAL_SAND = (214, 186, 122)
 RACE_FOAM = (232, 244, 238)
 
 
@@ -1210,6 +1214,36 @@ def draw_race(surface, point, radius, power, turning, elapsed, marked=False, chu
             turn = crest * 2.1 + turning * elapsed * 1.7
             cx, cy = x + cos(turn) * radius * 0.35, y + sin(turn) * radius * 0.28
             pygame.draw.arc(surface, RACE_FOAM, (cx - 9, cy - 4, 18, 8), 0.3, 2.8, 3)
+
+
+def draw_shoal(surface, point, radius, name=None, font=None):
+    """A shoal the reading shows, radius pixels across: sand stippled in rows within an ochre dotted edge, and its
+    name beneath. The stipple lies in fixed places round its centre, so it never crawls."""
+    x, y = point
+    radius = max(18, radius)
+    for step in range(0, 32, 2):
+        start, end = step / 32 * 2 * pi, (step + 1) / 32 * 2 * pi
+        pygame.draw.arc(surface, SHOAL_EDGE, (x - radius, y - radius, radius * 2, radius * 2), start, end, 3)
+    gap = 12
+    for row in range(-int(radius), int(radius) + 1, gap):
+        for col in range(-int(radius), int(radius) + 1, gap):
+            dx = col + (gap // 2 if (row // gap) % 2 else 0)
+            if dx * dx + row * row < (radius - 6) ** 2:
+                surface.fill(SHOAL_SAND, (round(x + dx) // 3 * 3, round(y + row) // 3 * 3, 3, 3))
+    if name and font is not None:
+        text(surface, font, name, (x, y + radius + 6), SHOAL_EDGE, "midtop")
+
+
+def draw_sign(surface, point, radius, font):
+    """A harbour read in the water but not yet sighted: a dashed ring where it roughly lies, with a query."""
+    x, y = point
+    radius = max(24, radius)
+    for step in range(0, 20, 2):
+        start, end = step / 20 * 2 * pi, (step + 1) / 20 * 2 * pi
+        pygame.draw.arc(surface, PARCHMENT, (x - radius, y - radius, radius * 2, radius * 2), start, end, 3)
+    pygame.draw.circle(surface, PARCHMENT, (x, y), 16)
+    pygame.draw.circle(surface, INK, (x, y), 16, 3)
+    text(surface, font, "?", (x, y - 1), INK, "center")
 
 
 def draw_wreck(surface, point):

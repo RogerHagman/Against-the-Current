@@ -346,6 +346,8 @@ CODECS = {
                     lambda value: {port: dict(kept) for port, kept in value.items()}),
     "rent": (dict, dict),
     "charted": (sorted, set), "heard": (sorted, set),
+    "signs": (lambda value: {name: list(place) for name, place in value.items()},
+              lambda value: {name: list(place) for name, place in value.items()}),
     "stores": (dict, dict), "store_time": (dict, dict), "rations": (dict, dict), "tots": (dict, dict),
     "trades": (lambda value: {port: dict(levels) for port, levels in value.items()},
                lambda value: {port: dict(levels) for port, levels in value.items()}),
@@ -354,7 +356,7 @@ CODECS = {
         "health", "fatigue", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time", "bowline_time", "beating", "beat_tacked",
         "tack_to", "tack_crisp", "tack_time", "hands_time", "mending", "mend_left", "mend_hours", "mend_from",
         "skill_recovery", "hours", "bound_for", "crew", "sail", "spread", "flag", "home", "report", "last_market", "awning",
-        "recruit_seed", "foretold", "morale", "short_hours", "short_day", "owed", "pay", "book", "rutter", "meteorologist", "studied", "port_hours", "sleeping")},
+        "recruit_seed", "foretold", "morale", "short_hours", "short_day", "owed", "pay", "book", "rutter", "meteorologist", "studied", "port_hours", "sleeping", "aground", "afloat")},
 }
 SPECIAL = {"chart", "visited", "docked", "ventures",
            "_notice", "said", "jobs_done", "seadog", "race", "race_harm"}  # the notice is saved by its property's name; what was said waits for the log,
