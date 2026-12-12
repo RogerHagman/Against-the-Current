@@ -635,6 +635,7 @@ class WaterMotion:
         self.frames = crest_frames()
         self.blocks = blocks
         self.by_block = {}  # (bx, by) -> (crests, surf), worked out when the block is first in view
+        self.crest_columns = {}  # (bx, by) -> the block's crests as four numpy rows: x, y, phase, speed
         random = Random(53)
         self.foam = []
         cols, rows = chart.size
@@ -681,6 +682,8 @@ class WaterMotion:
                     surf.append(((x + x0) * PAINT_PIXEL, (y + y0) * PAINT_PIXEL,
                                  float(unit_hash(gx[y, x], gy[y, x], 23)) * 6.28))
             self.by_block[key] = (crests, surf)
+            # The crests again as columns (x, y, phase, speed), so a frame can pick out the ones showing at once.
+            self.crest_columns[key] = numpy.array(crests, dtype=float).reshape(-1, 4).T.copy()
         return self.by_block[key]
 
     def prefetch(self, offset, size):
@@ -691,27 +694,37 @@ class WaterMotion:
                 return key
         return None
 
-    def in_view(self, which, offset, size, margin):
+    def blocks_in_view(self, offset, size, margin):
         from chart_blocks import BLOCK_PIXELS
         ox, oy = offset
         across, down = self.blocks.count
         for by in range(max(0, int(oy - margin) // BLOCK_PIXELS), min(down, int(oy + size[1]) // BLOCK_PIXELS + 1)):
             for bx in range(max(0, int(ox - margin) // BLOCK_PIXELS),
                             min(across, int(ox + size[0]) // BLOCK_PIXELS + 1)):
-                yield from self.water_of(bx, by)[which]
+                yield bx, by
+
+    def in_view(self, which, offset, size, margin):
+        for bx, by in self.blocks_in_view(offset, size, margin):
+            yield from self.water_of(bx, by)[which]
 
     def draw(self, surface, elapsed, raft_position, reading, offset=(0, 0)):
         frames = self.frames
         ox, oy = offset
         width, height = surface.get_size()
         crests = []
-        for x, y, phase, speed in self.in_view(0, offset, (width, height), 16):
-            x, y = x - ox, y - oy
-            if not (-16 < x < width and -8 < y < height):
+        # Each block's crests at once in numpy: those on screen, then those whose swell is up.
+        for bx, by in self.blocks_in_view(offset, (width, height), 16):
+            self.water_of(bx, by)
+            xs, ys, phases, speeds = self.crest_columns[bx, by]
+            xs, ys = xs - ox, ys - oy
+            seen = (-16 < xs) & (xs < width) & (-8 < ys) & (ys < height)
+            if not seen.any():
                 continue
-            swell = sin(elapsed * speed * 1.3 + phase)
-            if swell > 0.35:
-                crests.append((frames[min(2, int((swell - 0.35) * 4.6))], (x, y)))
+            xs, ys = xs[seen], ys[seen]
+            swell = numpy.sin(elapsed * speeds[seen] * 1.3 + phases[seen])
+            up = swell > 0.35
+            steps = numpy.minimum(2, ((swell[up] - 0.35) * 4.6).astype(int)).tolist()
+            crests.extend((frames[step], spot) for step, spot in zip(steps, zip(xs[up].tolist(), ys[up].tolist())))
         surface.fblits(crests)
         for x, y, phase in self.in_view(1, offset, (width, height), 0):
             x, y = x - ox, y - oy
