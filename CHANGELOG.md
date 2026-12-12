@@ -4,6 +4,12 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.53.2 — 2026-12-12: Painted vinegar and remedies
+
+- The chandler's vinegar (a green-glazed crock with a cup of posca) and remedies (a linen bandage, a phial of tincture, a salve box and herbs) get painted icons in the goods paintings' style, in place of the old 8-pixel ones. The barber-surgeon's job uses the remedies painting too.
+- Any icon with a painting of its own name in `assets/goods` now uses it, not only trade goods.
+- `tools/icon_art/` holds the small painter that drew them, so they can be redrawn.
+
 ## 0.53.1 — 2026-12-12: Archon runs keep away from your saves
 
 - `.archon/config.yaml` gives every Archon run its own saves and chart cache under `/tmp/against-the-current-archon/`, so an agent that starts the game to try a change can't write over your `voyage.json`. Something did on 12 Dec at 11:00, and the 1x import then copied a fresh raft.

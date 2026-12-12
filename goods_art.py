@@ -55,6 +55,9 @@ def install(icons, large):
     pictures = {product.icon: ART / f"{product.key}.png" for product in GOODS.values()
                 if (ART / f"{product.key}.png").is_file()}  # a good with a stand-in icon keeps the other's picture
     pictures.update({special_icon(port): ART / "specials" / f"{slug(port)}.png" for port in SPECIALS})
+    for name in list(icons):  # the chandler's stores and other icons with a painting of their own name
+        if name not in pictures and (ART / f"{name}.png").is_file():
+            pictures[name] = ART / f"{name}.png"
     for name, path in pictures.items():
         if path.is_file():
             image = pygame.image.load(path)
