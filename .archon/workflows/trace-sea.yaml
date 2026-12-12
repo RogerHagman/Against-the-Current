@@ -17,6 +17,7 @@ nodes:
   - id: check
     depends_on: [trace]
     provider: codex
+    model: gpt-6.1-terra  # runs the checker and fixes what fails: a mid model does it
     prompt: |
       Check the traced chart for $ARGUMENTS:
         .venv/bin/python tools/check_traced.py $ARGUMENTS
@@ -37,6 +38,7 @@ nodes:
   # Running the screenshot tool is code; looking at the pictures needs eyes, so it stays a prompt.
   - id: look
     depends_on: [shots]
+    model: sonnet  # looking at port screenshots for anything off: no need for the biggest model
     prompt: |
       Look at every PNG in /tmp/trace-shots/$ARGUMENTS (the shot tool said: $shots.output).
       For each, one line: port, and anything wrong you see (port inland, cut-off harbour, blocky
@@ -66,6 +68,7 @@ nodes:
   - id: version
     depends_on: [bump]
     provider: codex
+    model: gpt-6-luna  # a CHANGELOG entry and a README line from numbers it is given: the small model
     prompt: |
       The version is now $bump.output (__version__.py is already set; do not change it or commit).
       On branch trace-$ARGUMENTS:
@@ -124,6 +127,7 @@ nodes:
     depends_on: [decide]
     provider: codex
     when: "$decide.output.decision != 'drop'"
+    model: gpt-6.1-terra  # data-only edits (channels, lon/lat): a mid model; refix resumes it on the same
     prompt: |
       Roger's choice: $decide.output.decision.
       Roger's note at the gate (may be empty): "$decide.output.text"
@@ -143,6 +147,7 @@ nodes:
   # Second opinion: Codex made the edits (check and apply), so Claude reviews them.
   - id: review
     depends_on: [apply]
+    model: sonnet  # reviews data-only diffs; Opus stays on the feature review, where code changes
     prompt: |
       Review Codex's uncommitted changes for tracing $ARGUMENTS (git diff origin/main, and
       git status for new files). Do not change any file. Check against the geography points and
@@ -160,6 +165,7 @@ nodes:
     depends_on: [review]
     provider: codex
     context: { resume: apply }
+    model: gpt-6.1-terra  # must match apply, or its session is not continued
     prompt: |
       Claude has reviewed your changes. Fix each real problem (check it against the code first;
       skip what is wrong and say why). If anything changed, re-run .venv/bin/python
@@ -171,23 +177,27 @@ nodes:
   - id: commit
     depends_on: [refix]
     bash: .venv/bin/python .archon/scripts/commit_release.py
+  # The PR body is code (Roger: no model where code will do): the newest CHANGELOG entry, the files
+  # changed, then each step's report as the run already has it.
   - id: pr_body
     depends_on: [commit]
-    provider: codex
-    context: { resume: apply }
-    prompt: |
-      Write a PR body for this trace. Markdown, in this order: one sentence on what is traced (the
-      sea at 4x); the ports; the check result; the benchmark numbers; the historical geography notes
-      and what was done about each; what you changed and what you could not, and Claude's review and
-      what was done about it; say the benchmark predates the fixes. Never put test commands or run
-      instructions in it (Roger's rule: they go to him in chat only). Write it to the file named
-      below (overwrite it; it is outside the repo, so it is never committed). Answer "written".
-      The sea: $ARGUMENTS
-      Trace: $trace.output
-      Checks: $check.output
-      Benchmark (measured before any fixes): $bench.output
-      Commit: $commit.output
-      The file: $ARTIFACTS_DIR/pr-body.md
+    bash: |
+      trace=$trace.output
+      checks=$check.output
+      bench=$bench.output
+      geography=$geography.output
+      applied=$apply.output
+      review=$review.output
+      refixed=$refix.output
+      d="$ARTIFACTS_DIR/pr-sections"; mkdir -p "$d"
+      printf '## Trace\n%s\n' "$trace" > "$d/1"
+      printf '## Checks\n%s\n' "$checks" > "$d/2"
+      printf '## Benchmark (measured before any fixes)\n%s\n' "$bench" > "$d/3"
+      printf '## Historical geography (c. 1350)\n%s\n' "$geography" > "$d/4"
+      printf '## What was changed (Codex)\n%s\n' "$applied" > "$d/5"
+      printf '## Review (Claude)\n%s\n' "$review" > "$d/6"
+      printf '## What was done about the review (Codex)\n%s\n' "$refixed" > "$d/7"
+      python3 .archon/scripts/pr_body.py "$ARTIFACTS_DIR/pr-body.md" "$d"/1 "$d"/2 "$d"/3 "$d"/4 "$d"/5 "$d"/6 "$d"/7
   - id: pr
     depends_on: [pr_body]
     bash: .archon/scripts/open_pr.sh trace-$ARGUMENTS $WORKFLOW_ID "$ARTIFACTS_DIR/pr-body.md" trace-sea
