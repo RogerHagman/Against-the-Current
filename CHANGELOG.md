@@ -4,6 +4,24 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.44.0 — 2026-12-12: Tracing the world a sea at a time
+
+- **Any sea can be traced at 4x** (Roger: "a workflow we can run many times as we build the rest of the world map"). `python tools/trace_sea.py <sea>` traces a sea from Natural Earth's coastlines. Each sea is one entry in data/traces.toml, so adding a sea means adding data, not code. The European seas are traced on their shared grid split four ways, so neighbours meet exactly at their seams. Window, ports, launch point and river channels come from each sea's section, and the ground carries over from its hand-drawn chart. On the 4x test, a European sea sails on its traced chart once that chart exists, with its currents scaled to match. Seas not yet traced stay as they are. The Red Sea now traces through the same tool, to the identical chart.
+- **Checks for every traced chart** (tools/check_traced.py, tests/test_traced.py):
+  - size within its tile budget
+  - every port marked once
+  - the game loads the chart
+  - every port can be reached from the launch point
+  - the launch point is in open water
+  - currents start on water
+  - names sit on the right ground
+  - overlapping neighbours agree on land and water
+  - no random numbers, and tracing again draws the same chart
+- **A per-sea benchmark** (tools/bench_sea.py): paint time, peak memory and frame times, held to the sea's budget. `main.py --benchmark --sea <key>` sails any sea from its launch point.
+- **Screenshots of every port** as the game draws them (tools/port_shots.py).
+- **An Archon workflow** (.archon/workflows/trace-sea.yaml) chains the steps: trace, check, benchmark, screenshots, then Codex reviews the geography and you get a brief at the gate (keep, fix then keep, or drop). Kept work is committed on a trace-<sea> branch. Tools need `pip install -r requirements-tools.txt` and the data from `python tools/fetch_natural_earth.py`.
+- **Fixes:** Bilād al-Barbar's name now sits on the Somali shore rather than in the Gulf of Aden, a misplacement the new checks found. The 4x Red Sea's launch point keeps two tiles of water all round.
+
 ## 0.43.0 — 2026-12-12: Save slots on the 4x test
 
 - **Five save slots beside the autosave** (Roger), on the 4x test first (`--test-4x`). F5 opens the slot panel: click a slot to save into it. A slot that holds a voyage asks first ("Click again to write over it"), and the autosave can't be saved into. F9, and Continue on the opening menu, open the same panel to take up any saved voyage. Each save is named for where she is ("Cog off Jeddah, 14 Apr"). R or a right-click renames one: type, Enter keeps it, Escape leaves it as it was. Docking and quitting still write the autosave. The normal game keeps its single save for now.

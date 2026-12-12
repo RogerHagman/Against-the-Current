@@ -29,6 +29,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pygame
+from pygame import Vector2
 
 from __version__ import __version__
 
@@ -42,6 +43,7 @@ class Autopilot:
     """Sails the scripted voyage, keying the game frame by frame, and times every frame."""
 
     def __init__(self, frames, headless=False, window=None):
+        self.sea = None  # a sea (seas.Sea) to sail from its launch point, or None for the usual start
         self.frames, self.headless, self.window = frames, headless, window
         self.summary = "The benchmark did not run."
         self.count = 0
@@ -69,7 +71,9 @@ class Autopilot:
     def begin(self, voyage):
         import seas
         from vessels import COG
-        if seas.TEST_4X:  # --test-4x: the 4x Red Sea, in open water off Jeddah
+        if self.sea is not None:  # --sea: from that sea's launch point, in open water
+            voyage.position = Vector2(voyage.chart.spawn)
+        elif seas.TEST_4X:  # --test-4x: the 4x Red Sea, in open water off Jeddah
             voyage.position = seas.RED_SEA.tile(38.6, 21.4, voyage.chart.size)
         else:
             voyage.position = seas.NARROW_SEAS.tile(-1.0, 50.3, voyage.chart.size)
@@ -193,7 +197,7 @@ def machine(headless, refresh):
                         f"refresh {refresh} Hz"))
 
 
-def run(frames=1700, headless=False, window=None, folder=None):
+def run(frames=1700, headless=False, window=None, folder=None, sea=None):
     """Run the benchmark, print the report and save it (beside the game, or in folder). Returns the
     report's path."""
     if headless:
@@ -201,15 +205,20 @@ def run(frames=1700, headless=False, window=None, folder=None):
         os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
     import main as game
     from seas import NARROW_SEAS, RED_SEA, TEST_4X
+    import seas
     autopilot = Autopilot(frames, headless, window)
+    chosen = next((each for each in seas.SEAS if each.key == sea), None) if sea else None
+    if sea and chosen is None:
+        raise SystemExit(f"No sea {sea!r}: {', '.join(each.key for each in seas.SEAS)}")
+    autopilot.sea = chosen
     restore = autopilot.instrument()
     try:
-        game.main(RED_SEA if TEST_4X else NARROW_SEAS, autopilot=autopilot)
+        game.main(chosen or (RED_SEA if TEST_4X else NARROW_SEAS), autopilot=autopilot)
     finally:
         restore()
     text = autopilot.summary
     print(text)
-    path = Path(folder or Path(__file__).parent) / f"benchmark-{__version__}{'-4x' if TEST_4X else ''}-{datetime.now():%Y%m%d-%H%M%S}.txt"
+    path = Path(folder or Path(__file__).parent) / f"benchmark-{__version__}{'-4x' if TEST_4X else ''}{'-' + sea if sea else ''}-{datetime.now():%Y%m%d-%H%M%S}.txt"
     path.write_text(text + "\n")
     path.with_suffix(".csv").write_text(autopilot.frame_table())
     print(f"\nSaved to {path}, and every frame's times to {path.with_suffix('.csv').name}")

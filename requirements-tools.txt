@@ -1,0 +1,5 @@
+# For the map tools (tools/trace_sea.py, check_traced.py, bench_sea.py), not needed to play.
+-r requirements.txt
+scipy>=1.11
+pyshp>=2.3
+pillow>=10
