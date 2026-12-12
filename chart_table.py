@@ -366,7 +366,7 @@ class ChartTable:
         for chart, *_ in self.others:
             for port in chart.ports:
                 found.append((port, voyage.sea.tile(*chart.sea.lonlat(port.position, chart.size), voyage.chart.size)))
-        return found
+        return [(port, at) for port, at in found if voyage.on_charts(port.name)]  # port fog: only those on your charts
 
     def port_at(self, voyage, point, area, scale):
         """The port under a point on the canvas, if a click there would hook the route onto it."""
