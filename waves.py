@@ -14,6 +14,7 @@ import pygame
 import seaway
 from sailing import LAND_TILES
 from town import CELL
+from water_art import Seabed, interpolate, unit
 
 WORKER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="waves")
 BORDER = 16
@@ -51,39 +52,7 @@ def exposure(chart, land, x, y, width, height, toward, reach):
     return scale, ocean
 
 
-def interpolate(grid, cell, width, height):
-    """Bilinear interpolation from tile centres to art pixels."""
-    def axis(n):
-        pos = np.arange(n, dtype='f') / cell + .5
-        index = pos.astype(np.int32)
-        return index, pos - index.astype('f')
-
-    x, u = axis(width)
-    y, v = axis(height)
-    lines = grid[:, x] * (1-u) + grid[:, x+1] * u
-    return lines[y] * (1-v[:, None]) + lines[y+1] * v[:, None]
-
-
-def unit(x):
-    return np.clip(x, 0, 1)
-
-
-def offshore(land):
-    """Distance from dry ground in tiles, including the small skerries.
-    Cap the falloff at six tiles. A chart edge isn't a beach.
-    """
-    distance = np.where(land, 0, 6).astype('f')
-    for _ in range(6):
-        pad = np.pad(distance, 1, mode="edge")
-        along = np.minimum(pad[1:-1, :-2], pad[1:-1, 2:])
-        across = np.minimum(pad[:-2, 1:-1], pad[2:, 1:-1])
-        diagonal = np.minimum(np.minimum(pad[:-2, :-2], pad[2:, 2:]),
-                              np.minimum(pad[2:, :-2], pad[:-2, 2:]))
-        distance = np.minimum(distance, np.minimum(1 + np.minimum(along, across), 1.414 + diagonal))
-    return distance / 6
-
-
-def chart_tone(u, v, t, angle, strength, distance):
+def chart_light(u, v, t, angle, strength):
     """Keep the chart still under a veering wind. Blend adjacent fixed
     directions instead of sweeping an entire pattern round the ship.
     """
@@ -104,12 +73,23 @@ def chart_tone(u, v, t, angle, strength, distance):
         ridges += share*(np.sin(.084*along+.019*across+bend-.82*t)
                          + .62*np.sin(.107*along-.036*across+.63*bend-1.07*t))
     chop = np.sin(.12*u+.17*v+1.6*bend-1.15*t) * np.sin(.17*v-.07*u+.8*bank-.24*t)
-    open_water = distance*distance*(3-2*distance)
     foam = unit((ridges+.31*chop-1.78+.73*strength)*3)*unit((strength-.24)*2.1)
-    # Shoaling water gets lighter, while the moving highlights lose contrast.
-    base = 99 - 32*distance - 14*strength*open_water + 3*bank
-    light = (4+16*strength)*ridges + (2+5*strength)*chop
-    return base + (1-open_water)*3*chop + open_water*(light + (97+71*strength)*foam)
+    return (3+6*strength)*ridges + (1+3*strength)*chop, foam, chop
+
+
+def illuminate(layers, light, foam, facets):
+    red, green, blue, near, deep, sun, grain = layers
+    light = near*light + sun*(10+4*facets)
+    glint = unit((facets+.45*grain-1.45)*2.5)*sun*.72
+    foam = foam*deep
+    pixels = np.zeros_like(red, dtype=np.uint32)
+    for channel, tint, white, gold in zip((red, green, blue), (.81,1,1.02), (208,234,228), (255,235,184)):
+        value = channel + tint*light
+        value += (white-value)*foam
+        value += (gold-value)*glint
+        pixels <<= 8
+        pixels |= value.clip(0,255).astype(np.uint32)
+    return pixels
 
 
 @dataclass
@@ -128,21 +108,15 @@ class WaveField:
         self.chart = chart
         west, _, east, _ = chart.sea.bounds
         self.reach = seaway.SEA['fetch'] * chart.size[0] / (east - west)
-        self.land = np.isin(np.array([list(row) for row in chart.rows]), list(LAND_TILES))
-        self.offshore = offshore(self.land)
+        tiles = np.array([list(row) for row in chart.rows])
+        self.land = np.isin(tiles, list(LAND_TILES))
+        self.bed = Seabed(chart, self.land, tiles == "%")
         self.pending = self.patch = None
         self.last = -1
+        self.last_view = None
         self.direction = None
         self.phase = (0., 0.)
         self.grid_key = None
-        # A continuous ramp keeps each sea's own tint. Reserve the top for foam.
-        deep = np.array(chart.sea.water['deep'][0])
-        colours = np.array([deep*.55, deep, deep+[7,46,46], deep+[35,94,83],
-                            [133,190,185], [233,243,221]])
-        palette = np.array([np.interp(np.linspace(0,5,256), np.arange(6), c)
-                                 for c in colours.T], dtype=np.uint32)
-        r, g, b = palette
-        self.palette = (r << 16) | (g << 8) | b
 
     def update(self, offset, size, cell, wind, elapsed):
         if self.pending is not None:
@@ -152,8 +126,15 @@ class WaveField:
             self.pending = None
         if self.patch and self.patch.cell == cell and 0 <= elapsed-self.last < 1/30:
             return
+        # Aim one render interval ahead in Z. Keep the current view covered
+        # even if the ship stops or the camera jumps.
+        target = offset
+        if cell == CELL and self.last_view is not None:
+            target = tuple(now + max(-BORDER, min(BORDER, now-prev))
+                           for now, prev in zip(offset, self.last_view))
+        self.last_view = offset if cell == CELL else None
         self.last = elapsed
-        self.pending = WORKER.submit(self.render, offset, size, cell, tuple(wind), elapsed)
+        self.pending = WORKER.submit(self.render, target, size, cell, tuple(wind), elapsed)
 
     def render(self, offset, size, cell, wind, t):
         """Generate a patch off the display thread. Keep phase at the camera
@@ -166,7 +147,7 @@ class WaveField:
             delta = atan2(sin(angle-self.direction), cos(angle-self.direction))
             angle = self.direction + .12 * delta
         dx, dy = cos(angle), sin(angle)
-        scale = CELL / cell
+        scale = CELL / cell / self.bed.region.spacing
         cx, cy = (ox+w/2)*scale, (oy+h/2)*scale
         if self.direction is not None:
             a = sin(self.direction)-dy
@@ -180,10 +161,6 @@ class WaveField:
         if key != self.grid_key:
             fields = exposure(self.chart, self.land, tx, ty, w//cell+4, h//cell+4,
                               (-cos(bearing), -sin(bearing)), self.reach)
-            if cell != CELL:
-                xs = np.arange(tx, tx+w//cell+4).clip(0, self.land.shape[1]-1)
-                ys = np.arange(ty, ty+h//cell+4).clip(0, self.land.shape[0]-1)
-                self.distance = interpolate(self.offshore[np.ix_(ys, xs)], cell, w+cell, h+cell)
             self.grid = [interpolate(f, cell, w+cell, h+cell) for f in fields]
             self.grid_key = key
         i, j = ox%cell, oy%cell
@@ -201,10 +178,11 @@ class WaveField:
         long = np.sin(.017*x+.087*y-2*t)+.57*np.sin(-.026*x+.105*y-2.26*t)
         swell = np.sin(.009*x+.054*y-1.6*t+.38*long)
         wave = .62*long+.68*ocean*swell
+        layers = self.bed.sample(ox, oy, w, h, cell)
         if cell != CELL:
-            distance = self.distance[j:j+h, i:i+w]
-            tone = chart_tone(u, v, t, angle, s, distance)
-            return Patch(ox, oy, cell, self.palette[tone.clip(0,255).astype('B')], wave*s)
+            light, foam, facets = chart_light(u, v, t, angle, s)
+            pixels = illuminate(layers, light, foam*.86, facets*1.35)
+            return Patch(ox, oy, cell, pixels, wave*s)
         chop = np.sin(.074*x+.22*y-3.3*t+.82*long)+.7*np.sin(-.052*x+.33*y-3.84*t)
         crest = .72*long+.32*ocean*swell+.23*chop+.19*cross
         light = .55*wave+.19*chop+.42*np.cos(.017*x+.087*y-2*t)
@@ -220,9 +198,9 @@ class WaveField:
             streaks = np.sin(.55*x+.5*y-5.8*t+1.1*bend+.72*ripple)
             spray = unit((streaks+.22*fine-.48)*1.5)*unit(crest+.25)
             foam = np.maximum(foam, spray*.48*unit((s-.62)*2.65))
-        tone = 93-33*s + (10+68*s)*light
-        tone += (246-tone)*foam
-        return Patch(ox, oy, cell, self.palette[tone.clip(0,255).astype('B')], wave*s)
+        facets = np.sin(.92*v+.06*u+.48*ripple-1.6*t)+.64*fine
+        pixels = illuminate(layers, (9+19*s)*light, foam, facets)
+        return Patch(ox, oy, cell, pixels, wave*s)
 
     def paint(self, art, offset, cell):
         """Only replace deep paint. Keep the lighter shallows, reef flats,
@@ -232,21 +210,25 @@ class WaveField:
             return
         x, y = offset[0]-patch.x, offset[1]-patch.y
         w, h = art.get_size()
-        source = patch.pixels[y:y+h, x:x+w]
-        if x < 0 or y < 0 or source.shape != (h,w):
-            return
+        # A late worker can leave a narrow strip beyond the patch. Mirror
+        # just that strip until it arrives, keeping the rest world-aligned.
+        rows, cols = patch.pixels.shape
+        left, top = max(0, -x), max(0, -y)
+        right, bottom = max(0, x+w-cols), max(0, y+h-rows)
+        if 2*(left+right) >= w or 2*(top+bottom) >= h:
+            return  # A distant camera jump needs a fresh patch.
+        source = patch.pixels[y+top:y+h-bottom, x+left:x+w-right]
+        if left or top or right or bottom:
+            source = np.pad(source, ((top, bottom), (left, right)), mode='reflect')
         pixels = pygame.surfarray.pixels2d(art).T
         deep = self.chart.sea.water['deep']
-        outer = pixels == art.map_rgb(deep[0])
-        inner = pixels == art.map_rgb(deep[1])
-        if cell == CELL:
-            np.copyto(pixels, source, where=outer | inner)
-        else:
-            # Retain the chart's dithered depth contours. Average packed
-            # channels without carrying low bits into the next channel.
-            np.copyto(pixels, source, where=outer)
-            tint = art.map_rgb(deep[1])
-            pixels[inner] = ((source[inner] & 0xfefefe) >> 1) + ((tint & 0xfefefe) >> 1)
+        water = (pixels == art.map_rgb(deep[0])) | (pixels == art.map_rgb(deep[1]))
+        water |= pixels == art.map_rgb(deep[2])
+        # Fen pools share the innermost sea ink. Leave pools on land alone.
+        xs = ((np.arange(w)+offset[0])//cell).clip(0, self.land.shape[1]-1)
+        ys = ((np.arange(h)+offset[1])//cell).clip(0, self.land.shape[0]-1)
+        water |= (pixels == art.map_rgb(deep[3])) & ~self.land[np.ix_(ys, xs)]
+        np.copyto(pixels, source, where=water)
 
     def motion(self, position, heading, cell):
         patch = self.patch

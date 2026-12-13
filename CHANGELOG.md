@@ -4,6 +4,12 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.66.1 — 2026-12-13: Steadier water under way
+
+- **Close-view flicker.** Fast ships could outrun the painted water and make the whole sea flash between frames. The Z view now prepares waves ahead of the ship and keeps the visible water in place while the next patch arrives.
+- **Map and cabin controls.** M opens the map empty-handed. Repeat 1 or 2 or click the instrument’s tray to put it down. I opens the cabin or boat, where the painted objects now have more shortcuts. The bunk, chest and coat or cabinet preview future features.
+- **Regional waters.** All nine retraced 4× seas now have their own colours, coastal contours and sun glints on the sailing chart and in Z. Stockholm’s approach shows how to blend local water into a region. See [the water guide](docs/water.md).
+
 ## 0.66.0 — 2026-12-13: Three new ships at the yards
 
 - **Ocean junk.** Aden sells this imported trader for 16,500 coins. Her three battened lug sails let her sail closer to the wind than a markab. She carries 96 bales and 76 units each of food and water.

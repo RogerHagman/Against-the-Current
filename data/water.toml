@@ -1,0 +1,61 @@
+# Retraced charts and Z share these colours, from shore to open sea. See docs/water.md.
+
+[baltic]
+palette = ["afc9a0", "49998c", "226878", "16415a", "0b243c"]
+shine = 0.48
+spacing = 1
+clarity = 0.43
+
+[baltic.ports.Stockholm]
+radius = 34
+offset = [13, 3]
+palette = ["abc89c", "489084", "255f70", "163e55", "0b243c"]
+clarity = 0.5
+
+[north_sea]
+palette = ["b8c2a8", "699697", "41677b", "243e55", "111e32"]
+shine = 0.17
+spacing = 1.28
+clarity = 0.19
+
+[red_sea]
+palette = ["e1dca5", "53cec0", "1495a9", "07517e", "071f49"]
+shine = 0.95
+spacing = 0.86
+clarity = 0.92
+
+[western_med]
+palette = ["d5d9b7", "59bdb6", "197ea4", "124779", "0a2050"]
+shine = 0.83
+spacing = 0.98
+clarity = 0.85
+
+[biscay]
+palette = ["b0c9b0", "4c9f9e", "236d86", "163960", "081931"]
+shine = 0.42
+spacing = 1.42
+clarity = 0.4
+
+[iberia]
+palette = ["e3d39b", "6cbda6", "238998", "125279", "092346"]
+shine = 0.81
+spacing = 1.15
+clarity = 0.77
+
+[ireland]
+palette = ["b8bf89", "609b81", "316e6a", "184756", "0c2334"]
+shine = 0.35
+spacing = 1.18
+clarity = 0.34
+
+[narrow_seas]
+palette = ["c7bc8b", "92a989", "548988", "265265", "112f43"]
+shine = 0.41
+spacing = 0.84
+clarity = 0.42
+
+[gulf]
+palette = ["b0c59d", "609789", "376570", "243e50", "122135"]
+shine = 0.34
+spacing = 0.83
+clarity = 0.31
