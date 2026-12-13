@@ -1330,6 +1330,10 @@ class Desk:
             icon = painted(f"icons/{name}.png", (height, height))
             if icon is not None:
                 self.icons[name] = icon
+        # Roger's lone florin, for a price or a sum (Roger: both, situationally); the stack stays the purse's.
+        single = goods_art.ART / "coin_single.png"
+        self.icons["coin_single"] = (goods_art.sized(pygame.image.load(single), goods_art.ICON) if single.is_file()
+                                     else self.icons["coins"])
         self.dial = Dial(self.fonts)
         self.dials = PaintedDials() if PaintedDials.present() else None  # Roger's course and wind dials
         self.shade = pygame.Surface(chart_size, pygame.SRCALPHA)
@@ -1394,8 +1398,12 @@ class Desk:
                      f"You are docked here, a port of {NATIONS[nation].name}. The clock stands still in port but "
                      "for the hours your business takes.")
             x = port.right + 22
-        place = text(canvas, fonts["italic"], voyage.sea.name, (x, middle - 1), BRASS, "midleft")
-        self.tip(place, voyage.sea.name, "The sea you are sailing. Its winds, currents and ports are its own.")
+        # The sea's name, unless the bar is too crowded for it in port: the port's name says where you are then.
+        if not voyage.docked or x + fonts["italic"].size(voyage.sea.name)[0] + self.title_rest(voyage) <= bar.right:
+            place = text(canvas, fonts["italic"], voyage.sea.name, (x, middle - 1), BRASS, "midleft")
+            self.tip(place, voyage.sea.name, "The sea you are sailing. Its winds, currents and ports are its own.")
+        else:
+            place = pygame.Rect(x - 22, middle, 0, 0)
         # The sky overhead and the air's warmth, beside the sea's name.
         rule = pygame.Rect(place.right + 26, bar.y + 15, 3, bar.height - 30)
         canvas.fill(BRASS, rule)
@@ -1465,7 +1473,7 @@ class Desk:
         figure_names = ["purse", "account", "loan"]
         for figure, label, colour, (rate, shade) in zip(figures, labels, (LIGHT_TEXT, LIGHT_TEXT, DEBT if loan else LIGHT_TEXT),
                                                         rates):
-            coin = self.icons["coins"]
+            coin = self.icons["coins" if figure_names[0] == "purse" else "coin_single"]  # the hoard, then sums
             canvas.blit(coin, coin.get_rect(midleft=(x, middle)))
             drawn = text(canvas, fonts["bold"], figure, (x + ICON_ADVANCE, middle - 2), colour, "midleft")
             named = text(canvas, fonts["small"], label, (drawn.right + 8, middle), BRASS, "midleft") if label \
@@ -1475,6 +1483,25 @@ class Desk:
             self.tip(coin.get_rect(midleft=(x, middle)).union(named), *money_words(figure_names.pop(0), deposit_rate,
                                                                                     loan_rate))
             x = named.right + 40
+
+    def title_rest(self, voyage):
+        """The least width the title bar needs after the sea's name: the sky, the stores, the money with neither
+        words nor rates and its figures shortened, and the day, with their rules and gaps (as draw_title lays them)."""
+        fonts = self.fonts
+        overhead = voyage.sky()
+        width = 26 + 3 + 24 + self.icons[overhead.icon].get_width() + 12
+        width += fonts["italic"].size(f"{overhead.name}, ")[0] + fonts["italic"].size(f"{voyage.temperature()}°C")[0]
+        stores = [("lumber", voyage.lumber)]
+        if self.dials is not None:
+            stores += [(product.icon, voyage.hold.owned(product)) for product in SUPPLIES]
+        width += 26 + 3 + 24 + sum(self.icons[name].get_width() + 10 + fonts["bold"].size(f"{figure:,}")[0]
+                                   for name, figure in stores) + 26 * (len(stores) - 1)
+        values = [voyage.hold.coins, round(voyage.account.deposit), round(voyage.account.debt)]
+        figures = fit_row(fonts["bold"], values, [0] * 3, 0)
+        width += sum(fonts["bold"].size(figure)[0] for figure in figures) + 3 * (ICON_ADVANCE + 40) + 30 + 36
+        day, hour = clock(voyage.hours)
+        day = f"{day.split(',')[0]} {almanac.date(int(voyage.hours // 24), short=True)}"
+        return width + fonts["italic"].size(f"{day}, {hour}  ·  Docked")[0] + 40
 
     def plate_room(self, mark=None):
         """How wide the plate's words may run: its width less its margins, and less the icon when one shows."""
