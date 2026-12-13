@@ -1625,9 +1625,7 @@ class Desk:
         mean, goal = voyage.wind_mean.length(), voyage.wind_goal.length()
         breeze = name_for(mean)
         change = goal - mean
-        if goal >= GALE and name_for(goal) != breeze:  # as the plate warns: a gale making up, a storm coming
-            breeze += ", storm coming" if goal >= STORM else ", gale making up"
-        elif change > 0.2:
+        if change > 0.2:  # a gale or storm on its way is the plate's to tell (Roger), so the words stay short
             breeze += ", rising"
         elif change < -0.2:
             breeze += ", easing"

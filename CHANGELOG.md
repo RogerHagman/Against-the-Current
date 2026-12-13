@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.62.1 — 2026-12-13: The gale is the plate's to tell
+
+- The words beside the compass no longer add "gale making up" or "storm coming" (Roger: it overflowed). The plate alone warns of a gale or storm on its way; the words name the steady wind and say whether it is rising or easing, both read from the same steady wind as before.
+
 ## 0.62.0 — 2026-12-13: The wind window on the compass
 
 - Roger's new compass behaviour: a wedge-shaped window on the dial sits at the bearing the wind blows *from*, inside the rim and under the two insets. It is fixed to the compass card, so a south-westerly sits between S and W whatever her heading.
@@ -66,46 +70,12 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - The benchmark painted 48 blocks in 11.1 s at a peak of 186 MB. Frame times were 16.1 ms median, 16.9 ms p90, 29.1 ms p99 and 41.0 ms maximum. The hitch rate was 1.8%, and all metrics stayed within budget.
 - The costliest parts were `Desk.draw` (3.48 ms), `CloseView.draw` (2.32 ms), `main.present` (1.68 ms), `main.draw_chart` (1.65 ms) and `ships.render` (0.61 ms). The run took 28 s.
 
-## 0.56.5 — 2026-12-12: renumber reads a fix as a fix
-
-- `renumber_pr.py` decided feature or fix by comparing the branch's version with where it branched from. After a catch-up merge moved that point, a fix such as PR 83 (0.55.1, caught up to 0.57.1) read as a feature and took 0.57.0. It now goes by the number the branch first took: X.Y.0 is a feature, anything else is a fix.
-
-## 0.56.0 — 2026-12-12: Iberia and the Strait traced at 4x
-
-- The 584 × 320 tile chart has seven ports: Lisbon, Lagos, Seville, Ceuta, Málaga, Cartagena and Salé. Land covers 58.8% of the chart, with no reef tiles.
-- The Guadalquivir now bends through the marshes from Bonanza past Coria to Seville. The 4x tracer still uses its fixed channel width.
-- Salé’s quay now sits inside the Bou Regreg, reachable from the Atlantic.
-- The regenerated chart check found 74,884 tiles reachable by ship and no chokepoints.
-- The benchmark painted 50 blocks in 9.9 s at a peak of 189 MB. Frame times were 16.2 ms median, 17.4 ms p90, 23.8 ms p99 and 29.6 ms maximum. The hitch rate was 0.9%, and all metrics stayed within budget.
-
-## 0.57.0 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
+## 0.57.1 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
 
 - Enter the Limfjord from the Kattegat at Hals and sail west into the inner fjord. A sandbar at Thyborøn closes the passage to the North Sea.
 - Sail around Strand, the low fen island of Rungholt, off the North Frisian coast.
 - Round the tip of Hel to enter Puck Bay, now sheltered by a continuous sand spit.
 - An older 4x save may place your ship on land if you saved on water that is now shore.
-
-## 0.57.0 — 2026-12-12: The sandglass and the pilot’s rutter on the chart table
-
-- Click the sandglass or press 3 once out of sight of port. The ship’s boy keeps it until your next fix, marking each intervening half hour with a cross between the hourly dots. Your dead-reckoning ring widens half as fast while he keeps time.
-- Carry the Narrow Seas rutter to see three tidal races marked with dashed rings and six named shoals marked with stippled patches. The marks follow those waters across the edge of a neighbouring chart.
-
-## 0.57.1 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
-
-## 0.57.0 — 2026-12-12: The Western Mediterranean traced at 4x
-
-- The 456 × 360 chart has eleven reachable ports and 98,759 tiles reachable by ship. Land covers 38.3% of the chart, with no reef tiles. The checker found no chokepoints, and every tile in the Bay of Biscay overlap matched.
-- Added Aigues-Mortes and opened the Canal Viel approach through the lagoons.
-- Moved Barcelona’s anchorage from the Llobregat mouth to the waters off the city beach.
-- Moved Marseille’s anchorage east to the approach to the old harbour, the Lacydon.
-- Moved Pisa’s anchorage to Porto Pisano and opened its lagoon entrance.
-- Cut through the later El Fangar spit to approximate the medieval Ebro delta.
-- Added Narbonne and opened a route through the Bages-Sigean lagoon.
-- Added Arles and opened the Grand Rhône from the sea to the town.
-- Added Castiglione della Pescaia at the mouth of Lake Castiglione.
-- Added local markets for all four new ports, including Peccais salt at Aigues-Mortes and cloth at Narbonne.
-- The benchmark painted 48 blocks in 11.1 s at a peak of 186 MB. Frame times were 16.1 ms median, 16.9 ms p90, 29.1 ms p99 and 41.0 ms maximum. The hitch rate was 1.8%, and all metrics stayed within budget.
-- The costliest parts were `Desk.draw` (3.48 ms), `CloseView.draw` (2.32 ms), `main.present` (1.68 ms), `main.draw_chart` (1.65 ms) and `ships.render` (0.61 ms). The run took 28 s.
 
 ## 0.57.0 — 2026-12-12: Take up an earlier voyage on the 4x test
 
@@ -113,12 +83,9 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - Scroll with the mouse wheel or move with the arrow keys. Click a voyage or press Enter to take it up. Press R or right-click to give it a name.
 - Taking up an earlier voyage sets your current autosave aside and keeps the original copy of the voyage you chose. Docking or quitting saves your progress in the resumed voyage.
 
-## 0.55.1 — 2026-12-12: The Limfjord, Strand and Hel on the 4x Baltic chart
+## 0.56.5 — 2026-12-12: renumber reads a fix as a fix
 
-- Enter the Limfjord from the Kattegat at Hals and sail west into the inner fjord. A sandbar at Thyborøn closes the passage to the North Sea.
-- Sail around Strand, the low fen island of Rungholt, off the North Frisian coast.
-- Round the tip of Hel to enter Puck Bay, now sheltered by a continuous sand spit.
-- An older 4x save may place your ship on land if you saved on water that is now shore.
+- `renumber_pr.py` decided feature or fix by comparing the branch's version with where it branched from. After a catch-up merge moved that point, a fix such as PR 83 (0.55.1, caught up to 0.57.1) read as a feature and took 0.57.0. It now goes by the number the branch first took: X.Y.0 is a feature, anything else is a fix.
 
 ## 0.56.4 — 2026-12-12: Clashing PRs are renumbered by code, even inside the workflows
 
@@ -129,8 +96,6 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 - A PR's title now comes from the newest CHANGELOG heading, so a catch-up merge can't become the title.
 
 ## 0.56.3 — 2026-12-12: The dock hint shows only within reach of a pier
-
-## 0.55.1 — 2026-12-12: The dock hint shows only within reach of a pier
 
 - The sailing footer offers E to dock only when the pier is close enough to reach over clear water. The hint stays hidden when you set out in open water on a traced sea.
 
@@ -204,10 +169,6 @@ Fixed:
 - Taking up a save written by another version of the game keeps a copy named `voyage before <version>.json` in Backups, so an update that changes the save layout can always be undone.
 - The new save is flushed to disk before it is swapped in.
 
-## 0.52.1 — 2026-12-12: Archon runs keep away from your saves
-
-- `.archon/config.yaml` gives every Archon run its own saves and chart cache under `/tmp/against-the-current-archon/`, so an agent that starts the game to try a change can't write over your `voyage.json`. Something did on 12 Dec at 11:00, and the 1x import then copied a fresh raft.
-
 ## 0.52.0 — 2026-12-12: Your 1x voyage goes on at 4x
 
 - `tools/import_1x_save.py` copies your 1x voyage into the first empty 4x save slot (or `--slot N`), so it goes on at 4x where it was: same sea, same port or spot at sea, same ship, crew, hold, books and merchants. Saves keep their places in degrees, so it is the game's own load and save, first on the 1x charts and then on the 4x ones.
@@ -243,10 +204,6 @@ Fixed:
 - The benchmark painted 30 blocks in 5.3 s with peak memory of 171 MB. Frame times were 16.1 ms median, 16.7 ms at p90, 18.2 ms at p99 and 21.0 ms maximum. The hitch rate was 0.0%, and all measurements stayed within budget.
 - The costliest calls were `Desk.draw` (3.31 ms), `CloseView.draw` (2.29 ms), `main.draw_chart` (1.64 ms), `main.present` (1.48 ms) and `ships.render` (0.76 ms). The benchmark took 22 s.
 
-## 0.48.1 — 2026-12-12: Lynn on the Narrow Seas
-
-- Extended the Wash up the Great Ouse and added a port at Lynn.
-
 ## 0.49.0 — 2026-12-12: The Bay of Biscay traced at 4x
 
 - The 4x Bay of Biscay chart spans 416 × 320 tiles, with 42.2% land, 75,115 tiles reachable by sea and no reef tiles.
@@ -275,11 +232,6 @@ Fixed:
 - The benchmark painted 50 blocks in 8.2 s at a peak of 189 MB. Frame times were 16.1 ms median, 16.8 ms at p90, 18.5 ms at p99 and 24.3 ms maximum, with 0.0% hitches and nothing over budget.
 - The costliest parts were Desk.draw (3.24 ms), CloseView.draw (2.16 ms), main.present (1.37 ms), main.draw_chart (1.34 ms) and ships.render (0.61 ms). The run took 27 s.
 
-## 0.46.2 — 2026-12-12: Codex builds, Claude reviews
-
-- `feature.yaml`: Codex now builds, fixes, writes the changelog and the PR body; Claude plans and reviews Codex's diff. Codex still checks the plan.
-- `trace-sea.yaml`: a second opinion after Codex's edits: Claude reviews the data changes (`review`), Codex fixes what is real (`refix`), then tests and commit. The PR body carries the review.
-
 ## 0.47.0 — 2026-12-12: The North Sea traced at 4x
 
 - The 4x North Sea chart (`maps/north_sea_4x.txt`) spans 480 × 280 tiles, with 15.7% land and 107,717 tiles reachable by sea. Its ports are Leith, Aberdeen, Kirkwall and Bergen.
@@ -301,11 +253,6 @@ Fixed:
 ## 0.46.1 — 2026-12-12: Archon's PR step finds its body
 
 - trace-sea and feature write the PR body to Archon's `$ARTIFACTS_DIR` instead of `.git/`, which in a worktree is a file, not a folder, so the North Sea run failed at its PR step. `open_pr.sh` now stops with a clear message if the body is missing.
-
-## 0.45.11 — 2026-12-12: The gate's text box is read
-
-- trace-sea's fix step and feature's build step now read what you type in the gate's text box (`$decide.output.text`, `$approve.output.text`), and your note wins: "skip 3, put Bergen inside Vågen" is followed. Keep with a note does only what the note asks.
-- `to_next.py` keeps the higher version when `next` and the branch disagree, so a fix made after a bigger release can't pull `next`'s number back.
 
 ## 0.46.0 — 2026-12-12: Zoom and pan the chart
 
