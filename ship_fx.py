@@ -22,6 +22,7 @@ from random import Random
 import pygame
 from pygame import Vector2, Vector3
 
+from vessels import SAIL_SPREAD
 from ships import FULL_SAIL, PIXEL, RAMPS, SIN_E, SPRAY, Trim, drawn_heading, leeward, screen_offset, to_world
 
 HEEL_STEP = 3  # degrees: the heel is drawn in steps of this...
@@ -49,7 +50,12 @@ def trim_of(voyage, pressure=None):
                and not voyage.dismasted)
     heel = 0 if luffing or voyage.dismasted else HEEL_STEP * min(MOST_HEEL // HEEL_STEP,
                                                                  round(pressure * HEEL_PER_PRESS))
-    return Trim(round(voyage.spread * 8) / 8, voyage.dismasted, voyage.strain >= 30 and not luffing, luffing, heel)
+    taut = voyage.bowline_time > 0 and not voyage.dismasted
+    # The watch is already on the sheets. Follow the actual tack, including an early helm override.
+    hauling = (voyage.tack_to is not None or voyage.spread != SAIL_SPREAD[voyage.sail]
+               or (taut and voyage.bowline_hours() - voyage.bowline_time < 1.5))
+    return Trim(round(voyage.spread * 16) / 16, voyage.dismasted, voyage.strain >= 30 and not luffing,
+                luffing, heel, bowlines=taut, hauling=hauling and not voyage.dismasted)
 
 
 @dataclass

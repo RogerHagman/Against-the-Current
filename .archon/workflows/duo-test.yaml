@@ -1,0 +1,15 @@
+name: duo-test
+description: Claude explains, you approve, Codex checks
+provider: claude
+nodes:
+  - id: explain
+    prompt: "Explain in 10 lines how ship repairs work in this game: $ARGUMENTS"
+  - id: check
+    depends_on: [explain]
+    wait:
+      form: approval
+      attention: "Send Claude's explanation to Codex for checking?"
+  - id: second-opinion
+    depends_on: [check]
+    provider: codex
+    prompt: "Check this explanation against the code and list anything wrong: $explain.output"

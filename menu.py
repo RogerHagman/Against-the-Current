@@ -6,6 +6,7 @@ import pygame
 
 import ui
 from seas import SEAS, joined
+from ship_viewer import ShipViewer
 from terrain import TERRAIN
 
 GAP, MARGIN, TOP = 36, 70, 300
@@ -44,6 +45,8 @@ class Menu:
     def __init__(self, fonts, saved=None):
         """saved: the saved voyage's summary line (save.summary()), offered first; None for none."""
         self.fonts = fonts
+        self.viewer = None
+        self.viewer_button = pygame.Rect(2080, 94, 400, 84)
         self.saved = saved
         self.refusal = ""
         self.confirming = None  # a sea picked while a voyage is saved, waiting for a second Enter
@@ -89,6 +92,16 @@ class Menu:
         """Returns the chosen sea, "continue" for the saved voyage, False to quit, or None to keep waiting."""
         if event.type == pygame.QUIT:
             return False
+        if self.viewer:
+            if self.viewer.handle(event):
+                self.viewer = None
+            return None
+        if ((event.type == pygame.KEYDOWN and event.key == pygame.K_v)
+                or (event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and position
+                    and self.viewer_button.collidepoint(position))):
+            self.confirming = None
+            self.viewer = ShipViewer(self.fonts, self.backdrop)
+            return None
         targets = [(card, sea) for card, sea in zip(self.cards(), SEAS)]
         if self.saved:
             targets.append((self.continue_rect(), CONTINUE))
@@ -121,12 +134,17 @@ class Menu:
         return None
 
     def draw(self, canvas, painting=False):
+        if self.viewer:
+            self.viewer.draw(canvas)
+            return
         fonts = self.fonts
         canvas.blit(self.backdrop, (0, 0))
         width = canvas.get_width()
         ui.text(canvas, fonts["market_title"], "Against the Current", (width // 2, 110), ui.PARCHMENT, "midtop")
         ui.text(canvas, fonts["italic"], "Choose your waters. The Red Sea stands alone; Europe's seas join at "
                 "their edges, so sail on from one into the next.", (width // 2, 200), ui.BRASS_LIGHT, "midtop")
+        pygame.draw.rect(canvas, ui.BRASS_LIGHT, self.viewer_button, 3, border_radius=6)
+        ui.text(canvas, fonts["plate"], "Ship viewer   [V]", self.viewer_button.center, ui.BRASS_LIGHT, "center")
         for index, (card, sea, image) in enumerate(zip(self.cards(), SEAS, self.previews)):
             canvas.blit(self.card_art, card)
             if self.options[self.chosen] is sea:

@@ -1,0 +1,91 @@
+name: perf-4x
+description: Bench 4x, find wins, Codex checks, you pick, Claude builds, bench again
+provider: claude
+nodes:
+  - id: before
+    prompt: |
+      Run this 3 times from the repo root and report only the numbers:
+      .venv/bin/python main.py --test-4x --benchmark --headless --frames 1700
+      For each run: median, P95, P99 and max frame interval in ms, hitch %,
+      and the top 5 parts by mean ms. Then the median of the 3 runs.
+      Do not change any code.
+  - id: scout
+    depends_on: [before]
+    prompt: |
+      You are a performance optimizer for this pygame-ce game, on the 4x
+      Red Sea (chart_blocks.py paints 64x64-tile blocks around the view).
+      Goal: smooth average frame time and good P95 and P99.
+      Baseline: $before.output
+      Find the 3 to 5 most valuable fixes for the hot parts in that
+      baseline. For each give file:line, why it costs frames, the fix,
+      expected gain in ms and risk. Do not change any code.
+  - id: verify
+    depends_on: [scout]
+    provider: codex
+    prompt: "Check these findings against the code and the baseline. Mark each confirmed or doubtful with a reason, and name any bigger win that was missed. Baseline: $before.output Findings: $scout.output"
+  - id: brief
+    depends_on: [verify]
+    model: haiku
+    prompt: |
+      Brief Roger, the developer, so he can decide in 20 seconds.
+      Plain text only: no asterisks, no Markdown, no file paths, no tables.
+      Every item is ONE line of at most 12 words: name, cost, effort.
+      Use exactly this layout, with blank lines between sections:
+
+      BASELINE: median / P95 / P99 ms, hitch %.
+
+      DO NOW
+      1. name, cost in ms, easy/medium/hard
+
+      LATER
+      2. ...
+
+      CODEX DISAGREED: one sentence, or "nothing".
+
+      Baseline: $before.output
+      Claude's report: $scout.output
+      Codex's check: $verify.output
+  - id: decide
+    depends_on: [brief]
+    wait:
+      form: select
+      attention: "$brief.output"
+      options:
+        - { id: do-now, label: Build the DO NOW items }
+        - { id: all, label: Build DO NOW and LATER }
+        - { id: none, label: Build nothing }
+  - id: build
+    depends_on: [decide]
+    when: "$decide.output.decision != 'none'"
+    prompt: |
+      Roger chose: $decide.output.decision (do-now = DO NOW items only,
+      all = DO NOW and LATER). Implement exactly those, from:
+      $brief.output
+      Details: $scout.output  Codex: $verify.output
+      Work on a new git branch perf-4x from the current branch. Keep the
+      picture the same. Run SDL_VIDEODRIVER=dummy .venv/bin/python -m pytest -q and
+      make it pass. Commit each fix separately. Do not push.
+  - id: after
+    depends_on: [build]
+    prompt: |
+      Run this 3 times and report the same numbers as the baseline:
+      .venv/bin/python main.py --test-4x --benchmark --headless --frames 1700
+      Baseline was: $before.output
+  - id: result
+    depends_on: [after]
+    model: haiku
+    prompt: |
+      Plain text, no Markdown. One line each:
+      BEFORE: median / P95 / P99 ms, hitch %
+      AFTER: median / P95 / P99 ms, hitch %
+      Then one line per fix built: name, ms saved.
+      VERDICT: keep or drop, one sentence.
+      Before: $before.output  After: $after.output  Built: $build.output
+  - id: review
+    depends_on: [result]
+    wait:
+      form: select
+      attention: "$result.output"
+      options:
+        - { id: keep, label: Keep the perf-4x branch }
+        - { id: drop, label: Drop it }

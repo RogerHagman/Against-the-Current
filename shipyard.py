@@ -11,7 +11,7 @@ from typing import Callable
 
 from pygame import Vector3
 
-from ships import (Model, ShipArt, beam_ends, bowsprit, castle, hull, lateen_rig, lug_rig, oars, post, square_rig,
+from ships import (Model, RAMPS, ShipArt, beam_ends, bowsprit, castle, hull, lateen_rig, lug_rig, oars, post, square_rig,
                    steering_oar, stern_rudder)
 
 SHIPYARD = {}
@@ -61,9 +61,11 @@ def raft(wind_angle):
     model.box((-2.4, 3.2, 1.3), (4.0, 3.2, 2.4), "bale", "cargo")
     # The castaway stands aft at the steering paddle; the red headcloth marks the player.
     model.person(-9.0, 0.6, 1.4, headcloth="headcloth", pose="steer")
+    first = len(model.faces)
     model.face(((-9.4, 1.6, 5.6), (-15.5, 2.6, -0.8), (-15.0, 3.4, -0.8), (-8.8, 2.2, 5.6)), "spar", "outboard")
     model.box((-15.2, 3.0, -1.2), (2.6, 0.7, 1.6), "spar", "outboard")
 
+    model.steering.append(model.faces[first:])
     head, foot_a, foot_b, rig = square_rig(model, 4.0, 1.4, 18, 16.5, 4.6, 5.2, 6.0, wind_angle, "mat")
     model.lines = [(head, Vector3(length * 0.46, 0, 1.4), None), (head, Vector3(-length * 0.40, 0, 1.4), None),
                    (foot_a, Vector3(-length * 0.22, -half_width * 0.8, 1.4), rig),
@@ -166,7 +168,7 @@ def jalba(wind_angle):
     model.box((-11.5, 0, 2.6), (6.0, beam * 0.6, 4.4), "thatch", "cargo")
     # Pilgrims in white crowd the open hull; the crew wear coloured headcloths.
     for x, y, cloth in ((-0.6, 2.6, "robe"), (9.5, 0.4, "robe"), (3.4, -1.0, "indigo"), (-7.4, 2.8, "robe")):
-        model.person(x, y, 2.6, headcloth=cloth, pose="sit" if cloth == "robe" and x < 0 else "stand")
+        model.person(x, y, 2.6, headcloth=cloth, pose="sit" if x < 0 else "haul" if cloth == "indigo" else "stand")
     model.person(-16.2, 0.4, 3.4, headcloth="madder", pose="steer")
 
     main_head, main_a, main_b, main = square_rig(model, 2.0, 2.4, 34, 31.0, freeboard + 3.2, 10.5, 12.5,
@@ -265,39 +267,83 @@ def markab(wind_angle):
 
 
 @ship_type("cog", "Cog", "North Sea and Baltic", "13th-14th century")
-def cog(wind_angle):
-    """The Hanseatic cargo carrier.
-
-    After the Bremen cog (c. 1380) and town seals: high clinker-built sides of tarred oak,
-    a flat sheer, straight steeply raked stem and sternpost, deck beams pushed through the
-    planking, a stern castle, one square sail and a stern rudder.
+def cog(wind_angle, *, viewer=False):
+    """Hanseatic cargo carrier after the Bremen cog (c. 1380) and town seals.
+    The chart keeps the same hull, stern gallery and sail with fewer subpixel fittings.
     """
-    model = Model()
-    length, beam, freeboard = 50, 15, 9.0
-    bands = ((0.0, 0.25, "oak"), (0.25, 0.50, "oak_b"), (0.50, 0.75, "oak"), (0.75, 0.88, "oak_b"), (0.88, 1.0, "rail"))
-    shape = hull(model, length, beam, freeboard, bands, sheer=0.12, bilge=0.96,
-                 seams=((0.25, "lap"), (0.50, "lap"), (0.75, "lap")))
-    stem_top = shape.bow + (5.0, 0, 3.0)
-    stern_top = shape.stern + (-4.0, 0, 2.4)
-    post(model, shape.waterline[-1] + (-0.5, 0, 0), stem_top, 1.3, "oak_b")
-    post(model, shape.waterline[0] + (-0.5, 0, 0), stern_top, 1.3, "oak_b")
-    beam_ends(model, shape, (-12, -5, 2, 9, 16), 0.74)
-    stern_rudder(model, shape.waterline[0] + (-1.0, 0, 0), freeboard * 1.25, 5.0, "oak")
-    castle(model, -24.5, -13.0, freeboard * 1.02, 6.0, shape.at(-16).y * 0.98, "oak_b")
-
-    for x in (-6.0, -2.0, 6.0, 10.0):
-        model.prism((x, -3.0, 4.4), (x, 3.0, 4.4), 1.7, "cask", "cargo")
-    for x, y, hood in ((-9.0, -2.0, "madder"), (3.0, 3.0, None), (14.0, -1.6, "indigo")):
-        model.person(x, y, 3.6, headcloth=hood, body="tunic", pose="haul" if hood is None else "stand")
-    model.person(-19.0, 0.6, freeboard * 1.02 + 6.0, headcloth="madder", body="tunic", pose="steer")
-
-    head, foot_a, foot_b, rig = square_rig(model, 1.0, 3.0, 46, 41.0, freeboard + 4.0, 13.0, 14.5, wind_angle,
-                                           "sail", rows=6)
-    model.lines += [(head, stem_top, None), (head, Vector3(-10, beam * 0.48, freeboard), None),
-                    (head, Vector3(-10, -beam * 0.48, freeboard), None),
-                    (foot_a, Vector3(-12, -beam * 0.45, freeboard * 1.05), rig),
-                    (foot_b, Vector3(-12, beam * 0.45, freeboard * 1.05), rig)]
-    return model
+    m = Model()
+    bands = ((0, .13, "pitch"), (.13, .43, "oak"), (.43, .53, "pitch_b"), (.53, .78, "oak_b"),
+             (.78, .85, "pitch"), (.85, .96, "madder"), (.96, 1, "rail"))
+    shape = hull(m, 54, 16, 8, bands, sheer=.32, stations=22 if viewer else 14, bilge=.94,
+                 seams=tuple((f, "lap") for f in (.13, .25, .36, .53, .65, .78, .96)))
+    bow = shape.bow + (3, 0, 5)
+    post(m, shape.waterline[-1] - (.6, 0, 0), bow, 1.2, "oak_b")
+    post(m, shape.waterline[0], shape.stern + (-2, 0, 4), 1.3, "oak_b")
+    stock = stern_rudder(m, shape.waterline[0] - (1, 0, 0), 12, 5, "pitch_b")
+    beam_ends(m, shape, range(-18, 19, 5), .70, "rail")
+    for side in (-1, 1):
+        for fraction, color in ((.97, "ochre"), (.84, "rail"), (.54, "pitch"), (.43, "oak")):
+            path = [a.lerp(b, fraction) for a, b in zip(shape.waterline, shape.gunwale)]
+            m.marks.append(([Vector3(p.x, side * p.y, p.z) for p in path], side, RAMPS[color][-1]))
+        for p in shape.gunwale[1:-1:1 if viewer else 2]:
+            m.box((p.x, side * p.y, p.z - .3), (.38, .45, 1.35), "oak", "detail")
+        for a, b in zip(shape.gunwale, shape.gunwale[1:]):
+            start, end = Vector3(a.x, side*a.y, a.z+1), Vector3(b.x, side*b.y, b.z+1)
+            if viewer:
+                m.prism(start, end, .25, "rail", "detail", 3)
+            else:
+                m.marks.append(([start, end], side, RAMPS["rail"][-1]))
+    # A gallery of dark uprights, red panels and ochre mouldings aft.
+    m.box((-20, 0, 9.5), (14, 11, 5.3), "oak", "detail", "planks")
+    for z, h, wood in ((10, .45, "pitch"), (13.7, .35, "ochre"), (14, .8, "madder"), (14.8, .35, "rail")):
+        m.box((-20, 0, z), (14.6, 11.6, h), wood, "detail")
+    for x in range(-27, -12, 2):
+        for side in (-1, 1):
+            m.box((x, side * 5.65, 9.9), (.43, .5, 7), "spar", "detail")
+            if x < -13:
+                m.box((x+1, side*5.56, 11.2), (1.3, .2, 1.8), "pitch", "detail")
+                m.box((x+1, side*5.71, 11.2), (.15, .16, 1.8), "rail", "detail")
+    for side in (-1, 1):
+        m.box((-20, side * 5.65, 16.8), (14.6, .58, .42), "rail", "detail")
+        m.box((-27, side * 5.65, 17.2), (.55, .55, 1), "ochre", "detail")
+    for x in (-27, -13):
+        m.box((x, 0, 16.8), (.55, 11.5, .42), "rail", "detail")
+    for x in (-7, -3, 7, 11):
+        m.prism((x,-3,6), (x,3,6), 1.7, "cask", "cargo")
+        for y in (-2, 2):
+            m.prism((x,y,6), (x,y+.32,6), 1.8, "iron", "cargo")
+    if viewer:
+        # The viewer adds its own articulated steering watch and moving bar.
+        m.person(-20, 1, 15, "madder", "steer", "indigo")
+    else:
+        m.person(-17, 2.3, 15, "madder", "stand", "indigo")
+        m.person(-20, -.7, 15, "indigo", "steer", "robe")
+        m.box(stock, (.8, .8, 6), "oak", "detail")
+        m.box((stock.x + 2, 0, 17.6), (5, .6, .6), "spar", "detail")
+    m.person(-9, -3, 6, "indigo", "stand", "robe")
+    m.person(3, 4, 6, None, "haul", "tunic")
+    m.person(16, -1, 7, "madder", "stand", "indigo")
+    head, a, b, rig = square_rig(m, 1, 5, 51, 45, 15, 15, 17, wind_angle, "sail", rows=12)
+    m.lines.extend(((head,bow,None),(a,Vector3(-12,-7,9),rig),(b,Vector3(-12,7,9),rig)))
+    for side in (-1,1):
+        ropes = [Vector3(x,side*7.6,9) for x in (-11,-8,-5,-2)]
+        eye = head - (0,0,4)
+        for foot in ropes:
+            m.lines.append((eye,foot,None))
+        for i in range(1, 16, 1 if viewer else 3):
+            m.lines.append((ropes[0].lerp(eye,i/20),ropes[-1].lerp(eye,i/20),None))
+    # A merchant's lozenge and forked house mark painted on the moving linen.
+    panels = [ps for ps, _, layer, _ in m.faces if layer == "sail"]
+    if len(panels) >= 54:
+        rows = len(panels)//6
+        def cloth(u, v):
+            col, row = int(u*6), int(v*rows)
+            tl,tr,br,bl = panels[row*6+col]
+            return tl.lerp(tr,u*6-col).lerp(bl.lerp(br,u*6-col),v*rows-row)
+        for path in (((.5,.19),(.69,.39),(.5,.59),(.31,.39),(.5,.19)),
+                     ((.5,.12),(.5,.68)), ((.40,.26),(.60,.26)), ((.5,.57),(.6,.68))):
+            m.trims.append(([cloth(*p) for p in path], RAMPS["madder"][2],rig))
+    return m
 
 
 @ship_type("balinger", "Balinger", "Channel and Biscay", "14th-15th century")
@@ -554,6 +600,7 @@ def galley(wind_angle):
     # An awning of striped cloth on hoops over the poop.
     model.box((-25.0, 0, freeboard * 1.15), (10.0, beam * 0.8, 2.8), "madder", "detail", top_ramp="vermilion")
     oars(model, shape, 16, -18.0, 22.0, 9.0)
+    model.person(4.0, 1.0, 2.0, headcloth="indigo", body="tunic", pose="haul")
     model.person(-28.5, 0.4, freeboard * 1.4, headcloth="madder", body="tunic", pose="steer")
 
     head, clew, lee, rig = lateen_rig(model, 8.0, 2.0, 30, 50, wind_angle, "sail", rake=0.06, tack_drop=0.18)

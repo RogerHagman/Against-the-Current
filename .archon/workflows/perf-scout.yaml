@@ -1,0 +1,52 @@
+name: perf-scout
+description: Claude finds performance wins, Codex checks them, an explainer briefs you
+provider: claude
+nodes:
+  - id: scout
+    prompt: |
+      You are a performance optimizer for this pygame-ce game. Goal: smooth
+      average frame time and good P95 and P99 frames. Find the 3 most valuable
+      missed opportunities (hot loops, per-frame allocations, needless redraws,
+      surface conversions, chart drawing). For each give file:line, why it costs
+      frames, the fix, expected gain and risk. Do not change any code.
+      Focus: $ARGUMENTS
+  - id: verify
+    depends_on: [scout]
+    provider: codex
+    prompt: "Check these findings against the code. Mark each confirmed or doubtful with a reason, and name any bigger win that was missed: $scout.output"
+  - id: brief
+    depends_on: [verify]
+    model: haiku
+    prompt: |
+      Brief Roger, the developer, so he can decide in 20 seconds.
+      Plain text only: no asterisks, no Markdown, no file paths, no tables.
+      Every item is ONE line of at most 12 words: name, cost, effort.
+      Use exactly this layout, with blank lines between sections:
+
+      VERDICT: one sentence.
+
+      DO NOW
+      1. name, cost in ms, easy/medium/hard
+
+      LATER
+      2. ...
+
+      HOLD (needs measuring first)
+      3. ...
+
+      CODEX DISAGREED: one sentence, or "nothing".
+
+      Claude's report: $scout.output
+      Codex's check: $verify.output
+  - id: decide
+    depends_on: [brief]
+    wait:
+      form: select
+      attention: "$brief.output"
+      options:
+        - id: do-now
+          label: Build the DO NOW items
+        - id: all
+          label: Build DO NOW and LATER
+        - id: none
+          label: Build nothing

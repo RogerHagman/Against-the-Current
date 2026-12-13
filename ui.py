@@ -19,6 +19,7 @@ from market import SUPPLIES, WARES
 from nations import NATIONS, flag_image, percent
 from sailing import CALM_CURRENT_SPEED, MAX_FATIGUE, MAX_HEALTH, MAX_HULL, MORALE, current_at
 from ship_fx import trim_of
+from ships import rig_frame
 from terrain import FONT_DIR, TILE
 from vessels import SAIL_SETTINGS, SAIL_SPREAD, WEEKDAYS
 from weather import GALE, STORM, compass, name_for
@@ -2068,8 +2069,7 @@ class Desk:
         if wind.length() > 0:  # her sails swing round in coarser steps here than on the chart
             step = 360 / PORTRAIT_WINDS
             wind.from_polar((wind.length(), round(wind.as_polar()[1] / step) * step))
-        # Her pennant streams still; only sails shaking or straining flutter, so a steady ship is one drawing.
-        frame = pygame.time.get_ticks() * 11 // 1000 if trim.luffing or trim.strained else 0
+        frame = rig_frame(pygame.time.get_ticks() / 1000, trim)
         draw_portrait(canvas, self.fleet[voyage.vessel.key], box, wind, trim, frame, voyage.flag)
 
     def draw_footer(self, canvas, voyage, port_open, fullscreen, close=False, hold_open=False, ledger_open=False,

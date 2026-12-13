@@ -269,6 +269,13 @@ class Soundscape:
         return levels
 
 
+def saved_volume(folder):
+    try:
+        return float(json.loads((folder / SETTINGS).read_text())["volume"])
+    except (TypeError, OSError, ValueError, KeyError):
+        return 1.0
+
+
 class Soundboard:
     """Plays a Soundscape through pygame's mixer. Without a sound card, or with sound turned off, it keeps
     quiet and costs next to nothing."""
@@ -295,10 +302,7 @@ class Soundboard:
 
     # --- the volume setting
     def read_volume(self):
-        try:
-            return float(json.loads((self.folder / SETTINGS).read_text())["volume"])
-        except (TypeError, OSError, ValueError, KeyError):
-            return 1.0
+        return saved_volume(self.folder)
 
     def cycle_volume(self):
         """Full, half, off, and round again. Returns the notice to show."""
