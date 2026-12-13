@@ -4,6 +4,10 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.62.1 — 2026-12-13: The gale is the plate's to tell
+
+- The words beside the compass no longer add "gale making up" or "storm coming" (Roger: it overflowed). The plate alone warns of a gale or storm on its way; the words name the steady wind and say whether it is rising or easing, both read from the same steady wind as before.
+
 ## 0.62.0 — 2026-12-13: The wind window on the compass
 
 - Roger's new compass behaviour: a wedge-shaped window on the dial sits at the bearing the wind blows *from*, inside the rim and under the two insets. It is fixed to the compass card, so a south-westerly sits between S and W whatever her heading.
