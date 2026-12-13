@@ -72,6 +72,21 @@ class HelmNote(unittest.TestCase):
         ship.anchored = True
         self.assertEqual(ui.helm_note(ship), ("At anchor  ·  Space weighs it", ui.FINE))
 
+    def test_the_plate_and_the_wind_words_name_the_same_wind(self):
+        ship = sailing(COG)
+        ship.set_wind(Vector2(0, 1.8))  # a strong breeze, steady
+        ship.wind = Vector2(0, GALE + 0.1)  # gusting past a gale's strength for a moment
+        self.assertNotIn("Gale", ui.helm_note(ship)[0])  # a gust is no gale
+        pygame.init()
+        desk = ui.Desk()
+        self.assertEqual(desk.breeze(ship), "Strong breeze")
+        ship.wind_goal = Vector2(0, GALE + 0.2)  # the log names a gale: both say it is making up
+        self.assertTrue(ui.helm_note(ship)[0].startswith("Gale making up"))
+        self.assertEqual(desk.breeze(ship), "Strong breeze, gale making up")
+        ship.wind_goal = Vector2(0, STORM + 0.2)
+        self.assertTrue(ui.helm_note(ship)[0].startswith("Storm coming"))
+        self.assertEqual(desk.breeze(ship), "Strong breeze, storm coming")
+
     def test_a_storm_is_ridden_out_at_anchor_or_run_before_close_reefed(self):
         ship = sailing(COG, wind=Vector2(0, STORM + 0.2))  # on her beam
         self.assertEqual(ui.helm_note(ship), ("Storm from the N  ·  Anchor (Space) or run close-reefed", ui.TROUBLE))
@@ -350,3 +365,16 @@ class ClickableSkills(unittest.TestCase):
         for key, ring in desk.skill_spots.items():
             self.assertEqual(desk.skill_at(ring.center), key)
         self.assertIsNone(desk.skill_at((0, 0)))
+
+
+class JobPaintings(unittest.TestCase):
+    def test_envoys_and_rescues_show_their_own_paintings(self):
+        import contracts
+        pygame.init()
+        desk = ui.Desk()
+        for kind in contracts.ICONS:
+            job = SimpleNamespace(product=None, kind=kind)
+            self.assertEqual(contracts.Job.icon.fget(job), kind)
+            self.assertIn(kind, desk.icons)
+            self.assertIn(kind, desk.large_icons)
+            self.assertEqual(desk.large_icons[kind].get_width(), 50)
