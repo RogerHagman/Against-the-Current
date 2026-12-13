@@ -755,7 +755,9 @@ def heavy_weather(voyage):
     """A gale or a storm coming or blowing while she is unready for it, as the plate's words, or ''. The log
     names a spell as it begins; the wind takes hours to build toward it, and the plate warns all that while.
     Close-reefed she is ready for a gale; a storm she rides out at anchor, or runs before close-reefed."""
-    wind, goal = voyage.wind, voyage.wind_goal if voyage.wind_goal is not None else voyage.wind
+    # The steady wind, not its gusts, so the plate and the sidebar's words name the same wind.
+    wind = voyage.wind_mean if voyage.wind_mean is not None else voyage.wind
+    goal = voyage.wind_goal if voyage.wind_goal is not None else wind
     strength = max(wind.length(), goal.length())
     if strength < GALE or ready_for(voyage, strength):
         return ""
@@ -1564,9 +1566,12 @@ class Desk:
         return f"Sets {compass(current)}, {current.length() * 1.5:.1f} kn", CURRENT_TEAL
 
     def breeze(self, voyage):
-        breeze = name_for(voyage.wind_mean.length())
-        change = voyage.wind_goal.length() - voyage.wind_mean.length()
-        if change > 0.2:
+        mean, goal = voyage.wind_mean.length(), voyage.wind_goal.length()
+        breeze = name_for(mean)
+        change = goal - mean
+        if goal >= GALE and name_for(goal) != breeze:  # as the plate warns: a gale making up, a storm coming
+            breeze += ", storm coming" if goal >= STORM else ", gale making up"
+        elif change > 0.2:
             breeze += ", rising"
         elif change < -0.2:
             breeze += ", easing"

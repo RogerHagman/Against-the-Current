@@ -4,6 +4,11 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.61.2 — 2026-12-13: The plate and the wind words agree
+
+- The red plate warned of a gale while the words beside the compass said "Strong breeze" (Roger). The plate read the wind with its gusts and the gale the log had named, while the words read the steady wind. Now both read the steady wind. A gust past a gale's strength no longer turns the plate red, and while a named gale or storm builds, the words say so too: "Strong breeze, gale making up" or "Strong breeze, storm coming", beside the plate's "Gale making up" or "Storm coming".
+- Test: the plate and the wind words name the same wind, in gusts and as a gale or storm builds.
+
 ## 0.61.1 — 2026-12-13: Roger's skill and job paintings
 
 - The sidebar's eight skills (Read the water, Bowlines, Ready about, Plot the beat, All hands, Reef, Anchor, Repair) are Roger's new paintings on square tiles, as in his mock-up: dark oak while idle, navy (#172B45) while at work. Each is named underneath (Current, Bowlines, Tack, Beat, All hands, Reef, Anchor, Repair), and one at work shows its hours left, or Active. The pictures stay in colour; the tile alone tells idle from at work, so one painting per skill does.
