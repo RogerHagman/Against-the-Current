@@ -157,7 +157,7 @@ class ShipViewer:
     def command(self, name):
         if not self.enabled(name):
             return
-        # Picking the reef during the muster keeps the same crew, camera and voice cue.
+        # Picking the reef during the muster keeps the same crew, camera and sound cue.
         if self.action == "All hands" and self.reef_time < AT_YARD and self.reef_from is not None:
             if name == "Reef drill" or (name in SAILS and SPREAD[SAILS.index(name)] < self.reef_from):
                 self.target = 1 if name == "Reef drill" else SAILS.index(name)

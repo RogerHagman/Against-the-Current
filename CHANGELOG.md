@@ -8,7 +8,8 @@ A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a rele
 
 - **A redrawn fleet.** All 14 ships, from the raft to the largest sailing ships, share their new hulls and fittings across the sailing chart, coastal close view and ship portraits.
 - **Ship viewer.** Press **V** at the opening menu to rotate and zoom in on any ship. Try different sail settings, watch the crew haul bowlines with **W**, or press **J** and then **K** to see the helm crew bring the ship about.
-- **All hands to reef.** Press **Q** in the viewer. The captain calls from aft, deckhands take the lines and others climb to the yards. Sailors steer around fittings and one another, with footsteps matched to the distance they travel.
+- **All hands to reef.** Press **Q** in the viewer. The captain signals from aft, deckhands take the lines and others climb to the yards. Sailors steer around fittings and one another, with footsteps matched to the distance they travel.
+- **Deck sounds.** All hands and Ready about use captions and gestures for the orders. You hear waves, footsteps, ropes and sails without spoken dialogue.
 - **Moving seas on the retraced 4× charts.** On the sailing chart and in the Z close view, waves run downwind, build in open water and ease in the lee of islands. Ships ride the swell. Strong winds bring breaking crests and spray. The existing sea-state rules still govern speed, fatigue and hull wear.
 
 ## 0.64.0 — 2026-12-13: Long-term fatigue
