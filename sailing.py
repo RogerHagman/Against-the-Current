@@ -40,7 +40,7 @@ import seaway
 from wars import garrisons as ordinary_garrisons
 from seas import NATION_OF, RED_SEA, SEAS, Sea, neighbour
 import weather
-from weather import (CLIMATES, climate_for, STRONG, ZONES, Zone, blend, cohere, corners, neighbours, zone_centre, zone_of, GALE, HARBOUR, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
+from weather import (CLIMATES, climate_for, STRONG, ZONES, Zone, blend, cohere, corners, neighbours, zone_centre, zone_of, GALE, HARBOUR, SAIL, STORM, WORN, compass, ease, gust, keel_grip, name_for, new_spell,
                      WARMTH, Sky, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
                      windward)
 from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
@@ -377,6 +377,7 @@ class Voyage:
     hull: int = MAX_HULL
     health: float = MAX_HEALTH
     fatigue: float = 0.0
+    worn: float = 0.0  # long-term fatigue, built by driving the crew at the end of their strength; fatigue rests no lower
     lumber: int = 2
     docked: Port | None = None
     visited: set[Port] = field(default_factory=set)
@@ -906,9 +907,11 @@ class Voyage:
         self.spread = spread
 
     def handling(self):
-        """How well the crew works her: short-handed or weary, worse; a full crew a little better."""
+        """How well the crew works her: short-handed or weary, worse, and worse again worn down by long-term
+        fatigue (Roger: they work slower and less well); a full crew a little better."""
         hands = 1 + self.hands_boost() if self.hands_time > 0 and self.crew else 1.0
         return (crew_factor(self.vessel, self.crew) * (1 - SAIL["weary"] * self.fatigue / MAX_FATIGUE)
+                * (1 - WORN["slow"] * self.worn / MAX_FATIGUE)
                 * self.bettered("handling", "seamanship") * self.bettered("command", "command") * hands)
 
     @property
@@ -964,7 +967,8 @@ class Voyage:
             if self.sleeping:
                 self.sleeping = False
                 lodging = self.lodging()
-                self.fatigue *= 1 - lodging["rest"]
+                self.worn *= 1 - lodging["rest"] * WORN["inn"]
+                self.fatigue = max(self.worn, self.fatigue * (1 - lodging["rest"]))
                 self.hearten(lodging["morale"])
                 rested = "rested" if lodging["rest"] >= 1 else "stiff and half rested"
                 cheered = f", and the crew in good heart" if lodging["morale"] >= 8 else ""
@@ -3335,6 +3339,17 @@ class Voyage:
             self.awning = True
             self.notice = f"The yard rigs an awning over her deck for {price:,} coins: shade against the heat."
 
+    def wear_down(self, hours):
+        """Long-term fatigue (Roger): while the crew are driven at the end of their strength it builds, and the
+        day's fatigue rests no lower than it. It eases only slowly: hardly at sea, a little faster at anchor,
+        faster in port, and most of all with a night at the inn (pass_port_time)."""
+        if self.fatigue >= MAX_FATIGUE - 0.5:
+            self.worn = min(WORN["most"], self.worn + WORN["build"] * hours)
+        else:
+            ease = WORN["port"] if self.docked else WORN["anchor"] if self.anchored else WORN["sea"]
+            self.worn = max(0.0, self.worn - ease * hours)
+        self.fatigue = max(self.fatigue, self.worn)
+
     def update_fatigue(self, seconds, headwind=0.0, recovery=0.0, short_handed=0.0):
         effort = ((max(0.0, headwind - 0.9) * 7 + short_handed * 6 + (4 if self.leaking else 0))
                   * self.lessened("effort", "command"))
@@ -3575,6 +3590,7 @@ class Voyage:
             paddling = paddling or not self.vessel.sails  # the raft paddles for it
         self.hours += seconds
         self.study(seconds)
+        self.wear_down(seconds)
         if self.jobs and not self.docked:
             self.take_off_survivors(seconds)
         day = int(self.hours // HOURS_PER_DAY)

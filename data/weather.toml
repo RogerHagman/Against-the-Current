@@ -592,6 +592,23 @@ biscay = { bearing = 90, speed = 0.4, phase = 1.0 }
 iberia = { bearing = 0, speed = 0.3, phase = 1.5 }
 
 
+# ---------------------------------------------------------------- long-term fatigue (Voyage.wear_down)
+#
+# Driving the crew at the end of their strength (fatigue at 100) wears them down for longer: the long-term
+# fatigue builds `build` an hour, up to `most`, and the day's fatigue rests no lower than it. It eases each hour by
+# `sea` under way, `anchor` at anchor and `port` alongside, and a night at the inn takes off `inn` of it for a full
+# night's rest (less in a poor inn, as the inn's own rest is less). Worn down, the crew work her `slow` worse at
+# full long-term fatigue (100), on top of the day's weariness: she handles, trims and makes way less well.
+[worn]
+build = 3.0
+most = 60.0
+sea = 0.05
+anchor = 0.25
+port = 0.6
+inn = 0.35
+slow = 0.3
+
+
 # ---------------------------------------------------------------- the sea state (seaway.py)
 #
 # The waves come from the wind and the open water upwind of her: a short fetch under the land keeps the sea slight

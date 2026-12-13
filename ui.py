@@ -1059,37 +1059,44 @@ class Dial:
 
 # ---------------------------------------------------------------- gauges
 
-def gauge(surface, rect, ratio, fill, empty=(206, 184, 140)):
+WORN_PURPLE = (120, 56, 138)  # long-term fatigue, at the base of the fatigue bar (Roger)
+
+
+def gauge(surface, rect, ratio, fill, empty=(206, 184, 140), base=None):
+    """A gauge filled to ratio; base, if given, is (ratio, colour) of a part laid from the gauge's start over the
+    fill, such as the long-term fatigue at the base of the fatigue bar."""
     if sidebar_art("panel-backing.jpg") is not None:
-        return smooth_gauge(surface, rect, ratio, fill, empty)
-    return pixel_gauge(surface, rect, ratio, fill, empty)
+        return smooth_gauge(surface, rect, ratio, fill, empty, base)
+    return pixel_gauge(surface, rect, ratio, fill, empty, base)
 
 
-def smooth_gauge(surface, rect, ratio, fill, empty):
+def smooth_gauge(surface, rect, ratio, fill, empty, base=None):
     """A gauge to sit with the painted sidebar: a rounded inked tube, filled with a lit top edge, and four ticks."""
     radius = rect.height // 2
     pygame.draw.rect(surface, empty, rect, border_radius=radius)
-    filled = round(rect.width * max(0.0, min(1.0, ratio)))
-    if filled:
-        bar = pygame.Rect(rect.x, rect.y, max(filled, rect.height), rect.height)
-        pygame.draw.rect(surface, fill, bar, border_radius=radius)
-        light = tuple(min(255, channel + 50) for channel in fill)
-        pygame.draw.line(surface, light, (bar.x + radius, bar.y + 2), (bar.right - radius, bar.y + 2), 2)
+    for share, colour in ((ratio, fill), base or (0, fill)):
+        filled = round(rect.width * max(0.0, min(1.0, share)))
+        if filled:
+            bar = pygame.Rect(rect.x, rect.y, max(filled, rect.height), rect.height)
+            pygame.draw.rect(surface, colour, bar, border_radius=radius)
+            light = tuple(min(255, channel + 50) for channel in colour)
+            pygame.draw.line(surface, light, (bar.x + radius, bar.y + 2), (bar.right - radius, bar.y + 2), 2)
     for x in range(rect.x + rect.width // 4, rect.right - 2, rect.width // 4):
         pygame.draw.line(surface, INK_SOFT, (x, rect.bottom - 4), (x, rect.bottom - 2), 1)
     pygame.draw.rect(surface, INK, rect, 2, border_radius=radius)
 
 
-def pixel_gauge(surface, rect, ratio, fill, empty=(206, 184, 140)):
+def pixel_gauge(surface, rect, ratio, fill, empty=(206, 184, 140), base=None):
     art = pygame.Surface((rect.width // PIXEL, rect.height // PIXEL))
     art.fill(INK)
     inner = pygame.Rect(1, 1, art.get_width() - 2, art.get_height() - 2)
     art.fill(empty, inner)
-    filled = round(inner.width * max(0.0, min(1.0, ratio)))
-    if filled:
-        art.fill(fill, (1, 1, filled, inner.height))
-        light = tuple(min(255, channel + 40) for channel in fill)
-        art.fill(light, (1, 1, filled, 1))
+    for share, colour in ((ratio, fill), base or (0, fill)):
+        filled = round(inner.width * max(0.0, min(1.0, share)))
+        if filled:
+            art.fill(colour, (1, 1, filled, inner.height))
+            light = tuple(min(255, channel + 40) for channel in colour)
+            art.fill(light, (1, 1, filled, 1))
     for x in range(1 + inner.width // 4, inner.right, inner.width // 4):
         art.set_at((x, inner.bottom - 1), INK_SOFT)
     surface.blit(enlarge(art), rect)
@@ -1753,7 +1760,16 @@ class Desk:
             else:
                 text(canvas, fonts["small"], name, (left + 44, row + 5), INK)
             text(canvas, fonts["bold"], value, (end, row), RUBRIC if warn else INK, "topright")
-            gauge(canvas, pygame.Rect(left + 48, row + 38, (end - left - 48) // PIXEL * PIXEL, 12), ratio, color)
+            bar = pygame.Rect(left + 48, row + 38, (end - left - 48) // PIXEL * PIXEL, 12)
+            if icon == "fatigue":  # Roger's purple base: the long-term fatigue that rest won't lift soon
+                gauge(canvas, bar, ratio, color, base=(voyage.worn / MAX_FATIGUE, WORN_PURPLE))
+                self.tip(pygame.Rect(left, row, end - left, 52), "Fatigue",
+                         f"The crew's weariness: {round(voyage.fatigue)}%. Driven to 100%, they wear down for longer: "
+                         f"the purple at the bar's base ({round(voyage.worn)}%) is long-term fatigue, which rest "
+                         "won't lift below, and it makes them work her slower and less well. It eases very slowly at "
+                         "sea, a little at anchor, faster in port, and most with a night at the inn.")
+            else:
+                gauge(canvas, bar, ratio, color)
         y += 104
 
         # Provisions (the drawn sidebar only: with Roger's painted one they sit in the header)
