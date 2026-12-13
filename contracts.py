@@ -33,7 +33,8 @@ from seas import NATION_OF, SEAS
 RULES = ECONOMY["contracts"]
 KINDS = tuple(RULES["kinds"])
 NAMES = {"freight": "Freight", "supply": "Guild order", "envoy": "Envoy", "rescue": "Rescue"}
-ICONS = {"envoy": "ledger", "rescue": "health"}  # freight and supply show their ware's icon
+ICONS = {"envoy": "ledger", "rescue": "health"}  # the drawn icon each wareless job falls back on without its painting
+# (assets/jobs/<kind>.png); freight and supply show their ware's icon
 SEA = {sea.key: sea for sea in SEAS}
 
 
@@ -78,7 +79,7 @@ class Job:
     @property
     def icon(self):
         product = self.product
-        return product.icon if product else ICONS[self.kind]
+        return product.icon if product else self.kind
 
     def late(self, day):
         """Days past its due day, from 0."""

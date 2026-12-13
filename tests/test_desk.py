@@ -350,3 +350,16 @@ class ClickableSkills(unittest.TestCase):
         for key, ring in desk.skill_spots.items():
             self.assertEqual(desk.skill_at(ring.center), key)
         self.assertIsNone(desk.skill_at((0, 0)))
+
+
+class JobPaintings(unittest.TestCase):
+    def test_envoys_and_rescues_show_their_own_paintings(self):
+        import contracts
+        pygame.init()
+        desk = ui.Desk()
+        for kind in contracts.ICONS:
+            job = SimpleNamespace(product=None, kind=kind)
+            self.assertEqual(contracts.Job.icon.fget(job), kind)
+            self.assertIn(kind, desk.icons)
+            self.assertIn(kind, desk.large_icons)
+            self.assertEqual(desk.large_icons[kind].get_width(), 50)
