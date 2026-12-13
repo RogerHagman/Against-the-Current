@@ -82,10 +82,10 @@ class HelmNote(unittest.TestCase):
         self.assertEqual(desk.breeze(ship), "Strong breeze")
         ship.wind_goal = Vector2(0, GALE + 0.2)  # the log names a gale: both say it is making up
         self.assertTrue(ui.helm_note(ship)[0].startswith("Gale making up"))
-        self.assertEqual(desk.breeze(ship), "Strong breeze, gale making up")
+        self.assertEqual(desk.breeze(ship), "Strong breeze, rising")  # the plate alone names the gale
         ship.wind_goal = Vector2(0, STORM + 0.2)
         self.assertTrue(ui.helm_note(ship)[0].startswith("Storm coming"))
-        self.assertEqual(desk.breeze(ship), "Strong breeze, storm coming")
+        self.assertEqual(desk.breeze(ship), "Strong breeze, rising")
 
     def test_a_storm_is_ridden_out_at_anchor_or_run_before_close_reefed(self):
         ship = sailing(COG, wind=Vector2(0, STORM + 0.2))  # on her beam

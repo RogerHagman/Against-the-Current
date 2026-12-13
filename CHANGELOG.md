@@ -4,6 +4,26 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.64.0 — 2026-12-13: Long-term fatigue
+
+- **Worn down** (Roger): driving the crew at the end of their strength (fatigue at 100%) builds long-term fatigue, 3 points an hour, up to 60. It's shown as a purple band growing from the base of the fatigue bar, and ordinary rest won't lift the day's fatigue below it.
+- It eases very slowly: 0.05 an hour under way, 0.25 at anchor and 0.6 alongside, and a full night at the inn takes off about a third (less in a poorer inn). `[worn]` in `data/weather.toml`.
+- Worn down, the crew work slower and less well (Roger): she handles up to 18% worse at the full 60, on top of the day's weariness, so she trims, makes way and comes about less well.
+- The fatigue bar's tooltip explains it. Saves keep it; older saves start with none.
+- `Voyage.worn`, `wear_down`; `ui.gauge(base=...)`. Tests: `tests/test_worn.py`.
+
+## 0.63.0 — 2026-12-13: The sea state
+
+- **Waves** (Roger: small boats for shallow water, big sturdy ships for the ocean). Every spot at sea has a sea state, from calm through slight, moderate and rough to very rough. It's raised by the steady wind over the open water upwind of her (the fetch): under a weather shore the sea stays slight even in a fresh breeze, while far out it builds to its full height. Where the open water runs past an ocean edge of the chart (the North Sea's north, the Atlantic sides of Biscay, Iberia, Ireland and the Narrow Seas), the ocean's swell rolls in on top. `[sea_state]` in `data/weather.toml`.
+- **Each ship rides a sea of her own** (`seas` in `data/ships.toml`): raft calm; færing slight; pescareza, sunbuq, jalba, markab and balinger moderate; cog and caravel rough; hulk and nave very rough.
+- **In a sea too big for her** she loses 15% of her drive for each state above her own, and her crew tire faster. Two or more states above it (Roger's choice on the decision card), the waves work her seams too: her hull wears slowly, but never past a leak's edge by the waves alone. A small ship in calm or slight water is in her element and 6% quicker.
+- The sidebar names the sea under the wind ("Sea moderate"), in red when it's too big for her, with a tooltip on how she takes it. The plate cautions "Sea rough for her · Keep under the land".
+- `seaway.py`; `Voyage.sea_state`, `work_her_seams`. Tests: `tests/test_seaway.py`.
+
+## 0.62.1 — 2026-12-13: The gale is the plate's to tell
+
+- The words beside the compass no longer add "gale making up" or "storm coming" (Roger: it overflowed). The plate alone warns of a gale or storm on its way; the words name the steady wind and say whether it is rising or easing, both read from the same steady wind as before.
+
 ## 0.62.0 — 2026-12-13: The wind window on the compass
 
 - Roger's new compass behaviour: a wedge-shaped window on the dial sits at the bearing the wind blows *from*, inside the rim and under the two insets. It is fixed to the compass card, so a south-westerly sits between S and W whatever her heading.

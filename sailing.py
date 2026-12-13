@@ -36,10 +36,11 @@ import trades
 import wars
 import almanac
 import waters
+import seaway
 from wars import garrisons as ordinary_garrisons
 from seas import NATION_OF, RED_SEA, SEAS, Sea, neighbour
 import weather
-from weather import (CLIMATES, climate_for, STRONG, ZONES, Zone, blend, cohere, corners, neighbours, zone_centre, zone_of, GALE, HARBOUR, SAIL, STORM, compass, ease, gust, keel_grip, name_for, new_spell,
+from weather import (CLIMATES, climate_for, STRONG, ZONES, Zone, blend, cohere, corners, neighbours, zone_centre, zone_of, GALE, HARBOUR, SAIL, STORM, WORN, compass, ease, gust, keel_grip, name_for, new_spell,
                      WARMTH, Sky, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
                      windward)
 from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
@@ -376,6 +377,7 @@ class Voyage:
     hull: int = MAX_HULL
     health: float = MAX_HEALTH
     fatigue: float = 0.0
+    worn: float = 0.0  # long-term fatigue, built by driving the crew at the end of their strength; fatigue rests no lower
     lumber: int = 2
     docked: Port | None = None
     visited: set[Port] = field(default_factory=set)
@@ -403,6 +405,8 @@ class Voyage:
     rutter: bool = False  # the pilot's rutter is aboard (data/rutter.toml): it marks the races on the chart
     race: str = ""  # the tidal race she is caught in, by name, or "" (not saved: a reload sets it again)
     race_harm: float = 0.0  # the overfalls' strain on her hull short of a whole point
+    sea_harm: float = 0.0  # a sea far too big for her working her seams, short of a whole point
+    sea_warned: float = -99.0  # the hour she was last told the sea is working her seams
     bowline_time: float = 0.0  # game hours the bowlines (W) stay taut
     course: Vector2 | None = None  # a mark on the chart the helm steers for, set with the mouse
     route: list = field(default_factory=list)  # the marks after it, in order (shift-click adds one)
@@ -903,9 +907,11 @@ class Voyage:
         self.spread = spread
 
     def handling(self):
-        """How well the crew works her: short-handed or weary, worse; a full crew a little better."""
+        """How well the crew works her: short-handed or weary, worse, and worse again worn down by long-term
+        fatigue (Roger: they work slower and less well); a full crew a little better."""
         hands = 1 + self.hands_boost() if self.hands_time > 0 and self.crew else 1.0
         return (crew_factor(self.vessel, self.crew) * (1 - SAIL["weary"] * self.fatigue / MAX_FATIGUE)
+                * (1 - WORN["slow"] * self.worn / MAX_FATIGUE)
                 * self.bettered("handling", "seamanship") * self.bettered("command", "command") * hands)
 
     @property
@@ -961,7 +967,8 @@ class Voyage:
             if self.sleeping:
                 self.sleeping = False
                 lodging = self.lodging()
-                self.fatigue *= 1 - lodging["rest"]
+                self.worn *= 1 - lodging["rest"] * WORN["inn"]
+                self.fatigue = max(self.worn, self.fatigue * (1 - lodging["rest"]))
                 self.hearten(lodging["morale"])
                 rested = "rested" if lodging["rest"] >= 1 else "stiff and half rested"
                 cheered = f", and the crew in good heart" if lodging["morale"] >= 8 else ""
@@ -3332,6 +3339,17 @@ class Voyage:
             self.awning = True
             self.notice = f"The yard rigs an awning over her deck for {price:,} coins: shade against the heat."
 
+    def wear_down(self, hours):
+        """Long-term fatigue (Roger): while the crew are driven at the end of their strength it builds, and the
+        day's fatigue rests no lower than it. It eases only slowly: hardly at sea, a little faster at anchor,
+        faster in port, and most of all with a night at the inn (pass_port_time)."""
+        if self.fatigue >= MAX_FATIGUE - 0.5:
+            self.worn = min(WORN["most"], self.worn + WORN["build"] * hours)
+        else:
+            ease = WORN["port"] if self.docked else WORN["anchor"] if self.anchored else WORN["sea"]
+            self.worn = max(0.0, self.worn - ease * hours)
+        self.fatigue = max(self.fatigue, self.worn)
+
     def update_fatigue(self, seconds, headwind=0.0, recovery=0.0, short_handed=0.0):
         effort = ((max(0.0, headwind - 0.9) * 7 + short_handed * 6 + (4 if self.leaking else 0))
                   * self.lessened("effort", "command"))
@@ -3572,6 +3590,7 @@ class Voyage:
             paddling = paddling or not self.vessel.sails  # the raft paddles for it
         self.hours += seconds
         self.study(seconds)
+        self.wear_down(seconds)
         if self.jobs and not self.docked:
             self.take_off_survivors(seconds)
         day = int(self.hours // HOURS_PER_DAY)
@@ -3675,6 +3694,25 @@ class Voyage:
             return 0.0
         return abs((forward.angle_to(self.wind) + 180) % 360 - 180)
 
+    def sea_state(self):
+        """How big the waves run where she is (seaway.py): 0 calm, 1 slight, 2 moderate, 3 rough, 4 very rough.
+        The fetch upwind is worked out once for each tile and each five degrees of the wind's bearing."""
+        wind = self.wind_mean if self.wind_mean is not None else self.wind
+        strength = wind.length()
+        if strength < 0.05:
+            return 0
+        toward = -wind.normalize()
+        reach = self.degrees_to_tiles(seaway.SEA["fetch"])
+        key = (self.chart.sea.key, self.chart.size, int(self.position.x // 1), int(self.position.y // 1),
+               round(degrees(atan2(toward.y, toward.x)) / 5))
+        cache = self.__dict__.setdefault("_fetches", {})
+        if key not in cache:
+            if len(cache) > 512:
+                cache.clear()
+            cache[key] = seaway.fetch(self.chart, self.position, toward, reach)
+        fetched, ocean = cache[key]
+        return seaway.state(seaway.height(strength, fetched, reach, ocean))
+
     def shelter(self):
         """How much of the wind the nearest harbour takes off her: 1 at the pier, falling to 0 at range."""
         nearest = min(self.position.distance_to(port.position) for port in self.chart.ports)
@@ -3709,6 +3747,7 @@ class Voyage:
         vessel, strength, shelter = self.vessel, self.wind.length(), self.shelter()
         pressure = self.pressure()
         drive = vessel.drive * self.sail_drive() * strength * self.fair_gain()
+        drive *= seaway.drive_factor(self.sea_state(), vessel)  # slower in a sea too big for her
         if strength > STRONG and self.point_of_sail() > 90:  # in a gale the seas knock her head off the wind
             drive *= max(0.0, 1 - SAIL["storm_luff"] * (strength - STRONG))
         # The keel resists being pushed sideways; what's left of the wind's shove is leeway.
@@ -3716,6 +3755,7 @@ class Voyage:
         grip = keel_grip(strength, KEEL_GRIP) * (1 + SAIL["bowline_grip"] if self.bowline_time > 0 else 1)
         self.velocity -= side * self.velocity.dot(side) * (1 - exp(-grip * seconds))
         self.work_the_ship(seconds, pressure, strength)
+        self.work_her_seams(seconds)
         if not self.failed:
             self.strain_rig(seconds, pressure, strength)
         shove = windage(strength, self.spread) * (1 - HARBOUR["shove"] * shelter)
@@ -3743,8 +3783,26 @@ class Voyage:
         if self.beating and self.course is not None and self.beating_up():
             effort += self.skill_fatigue(ORDERS["beat_fatigue"], "navigation")
         effort += SAIL["storm_fatigue"] if strength >= GALE else 0
+        effort += seaway.SEA["fatigue"] * seaway.excess(self.sea_state(), vessel)  # a sea too big for her
         rate = (effort if effort else -SAIL["recovery"]) + self.exposure_fatigue() - self.rations_rest()
         self.fatigue = max(0.0, min(MAX_FATIGUE, self.fatigue + rate * seconds))
+
+    def work_her_seams(self, hours):
+        """A sea two or more states above what she rides easily works her seams (Roger chose it): her hull wears
+        [sea_state] `hull_wear` points an hour for each state past the first, but the waves alone never wear it
+        below a leak's edge (LEAK_HULL), so they slow and weary a small ship and send her for the land, and never
+        sink her by themselves."""
+        over = seaway.excess(self.sea_state(), self.vessel) - 1
+        if over <= 0 or self.hull <= LEAK_HULL:
+            return
+        self.sea_harm += seaway.SEA["hull_wear"] * over * hours
+        whole = int(self.sea_harm)
+        if whole:
+            self.sea_harm -= whole
+            self.hull = max(LEAK_HULL, self.hull - whole)
+        if self.hours - self.sea_warned > SAIL["warn_hours"]:
+            self.sea_warned = self.hours
+            self.notice = "The seas are working her seams, too big for her. Make for the shelter of the land."
 
     def strain_rig(self, seconds, pressure, strength):
         """Too much sail strains the rig, and when the strain fills, a sail splits or the mast goes."""

@@ -31,6 +31,7 @@ class VesselClass:
     repair_lumber: int  # lumber to make good a damaged hull
     full_way: float  # speed, in tiles a game hour, at which her wake is fullest
     officers: int = 0  # berths for officers, such as a bookkeeper
+    seas: int = 4  # the roughest sea state she rides easily (data/weather.toml, [sea_state])
 
     @property
     def sails(self):
@@ -47,7 +48,7 @@ def read_ships():
                                    crew_min, crew_max, ship["rig"], float(ship["drive"]), float(ship["carries"]),
                                    float(ship["turn"]),
                                    ship["strength"], ship["repair_lumber"], float(ship["full_way"]),
-                                   int(ship.get("officers", 0)))
+                                   int(ship.get("officers", 0)), int(ship.get("seas", 4)))
     return rigs, vessels
 
 
