@@ -46,6 +46,13 @@ class PlaceCards(unittest.TestCase):
         self.assertEqual(building_at(Looking, (market.x, market.y - 8)), ("London", market))
         self.assertIsNone(building_at(Looking, (2, 2)))
 
+    def test_shipyard_card_lists_the_ships_for_sale(self):
+        from types import SimpleNamespace
+        from place_card import PlaceCard
+        voyage = docked("Aden")
+        rows, _ = PlaceCard(ui.Desk()).facts(voyage, "Aden", SimpleNamespace(kind="shipyard"))
+        self.assertIn(("Builds", ", ".join(ship.name for ship in voyage.shipwright()), None), rows)
+
     def test_its_card_names_the_port_and_realm(self):
         import chart_blocks
         from close import CloseView

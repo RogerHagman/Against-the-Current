@@ -4,6 +4,12 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.66.0 — 2026-12-13: Three new ships at the yards
+
+- **Ocean junk.** Aden sells this imported trader for 16,500 coins. Her three battened lug sails let her sail closer to the wind than a markab. She carries 96 bales and 76 units each of food and water.
+- **Carrack.** Lisbon, Seville and Genoa offer the fleet’s largest merchant ship for 40,000 coins. Her hold takes 180 bales, with room for 130 units each of food and water. Carracks in earlier saves gain the extra space too.
+- **Galea sottile.** Barcelona and Tunis sell this light galley for 11,000 coins. Hold **O** to row through a calm. With at least 16 sailors, hold **Shift+O** to sprint. The oars and stroke sounds quicken together. At 75% fatigue the crew settle back to a steady pace. At exhaustion they rest until fatigue falls to 90%.
+
 ## 0.65.0 — 2026-12-13: A closer look at the fleet
 
 - **A redrawn fleet.** All 14 ships, from the raft to the largest sailing ships, share their new hulls and fittings across the sailing chart, coastal close view and ship portraits.

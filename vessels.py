@@ -34,6 +34,11 @@ class VesselClass:
     seas: int = 4  # the roughest sea state she rides easily (data/weather.toml, [sea_state])
 
     @property
+    def with_article(self):
+        name = self.name.lower() if self.sails else "raft"
+        return ("an " if name[0] in "aeiou" else "a ") + name
+
+    @property
     def sails(self):
         return self.rig != "paddle"
 

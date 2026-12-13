@@ -176,10 +176,7 @@ class PlaceCard:
             else:
                 rows.append(("Raised by", "The town", None))
         elif kind == "shipyard" and info and info.shipwright:
-            from vessels import VESSELS
-            built = [VESSELS[key].name for key in info.shipwright if key in VESSELS]
-            if built:
-                rows.append(("Builds", ", ".join(built), None))
+            rows.append(("Builds", ", ".join(ship.name for ship in info.shipwright), None))
         if kind in ABOUT and kind not in LANDMARKS and (voyage.docked is None or voyage.docked.name != port):
             rows.append(("To go in", "Make port here, then press T", None))
         return rows, nation

@@ -141,6 +141,7 @@ class Trim:
     heel: int = 0  # degrees she leans to leeward
     bowlines: bool = False
     hauling: bool = False
+    rowing: int = 0
 
 
 FULL_SAIL = Trim()
@@ -855,8 +856,15 @@ def checkerboard(size):
 FLUTTER_FRAMES = 6
 
 
+def stroke_angle():
+    trim, frame = _drawing
+    return 2 * pi * frame / FLUTTER_FRAMES if trim.rowing else None
+
+
 def rig_frame(elapsed, trim, phase=0.0):
     rate = 16 if trim.luffing or trim.strained else 8 if trim.hauling else 5
+    if trim.rowing:
+        rate = 8 if trim.rowing == 2 else 5
     return int(elapsed * rate + phase * 7) % FLUTTER_FRAMES
 
 

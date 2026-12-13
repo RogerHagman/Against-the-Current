@@ -189,11 +189,11 @@ class Soundscape:
         afloat = not voyage.docked
         strength = voyage.wind_mean.length()
         # The paddle, stroke by stroke.
-        if scene.paddling and not voyage.vessel.sails and afloat and not voyage.anchored:
+        if (voyage.rowing or (scene.paddling and not voyage.vessel.sails)) and afloat and not voyage.anchored:
             self.stroke -= seconds
             if self.stroke <= 0:
                 cues.append("oar")
-                self.stroke = STROKE
+                self.stroke = (STROKE, 1.2, .75)[voyage.rowing]
         else:
             self.stroke = 0.0
         # A working wooden ship creaks, more as it blows and when she's pressed.
