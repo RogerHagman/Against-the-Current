@@ -4,6 +4,14 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.63.0 — 2026-12-13: The sea state
+
+- **Waves** (Roger: small boats for shallow water, big sturdy ships for the ocean). Every spot at sea has a sea state, from calm through slight, moderate and rough to very rough. It's raised by the steady wind over the open water upwind of her (the fetch): under a weather shore the sea stays slight even in a fresh breeze, while far out it builds to its full height. Where the open water runs past an ocean edge of the chart (the North Sea's north, the Atlantic sides of Biscay, Iberia, Ireland and the Narrow Seas), the ocean's swell rolls in on top. `[sea_state]` in `data/weather.toml`.
+- **Each ship rides a sea of her own** (`seas` in `data/ships.toml`): raft calm; færing slight; pescareza, sunbuq, jalba, markab and balinger moderate; cog and caravel rough; hulk and nave very rough.
+- **In a sea too big for her** she loses 15% of her drive for each state above her own, and her crew tire faster. Two or more states above it (Roger's choice on the decision card), the waves work her seams too: her hull wears slowly, but never past a leak's edge by the waves alone. A small ship in calm or slight water is in her element and 6% quicker.
+- The sidebar names the sea under the wind ("Sea moderate"), in red when it's too big for her, with a tooltip on how she takes it. The plate cautions "Sea rough for her · Keep under the land".
+- `seaway.py`; `Voyage.sea_state`, `work_her_seams`. Tests: `tests/test_seaway.py`.
+
 ## 0.62.1 — 2026-12-13: The gale is the plate's to tell
 
 - The words beside the compass no longer add "gale making up" or "storm coming" (Roger: it overflowed). The plate alone warns of a gale or storm on its way; the words name the steady wind and say whether it is rising or easing, both read from the same steady wind as before.

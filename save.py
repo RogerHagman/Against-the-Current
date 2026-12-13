@@ -359,7 +359,7 @@ CODECS = {
         "recruit_seed", "foretold", "morale", "short_hours", "short_day", "owed", "pay", "book", "rutter", "meteorologist", "studied", "port_hours", "sleeping", "aground", "afloat")},
 }
 SPECIAL = {"chart", "visited", "docked", "ventures",
-           "_notice", "said", "jobs_done", "seadog", "race", "race_harm"}  # the notice is saved by its property's name; what was said waits for the log,
+           "_notice", "said", "jobs_done", "seadog", "race", "race_harm", "sea_harm", "sea_warned"}  # the notice is saved by its property's name; what was said waits for the log,
 # and the jobs just done for their card
 
 

@@ -265,6 +265,7 @@ class SmallBoats(unittest.TestCase):
 
         def speed(voyage, heading, wind):
             voyage.chart, voyage.heading = OPEN_SEA, heading
+            voyage.sea_state = lambda: 1  # a slight sea, which every boat rides easily (seaway.py)
             voyage.velocity.update(0, 0)
             voyage.set_wind(Vector2(wind, 0))
             for _ in range(300):

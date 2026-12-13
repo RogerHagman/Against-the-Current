@@ -590,3 +590,31 @@ north_sea = { bearing = 160, speed = 0.6, phase = 3.0 }
 ireland = { bearing = 0, speed = 0.8, phase = 5.0 }
 biscay = { bearing = 90, speed = 0.4, phase = 1.0 }
 iberia = { bearing = 0, speed = 0.3, phase = 1.5 }
+
+
+# ---------------------------------------------------------------- the sea state (seaway.py)
+#
+# The waves come from the wind and the open water upwind of her: a short fetch under the land keeps the sea slight
+# even in a fresh breeze, while a long one builds it up, and where the open water runs out past an ocean edge of
+# the chart the ocean's swell rolls in on top. `fetch` is the open water, in degrees of longitude, over which the
+# sea builds to its full height; `inshore` the share of its height the wind raises with no fetch at all; `swell`
+# what the ocean adds where the fetch reaches an ocean edge. `states` are the heights where each state begins
+# after calm (slight, moderate, rough, very rough), and `names` the states' names. Each ship's `seas` in
+# data/ships.toml is the roughest state she rides easily. In each state above it she loses `drag` of her drive and
+# her crew tire `fatigue` more an hour; a small ship (seas up to `small`) gains `inshore_gain` of her drive in
+# calm or slight water, where she is in her element. Two or more states above her own, the sea works her seams
+# (Roger's choice): `hull_wear` hull points an hour for each state past the first, never below a leak's edge, so
+# the waves alone never sink her.
+[sea_state]
+fetch = 1.5
+inshore = 0.25
+swell = 0.6
+states = [0.4, 0.9, 1.4, 2.0]
+names = ["calm", "slight", "moderate", "rough", "very rough"]
+drag = 0.15
+fatigue = 1.0
+small = 2
+inshore_gain = 0.06
+hull_wear = 1.5
+# The chart edges past which the open ocean lies, by sea: north, south, east or west.
+ocean = { north_sea = ["north"], biscay = ["west"], ireland = ["west", "south"], iberia = ["west"], narrow_seas = ["west"] }

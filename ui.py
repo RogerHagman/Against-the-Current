@@ -13,6 +13,7 @@ import pygame
 from pygame import Vector2
 
 import almanac
+import seaway
 
 from market import SUPPLIES, WARES
 from nations import NATIONS, flag_image, percent
@@ -716,6 +717,8 @@ def caution_note(voyage):
         return f"Hull damaged  ·  {'Repair her (R)' if voyage.lumber >= voyage.repair_lumber else 'Make port'}"
     if voyage.docked or voyage.anchored:
         return ""
+    if seaway.excess(voyage.sea_state(), vessel):
+        return f"Sea {seaway.NAMES[voyage.sea_state()]} for her  ·  Keep under the land"
     if vessel.sails and (voyage.strain >= WORKING_STRAIN or voyage.pressure() > NEAR_PRESS):
         return "Rig working hard  ·  Ready to reef"
     if voyage.fatigue >= TIRING:
@@ -1658,7 +1661,14 @@ class Desk:
         words = f"Ahead from {compass(-predicted)}" if predicted else "Ahead unread"
         text(canvas, fit(words, "small", "tiny"), words, (middle, row + 52), PREDICTED_BLUE if predicted else INK_FAINT,
              "midtop")
-        row += 96
+        sea = voyage.sea_state()
+        name, how = seaway.words(sea, voyage.vessel)
+        heavy = seaway.excess(sea, voyage.vessel) > 0
+        place = text(canvas, fit(name, "small", "tiny"), name, (middle, row + 78), RUBRIC if heavy else INK_SOFT,
+                     "midtop")
+        self.tip(place, name, f"The waves the wind raises over the open water upwind of her: {how}. "
+                 + (seaway.heavy_advice(voyage.vessel) if heavy else seaway.easy_words(voyage.vessel)))
+        row += 108
         words, colour = self.current_words(current)
         text(canvas, fonts["tiny"], "Current", (middle, row), INK_SOFT, "midtop")
         text(canvas, fit(words, "small", "tiny"), words, (middle, row + 20), colour, "midtop")
