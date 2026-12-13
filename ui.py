@@ -1745,7 +1745,9 @@ class Desk:
                 ("health", "Health", voyage.health / MAX_HEALTH, f"{round(voyage.health)}%", (172, 52, 40), "",
                  voyage.health / MAX_HEALTH < 0.36),
                 ("fatigue", "Fatigue", voyage.fatigue / MAX_FATIGUE, f"{round(voyage.fatigue)}%", (70, 80, 132),
-                 "weary" if voyage.fatigue >= WEARY else "", voyage.fatigue >= WEARY))
+                 ("sprint" if voyage.rowing == 2 else "rowing" if voyage.rowing else
+                  "spent" if voyage.oars_spent and voyage.vessel.key == "galley" else
+                  "weary" if voyage.fatigue >= WEARY else ""), voyage.fatigue >= WEARY))
         # The hull across the page; health and fatigue side by side beneath it, where a note ("weary")
         # stands in for the name.
         half = (right - x - 20) // 2
@@ -2093,6 +2095,8 @@ class Desk:
                 helm = (("Up / Down", "Shake out / take in a reef"), ("Left / Right", "Steer"))
             else:
                 helm = (("Up", "Paddle"), ("Down", "Brake"), ("Left / Right", "Steer"))
+            if voyage.vessel.key == "galley":
+                helm += (("O", "Row"), ("Shift O", "Sprint"))
             keys = helm + (("Space", "Raise anchor" if voyage.anchored else "Drop anchor"), ("C", "Read the water"),
                            *((("W", "Bowlines"),) if voyage.vessel.sails else ()), *orders_key(voyage),
                            *dock_key(voyage), ("R", "Repair"))

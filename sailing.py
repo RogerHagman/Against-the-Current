@@ -407,6 +407,8 @@ class Voyage:
     race_harm: float = 0.0  # the overfalls' strain on her hull short of a whole point
     sea_harm: float = 0.0  # a sea far too big for her working her seams, short of a whole point
     sea_warned: float = -99.0  # the hour she was last told the sea is working her seams
+    rowing: int = 0  # held order this step, 0 idle, 1 steady, 2 sprint
+    oars_spent: bool = False
     bowline_time: float = 0.0  # game hours the bowlines (W) stay taut
     course: Vector2 | None = None  # a mark on the chart the helm steers for, set with the mouse
     route: list = field(default_factory=list)  # the marks after it, in order (shift-click adds one)
@@ -3564,8 +3566,9 @@ class Voyage:
         error = (self.course_heading() - self.heading + 180) % 360 - 180
         return max(-1.0, min(1.0, error / 20))
 
-    def update(self, seconds, turn, paddling, braking):
-        """Advance the voyage. paddling and braking are the raft's held keys; ships use trim()."""
+    def update(self, seconds, turn, paddling, braking, *, row=False, sprint=False):
+        """Advance the voyage. The galley's oars are independent of sail trim."""
+        self.rowing = 0
         if self.failed:
             return
         if turn and (self.course is not None or self.tack_to is not None):
@@ -3655,6 +3658,13 @@ class Voyage:
 
         forward = Vector2(1, 0).rotate(self.heading)
         if self.vessel.sails:
+            if self.vessel.key == "galley":
+                if self.fatigue >= MAX_FATIGUE:
+                    self.oars_spent = True
+                elif self.fatigue <= 90:
+                    self.oars_spent = False
+                if row and self.crew and not self.oars_spent:
+                    self.rowing = 2 if sprint and self.crew >= self.vessel.crew_min and self.fatigue < 75 else 1
             force, drag = self.sail_force(forward, seconds), 1.55
         else:
             wind_along_heading = self.wind.dot(forward)
@@ -3666,7 +3676,7 @@ class Voyage:
                 effort = 1 - 0.25 * self.fatigue / MAX_FATIGUE
                 force += forward * (PADDLE_ACCELERATION * effort + wind_along_heading * 1.1)
             drag = 5.2 if braking else 1.55
-        if self.vessel.sails and self.velocity.dot(forward) > force.dot(forward) / drag:
+        if self.vessel.sails and not self.rowing and self.velocity.dot(forward) > force.dot(forward) / drag:
             drag *= SAIL["carry"]  # faster than the wind now drives her, she carries her way and slows gently
         self.velocity = (self.velocity + force * seconds) * exp(-drag * seconds)
         motion = (self.velocity + current_at(self.position, self.sea.currents) + self.in_the_race(seconds)
@@ -3747,6 +3757,12 @@ class Voyage:
         vessel, strength, shelter = self.vessel, self.wind.length(), self.shelter()
         pressure = self.pressure()
         drive = vessel.drive * self.sail_drive() * strength * self.fair_gain()
+        if self.rowing:
+            # Sails and oars share the same hull. A following wind leaves less
+            # speed to gain from the sweeps than a dead calm does.
+            hands = min(1.0, self.crew / vessel.crew_min)
+            pull = (9.5 if self.rowing == 2 else 5.0) * hands * (1 - .25 * self.fatigue / MAX_FATIGUE)
+            drive += pull * max(0.0, 1 - drive / (vessel.drive * 1.5))
         drive *= seaway.drive_factor(self.sea_state(), vessel)  # slower in a sea too big for her
         if strength > STRONG and self.point_of_sail() > 90:  # in a gale the seas knock her head off the wind
             drive *= max(0.0, 1 - SAIL["storm_luff"] * (strength - STRONG))
@@ -3774,6 +3790,8 @@ class Voyage:
         above = max(0.0, self.spread - SAIL_SPREAD[0]) / (1 - SAIL_SPREAD[0])
         effort = max(0.0, 1 - self.crew / vessel.crew_min) * 6 * above + (4 if self.leaking else 0)
         hard_on = windward(point, self.drawing())
+        if self.rowing:
+            effort += 30 if self.rowing == 2 else 4  # fatigue points per game hour
         effort += SAIL["windward_fatigue"] * hard_on * strength
         if self.bowline_time > 0:
             effort += self.skill_fatigue(SAIL["bowline_fatigue"] * hard_on, "seamanship")

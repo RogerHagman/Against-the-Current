@@ -55,7 +55,7 @@ def trim_of(voyage, pressure=None):
     hauling = (voyage.tack_to is not None or voyage.spread != SAIL_SPREAD[voyage.sail]
                or (taut and voyage.bowline_hours() - voyage.bowline_time < 1.5))
     return Trim(round(voyage.spread * 16) / 16, voyage.dismasted, voyage.strain >= 30 and not luffing,
-                luffing, heel, bowlines=taut, hauling=hauling and not voyage.dismasted)
+                luffing, heel, bowlines=taut, hauling=hauling and not voyage.dismasted, rowing=voyage.rowing)
 
 
 @dataclass

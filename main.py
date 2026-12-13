@@ -769,7 +769,9 @@ def main(sea=None, autopilot=None, saving=None):
                     passing = game_steps(voyage.pass_port_time(PORT_HOURS_A_FRAME), speed=1.0)
                 for hours in passing:
                     voyage.update(hours, (int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT])) * steering,
-                                  keys[pygame.K_UP] and steering, keys[pygame.K_DOWN] and steering)
+                                  keys[pygame.K_UP] and steering, keys[pygame.K_DOWN] and steering,
+                                  row=steering and keys[pygame.K_o],
+                                  sprint=keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT])
                     for traffic in traffics.values():
                         for notice in traffic.update(hours, voyage.markets, voyage.account, voyage.crowns,
                                                       voyage):

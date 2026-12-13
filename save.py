@@ -353,12 +353,12 @@ CODECS = {
                lambda value: {port: dict(levels) for port, levels in value.items()}),
     **{name: (same, same) for name in (
         "heading", "wind_time", "gust", "steady", "strain", "dismasted", "press_warned", "anchored", "hull",
-        "health", "fatigue", "worn", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time", "bowline_time", "beating", "beat_tacked",
+        "health", "fatigue", "worn", "oars_spent", "lumber", "notice", "speed", "collision_cooldown", "begun", "water_read_time", "bowline_time", "beating", "beat_tacked",
         "tack_to", "tack_crisp", "tack_time", "hands_time", "mending", "mend_left", "mend_hours", "mend_from",
         "skill_recovery", "hours", "bound_for", "crew", "sail", "spread", "flag", "home", "report", "last_market", "awning",
         "recruit_seed", "foretold", "morale", "short_hours", "short_day", "owed", "pay", "book", "rutter", "meteorologist", "studied", "port_hours", "sleeping", "aground", "afloat")},
 }
-SPECIAL = {"chart", "visited", "docked", "ventures",
+SPECIAL = {"rowing", "chart", "visited", "docked", "ventures",
            "_notice", "said", "jobs_done", "seadog", "race", "race_harm", "sea_harm", "sea_warned"}  # the notice is saved by its property's name; what was said waits for the log,
 # and the jobs just done for their card
 
@@ -390,6 +390,10 @@ def to_voyage(data):
     for name, (_, read) in CODECS.items():
         if name in data and data[name] is not None:
             setattr(restored, name, read(data[name]))
+    # Earlier carracks saved the smaller hold limits alongside their cargo.
+    if restored.vessel.key == "carrack":
+        restored.hold.cargo_limit = max(restored.hold.cargo_limit, restored.vessel.cargo)
+        restored.hold.supply_limit = max(restored.hold.supply_limit, restored.vessel.stores)
     # A save from before the nations, or from before a nation was added: every realm has its crown.
     for key, nation in NATIONS.items():
         restored.crowns.setdefault(key, Crown.of(nation))

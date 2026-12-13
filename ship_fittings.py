@@ -3,7 +3,7 @@ from math import cos, pi, sin, tau
 
 from pygame import Vector3 as V
 
-from ships import RAMPS
+from ships import RAMPS, stroke_angle
 
 
 def ring(x, y, z, radius, count):
@@ -302,6 +302,7 @@ def galley_banks(m, shape, viewer):
     # A narrow gangway divides the rowing benches. Each sweep has a loom, a
     # broader blade, and an inboard grip in line with its own fulcrum.
     m.box((2,0,2.38),(44,1.58,.36),"teak","detail","planks")
+    stroke = stroke_angle()
     for j in range(16):
         x = -18+40*j/15
         rail = shape.at(x)
@@ -309,6 +310,12 @@ def galley_banks(m, shape, viewer):
         for side in (-1,1):
             pivot = V(x,side*rail.y,rail.z+.12)
             tip = V(x-3.15,side*(rail.y+9),-.2)
+            if stroke is not None:
+                # Sweep aft submerged and feather forward above the water.
+                reach = (tip-pivot).length()
+                dx = 3.9*cos(stroke)
+                dz = .32 - 1.12*sin(stroke) - pivot.z
+                tip = pivot + V(dx, side*(reach**2-dx**2-dz**2)**.5, dz)
             grip = pivot+(pivot-tip)*.25
             root = pivot.lerp(tip,.72)
             m.face((grip,root,root+(.4,0,0),grip+(.4,0,0)),"spar","outboard")

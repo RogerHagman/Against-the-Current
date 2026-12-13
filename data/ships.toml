@@ -246,9 +246,9 @@ seas = 3
 [carrack]
 name = "Carrack"
 blurb = "Square sails fore and main, a lateen aft. A vast hold for long passages, slow to answer the helm."
-price = 26000
-cargo = 150
-stores = 96
+price = 40000
+cargo = 180
+stores = 130
 crew = [22, 46]
 officers = 4
 rig = "square"
@@ -262,7 +262,7 @@ seas = 4
 
 [galley]
 name = "Galea sottile"
-blurb = "A swift, low galley with a great lateen. Quick to turn in sheltered water, with many mouths to feed."
+blurb = "A swift, low galley with a great lateen. Hold O to row in a calm, Shift+O to sprint at the cost of fatigue."
 price = 11000
 cargo = 48
 stores = 58
