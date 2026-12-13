@@ -375,6 +375,7 @@ class Blocks:
         self.size = (cols * TILE, rows * TILE)  # the whole painting at screen scale
         self.art_size = (cols * FINE, rows * FINE)
         self.count = (ceil(cols / BLOCK), ceil(rows / BLOCK))
+        self.paintings = {} if chart.sea.chart_file.stem.endswith("_4x") else None
         self.held = OrderedDict()  # (bx, by) -> (screen surface, kinds, bands)
         self._fields = None
         self._towns = None
@@ -442,21 +443,25 @@ class Blocks:
         paint, kinds, bands = self.art(bx, by)
         surface = pygame.transform.scale(paint, (BLOCK_PIXELS, BLOCK_PIXELS))
         if self.fonts:
-            self.draw_labels(surface, bx, by)
+            self.draw_labels(surface, bx * BLOCK_PIXELS, by * BLOCK_PIXELS)
         if pygame.display.get_surface() is not None:
             surface = surface.convert()
+        if self.paintings is not None:
+            self.paintings[key] = paint
         self.held[key] = (surface, kinds, bands)
         while len(self.held) > KEEP:
-            self.held.popitem(last=False)
+            old, _ = self.held.popitem(last=False)
+            if self.paintings is not None:
+                del self.paintings[old]
         return self.held[key]
 
-    def draw_labels(self, surface, bx, by):
+    def draw_labels(self, surface, ox, oy):
         """The chart's names, drawn on the block where they fall (a name across an edge is drawn on both)."""
         sea = self.chart.sea
         for longitude, latitude, text, style in sea.labels:
             x, y = lonlat_point(longitude, latitude, self.size, sea.bounds)
-            x, y = x - bx * BLOCK_PIXELS, y - by * BLOCK_PIXELS
-            if not (-BLOCK_PIXELS < x < 2 * BLOCK_PIXELS and -200 < y < BLOCK_PIXELS + 200):
+            x, y = x - ox, y - oy
+            if not (-BLOCK_PIXELS < x < surface.get_width() + BLOCK_PIXELS and -200 < y < surface.get_height() + 200):
                 continue
             font = self.fonts[style]
             colour = {"sea": (176, 208, 216), "land": (92, 58, 38), "small": (18, 52, 64)}[style]
@@ -469,6 +474,17 @@ class Blocks:
             surface.blit(image, image.get_rect(center=(x, y)))
 
     # --- what the game asks of it
+    def draw_water(self, scene, offset, waves, art):
+        """Compose at paint resolution, then add the full-resolution lettering."""
+        ox, oy = offset
+        for bx, by in self.around(offset, scene.get_size(), ring=0):
+            self.block(bx, by)
+            art.blit(self.paintings[bx, by], (bx*BLOCK_ART-ox//PAINT_PIXEL, by*BLOCK_ART-oy//PAINT_PIXEL))
+        waves.paint(art, (ox//PAINT_PIXEL, oy//PAINT_PIXEL), FINE)
+        pygame.transform.scale(art, scene.get_size(), scene)
+        if self.fonts:
+            self.draw_labels(scene, ox, oy)
+
     def draw(self, scene, offset):
         """The chart in view: the blocks under it, blitted at the camera's offset."""
         ox, oy = offset

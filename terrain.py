@@ -633,6 +633,8 @@ class WaterMotion:
 
     def __init__(self, chart, blocks):
         self.frames = crest_frames()
+        self.waves = None
+        self.art = None
         self.blocks = blocks
         self.by_block = {}  # (bx, by) -> (crests, surf), worked out when the block is first in view
         self.crest_columns = {}  # (bx, by) -> the block's crests as four numpy rows: x, y, phase, speed
@@ -663,7 +665,7 @@ class WaterMotion:
             x0, y0 = bx * BLOCK_ART, by * BLOCK_ART
             gx0, gy0 = x0 + ox * FINE, y0 + oy * FINE
             crests = []
-            for gy in range(gy0 - gy0 % 6, gy0 + BLOCK_ART, 6):
+            for gy in (() if self.waves else range(gy0 - gy0 % 6, gy0 + BLOCK_ART, 6)):
                 for gx in range(gx0 - gx0 % 9, gx0 + BLOCK_ART, 9):
                     h = int(hashed(gx, gy, 21))
                     x, y = gx + (h % 7) - 3 - gx0, gy + ((h >> 8) % 5) - 2 - gy0
@@ -707,13 +709,21 @@ class WaterMotion:
         for bx, by in self.blocks_in_view(offset, size, margin):
             yield from self.water_of(bx, by)[which]
 
+    def draw_sea(self, surface, elapsed, voyage, offset):
+        size = tuple(n//PAINT_PIXEL for n in surface.get_size())
+        if self.art is None or self.art.get_size() != size:
+            self.art = pygame.Surface(size)
+        wind = voyage.wind_mean if voyage.wind_mean is not None else voyage.wind
+        self.waves.update(tuple(v//PAINT_PIXEL for v in offset), size, FINE, wind, elapsed)
+        self.blocks.draw_water(surface, offset, self.waves, self.art)
+
     def draw(self, surface, elapsed, raft_position, reading, offset=(0, 0)):
         frames = self.frames
         ox, oy = offset
         width, height = surface.get_size()
         crests = []
         # Each block's crests at once in numpy: those on screen, then those whose swell is up.
-        for bx, by in self.blocks_in_view(offset, (width, height), 16):
+        for bx, by in (() if self.waves else self.blocks_in_view(offset, (width, height), 16)):
             self.water_of(bx, by)
             xs, ys, phases, speeds = self.crest_columns[bx, by]
             xs, ys = xs - ox, ys - oy

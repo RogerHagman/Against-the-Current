@@ -1,8 +1,10 @@
 """Viewer choreography. Model coordinates run from the stern (-x) to the bow (+x)."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import pi, sin
 
 from pygame import Vector3 as V
+
+from deck_paths import Deck, Path, muster_plan
 
 CALL = 1.8
 MUSTER = CALL + 2.4  # time the climbing party reaches the shrouds
@@ -37,10 +39,30 @@ class Sailor:
     grip: V | None = None
     along: V | None = None
     tiller: V | None = None
+    forward: V | None = None
+    boots: list[V] | None = None
 
 
 def aft(model):
     return next(p for p, pose, *_ in model.figures if pose == "steer")
+
+
+def destination(model, start, sounding=None):
+    x = start.x + (3.4 if start.x < 4 else -2.6)
+    if sounding is not None:
+        x = max(x, model.gunwale[-1].x * (.65 - .15*(sounding % 3)))
+    rail = min(model.gunwale[1:-1], key=lambda p: abs(p.x-x))
+    return x, rail.y * (.68 if start.y >= 0 else -.68)
+
+
+def muster_routes(model, rigs=(), relief=False):
+    starts = []
+    for foot, pose, *_ in model.figures:
+        if pose in ("steer","row") or foot.z != model.deck.z:
+            continue
+        starts.append((foot.x, foot.y, *destination(model, foot)))
+    ladders = tuple((rig.base.x,rig.base.y,rig.side) for rig in rigs)
+    return muster_plan(model.deck,tuple(starts),ladders,relief)
 
 
 def watch(model, order, time, *, relief=True):
@@ -54,13 +76,11 @@ def watch(model, order, time, *, relief=True):
         # Use the moving yardarms as brace leads, including the after yards.
         yards = [ps[:2] for ps, ramp, layer, _ in model.faces if layer == "yard" and ramp == "spar"]
     mid = model.gunwale[len(model.gunwale)//2] if model.gunwale else None
-    if muster and relief and work > 0 and mid and mid.y >= 5:
-        # The watch below comes up the companionway in succession.
-        for i, coat in enumerate(("madder", "indigo")):
-            rise = min(1, (work - .35*i) * 2)
-            if rise > 0:
-                deck = min(p.z for p, *_ in model.figures)
-                figures.append((V(-5, 3.8 - i*1.6, deck - 4.5*(1-rise)), "relief", coat, "robe"))
+    if muster and mid:
+        plan = muster_routes(model, relief=relief and mid.y >= 5)
+        for i, route in enumerate(plan.relief):
+            if work > .35*i:
+                figures.append((route.points[0], "relief", ("madder","indigo")[i], "robe"))
     for i, (start, pose, coat, hood) in enumerate(figures):
         phase = time * 2*pi + i * 1.74
         man = Sailor(V(start), pose, coat, hood, phase)
@@ -71,6 +91,10 @@ def watch(model, order, time, *, relief=True):
                 man.pose = "look"
             elif tacking:
                 man.pose = "call" if time < TACK_CALL else "steer"
+            yield man
+            continue
+        if pose == "row":
+            man.facing = -1
             yield man
             continue
         if not mid or work < 0:
@@ -86,40 +110,53 @@ def watch(model, order, time, *, relief=True):
             continue
         if order not in ORDERS and model.lead is None:
             # Take a short watch along the rail, stop to scan, then walk back.
-            if pose == "stand" and start.z <= mid.z + .8:
-                cycle = (time + i * 1.4) % 8
-                man.facing = 1 if cycle < 4 else -1
+            if pose == "stand" and start.z == model.deck.z:
+                side = 1 if start.y >= 0 else -1
+                end = V(start.x+4.4, side*mid.y*.68, start.z)
+                path = model.deck.route(start,end,5)
+                if path.length < 1.8:
+                    path = model.deck.route(start, end-(8.8,0,0),5)
+                cycle = (time+i*1.4) % 8
+                reverse = cycle >= 4
                 leg = cycle % 4
-                distance = min(1, leg / 1.7)
-                man.foot.x += (distance if cycle < 4 else 1-distance) * min(3.2, mid.y*.5)
-                man.pose = "walk" if leg < 1.7 else "look" if cycle < 4 else "stand"
-                man.phase = leg * 3.6 * pi
+                duration = max(.65, path.length/2.1)
+                if leg < duration and path.length > .65:
+                    path.walk(man,leg/duration,reverse)
+                else:
+                    if not reverse and path.length > .65:
+                        man.foot = V(path.points[-1])
+                    man.pose = "stand" if reverse else "look"
+                    man.facing = 1 if path.points[-1].x >= start.x else -1
+                    if reverse:
+                        man.facing *= -1
             yield man
             continue
         if pose == "relief":
-            first = coat == "madder"
-            delay, x, side = (.5 if first else .85), (11 if first else -10), 1
+            delay = .5 if coat == "madder" else .85
         else:
             delay = .1 * (i % 3)
-            side = 1 if start.y >= 0 else -1
-            x = start.x + (3.4 if start.x < 4 else -2.6)
-        if order == "Read water":
-            x = max(x, model.gunwale[-1].x * (.65 - .15*(i % 3)))
         # Hands on raised castles stay there. Everyone else works inside the nearest rail.
-        high = start.z > mid.z + .8
-        rail = min(model.gunwale[1:-1], key=lambda p: abs(p.x-x))
-        station = V(start.x + .6, start.y, start.z) if high else V(x, side*rail.y*.68, start.z)
-        if pose == "relief":
-            station.z = min(p.z for p, *_ in model.figures)
-        distance = start.distance_to(station)
         step = max(0, work-delay)
-        progress = min(1, step * 6 / max(1, distance))
-        man.foot = start.lerp(station, progress*progress*(3-2*progress))
-        man.facing = 1 if x >= start.x else -1
-        if progress < 1:
-            man.phase = step * 3.6 * pi
-            man.pose = "walk" if step else "stand"
-        elif order == "Read water":
+        if start.z == model.deck.z:
+            if pose == "relief":
+                path = plan.relief[0 if coat == "madder" else 1]
+            elif muster:
+                path = plan.routes[start.x,start.y]
+            else:
+                x,y = destination(model, start, i if order == "Read water" else None)
+                path = model.deck.route(start, V(x,y,start.z), 19)
+            speed = 5.2 if muster else 3.6
+            duration = path.length/speed
+            if step < duration:
+                if step:
+                    path.walk(man,step/duration)
+                else:
+                    man.pose = "stand"
+                yield man
+                continue
+            man.foot = V(path.points[-1])
+        x = man.foot.x
+        if order == "Read water":
             man.pose = "sound" if start.x == max(p.x for p, *_ in figures if p is not captain) else "look"
             man.facing = 1
         elif order == "Repair":
@@ -165,6 +202,8 @@ class WorkRig:
     base: V
     deck: float
     side: int
+    plan: Deck
+    muster: tuple[Path, Path] | None = None
 
     @property
     def station(self):
@@ -196,15 +235,16 @@ class WorkRig:
                 yield self.rope(u), self.yard(u)
             previous = u
 
-    def climb(self, man, time):
+    def climb(self, man, time, approach=None):
         # Retrace the same route coming down, alternating hands and feet.
         t = max(0, min(time, REEF_TIME-time) - (.48 if self.side < 0 else 0))
         centre = self.centre
         target = self.station
         man.phase = t * 3.6*pi
         if t < .65:
-            man.foot = man.foot.lerp(self.base, t/.65)
-            man.pose = "walk"
+            path = approach or self.plan.route(man.foot,self.base,6)
+            returning = time > REEF_TIME/2
+            path.walk(man,1-t/.65 if returning else t/.65,returning != (approach is not None))
         elif t < 3.4:
             f = (t-.65)/2.75
             man.foot = self.rung(f)
@@ -236,14 +276,21 @@ def work_rigs(model):
         centre = .42
     else:
         centre = .22  # the battened yard lowers with the sail
-    deck = min(p.z for p, *_ in model.figures)
+    deck = model.deck.z
     mid = model.gunwale[len(model.gunwale)//2]
     for side in ((1, -1) if mid.y >= 5 else (1,)):
         # Lead the two ladders to opposite quarters so the sailors have separate paths.
         x = mast.x + (-1 if b.x < a.x else 1)*side*mid.y*.94
         rail = min(model.gunwale[1:-1], key=lambda p: abs(p.x-x))
-        base = V(x, side*rail.y*.89, rail.z)
-        yield WorkRig(a, b, centre + .035*side, base, deck, side)
+        base = model.deck.point(model.deck.nearest(x,side*rail.y*.84))
+        yield WorkRig(a, b, centre + .035*side, base, deck, side, model.deck)
+
+
+def muster_rigs(model, rigs):
+    """Use the reserved landings for both the painted shrouds and the climbers."""
+    plan = muster_routes(model, rigs)
+    return [replace(rig, base=V(approach.points[0]), muster=(route, approach))
+            for rig, (route, approach) in zip(rigs, plan.climbers)]
 
 
 def reef_watch(model, time, rigs):
@@ -253,15 +300,19 @@ def reef_watch(model, time, rigs):
     for i, rig in enumerate(rigs):
         candidates = [f for f in hands if f[1] == "stand" and f[0].z <= deck+1]
         chosen = min(candidates, key=lambda f: f[0].distance_squared_to(rig.base), default=None)
-        if chosen and len(hands) > 3 and chosen[0].distance_to(rig.base) < 8:
+        if (chosen and chosen[0].z == deck and sum(f[1] != "row" for f in hands) > 3
+                and rig.plan.route(chosen[0],rig.base,5).points[-1] == rig.base):
             hands.remove(chosen)
             foot, _, coat, hood = chosen
         else:
-            foot = V(rig.base.x + 1, rig.base.y*.75, deck)
+            foot = rig.plan.route(rig.base, rig.base+(2,0,0),2.5).points[-1]
             coat, hood = ("madder" if not i else "indigo"), "robe"
         yield rig.climb(Sailor(V(foot), "walk", coat, hood, 0), time)
     for i, (foot, pose, coat, hood) in enumerate(hands):
         phase = time * 2*pi + i * 1.4
+        if pose == "row":
+            yield Sailor(foot, pose, coat, hood, phase, facing=-1)
+            continue
         if pose == "steer":
             yield Sailor(foot, "point" if time < 1 else pose, coat, hood, phase)
             continue
@@ -276,24 +327,19 @@ def muster_watch(model, time, rigs):
         if man.pose == "heave" and time >= MUSTER + TIED:
             man.pose = "brace"
         yield man
+    if rigs and rigs[0].muster is None:
+        rigs = muster_rigs(model, rigs)
     for index, rig in enumerate(rigs):
+        path, approach = rig.muster
         delay = CALL + index*.32
         if time <= delay:
             continue
         coat = "indigo" if index else "madder"
-        start = V(-min(5, abs(model.gunwale[0].x)*.35), rig.side*1.6, rig.deck)
-        station = V(rig.base.x, rig.base.y*.76, rig.deck)
-        man = Sailor(station, "walk", coat, "robe", 0)
+        man = Sailor(V(path.points[0]), "walk", coat, "robe", 0)
         if time >= MUSTER:
-            yield rig.climb(man, min(REEF_TIME, time-MUSTER))
+            yield rig.climb(man, min(REEF_TIME, time-MUSTER), approach)
             continue
-        # Come up the hatch in succession, then run to opposite sides of the ship.
-        rise = min(1, (time-delay)/.45)
-        progress = max(0, (time-delay-.45)/(MUSTER-delay-.45))
-        man.foot = start.lerp(station, progress)
-        man.foot.z -= (1-rise)*4.5
-        man.facing = 1 if station.x > start.x else -1
-        man.phase = (time-delay)*4.5*pi
+        path.walk(man,(time-delay)/(MUSTER-delay),reverse=True)
         yield man
 
 

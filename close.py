@@ -156,6 +156,7 @@ def sheep(surface, x, y):
 class CloseView:
     def __init__(self, chart, painted, prosperity=None, invested=None):
         self.chart = chart
+        self.waves = None
         self.sea = chart.sea
         self.cols, self.rows = chart.size
         self.world = Vector2(self.cols * CELL, self.rows * CELL)
@@ -581,6 +582,9 @@ class CloseView:
         # The ships first: a frame that has drawn a new ship image has spent its time, and the land waits a
         # frame (an unpainted chunk shows the chart's painting meanwhile), but never two running.
         # Any image drawn this frame counts, the sidebar's portrait (drawn before this) too.
+        if self.waves:
+            wind = voyage.wind_mean if voyage.wind_mean is not None else voyage.wind
+            self.waves.update(self.offset, view, CELL, wind, elapsed)
         self.draw_ships(voyage, traffic, fleet, elapsed, fx)
         self.waited = ships.renders_left < ships.RENDERS_PER_FRAME and not self.waited
         if not self.waited:
@@ -596,7 +600,7 @@ class CloseView:
             chunk, crests, breakers = self.chunks[cx, cy]
             art.blit(chunk, at)
             water = self.sea.water
-            for x, y, phase, speed in crests:
+            for x, y, phase, speed in (() if self.waves else crests):
                 wave = sin(flicker * speed * 1.6 + phase)
                 if wave > 0.2:
                     length = 2 + int(wave * 3)
@@ -606,6 +610,8 @@ class CloseView:
             for x, y, phase in breakers:
                 if sin(flicker * 2.2 + phase) > 0.35:
                     art.fill(water["surf"], (at[0] + x, at[1] + y, 2, 1))
+        if self.waves:
+            self.waves.paint(art, self.offset, CELL)
         self.composite(scene)
         self.draw_labels(scene, voyage, fonts)
 
@@ -638,10 +644,11 @@ class CloseView:
             x, y = self.to_screen(Vector2(position) * CELL)
             point = (x / SHIP_SCALE, y / SHIP_SCALE)
             if bounds.collidepoint(point):
+                motion = self.waves.motion(position, heading, CELL) if self.waves else None
                 if phase == 0 and fx is not None:  # yours, with her trim and what is happening to her rig
-                    fx.draw(layer, point, art, heading, voyage.wind, elapsed, way, flag)
+                    fx.draw(layer, point, art, heading, voyage.wind, elapsed, way, flag, motion)
                 else:
-                    art.draw(layer, point, heading, voyage.wind, elapsed, way, phase, flag)
+                    art.draw(layer, point, heading, voyage.wind, elapsed, way, phase, flag, motion=motion)
 
     def draw_labels(self, scene, voyage, fonts):
         area = scene.get_rect()

@@ -12,6 +12,44 @@ from shipyard import SHIPYARD
 
 
 class Viewer(unittest.TestCase):
+    def test_chart_and_viewer_keep_each_ships_distinguishing_features(self):
+        for ship in FLEET:
+            with self.subTest(ship=ship.key):
+                chart = SHIPYARD[ship.key].build(110)
+                enlarged = ship.build(110)
+                self.assertEqual(len(chart.masts), len(enlarged.masts))
+                self.assertEqual(len(chart.steering), len(enlarged.helms))
+                self.assertEqual(sum(pose == "steer" for _, pose, *_ in chart.figures), 1)
+                for model in (chart, enlarged):
+                    paints = {ramp for _, ramp, layer, _ in model.faces if layer == "sail"}
+                    if ship.key in ("faering", "galley"):
+                        self.assertIn("madder", paints)
+                    if ship.key == "balinger":
+                        self.assertIn("indigo", paints)
+                    if ship.key == "galley":
+                        self.assertEqual(sum(pose == "row" for _, pose, *_ in model.figures), 32)
+                    if ship.key == "raft":
+                        jar = [ps for ps, ramp, layer, _ in model.faces if layer == "cargo" and ramp == "jar"]
+                        self.assertGreater(len(jar), 12)
+                    if ship.key in ("hulk", "nef"):
+                        self.assertTrue(any(color == ships.RAMPS["madder"][2] for _, color, _ in model.trims))
+
+    def test_galley_oarsmen_stay_seated_during_reefing(self):
+        ship = next(t for t in FLEET if t.key == "galley")
+        model = ship.build(110)
+        hands = list(reef_watch(model, AT_YARD+1, list(work_rigs(model))))
+        self.assertEqual(sum(m.pose == "row" for m in hands), 32)
+        self.assertTrue(any(m.pose == "heave" for m in hands))
+
+    def test_ready_about_continues_without_a_playback_channel(self):
+        from unittest.mock import patch
+        with patch("audio.saved_volume", return_value=1), patch("pygame.mixer.Channel") as channel:
+            channel.return_value.get_busy.return_value = True
+            self.key(pygame.K_k)
+            channel.return_value.play.assert_not_called()
+            self.assertIsNone(self.view.channel)
+            self.assertEqual(self.view.action, "Ready about")
+
     def test_helm_closeup_and_steering_watch(self):
         from deck_watch import helm_angle, steer, watch
         v = self.view
@@ -183,7 +221,9 @@ class Viewer(unittest.TestCase):
             self.assertFalse(any(m.pose in ("walk", "heave") for m in opening))
             crew = list(watch(model, "All hands", CALL + 6))
             self.assertEqual(sum(m.pose == "steer" for m in crew), 1)
-            self.assertEqual(sum(m.pose == "heave" for m in crew), len(crew)-1)
+            rowers = sum(pose == "row" for _, pose, *_ in model.figures)
+            self.assertEqual(sum(m.pose == "row" for m in crew), rowers)
+            self.assertEqual(sum(m.pose == "heave" for m in crew), len(crew)-1-rowers)
             if ship.key == "cog":
                 self.assertGreater(len(crew), len(opening))
                 self.assertGreater(caller.z, max(p.z for p, *_ in model.figures if p is not caller))

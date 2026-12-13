@@ -1447,7 +1447,7 @@ class ShipArt:
                 dab(Vector2(point) + (back * distance + across * ((step * 7) % 3 - 1)) * PIXEL, int(alpha * 0.7))
 
     def draw(self, surface, point, heading, wind, elapsed=0.0, way=0.0, phase=0.0, flag=None, trim=FULL_SAIL,
-             shake=0):
+             shake=0, motion=None):
         """way is how hard the vessel is moving, 0 at rest to 1 at a good clip; phase keeps ships out of step;
         flag, a nation's key, colours the pennant; trim, how her rig is set; shake, screen pixels she is
         jolted sideways this frame."""
@@ -1456,4 +1456,9 @@ class ShipArt:
         # A shivering or straining sail flaps quicker than a pennant streams.
         frame = rig_frame(elapsed, trim, phase)
         image, anchor = self.sprite(heading, wind, frame, flag, trim)
-        surface.blit(image, (round(point[0] - anchor.x) + shake, round(point[1] - anchor.y) + self.bob(elapsed, phase)))
+        bob, pitch = motion if motion is not None else (self.bob(elapsed, phase), 0)
+        if pitch:
+            centre = (Vector2(image.get_size()) / 2 - anchor).rotate(-pitch)
+            image = pygame.transform.rotate(image, pitch)
+            anchor = Vector2(image.get_size()) / 2 - centre
+        surface.blit(image, (round(point[0] - anchor.x) + shake, round(point[1] - anchor.y) + bob))

@@ -226,7 +226,7 @@ class ShipFx:
         share = min(1.0, self.topple[1] / (TOPPLE * STRIKE))
         return min(88, int(90 * share ** 2 / TOPPLE_STEP) * TOPPLE_STEP)
 
-    def draw(self, surface, point, art, heading, wind, elapsed, way=0.0, flag=None):
+    def draw(self, surface, point, art, heading, wind, elapsed, way=0.0, flag=None, motion=None):
         """Your ship, her trim and whatever is happening to her rig, at point on surface."""
         near = None
         if self.topple:
@@ -234,7 +234,7 @@ class ShipFx:
             near = to_world(Vector3(0, leeward(heading, wind), 0), drawn_heading(heading)).y > 0
             if not near:
                 self.draw_fall(surface, point, art, heading, wind, elapsed)
-        art.draw(surface, point, heading, wind, elapsed, way, 0, flag, self.trim, self.shake)
+        art.draw(surface, point, heading, wind, elapsed, way, 0, flag, self.trim, self.shake, motion)
         if near:
             self.draw_fall(surface, point, art, heading, wind, elapsed)
         for bit in self.bits:

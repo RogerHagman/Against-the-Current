@@ -105,9 +105,19 @@ class ShipViewer:
         try:
             if not pygame.mixer.get_init():
                 pygame.mixer.init()
-            sound = pygame.mixer.Sound(audio.AUDIO / ("ready-about.ogg" if about else "all-hands.ogg"))
-            sound.set_volume(.8 * volume)
-            self.channel = sound.play()
+            # SDL can retain the voyage's reserved channels across a mixer restart,
+            # even when pygame has reset the channel count to eight.
+            first = len(audio.BEDS)
+            if pygame.mixer.get_num_channels() <= first:
+                pygame.mixer.set_num_channels(first + 1)
+            for index in range(first, pygame.mixer.get_num_channels()):
+                channel = pygame.mixer.Channel(index)
+                if not channel.get_busy():
+                    sound = pygame.mixer.Sound(audio.AUDIO / ("ready-about.ogg" if about else "all-hands.ogg"))
+                    sound.set_volume(.8 * volume)
+                    channel.play(sound)
+                    self.channel = channel
+                    break
         except (pygame.error, OSError):
             pass  # The caption and gesture also work without a sound device.
 
@@ -154,7 +164,7 @@ class ShipViewer:
     def command(self, name):
         if not self.enabled(name):
             return
-        # Picking the reef during the muster keeps the same crew, camera and voice cue.
+        # Picking the reef during the muster keeps the same crew, camera and sound cue.
         if self.action == "All hands" and self.reef_time < AT_YARD and self.reef_from is not None:
             if name == "Reef drill" or (name in SAILS and SPREAD[SAILS.index(name)] < self.reef_from):
                 self.target = 1 if name == "Reef drill" else SAILS.index(name)
@@ -448,7 +458,7 @@ class ShipViewer:
         angle = (self.wind_angle() + 180) % 360 - 180
         sweep = self.sizes[self.index]
         detail = max(4, round((1536 if self.zoom > 2 else 1024) / max(2 * max(sweep.values()), max(sweep))))
-        tick = int(self.action_time * (15 if self.action in ORDERS or trim.hauling else 8))
+        tick = int(self.action_time * 30)  # Keep footfalls smooth between sail animation frames.
         key = self.yaw, self.tilt, angle, detail, trim, frame, self.action, tick, self.reef_from
         if key not in self.cache:
             with ships.trimmed(trim, frame):
