@@ -348,7 +348,7 @@ def draw_detail(screen, canvas, voyage, detail, cursor, product, listing, row):
             font = fonts["bold"] if fonts["bold"].size(label)[0] <= rect.width - 24 else fonts["small"]
             text(canvas, font, label, rect.center, INK_FAINT, "center")
             continue
-        coin = screen.desk.icons["coins"]
+        coin = screen.desk.icons["coin_single"]
         font = fonts["bold"] if fonts["bold"].size(label)[0] + coin.get_width() + 14 <= rect.width - 24 else fonts["small"]
         shown = font.size(label)[0] + coin.get_width() + 14
         x = rect.centerx - shown // 2

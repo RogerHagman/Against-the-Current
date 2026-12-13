@@ -1665,7 +1665,7 @@ class PortScreen:
         pygame.draw.rect(canvas, INK if enabled else PARCHMENT_EDGE, rect, 3, border_radius=3)
         colour = INK if enabled else INK_FAINT
         if button.coins:
-            canvas.blit(self.desk.icons["coins"], (rect.x + 12, rect.y + 15))
+            canvas.blit(self.desk.icons["coin_single"], (rect.x + 12, rect.y + 15))
             text(canvas, self.fonts["bold"], button.label, (rect.right - 18, rect.centery), colour, "midright")
         else:
             text(canvas, self.fonts["bold"], button.label, rect.center, colour, "center")
