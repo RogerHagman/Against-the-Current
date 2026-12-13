@@ -7,7 +7,7 @@ from pygame import Vector2
 import ship_fx
 from sailing import MAX_HULL
 from ship_fx import ShipFx, trim_of
-from ships import FULL_SAIL, FURLED, Trim, trimmed
+from ships import FLUTTER_FRAMES, FULL_SAIL, FURLED, Trim, brace_for, rig_turn, swing_for, trimmed
 from shipyard import SHIPYARD, art
 from tests.test_weather import OPEN_SEA, at_sea
 from vessels import COG, SAIL_SPREAD
@@ -101,6 +101,41 @@ class TrimArt(unittest.TestCase):
                                if layer == "sail" for point in points])
         self.assertNotEqual(frames[0], frames[1])
 
+    def test_sails_move_at_every_setting_with_the_head_fixed_to_the_yard(self):
+        for key in SHIPYARD:
+            for spread in SAIL_SPREAD:
+                frames = []
+                for frame in (0, 2, FLUTTER_FRAMES):
+                    with trimmed(Trim(spread), frame):
+                        model = SHIPYARD[key].build(100)
+                    frames.append([points for points, _, layer, _ in model.faces if layer == "sail"])
+                self.assertEqual(frames[0][0][:2], frames[1][0][:2], key)
+                self.assertNotEqual(frames[0], frames[1], (key, spread))
+                self.assertEqual(frames[0], frames[2], key)
+
+    def test_the_yard_turns_continuously_through_edge_on(self):
+        rig = next(rig for _, _, layer, rig in built("cog", FULL_SAIL, 0).faces if layer == "sail")
+        self.assertAlmostEqual(rig_turn(rig, -0.001)[1], rig_turn(rig, 0.001)[1], places=4)
+
+    def test_yards_pass_through_centre_when_changing_tack(self):
+        for turn, crossing in ((brace_for, 180), (swing_for, 0), (swing_for, 180)):
+            self.assertEqual(turn(crossing), 0)
+            self.assertAlmostEqual(turn(crossing - 11.25), -turn(crossing + 11.25))
+            self.assertLess(abs(turn(crossing + 11.25)), 25)
+
+    def test_the_deck_watch_works_a_line_on_each_sailing_ship(self):
+        for key in SHIPYARD:
+            if key == "raft":
+                continue
+            poses = set()
+            for frame in range(FLUTTER_FRAMES):
+                with trimmed(Trim(bowlines=True, hauling=True), frame):
+                    model = SHIPYARD[key].build(110)
+                self.assertIsNotNone(model.lead, key)
+                self.assertTrue(any(end == model.lead for _, end, _ in model.lines), key)
+                poses.update(pose for _, pose, _, _ in model.figures)
+            self.assertTrue({"haul", "pull", "brace"} <= poses, key)
+
     def test_the_cache_keeps_each_trim_apart(self):
         ship = art("cog")
         wind = Vector2(0, 1)
@@ -146,14 +181,26 @@ class TrimOfTheVoyage(unittest.TestCase):
         ship.docked = ship.chart.ports[0]
         self.assertEqual(trim_of(ship).spread, 0)
 
+    def test_bowlines_hold_after_the_crew_finish_hauling(self):
+        ship = under_way()
+        ship.haul_bowlines()
+        self.assertTrue(trim_of(ship).hauling)
+        ship.bowline_time = 1
+        self.assertFalse(trim_of(ship).hauling)
+        self.assertTrue(trim_of(ship).bowlines)
+        ship.bowline_time = 0
+        self.assertFalse(trim_of(ship).bowlines)
+
     def test_the_art_follows_the_crew_reefing(self):
         ship = under_way()
         ship.trim(-1)
         ship.trim(-1)
+        self.assertTrue(trim_of(ship).hauling)
         spreads = []
         for _ in range(60):
             ship.update(FRAME, 0, False, False)
             spreads.append(trim_of(ship).spread)
+        self.assertFalse(trim_of(ship).hauling)
         self.assertEqual(spreads[-1], SAIL_SPREAD[1])
         self.assertGreater(len(set(spreads)), 2)  # it shortens step by step as the crew takes in the reefs
 

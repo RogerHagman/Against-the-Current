@@ -20,6 +20,16 @@ The first Red Sea voyage starts at anchor on a raft. Press Space to get underway
 
 The game world is grounded in real geography and real ports. The chart is north-up, drawn from a [Natural Earth coastline](https://www.naturalearthdata.com/downloads/10m-physical-vectors/) with compressed distances, a widened east–west scale, and piers placed in navigable water. It is larger than the window: the view follows your ship, and M shows the whole chart.
 
+## Ship viewer
+
+Press **V** at the opening menu or click **Ship viewer**. The cog shares its hull, sterncastle and marked sail with the sailing game. The viewer adds finer fittings, animated crew drills and longer hull proportions for close inspection. The other ships retain their original in-game hulls. The viewer leaves your voyage and saves untouched.
+
+- Click a thumbnail or use Left and Right to switch ships. Drag to rotate and tilt, right-drag to pan and use the wheel to zoom. **J** opens the Helm close-up. Press **K** there to watch the steering crew put the helm over. **C** focuses on the deck, **F** fits the ship and **T** toggles automatic rotation.
+- Select the wind and set sail with **0** for furled or **1–4** from close-reefed to full sail. **W** replays hauling the bowlines and **D** repeats the reefing drill. Each 14-second sail change gives the crew time to climb, work along the yard, and return to deck. Press **Y** for the Aloft close-up or **C** to watch the lines being hauled on deck. The raft keeps its mat sail.
+- **Q** calls all hands to reef. The captain shouts from aft, then the watch rushes on deck. Some climb the rigging while others haul the lines. The default is close-reefed. Choose a smaller sail than the one currently set with **1–3** during the call to change the order. If already close-reefed or furled, the crew work on deck only. Drag to take over the camera. **L** shows the crew reading the water and **H** shows repairs.
+- **K** starts a three-second tack in the current view. The crew are already on the lines and the helm goes over as the captain calls. **J** stays with the helm, **C** stays on deck and **F** shows the full turn. Press **K** again after the turn to tack back.
+- **Space** pauses motion while you look around. **R** resets the view and **Esc** returns to the menu.
+
 ## Food, water, and trade
 
 You start with 1,000 coins, five food, and six water. A day on the voyage clock lasts a real minute, so an hour is two and a half seconds; to play faster or slower, set `day_seconds` under `[time]` in `data/economy.toml` (30 plays twice as fast, 120 half as fast, from 6 to 96), and everything keeps pace together. Every time below is in game hours. After getting underway, you alone use one food every 15 hours and one water every 10 hours at sea, including while anchored; a crew eats more (see below). Running out of either drains health.

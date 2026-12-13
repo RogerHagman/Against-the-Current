@@ -127,6 +127,18 @@ class ReadyAbout(unittest.TestCase):
         self.assertIsNone(ship.tack_to)
         self.assertIn("No one aboard knows seamanship", ship.notice)
 
+    def test_ready_about_works_the_lines_immediately_and_releases_on_override(self):
+        from ship_fx import trim_of
+        ship = self.close_hauled("boatswain")
+        self.assertFalse(trim_of(ship).hauling)
+        initial = ship.heading
+        ship.ready_about()
+        self.assertTrue(trim_of(ship).hauling)
+        ship.update(.05, 0, False, False)
+        self.assertNotEqual(initial, ship.heading)
+        ship.update(.05, 1, False, False)
+        self.assertFalse(trim_of(ship).hauling)
+
     def test_she_comes_onto_the_other_tack(self):
         ship = self.close_hauled("boatswain")
         reach = (ship.heading - ship.wind_eye() + 180) % 360 - 180

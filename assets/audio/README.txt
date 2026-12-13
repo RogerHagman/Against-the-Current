@@ -65,3 +65,10 @@ https://opengameart.org/content/steps-in-wood-floor
 
 Crowded street at medieval market by bolkmar, CC0. A short alternate crowd texture.
 https://freesound.org/people/bolkmar/sounds/424790/
+
+Ship viewer
+  all-hands.ogg plays once when the viewer calls the watch. The call "All hands on deck!" was synthesized
+  with Flite's cmu_us_awb voice, pitch-shifted and mixed with a short echo. The following footsteps and rope
+  sounds come from pier-steps-01/02, mooring-line-01 and rigging-strain-02 in rigging-and-docks.
+  ready-about.ogg uses the same Flite voice for "Ready about!" with compression and a short echo.
+  Rig sounds use rigging-strain-02, sail-luff-01 and mooring-line-01.

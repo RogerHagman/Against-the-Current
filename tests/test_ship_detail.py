@@ -98,6 +98,19 @@ class Planking(unittest.TestCase):
 
 
 class Sailcloth(unittest.TestCase):
+    def test_chart_cog_has_a_steering_watch_and_house_mark_on_the_course(self):
+        cog = model("cog")
+        aft = [pose for foot, pose, *_ in cog.figures if foot.z >= 15]
+        self.assertCountEqual(aft, ["stand", "steer"])
+
+        def marked(ship):
+            return any(color == RAMPS["madder"][2] and rig is not None for _, color, rig in ship.trims)
+
+        self.assertTrue(marked(cog))
+        self.assertFalse(marked(model("cog", ships.FURLED)))
+        self.assertFalse(marked(model("cog", Trim(dismasted=True))))
+
+
     def test_linen_is_sewn_from_cloths_and_matting_keeps_its_strips(self):
         cog = model("cog")
         self.assertEqual({ramp for _, ramp, layer, _ in cog.faces if layer == "sail"}, {"sail"})
