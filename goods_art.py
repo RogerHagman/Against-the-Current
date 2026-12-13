@@ -62,3 +62,21 @@ def install(icons, large):
         if path.is_file():
             image = pygame.image.load(path)
             icons[name], large[name] = sized(image, ICON), sized(image, LARGE)
+
+
+JOBS = Path(__file__).parent / "assets" / "jobs"
+
+
+def install_jobs(icons, large):
+    """Roger's paintings for the jobs that carry no ware (assets/jobs/envoy.png, rescue.png), under the job's
+    kind as its icon name; freight and guild orders show their ware's painting instead."""
+    from contracts import ICONS
+    for kind, fallback in ICONS.items():
+        path = JOBS / f"{kind}.png"
+        if path.is_file():
+            image = pygame.image.load(path)
+            icons[kind], large[kind] = sized(image, ICON), sized(image, LARGE)
+        elif fallback in icons:
+            icons[kind] = icons[fallback]
+            if fallback in large:
+                large[kind] = large[fallback]

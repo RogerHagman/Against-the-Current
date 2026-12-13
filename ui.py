@@ -290,6 +290,8 @@ def load_fonts():
         "italic": face("EBGaramond12-Italic.ttf", 27),
         "small": face("EBGaramond12-Regular.ttf", 25),
         "tiny": face("EBGaramond12-Regular.ttf", 20),
+        "skill": face("EBGaramond12-Regular.ttf", 14),  # the words under the sidebar's skill tiles
+        "skill_bold": face("EBGaramond12-Bold.ttf", 14),
         "market_title": face("EBGaramond12-Bold.ttf", 64),
         # The painted helm plate: its state in Source Serif capitals, what to do in its italic (Roger's choice).
         "plate": face("SourceSerif4Display-Bold.ttf", 32),
@@ -353,19 +355,26 @@ SKILL_WORDS = {  # each skill in the sidebar's row: its name, its key, and what 
 SKILLS = ("read_water", "bowlines", "ready_about", "plot_beat", "all_hands", "reef", "anchor", "repair")
 
 
+SKILL_LABELS = {  # the word under each skill's tile in the sidebar's row (Roger's mock-up)
+    "read_water": "Current", "bowlines": "Bowlines", "ready_about": "Tack", "plot_beat": "Beat",
+    "all_hands": "All hands", "reef": "Reef", "anchor": "Anchor", "repair": "Repair",
+}
+SKILL_TILE = (96, 68, 40)  # an idle skill's tile: dark oak
+SKILL_ACTIVE = (23, 43, 69)  # a skill at work: Roger's navy, #172B45
+
+
 def load_skill_art(size):
-    """The round skill pictures at size, each in colour and as a dimmed grey, or {} if any is missing."""
+    """Roger's skill paintings (256 px, transparent) at size, shrunk in halves so their lines survive, or {} if
+    any is missing."""
+    import goods_art
     art = {}
     for key in SKILLS:
-        image = painted(f"skills/{key}.png", (size, size))
+        image = sidebar_art(f"skills/{key}.png")
         if image is None:
             return {}
-        grey = pygame.transform.grayscale(image)
-        grey.set_alpha(None)
-        faded = pygame.Surface(grey.get_size(), pygame.SRCALPHA)
-        faded.blit(grey, (0, 0))
-        faded.fill((255, 255, 255, 120), special_flags=pygame.BLEND_RGBA_MULT)
-        art[key, True], art[key, False] = image, faded
+        if pygame.display.get_surface() is not None:
+            image = image.convert_alpha()
+        art[key] = goods_art.sized(image, size)
     return art
 
 
@@ -1323,6 +1332,7 @@ class Desk:
         self.large_icons = {}  # the goods' paintings, larger, for the market's rows
         import goods_art
         goods_art.install(self.icons, self.large_icons)
+        goods_art.install_jobs(self.icons, self.large_icons)
         for name in SIDEBAR_ICONS:  # Roger's painted icons, at the size of the drawn ones they replace
             height = self.icons[name].get_height() if name in self.icons else 30
             if name not in self.large_icons:  # a good's icon keeps its size in the market's rows
@@ -1362,7 +1372,7 @@ class Desk:
         self.skill_spots = {}  # each skill's round picture in the sidebar, by key: a click uses it as its key does
         self.thumbnails = {}
         self.tips = []
-        self.skill_art = load_skill_art(50)
+        self.skill_art = load_skill_art(40)
 
     # --- drawing
     def draw(self, canvas, voyage, log, port_open, fullscreen, bounds, close=False, hold_open=False,
@@ -1891,30 +1901,33 @@ class Desk:
                 ("repair", bool(voyage.mending), voyage.mend_left))
 
     def draw_skills(self, canvas, x, right, y, voyage):
-        """Roger's row of active skills: small round pictures, dimmed grey while idle, in colour while at work,
-        with the hours left under those that wear off."""
+        """Roger's row of active skills: square tiles of his paintings, dark oak while idle and navy while at
+        work, each named underneath, with the hours left (or Active) under those at work."""
         canvas.blit(self.rope, (self.paper.x + 24, y))
-        top = y + 30
+        top = y + 28
         skills = self.active_skills(voyage)
         step = (right - x) / len(skills)
-        size = self.skill_art["bowlines", True].get_width()
+        size = self.skill_art["bowlines"].get_width()
+        label, bold = self.fonts["skill"], self.fonts["skill_bold"]
         for index, (key, active, hours) in enumerate(skills):
-            centre = (round(x + step * index + step / 2), top + size // 2)
-            ring = pygame.Rect(0, 0, size + 6, size + 6)
-            ring.center = centre
-            pygame.draw.ellipse(canvas, BRASS_DARK if active else INK_FAINT, ring)
-            pygame.draw.ellipse(canvas, BRASS if active else PARCHMENT, ring.inflate(-2, -2))
-            picture = self.skill_art[key, active]
+            centre = (round(x + step * index + step / 2), top + size // 2 + 2)
+            tile = pygame.Rect(0, 0, size + 4, size + 4)
+            tile.center = centre
+            pygame.draw.rect(canvas, SKILL_ACTIVE if active else SKILL_TILE, tile)
+            pygame.draw.rect(canvas, BRASS if active else BRASS_DARK, tile, 1)
+            picture = self.skill_art[key]
             canvas.blit(picture, picture.get_rect(center=centre))
             name, keys, words = SKILL_WORDS[key]
             state = (f"At work now, {ceil(hours)} h left." if active and hours > 0 else
                      "At work now." if active else "Idle.")
-            self.skill_spots[key] = ring
+            self.skill_spots[key] = tile
             how = "Click: reef in, right-click: shake out." if key == "reef" else "Click or press the key."
-            self.tip(ring, f"{name}  ({keys})", f"{words} {state} {how}")
-            if active and hours > 0:
-                text(canvas, self.fonts["tiny"], f"{ceil(hours)}h", (centre[0], ring.bottom + 2), INK_SOFT, "midtop")
-        return top + size + 30
+            self.tip(tile, f"{name}  ({keys})", f"{words} {state} {how}")
+            text(canvas, label, SKILL_LABELS[key], (centre[0], tile.bottom + 3), INK, "midtop")
+            if active:
+                status = f"{ceil(hours)}h" if hours > 0 else "Active"
+                text(canvas, bold, status, (centre[0], tile.bottom + 3 + label.get_linesize()), INK, "midtop")
+        return tile.bottom + 3 + label.get_linesize() * 2 + 6
 
     def hold_hatch(self):
         """Roger's hold icon, large, for the sidebar's hold and cabin row."""

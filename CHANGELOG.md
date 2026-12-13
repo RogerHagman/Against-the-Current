@@ -4,6 +4,12 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.61.1 — 2026-12-13: Roger's skill and job paintings
+
+- The sidebar's eight skills (Read the water, Bowlines, Ready about, Plot the beat, All hands, Reef, Anchor, Repair) are Roger's new paintings on square tiles, as in his mock-up: dark oak while idle, navy (#172B45) while at work. Each is named underneath (Current, Bowlines, Tack, Beat, All hands, Reef, Anchor, Repair), and one at work shows its hours left, or Active. The pictures stay in colour; the tile alone tells idle from at work, so one painting per skill does.
+- Envoy and rescue jobs show Roger's paintings (`assets/jobs/envoy.png`, `rescue.png`) at the guildhall and in the ledger, in place of the drawn ledger and heart. Freight and guild orders still show their ware.
+- Test: the desk has a painting for each wareless job, and the job's icon names it.
+
 ## 0.61.0 — 2026-12-12: Reading the water pays
 
 - **The tide** (Roger: reading the water should be worth using): in the tidal seas the flood and ebb set in open water. Reading (C) says which way the stream sets, whether it is fair or foul for her, and when it turns. While you read, the helmsman rides a fair stream for extra speed (up to 1.5 knots at springs in the Narrow Seas) and keeps out of a foul one, so it never costs you. `[tides]` in `data/weather.toml`.
