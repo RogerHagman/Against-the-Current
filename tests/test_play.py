@@ -123,10 +123,21 @@ class Play(unittest.TestCase):
                                        precise_y=float(steps), pos=at)]
         return event
 
+    def test_map_and_cabin_shortcuts_start_empty_handed(self):
+        def check(room, tool, next_key):
+            def event(run):
+                self.assertEqual((run.watched.room, run.watched.tool), (room, tool))
+                return [key(next_key)]
+            return event
+        self.at_the_chart({3: [key(pygame.K_m)], 4: check("table", None, pygame.K_1),
+                           5: check("table", "rule", pygame.K_1), 6: check("table", None, pygame.K_2),
+                           7: check("table", "dividers", pygame.K_i), 8: check("cabin", None, pygame.K_m),
+                           9: check("table", None, pygame.K_BACKSPACE), 10: check("cabin", None, pygame.K_i)})
+
     def test_the_wheel_zooms_the_raft_s_chart_and_it_opens_on_the_whole_sea(self):
-        # M opens the raft's view, a click her chart, the wheel zooms; M shuts it, M and a click open it again.
-        steps = {5: [key(pygame.K_m)], 10: self.board_click, 15: self.wheel(3), 20: [key(pygame.K_m)],
-                 25: [key(pygame.K_m)], 30: self.board_click, 35: []}
+        # M opens the chart directly, including on the raft.
+        steps = {5: [key(pygame.K_m)], 15: self.wheel(3), 20: [key(pygame.K_m)],
+                 25: [key(pygame.K_m)], 35: []}
         run, table = self.at_the_chart(steps)
         self.assertEqual(run.voyage.vessel.key, "raft")
         self.assertGreater(table.zooms[18], 1.5)
@@ -137,7 +148,7 @@ class Play(unittest.TestCase):
         def sunbuq(voyage):
             voyage.vessel, voyage.crew = SUNBUQ, SUNBUQ.crew_max
         steps = {5: [key(pygame.K_SPACE)], 8: self.wheel(-1, where=None),  # at sea: a reef taken in
-                 12: [key(pygame.K_m)], 16: self.board_click,
+                 12: [key(pygame.K_m)],
                  20: self.wheel(2), 24: self.wheel(-1, where="tray"), 28: []}  # at the table: zoom, never a reef
         run, table = self.at_the_chart(steps, prepare=sunbuq)
         self.assertEqual(run.voyage.vessel, SUNBUQ)
@@ -168,7 +179,7 @@ class Play(unittest.TestCase):
             self.assertEqual(len(run.watched.glasses), 6)
             return [key(pygame.K_F9)]
 
-        steps = {2: [key(pygame.K_F5), key(pygame.K_m)], 3: [key(pygame.K_3)], 4: idle,
+        steps = {2: [key(pygame.K_F5), key(pygame.K_i)], 3: [key(pygame.K_3)], 4: idle,
                  5: self.board_click, 6: [key(pygame.K_l), key(pygame.K_3)], 7: idle,
                  8: [key(pygame.K_l), key(pygame.K_3)], 9: sail_on, 10: back_to_save, 11: idle}
         _, table = self.at_the_chart(steps, prepare=offshore)

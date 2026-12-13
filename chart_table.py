@@ -9,7 +9,7 @@ instruments. They do the sums and you make the choices:
   out of sight of a port, honestly showing how far the reckoning may be out (never moving the ship).
 
 A route laid here and sailed in about the hours reckoned earns the navigator his due: the crew takes heart
-and he learns from it. Plain clicking still lays a route; nothing here is a penalty.
+and he learns from it. The chart opens for inspection. Take up the straightedge to lay marks.
 
 The vellum is seamless across the seas (Roger): the seas the voyage has reached lie round the one she is in,
 each at its true place by longitude and latitude, and the wheel and a drag go on across them. A route can run
@@ -66,6 +66,43 @@ OPEN_BOAT_VIEWS = {  # each open boat's own view from the stern, and her chart b
 }
 STAND_INS = {"open_boat_chart/raft.jpg": "open_boat_chart/faering.jpg",  # until Roger's raft paintings
              "open_boat_chart/raft-chart-board.jpg": OPEN_BOAT_DESK}
+# Clickable objects as fractions of the fitted painting. Test props before the
+# broad table outline, since the ledger and quill lie on the table itself.
+CABIN_OBJECTS = {
+    "ledger": (.665, .412, .103, .188),
+    "Log": (.235, .548, .093, .204),
+    "bunk": (.046, .344, .184, .242),
+    "chest": (.792, .456, .176, .257),
+    "attire": (.849, .116, .118, .34),
+    "deck": (.45, .146, .128, .155),
+    "rations": (.094, .105, .135, .117),
+}
+BOAT_OBJECTS = {
+    "faering": {"hold": (.389, .424, .221, .117)},
+    "pescareza": {"rations": (.523, .335, .082, .156), "hold": (.611, .364, .14, .18)},
+    "sunbuq": {"rations": (.135, .518, .096, .172)},
+    "raft": {"hold": (.617, .416, .134, .131)},
+}
+OBJECT_LABELS = {"table": "Open the map  ·  M", "ledger": "Captain’s ledger  ·  L",
+                 "Log": "Ship’s log", "hold": "Cargo hold  ·  H",
+                 "rations": "Rations  ·  P", "deck": "Return to {destination}  ·  I"}
+
+CABIN_PREVIEWS = {"bunk": "Time compression", "chest": "Special items", "attire": "Personal attire"}
+
+
+def cabin_preview(action, voyage):
+    """Describe planned cabin features without changing the voyage."""
+    if action == "bunk":
+        mate = voyage.officer("first mate")
+        if mate is None:
+            return "Requires a first mate. Hire one at the inn."
+        return f"First mate {mate.name} will take the watch while you rest."
+    if action == "chest":
+        return "Keep swords and other personal belongings here."
+    if action == "attire":
+        return "Choose what the captain wears."
+
+
 TIER_PRICES = (5000, 10000, 15000)  # a ship dearer than each of these has the next finer cabin
 DIVIDER_TIPS, DIVIDER_HINGE = ((0, 418), (236, 418)), (118, 20)  # in dividers-open.png
 MOST_DIVIDER_SPREAD = 2.5  # the farthest the dividers' artwork opens, as times its painted span
@@ -96,7 +133,7 @@ def cabin_tier(vessel):
 
 
 def cabin_picture(vessel):
-    """The painting M opens for her: an open boat's own view, else her tier's cabin."""
+    """The painting I opens for her: an open boat's own view, else her tier's cabin."""
     if open_boat(vessel):
         return f"open_boat_chart/{vessel.key}.jpg"
     return f"cabins/{CABINS[cabin_tier(vessel)]}.jpg"
@@ -214,8 +251,10 @@ class ChartTable:
     track and the route laid here, with the hours it was reckoned at."""
 
     def __init__(self):
-        self.tool = "rule"
-        self.room = "cabin"  # the cabin first; its table opens the chart table
+        self.tool = None
+        self.tray_labels = {}
+        self.preview = None
+        self.room = "cabin"
         self.pending = []  # marks laid in port, taken up by the helm when she casts off
         self.was_docked = False
         self.bare = False  # a raft: no cabin or instruments, only the chart in hand
@@ -271,6 +310,30 @@ class ChartTable:
         area, _ = fitted(rect)
         corners = OPEN_BOAT_VIEWS.get(vessel.key, CABIN_TABLE) if vessel is not None else CABIN_TABLE
         return [(area.x + x * area.width, area.y + y * area.height) for x, y in corners]
+
+    def cabin_target(self, point, rect, vessel):
+        """Share one hit test between hover feedback and the click."""
+        area, _ = fitted(rect)
+        if open_boat(vessel):
+            objects = dict(BOAT_OBJECTS[vessel.key], deck=(.04, .08, .92, .23))
+        else:
+            objects = CABIN_OBJECTS.copy()
+            tier = cabin_tier(vessel)
+            if tier == 2:
+                objects["deck"] = (.373, .142, .301, .172)
+            elif tier == 3:
+                objects["deck"] = (.372, .111, .325, .221)
+                objects["chest"] = (.842, .482, .13, .251)
+                objects["attire"] = (.787, .164, .153, .318)
+                del objects["rations"]  # a lantern hangs in place of the jug
+        for action, (x, y, w, h) in objects.items():
+            box = pygame.Rect(area.x+x*area.w, area.y+y*area.h, w*area.w, h*area.h)
+            if box.collidepoint(point):
+                return action, [box.topleft, box.topright, box.bottomright, box.bottomleft]
+        corners = self.cabin_table(rect, vessel)
+        if inside(point, corners):
+            return "table", corners
+        return None, None
 
     def lens(self, area, scale):
         """Where the chart's top left falls on the canvas, and how many canvas pixels a chart pixel takes, at the
@@ -585,12 +648,22 @@ class ChartTable:
                                      "chart table. The crew trusts your course.")
 
     # Hands on the table ---------------------------------------------------------------------------------------
+    def enter(self, room):
+        self.room = room
+        self.preview = None
+        self.tool = self.divider = None
+        self.reset_view()
+
+    def toggle_tool(self, tool):
+        self.tool = None if self.tool == tool else tool
+        self.divider = None
+
     def pick_tool(self, key):
         if self.bare:
             return False
         for tool, _, number, _ in TOOLS:
             if key == number:
-                self.tool, self.divider = tool, None
+                self.toggle_tool(tool)
                 return True
         return False
 
@@ -598,14 +671,23 @@ class ChartTable:
         """A click on the table: a tool from the tray, or the tool in hand used on the chart."""
         self.bare = raft(voyage.vessel)
         if self.room == "cabin" and not self.bare:
-            if not back and inside(point, self.cabin_table(rect, voyage.vessel)):
-                self.room = "table"
-                self.reset_view()
-            return
+            if back:
+                return
+            action, _ = self.cabin_target(point, rect, voyage.vessel)
+            if action in CABIN_PREVIEWS:
+                self.preview = None if self.preview == action else action
+                return
+            self.preview = None
+            if action == "table":
+                self.enter("table")
+                return
+            return action
         vellum, area, scale = self.prepare(voyage, rect, overview, camera)
         if back:
-            if self.tool == "dividers" and self.divider is not None:
+            if self.tool == "dividers":
                 self.divider = None
+                return
+            if self.tool is None and not self.bare:
                 return
             if voyage.docked:
                 if self.pending:
@@ -622,16 +704,18 @@ class ChartTable:
                 self.plan = None
             self.replan(voyage)
             return
-        trays = self.tray_rects(rect)
-        if not self.bare and trays[2].collidepoint(point):
-            self.turn_glass(voyage)
-            return
-        for (tool, *_), tray in zip(TOOLS, trays):
-            if tray.collidepoint(point) and not self.bare:
-                self.tool, self.divider = tool, None
-                return
+        if not self.bare:
+            for tool, rest in zip(RESTS, self.tray_rects(rect)):
+                if rest.collidepoint(point) or self.tray_labels.get(tool, rest).collidepoint(point):
+                    if tool == "glass":
+                        self.turn_glass(voyage)
+                    else:
+                        self.toggle_tool(tool)
+                    return
         if not self.bare and self.ledger_rect(rect, voyage.vessel).collidepoint(point):
             return "ledger"  # main opens the captain's ledger over the table
+        if self.tool is None and not self.bare:
+            return
         spot = self.to_tile(point, area, scale)
         if spot is None:
             return
@@ -837,21 +921,35 @@ class ChartTable:
     def draw_cabin(self, canvas, rect, voyage, fonts, cursor):
         area, _ = fitted(rect)
         boat = open_boat(voyage.vessel)
-        name = f"open_boat_chart/{voyage.vessel.key}.jpg" if boat else f"cabins/{CABINS[cabin_tier(voyage.vessel)]}.jpg"
+        name = cabin_picture(voyage.vessel)
         key = ("cabin", name, area.size)
         if key not in _ART:
             _ART[key] = pygame.transform.smoothscale(art(name), area.size)
         canvas.blit(_ART[key], area)
-        corners = self.cabin_table(rect, voyage.vessel)
-        if cursor is not None and inside(cursor, corners):
+        action, corners = self.cabin_target(cursor, rect, voyage.vessel) if cursor is not None else (None, None)
+        if action:
             glow = pygame.Surface(rect.size, pygame.SRCALPHA)
             pygame.draw.polygon(glow, (255, 226, 160, 34), [(x - rect.x, y - rect.y) for x, y in corners])
             canvas.blit(glow, rect)
-            centre = (sum(x for x, _ in corners) / 4, sum(y for _, y in corners) / 4)
-            ui.text(canvas, fonts["heading"], "The chart" if voyage.vessel.key == "raft" else "The chart board" if boat else "The chart table", centre, ui.INK, "center")
-        hint = fonts["small"].render(f"Click the {'chart board' if boat else 'table'} to lay your course  ·  "
-                                     "M to return to the deck", True,
-                                     ui.PARCHMENT)
+            pygame.draw.polygon(canvas, ui.BRASS_LIGHT, corners, 2)
+        idle = ("Point at an item aboard" if boat else "Point at a cabin item")
+        destination = "port" if voyage.docked else "deck"
+        label = OBJECT_LABELS.get(action, idle + "  ·  M map  ·  I return to {destination}")
+        if action in CABIN_PREVIEWS:
+            label = CABIN_PREVIEWS[action] + "  ·  Coming soon"
+        if self.preview and not boat:
+            title = fonts["bold"].render(CABIN_PREVIEWS[self.preview] + "  ·  Coming soon", True, ui.BRASS_LIGHT)
+            detail = fonts["small"].render(cabin_preview(self.preview, voyage), True, ui.PARCHMENT)
+            panel = pygame.Rect(0, 0, max(title.get_width(), detail.get_width()) + 64,
+                                title.get_height() + detail.get_height() + 38)
+            panel.midtop = (area.centerx, area.y + round(area.h * .80))
+            pygame.draw.rect(canvas, (30, 18, 12), panel, border_radius=6)
+            pygame.draw.rect(canvas, ui.BRASS, panel, 2, border_radius=6)
+            canvas.blit(title, title.get_rect(midtop=(panel.centerx, panel.top + 14)))
+            canvas.blit(detail, detail.get_rect(midbottom=(panel.centerx, panel.bottom - 14)))
+            if action is None or action == self.preview:
+                label = "Click again or click an empty spot to close"
+        hint = fonts["small"].render(label.format(destination=destination), True, ui.PARCHMENT)
         box = hint.get_rect(midbottom=(area.centerx, area.bottom - 16))
         pygame.draw.rect(canvas, (20, 12, 8), box.inflate(24, 8), border_radius=4)
         canvas.blit(hint, box)
@@ -1102,6 +1200,7 @@ class ChartTable:
 
     def draw_tray(self, canvas, rect, fonts, voyage):
         """The straightedge and dividers at rest on the table's edge; the one in hand leaves its place empty."""
+        self.tray_labels.clear()
         items = TOOLS if voyage.vessel.key == "raft" else (*TOOLS, ("glass", "Sandglass", "3", "turn"))
         for (tool, name, number, use), rest in zip(items, self.tray_rects(rect)):
             if tool != self.tool:
@@ -1118,13 +1217,14 @@ class ChartTable:
                     _ART[key] = pygame.transform.smoothscale_by(image, scale)
                 image = _ART[key]
                 canvas.blit(image, image.get_rect(center=rest.center))
-            state = "  (in hand)" if tool == self.tool else ""
+            state = "  (put down)" if tool == self.tool else ""
             if tool == "glass":
                 state = "  (kept)" if self.glass_started_at is not None else "  (idle)"
             label = fonts["small"].render(f"{number}  {name}{state}", True,
                                           ui.BRASS_LIGHT if tool == self.tool else ui.PARCHMENT)
             box = label.get_rect(midtop=(rest.centerx, rest.bottom - 6))
-            pygame.draw.rect(canvas, (20, 12, 8), box.inflate(14, 4), border_radius=4)
+            self.tray_labels[tool] = box.inflate(14, 4)
+            pygame.draw.rect(canvas, (20, 12, 8), self.tray_labels[tool], border_radius=4)
             canvas.blit(label, box)
 
     def draw_summary(self, canvas, table, voyage, fonts):
@@ -1147,10 +1247,14 @@ class ChartTable:
         if voyage.vessel.key != "raft":
             parts.append("the glass is kept" if self.glass_started_at is not None else "the glass stands idle")
             keys += ", 3 sandglass"
+        if self.tool == "rule":
+            keys = "Click to mark, right-click to undo  ·  1 put down, 2 dividers"
+        elif self.tool == "dividers":
+            keys = "Click to measure, right-click to clear  ·  2 put down, 1 straightedge"
         lines = ["  ·  ".join(parts),
-                 keys + "  ·  right-click takes up  ·  wheel zooms, middle-drag pans  ·  "
+                 keys + "  ·  wheel zooms, middle-drag pans  ·  "
                  + ("Backspace to the boat  ·  " if open_boat(voyage.vessel) else "Backspace to the cabin  ·  ")
-                 + "M to the deck"]
+                 + ("M to port" if voyage.docked else "M to deck")]
         scale = table.width / ART_SIZE[0]
         y = table.y + 40 * scale
         for line, font in zip(lines, (fonts["bold"], fonts["small"])):

@@ -385,6 +385,15 @@ def main(sea=None, autopilot=None, saving=None):
         table.neighbours = charted
         return table
 
+    def toggle_room(room):
+        """Switch directly between cabin and chart, or return to deck or port."""
+        nonlocal show_overview
+        show_overview = not (show_overview and table.room == room and not port.open)
+        below.open = False
+        table.enter(room)
+        if voyage.docked:
+            port.open = not show_overview
+
     def use_skill(key, more=False):
         """A skill from the sidebar's row, clicked: the same as its key (Roger)."""
         if key == "reef":
@@ -577,20 +586,23 @@ def main(sea=None, autopilot=None, saving=None):
                             rations.open = True
                         elif prop == "goods":
                             hold.open = True
-                    elif desk.cabin_rect.collidepoint(point) and not voyage.failed and (not port.open or voyage.docked):
-                        show_overview = not show_overview  # the captain's cabin, as M opens it
-                        below.open = False
-                        table.room = "cabin"
-                        table.reset_view()
-                        if voyage.docked:
-                            port.open = not show_overview
+                    elif (room := desk.room_at(point)) and not voyage.failed and (not port.open or voyage.docked):
+                        toggle_room(room)
                     elif port.open and voyage.docked:
                         every = bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
                         port.handle_click(point, every, voyage, here.traffic.ventures)
                     elif show_overview and desk.chart_rect.collidepoint(point) and not voyage.failed:
-                        if table.click(voyage, point, desk.chart_rect, here.overview, here.camera) == "ledger":
-                            book.toggle()  # the book on the chart table's desk opens the captain's ledger
-                            hold.open = rations.open = False
+                        action = table.click(voyage, point, desk.chart_rect, here.overview, here.camera)
+                        if action in ("ledger", "Log"):
+                            book.toggle()
+                            if table.room == "cabin":
+                                book.page = "Assets" if action == "ledger" else action
+                        elif action == "hold":
+                            hold.open = True
+                        elif action == "rations":
+                            rations.open = True
+                        elif action == "deck":
+                            toggle_room("cabin")
                     elif desk.chart_rect.collidepoint(point) and not voyage.failed:
                         ship = picked(here.traffic.ships, ship_places, point)
                         if ship is not None:
@@ -661,6 +673,8 @@ def main(sea=None, autopilot=None, saving=None):
                     elif below.open:
                         below.open = False
                         port.open = voyage.docked is not None
+                    elif show_overview and not port.open:
+                        toggle_room(table.room)
                     elif port.open:
                         port.open = False
                     else:
@@ -689,20 +703,13 @@ def main(sea=None, autopilot=None, saving=None):
                 elif event.key == pygame.K_t and voyage.docked:
                     port.open = not port.open
                     show_overview = False
-                elif event.key == pygame.K_m and (not port.open or voyage.docked):
-                    # The cabin and chart table, at sea or in port; in port the port's screens step aside for it.
-                    show_overview = not show_overview
-                    below.open = False
-                    table.room = "cabin"
-                    table.reset_view()
-                    if voyage.docked:
-                        port.open = not show_overview
-                elif event.key == pygame.K_BACKSPACE and show_overview and not port.open:
-                    table.room = "cabin"
-                    table.reset_view()
+                elif event.key in (pygame.K_m, pygame.K_i) and (not port.open or voyage.docked) and not voyage.failed:
+                    toggle_room("table" if event.key == pygame.K_m else "cabin")
+                elif event.key == pygame.K_BACKSPACE and on_table:
+                    table.enter("cabin")
                 elif on_table and not voyage.failed and event.key == pygame.K_3:
                     table.turn_glass(voyage)
-                elif on_table and not voyage.failed and table.pick_tool(event.unicode):
+                elif on_table and not voyage.failed and table.pick_tool(pygame.key.name(event.key)):
                     pass
                 elif event.key == pygame.K_z and not port.open:
                     # The close view: the water round the ship four times nearer, ports drawn in full.

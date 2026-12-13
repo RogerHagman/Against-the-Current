@@ -48,6 +48,29 @@ class Waves(unittest.TestCase):
         self.assertAlmostEqual(first.heights[BORDER+FINE, BORDER+FINE], close.heights[BORDER+CELL, BORDER+CELL])
         self.assertFalse(np.array_equal(first.pixels, patch(0, FINE, 8).pixels))
 
+    def test_fast_scroll_keeps_the_overlap_while_the_worker_catches_up(self):
+        size = (96, 72)
+        origin = (180, 90)
+        art = pygame.Surface(size)
+        deep = self.chart.sea.water['deep'][0]
+        self.field.patch = self.field.render(origin, size, CELL, (0, 2), 1)
+        art.fill(deep)
+        self.field.paint(art, origin, CELL)
+        first = pygame.surfarray.array2d(art)
+        for dx, dy in ((0, BORDER+9), (-BORDER-2, 0), (BORDER+4, -BORDER-3)):
+            with self.subTest(dx=dx, dy=dy):
+                art.fill(deep)
+                self.field.paint(art, (origin[0]+dx, origin[1]+dy), CELL)
+                after = pygame.surfarray.array2d(art)
+                self.assertFalse((after == art.map_rgb(deep)).any())
+                overlap = art.get_rect().clip(art.get_rect().move(dx, dy))
+                x, y, w, h = overlap
+                np.testing.assert_array_equal(first[x:x+w, y:y+h],
+                                              after[x-dx:x-dx+w, y-dy:y-dy+h])
+        art.fill(deep)
+        self.field.paint(art, (origin[0]+300, origin[1]), CELL)
+        np.testing.assert_array_equal(pygame.surfarray.array2d(art), art.map_rgb(deep))
+
     def test_only_deep_water_changes_and_a_stale_zoom_is_ignored(self):
         sea = self.chart.sea.water
         colours = [*sea['deep'], *sea['flat'], *sea['beach'], sea['surf'], sea['detail']]
@@ -62,8 +85,9 @@ class Waves(unittest.TestCase):
         np.testing.assert_array_equal(before, pygame.surfarray.array2d(art))
         self.field.paint(art, (0, 0), CELL)
         after = pygame.surfarray.array2d(art)
-        self.assertTrue((before[:2] != after[:2]).any())
-        np.testing.assert_array_equal(before[2:], after[2:])
+        bands = len(sea['deep'])
+        self.assertTrue((before[:bands] != after[:bands]).any(axis=1).all())
+        np.testing.assert_array_equal(before[bands:], after[bands:])
 
     def test_chart_motion_fades_near_an_island_on_the_exposed_side(self):
         # The wind blows south onto the island in row 10. Shelter alone

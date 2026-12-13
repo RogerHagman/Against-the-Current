@@ -1437,7 +1437,8 @@ class Desk:
                 self.plates[level, lines] = plate
         self.flags = {}
         self.hold_rect = pygame.Rect(0, 0, 0, 0)  # the sidebar's Hold section, which opens the hold panel
-        self.cabin_rect = pygame.Rect(0, 0, 0, 0)  # the captain's cabin beside it, which opens the cabin (M)
+        self.cabin_rect = pygame.Rect(0, 0, 0, 0)  # the captain's cabin beside it (I)
+        self.room_buttons = {}
         self.skill_spots = {}  # each skill's round picture in the sidebar, by key: a click uses it as its key does
         self.thumbnails = {}
         self.tips = []
@@ -1782,7 +1783,7 @@ class Desk:
             y = self.draw_skills(canvas, x, right, y, voyage)
 
         # The ship's rooms (Roger): a row of framed pictures, each opening its part of the ship with a click.
-        # The hold (H) and the captain's cabin (M) now; more rooms join the row later.
+        # The hold (H) and the captain's cabin (I) now; more rooms join the row later.
         hold = voyage.hold
         if self.dials is not None and "hold" in self.icons:
             canvas.blit(self.rope, (self.paper.x + 24, y))
@@ -2028,7 +2029,7 @@ class Desk:
         return self.thumbnails["hatch"]
 
     def cabin_thumbnail(self, vessel, size):
-        """The cabin (or open boat's view) the M key opens, small, for the sidebar's row of rooms."""
+        """The cabin (or open boat's view) the I key opens, small, for the sidebar's row of rooms."""
         import chart_table  # imported here: the chart table imports this module
         name = chart_table.cabin_picture(vessel)
         if (name, size) not in self.thumbnails:
@@ -2074,9 +2075,17 @@ class Desk:
         frame = rig_frame(pygame.time.get_ticks() / 1000, trim)
         draw_portrait(canvas, self.fleet[voyage.vessel.key], box, wind, trim, frame, voyage.flag)
 
+    def room_at(self, point):
+        if self.cabin_rect.collidepoint(point):
+            return "cabin"
+        return next((room for room, box in self.room_buttons.items() if box.collidepoint(point)), None)
+
     def draw_footer(self, canvas, voyage, port_open, fullscreen, close=False, hold_open=False, ledger_open=False,
                     rations_open=False):
         y = self.footer_y
+        from chart_table import open_boat
+        self.room_buttons.clear()
+        rooms = (("M", "Map"), ("I", "Boat" if open_boat(voyage.vessel) else "Cabin"))
         if voyage.failed:
             keys = (("Enter", "Set out again"), ("F9", "Last save"), ("Esc", "Quit"))
         elif rations_open:
@@ -2089,7 +2098,7 @@ class Desk:
                 keys = (("H / Esc", "Close"),)
         elif port_open:
             keys = (("Left / Right", "Place"), ("Up / Down", "Choose"), ("1-4", "Lot"), ("B / S", "Buy, sell"),
-                    ("Shift", "All"), ("T / Esc", "Leave"), ("E", "Cast off"), ("H", "Hold"), ("P", "Rations"))
+                    ("Shift", "All"), ("T / Esc", "Leave"), ("E", "Cast off"), *rooms, ("H", "Hold"), ("P", "Rations"))
         else:
             if voyage.vessel.sails:
                 helm = (("Up / Down", "Shake out / take in a reef"), ("Left / Right", "Steer"))
@@ -2100,7 +2109,7 @@ class Desk:
             keys = helm + (("Space", "Raise anchor" if voyage.anchored else "Drop anchor"), ("C", "Read the water"),
                            *((("W", "Bowlines"),) if voyage.vessel.sails else ()), *orders_key(voyage),
                            *dock_key(voyage), ("R", "Repair"))
-            keys += (("Z", "Chart" if close else "Close view"), ("M", "Whole chart"), ("H", "Hold"), ("P", "Rations"), ("L", "Ledger"))
+            keys += (("Z", "Chart" if close else "Close view"), *rooms, ("H", "Hold"), ("P", "Rations"), ("L", "Ledger"))
             if voyage.docked:
                 keys += (("T", "Port"),)
             keys += (("V", "Sound"), ("F5", "Save"))
@@ -2120,6 +2129,8 @@ class Desk:
             pygame.draw.rect(canvas, KEY_RIM, chip, 3, border_radius=3)
             canvas.blit(image, image.get_rect(center=chip.center))
             label = text(canvas, small, action, (chip.right + 12, chip.centery), LIGHT_TEXT, "midleft")
+            if key in ("M", "I"):
+                self.room_buttons["table" if key == "M" else "cabin"] = chip.union(label).inflate(12, 6)
             x = label.right + 26
 
     def draw_failed(self, canvas, voyage):

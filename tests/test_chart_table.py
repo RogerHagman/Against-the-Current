@@ -2,6 +2,7 @@
 import os
 import unittest
 from random import Random
+from types import SimpleNamespace
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pygame
@@ -43,6 +44,47 @@ class Instruments(unittest.TestCase):
         self.assertIsNone(beat(Vector2(), Vector2(-10, 0), 0, 45))  # running free: no boards
 
 
+class CabinShortcuts(unittest.TestCase):
+    def test_props_on_every_painting_use_the_fitted_area(self):
+        from vessels import VESSELS
+        rect = pygame.Rect(73, 132, 1890, 1176)
+        area, _ = chart_table.fitted(rect)
+        table = ChartTable()
+        for vessel in VESSELS.values():
+            with self.subTest(vessel=vessel.key):
+                if chart_table.open_boat(vessel):
+                    spots = {"deck": (.6, .18)}
+                    for name, (x, y, w, h) in chart_table.BOAT_OBJECTS[vessel.key].items():
+                        spots[name] = x+w/2, y+h/2
+                else:
+                    spots = {"ledger": (.72, .51), "Log": (.28, .65), "bunk": (.13, .45),
+                             "deck": (.53, .2), "chest": (.9, .57), "table": (.5, .56),
+                             "attire": (.90, .28)}
+                    if chart_table.cabin_tier(vessel) < 3:
+                        spots["rations"] = (.14, .17)
+                for name, (x, y) in spots.items():
+                    point = area.x + x*area.w, area.y + y*area.h
+                    self.assertEqual(table.cabin_target(point, rect, vessel)[0], name)
+                    result = table.click(SimpleNamespace(vessel=vessel), point, rect, None, None)
+                    if name in ("bunk", "chest", "attire"):
+                        self.assertEqual((result, table.room, table.preview), (None, "cabin", name))
+                        table.click(SimpleNamespace(vessel=vessel), point, rect, None, None)
+                        self.assertIsNone(table.preview)
+                    else:
+                        self.assertEqual(result, None if name == "table" else name)
+                    table.enter("cabin")
+
+    def test_bunk_checks_the_officer_roster_without_advancing_time(self):
+        from officers import Person
+        voyage = Voyage(chart_for(RED_SEA), Random(1))
+        hours = voyage.hours
+        voyage.officers = [Person("Hans", "bookkeeper")]
+        self.assertIn("inn", chart_table.cabin_preview("bunk", voyage))
+        voyage.officers.append(Person("Elsa", "first mate"))
+        self.assertIn("Elsa", chart_table.cabin_preview("bunk", voyage))
+        self.assertEqual(voyage.hours, hours)
+
+
 class AtTheTable(unittest.TestCase):
     def setUp(self):
         pygame.init()
@@ -59,6 +101,7 @@ class AtTheTable(unittest.TestCase):
         self.rect = pygame.Rect(0, 0, 2000, 1100)
         self.table = ChartTable()
         self.table.room = "table"
+        self.table.pick_tool("1")
 
     def point_of(self, tile):
         _, area, scale = self.table.layout(self.rect, self.overview, self.camera)
@@ -84,6 +127,28 @@ class AtTheTable(unittest.TestCase):
         self.table.click(self.voyage, self.point_of(inland), self.rect, self.overview, self.camera)
         self.assertIsNone(self.voyage.course)
         self.assertIn("ashore", self.voyage.notice)
+
+    def test_empty_hands_and_putting_down_tools_leave_the_course_alone(self):
+        table, voyage = self.table, self.voyage
+        point = self.point_of(voyage.position + (-2, 4))
+        table.click(voyage, point, self.rect, self.overview, self.camera)
+        course = Vector2(voyage.course)
+        table.enter("table")
+        self.assertIsNone(table.tool)
+        for back in (False, True):
+            table.click(voyage, point, self.rect, self.overview, self.camera, back=back)
+        for index, key in enumerate(("1", "2")):
+            table.pick_tool(key)
+            if key == "2":
+                table.click(voyage, point, self.rect, self.overview, self.camera)
+                self.assertIsNotNone(table.divider)
+            table.pick_tool(key)
+            self.assertEqual((table.tool, table.divider), (None, None))
+            table.pick_tool(key)
+            table.click(voyage, table.tray_rects(self.rect)[index].center, self.rect, self.overview, self.camera)
+            self.assertIsNone(table.tool)
+        self.assertEqual(voyage.course, course)
+        self.assertEqual(voyage.route, [])
 
     def test_the_tray_and_keys_pick_the_tool(self):
         table = self.table
@@ -215,7 +280,7 @@ class AtTheTable(unittest.TestCase):
                 self.table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera,
                                 self.rect.center)
         voyage.vessel = before
-        self.table.room = "table"
+        self.table.enter("table")
         for tool in ("1", "2"):
             self.table.pick_tool(tool)
             self.table.draw(canvas, self.rect, self.overview, voyage, Traffic(), fonts, self.camera,
@@ -416,7 +481,7 @@ class Zoomed(AtTheTable):
         self.table.click(voyage, self.point_of(voyage.position + (-30, 40)), self.rect, self.overview, self.camera)
         for key in ("cog", "raft", "faering"):
             voyage.vessel = VESSELS[key]
-            self.table.room = "table"
+            self.table.enter("table")
             self.wheel(self.point_of(voyage.position), 30)
             for tool in ("1", "2"):
                 self.table.pick_tool(tool)
@@ -516,6 +581,7 @@ class Zoomed(AtTheTable):
         table.click(voyage, (sum(x for x, _ in corners) / 4, sum(y for _, y in corners) / 4), self.rect,
                     self.overview, self.camera)
         self.assertEqual(table.room, "table")
+        table.pick_tool("1")
         target = Vector2(voyage.position) + (-2, 4)
         table.zoom_at(tuple(self.expected(target, 1, (0, 0))), 30, self.rect, self.overview, self.camera)
         self.assertAlmostEqual(table.zoom, 4.0)
@@ -547,6 +613,7 @@ class Seamless(unittest.TestCase):
         self.rect = pygame.Rect(0, 0, 2000, 1100)
         self.table = ChartTable()
         self.table.room = "table"
+        self.table.pick_tool("1")
         self.reached = [(self.north, None)]
         self.table.neighbours = lambda voyage: self.reached
         self.table.prepare(self.voyage, self.rect, self.overview, self.camera)
