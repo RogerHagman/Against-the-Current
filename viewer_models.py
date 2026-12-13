@@ -4,22 +4,16 @@ from dataclasses import replace
 from pygame import Vector3 as V
 
 from deck_watch import fit_helm
-from shipyard import SHIPYARD, cog
+from deck_paths import lay_out
+from shipyard import SHIPYARD
 
 
 def fit_out(ship, wind):
     """Build fresh geometry. Never mutate the shipyard registry or a chart model."""
-    m = cog(wind, viewer=True) if ship.key == "cog" else ship.build(wind)
+    m = ship.build(wind, viewer=True)
     if not m.gunwale:
-        # Lash the stores across their tops.
-        for x in (-3.6, -1.2):
-            m.lines.append((V(x, 1.6, 3.8), V(x, 4.8, 3.8), None))
         fit_helm(m, ship.key)
         return m
-
-    if ship.key in ("nef", "junk"):
-        height = 13.9 if ship.key == "nef" else 12.8
-        m.person(-19, .8, height, "madder", "steer", "indigo")
 
     # Lift the weather deck and its contents out of the deep holds of the chart miniatures.
     mid = m.gunwale[len(m.gunwale)//2]
@@ -46,16 +40,6 @@ def fit_out(ship, wind):
             # Inboard frames tying the deck to the sheer strake.
             m.box((p.x*.96, side*p.y*.94, deck), (.38, .36, max(.3, p.z-deck)), "spar", "detail")
 
-    if ship.key != "cog":
-        for foot, head in m.masts:
-            # Shrouds set up abaft each mast, terminated in dark deadeyes.
-            span = (head.z - foot.z) * .17
-            for side in (-1, 1):
-                for i in range(3):
-                    g = min(m.gunwale, key=lambda p: abs(p.x - foot.x + span * (i+1) / 3))
-                    end = V(g.x, side*g.y, g.z)
-                    m.lines.append((head.lerp(foot, .12), end, None))
-                    m.box(end, (.46, .42, .62), "pitch", "detail")
     # Halyards and lifts at the yard ends, and small wooden blocks at the clews.
     for points, ramp, layer, rig in list(m.faces):
         if layer != "yard" or ramp != "spar":
@@ -73,6 +57,7 @@ def fit_out(ship, wind):
     runs.append([rig.pivot for *_, rig in m.faces if rig])
     for p in {id(p): p for run in runs for p in run}.values():
         p.x *= stretch
+    lay_out(m, ship.key, deck)
     fit_helm(m, ship.key)
     return m
 

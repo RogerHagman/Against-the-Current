@@ -33,7 +33,7 @@ from place_card import PlaceCard, building_at
 from ship_card import ShipCard, picked
 from chart_blocks import Blocks
 from chart_table import ChartTable, draw_harbour_flag
-from terrain import TILE, Camera, WaterMotion, chart_point
+from terrain import FINE, TILE, Camera, WaterMotion, chart_point
 
 PORT_HOURS_A_FRAME = 2.0  # how fast the hours your business in port takes run by, a frame at a time
 
@@ -106,18 +106,25 @@ class SeaView:
         factor = min(desk.chart_rect.width / width, (desk.chart_rect.height - 90) / height)
         self.overview = self.terrain.overview(factor).convert()
         self.water = WaterMotion(chart, self.terrain)
+        if self.terrain.paintings is not None:
+            from waves import WaveField
+            self.water.waves = WaveField(chart)
         self.traffic = traffic
         self.close = None
 
     def close_view(self, prosperity, invested=None):
         if self.close is None:
             self.close = CloseView(self.chart, self.terrain, prosperity, invested)
+            self.close.waves = self.water.waves
         return self.close
 
 
 def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, camera, fx=None):
     offset = camera.offset
-    terrain.draw(scene, offset)
+    if water.waves:
+        water.draw_sea(scene, elapsed, voyage, offset)
+    else:
+        terrain.draw(scene, offset)
     water.draw(scene, elapsed, voyage.position, voyage.water_read_time, offset)
     # Each vessel: position, heading, art, how hard it is moving (0-1), and a phase to keep them out of step.
     vessels = [(ship.position, ship.heading, fleet[ship.vessel.key],
@@ -148,19 +155,20 @@ def draw_chart(scene, terrain, water, voyage, traffic, fleet, fonts, elapsed, ca
             continue
         point = chart_point(position)
         if camera.visible(point, margin=120):
-            draw_vessel(scene, camera.to_view(point), art, heading, voyage.wind, elapsed, way, phase, flag, fx)
+            motion = water.waves.motion(position, heading, FINE) if water.waves else None
+            draw_vessel(scene, camera.to_view(point), art, heading, voyage.wind, elapsed, way, phase, flag, fx, motion)
     draw_port_labels(scene, voyage, fonts, camera)
     # One block beyond the view is readied each frame (painting, then its moving water), ahead of the ship.
     if terrain.prefetch(offset, scene.get_size()) is None:
         water.prefetch(offset, scene.get_size())
 
 
-def draw_vessel(surface, point, art, heading, wind, elapsed, way, phase, flag, fx):
+def draw_vessel(surface, point, art, heading, wind, elapsed, way, phase, flag, fx, motion=None):
     """One vessel; yours (phase 0) through ShipFx, with her trim and what is happening to her rig."""
     if phase == 0 and fx is not None:
-        fx.draw(surface, point, art, heading, wind, elapsed, way, flag)
+        fx.draw(surface, point, art, heading, wind, elapsed, way, flag, motion)
     else:
-        art.draw(surface, point, heading, wind, elapsed, way, phase, flag)
+        art.draw(surface, point, heading, wind, elapsed, way, phase, flag, motion=motion)
 
 
 def display_window():

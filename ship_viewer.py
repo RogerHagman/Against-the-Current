@@ -448,7 +448,7 @@ class ShipViewer:
         angle = (self.wind_angle() + 180) % 360 - 180
         sweep = self.sizes[self.index]
         detail = max(4, round((1536 if self.zoom > 2 else 1024) / max(2 * max(sweep.values()), max(sweep))))
-        tick = int(self.action_time * (15 if self.action in ORDERS or trim.hauling else 8))
+        tick = int(self.action_time * 30)  # Keep footfalls smooth between sail animation frames.
         key = self.yaw, self.tilt, angle, detail, trim, frame, self.action, tick, self.reef_from
         if key not in self.cache:
             with ships.trimmed(trim, frame):

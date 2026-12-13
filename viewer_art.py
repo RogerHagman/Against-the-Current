@@ -5,7 +5,7 @@ from random import Random
 import pygame
 from pygame import Vector2 as V2, Vector3 as V
 
-from deck_watch import AT_YARD, MUSTER, RETURN, helm_angle, muster_watch, steer, reef_watch, watch, work_rigs
+from deck_watch import AT_YARD, MUSTER, RETURN, helm_angle, muster_rigs, muster_watch, steer, reef_watch, watch, work_rigs
 from ships import FLUTTER_FRAMES, RAMPS, material, normal_of, roll, to_world
 
 SUN = V(-.45, .54, .72).normalize()
@@ -27,6 +27,7 @@ def render(model, yaw, tilt, heel, frame, detail, order="On watch", time=0, *, r
     angle = helm_angle(order, time, port)
     ladders = list(work_rigs(model)) if reef else []
     if reef and order == "All hands":
+        ladders = muster_rigs(model, ladders)
         people = muster_watch(model, time, ladders)
         time -= MUSTER  # folds, ties and the climbing party share the reef clock
     else:
@@ -110,6 +111,11 @@ def render(model, yaw, tilt, heel, frame, detail, order="On watch", time=0, *, r
     def depth(face):
         return sum(p.dot(eye) for p in face[0]) / len(face[0])
 
+    def near_side(face):
+        # A fitting on the near bow stays on the visible side even when the
+        # whole bow lies beyond the centre of the hull in camera depth.
+        return sum(p.y for p in face[0])*eye.y >= 0
+
     def cord(a, b):
         path = [xy(a), xy(b)]
         line(path, TAR, max(1, detail * .12))
@@ -119,7 +125,7 @@ def render(model, yaw, tilt, heel, frame, detail, order="On watch", time=0, *, r
     def sailor(man):
         foot, pose, coat, hood = man.foot, man.pose, man.coat, man.hood
         face, beat = man.facing, sin(man.phase)
-        stride = beat if pose in ("walk", "edge") else 0
+        stride = beat if pose == "edge" else 0
         pull = (1 - beat) / 2 if pose == "heave" else 1 if pose == "brace" else 0
         lean = {"call": .48, "point": .35, "hammer": .84, "steer": .2 + .12*beat,
                 "walk": .32, "sound": .65, "heave": .46 - 1.22*pull, "brace": -.68}.get(pose, .06*beat)
@@ -158,6 +164,38 @@ def render(model, yaw, tilt, heel, frame, detail, order="On watch", time=0, *, r
                 pygame.draw.circle(surface, color, point, r)
             line([start - (r*.45, 0), end - (r*.45, 0)], mix(color, (255, 232, 179), .22), r*.4)
 
+        if man.boots:
+            # Feet are sampled on the path independently of the pelvis. The
+            # planted boot remains fixed, even as the sailor rounds a corner.
+            forward = man.forward
+            across = forward.rotate_z(90)
+            up = V(0,0,1)
+            sway = .085*cos(man.phase)
+            hip = foot + across*sway + up*(2.14+.09*beat*beat)
+            neck = hip + forward*.26 + up*1.48
+            for i, boot in enumerate(man.boots):
+                s = 2*i-1
+                thigh = hip + across*(.2*s)
+                bend = max(.04, 1.08**2 - boot.distance_squared_to(thigh)*.25)**.5
+                knee = boot.lerp(thigh,.5) + forward*bend
+                limb(boot,knee,.16,(67,45,33))
+                limb(knee,thigh,.22,(91,73,58))
+                limb(boot,boot+forward*.31,.15,TAR)
+            limb(hip-up*.22,neck,.48,fabric[1])
+            limb(hip-across*.46+up*.36,hip+across*.46+up*.36,.1,TAR)
+            head = neck+forward*.08+up*.61
+            limb(neck,head,.32,(182,122,80))
+            limb(head,head+forward*.25-up*.09,.16,(218,164,112))
+            limb(head-forward*.08+up*.15,head+up*.29,.38,RAMPS[hood][1] if hood else TAR)
+            for s in (-1,1):
+                shoulder = neck+across*(.4*s)-up*.08
+                swing = -s*cos(man.phase)
+                elbow = shoulder+forward*(.37*swing-.13)+across*(s*.14)-up*.76
+                wrist = elbow+forward*(.42+.32*swing)-up*(.58-.22*swing)
+                limb(shoulder,elbow,.22,fabric[-2])
+                limb(elbow,wrist,.15,(176,115,74))
+            return
+
         for s in (-1, 1):
             boot = foot + (face*s*(.31 + .74*stride), .26*s, .15 + .35*max(0, s*stride))
             if pose == "climb":
@@ -179,7 +217,9 @@ def render(model, yaw, tilt, heel, frame, detail, order="On watch", time=0, *, r
         for s in (-1, 1):
             shoulder = neck + (0, .4*s, -.08)
             grip = hip + (face*(.13 - .74*s*stride), .57*s, -.1 + .26*abs(stride))
-            if man.tiller is not None and (pose == "steer" or s < 0):
+            if pose == "row":
+                grip = foot + (-.81, .34*s, 2.32)
+            elif man.tiller is not None and (pose == "steer" or s < 0):
                 grip = man.tiller + man.along*(s*.28)
             elif pose == "climb":
                 grip = man.grip + (.39*s, 0, -.54*s*beat)
@@ -217,9 +257,26 @@ def render(model, yaw, tilt, heel, frame, detail, order="On watch", time=0, *, r
     for face in ordered:
         if face[2] == "floor":
             painter(face)
+    # Sort the deck watch with the fittings. Compare at torso height so
+    # a sailor walking behind a barrel cannot paint boots across its front.
+    standing = []
     for face in ordered:
-        if face[2] in ("detail", "mast", "cargo", "crew") or (face[2] == "outboard" and depth(face) < 0):
+        if face[2] in ("detail", "mast", "cargo", "crew") or (face[2] == "outboard" and not near_side(face)):
+            distance = depth(face)
+            if face[2] == "mast":
+                base = face[0][0]
+                distance = base.dot(eye)
+                if model.gunwale:
+                    distance += (model.deck.z+2-base.z)*eye.z
+            standing.append((distance, face, None))
+    for man in crew:
+        if man.pose != "call" and man.grip is None and man.tiller is None:
+            standing.append((man.foot.dot(eye)+2*eye.z, None, man))
+    for _,face,man in sorted(standing,key=lambda item: item[0]):
+        if man is None:
             painter(face)
+        else:
+            sailor(man)
 
     def timber(a, b, width, body, highlight):
         start, end = xy(a), xy(b)
@@ -253,9 +310,6 @@ def render(model, yaw, tilt, heel, frame, detail, order="On watch", time=0, *, r
     near_stern = eye.x < -.45 and fittings[0][0].dedicated
     if not near_stern:
         steering_station()
-    for man in crew:
-        if man.pose != "call" and man.grip is None and man.tiller is None:
-            sailor(man)
     for face in ordered:
         if face[2] == "hull" and normal_of(face[0]).dot(eye) > 0:
             painter(face)
@@ -267,7 +321,7 @@ def render(model, yaw, tilt, heel, frame, detail, order="On watch", time=0, *, r
         else:
             line([xy(p) for p in path], color)
     for face in ordered:
-        if face[2] == "outboard" and depth(face) >= 0:
+        if face[2] == "outboard" and near_side(face):
             painter(face)
     for a, b, _ in model.lines:
         cord(a, b)

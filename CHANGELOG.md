@@ -4,6 +4,13 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.65.0 — 2026-12-13: A closer look at the fleet
+
+- **A redrawn fleet.** All 14 ships, from the raft to the largest sailing ships, share their new hulls and fittings across the sailing chart, coastal close view and ship portraits.
+- **Ship viewer.** Press **V** at the opening menu to rotate and zoom in on any ship. Try different sail settings, watch the crew haul bowlines with **W**, or press **J** and then **K** to see the helm crew bring the ship about.
+- **All hands to reef.** Press **Q** in the viewer. The captain calls from aft, deckhands take the lines and others climb to the yards. Sailors steer around fittings and one another, with footsteps matched to the distance they travel.
+- **Moving seas on the retraced 4× charts.** On the sailing chart and in the Z close view, waves run downwind, build in open water and ease in the lee of islands. Ships ride the swell. Strong winds bring breaking crests and spray. The existing sea-state rules still govern speed, fatigue and hull wear.
+
 ## 0.64.0 — 2026-12-13: Long-term fatigue
 
 - **Worn down** (Roger): driving the crew at the end of their strength (fatigue at 100%) builds long-term fatigue, 3 points an hour, up to 60. It's shown as a purple band growing from the base of the fatigue bar, and ordinary rest won't lift the day's fatigue below it.
