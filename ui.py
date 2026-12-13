@@ -890,8 +890,10 @@ class PaintedDials:
         x, y = self.INSETS[key]
         return (round(centre[0] + (x - self.ART / 2) * k), round(centre[1] + (y - self.ART / 2) * k))
 
-    def draw(self, surface, centre, heading, wind, current, predicted):
+    def draw(self, surface, centre, heading, wind, current, predicted, mean=None, goal=None):
         surface.blit(self.face, self.face.get_rect(center=centre))
+        if mean is not None:
+            self.draw_window(surface, centre, mean, goal)
         if current is not None and current.length_squared():
             direction = current.normalize()
             across = Vector2(-direction.y, direction.x)
@@ -909,6 +911,60 @@ class PaintedDials:
                 source = (degrees_of(-vector) + 90) % 360
                 surface.blit(*self.turned(self.markers[key], (source - bearing) % 360, at))
             surface.blit(self.ship, self.ship.get_rect(center=at))
+
+
+    WINDOW_SPAN = 48  # degrees across the wind window
+    WINDOW_RADII = (0.42, 0.70)  # its inner and outer edge, as parts of the dial's half width
+    BLINK_MS = 1100  # one blink of the border, bright to dark and back
+
+    def window_points(self, centre, bearing):
+        """The wedge of the wind window round a compass bearing, on the dial at centre."""
+        half = self.SIZE / 2
+        inner, outer = (radius * half for radius in self.WINDOW_RADII)
+        steps = [bearing - self.WINDOW_SPAN / 2 + self.WINDOW_SPAN * i / 8 for i in range(9)]
+        at = lambda angle, radius: Vector2(centre) + Vector2(0, -radius).rotate(angle)
+        return [at(angle, outer) for angle in steps] + [at(angle, inner) for angle in reversed(steps)]
+
+    def draw_window(self, surface, centre, mean, goal):
+        """Roger's wind window: a wedge on the dial at the bearing the wind blows from, filled with the colour of
+        the steady wind's band (near-calm to storm). While the wind is on its way into another band, the wedge's
+        border blinks slowly in that band's colour; only the thin border blinks, never the fill."""
+        if not mean.length_squared():
+            return
+        bearing = (degrees_of(-mean) + 90) % 360
+        points = self.window_points(centre, bearing)
+        now = wind_band(mean.length())
+        shade = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+        pygame.draw.polygon(shade, (*WIND_BANDS[now][1], 215), points)
+        pygame.draw.polygon(shade, (*darker(WIND_BANDS[now][1]), 230), points, 2)
+        coming = wind_band(goal.length()) if goal is not None else now
+        if coming != now:
+            phase = pygame.time.get_ticks() % self.BLINK_MS / self.BLINK_MS
+            glow = round(255 * (0.5 - 0.5 * cos(2 * pi * phase)))
+            pygame.draw.polygon(shade, (*WIND_BANDS[coming][1], glow), points, 4)
+        k = self.SIZE / self.ART
+        for key in self.INSETS:  # the two insets' brass discs lie over the window
+            pygame.draw.circle(shade, (0, 0, 0, 0), self.inset(centre, key), round(self.INSET * k / 2) + 3)
+        surface.blit(shade, (0, 0))
+
+
+WIND_BANDS = (  # Roger's five wind bands on the compass window: the scale's names in each, and its colour
+    ("Near-calm", (242, 239, 228), ("Calm", "Light airs")),
+    ("Light breeze", (150, 192, 218), ("Light breeze", "Gentle breeze", "Moderate breeze")),
+    ("Strong breeze", (58, 96, 152), ("Fresh breeze", "Strong breeze")),
+    ("Gale", (188, 152, 204), ("Gale",)),
+    ("Storm", (96, 64, 124), ("Storm",)),
+)
+
+
+def wind_band(strength):
+    """Which of the compass window's five bands a wind of this strength falls in, from 0 (near-calm)."""
+    name = name_for(strength)
+    return next(index for index, (_band, _colour, names) in enumerate(WIND_BANDS) if name in names)
+
+
+def darker(colour, by=0.6):
+    return tuple(round(part * by) for part in colour)
 
 
 def degrees_of(vector):
@@ -1582,7 +1638,11 @@ class Desk:
         heading and speed, the wind in words, and the current."""
         fonts, dials = self.fonts, self.dials
         centre = (x + dials.SIZE // 2 - 10, y + dials.SIZE // 2)
-        dials.draw(canvas, centre, voyage.heading, voyage.wind, current, predicted)
+        if isinstance(dials, PaintedDials):
+            dials.draw(canvas, centre, voyage.heading, voyage.wind, current, predicted, voyage.wind_mean,
+                       voyage.wind_goal)
+        else:
+            dials.draw(canvas, centre, voyage.heading, voyage.wind, current, predicted)
         column = x + dials.SIZE + 2
         room = right - column
         fit = lambda words, *faces: next((fonts[f] for f in faces if fonts[f].size(words)[0] <= room), fonts[faces[-1]])

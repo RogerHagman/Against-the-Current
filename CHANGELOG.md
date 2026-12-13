@@ -4,6 +4,13 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.62.0 — 2026-12-13: The wind window on the compass
+
+- Roger's new compass behaviour: a wedge-shaped window on the dial sits at the bearing the wind blows *from*, inside the rim and under the two insets. It is fixed to the compass card, so a south-westerly sits between S and W whatever her heading.
+- Its fill shows the steady wind now (not the gusts) in five bands: near-calm, pale white (calm, light airs); light breeze, light blue (light, gentle, moderate); strong breeze, deep blue (fresh, strong); gale, light purple; storm, dark purple.
+- While the wind is on its way into another band, rising or easing, the window's border blinks slowly in the coming band's colour. Only the thin border blinks, never the fill (Roger asked for the change under way only, not the navigator's forecast).
+- `PaintedDials.draw_window`, `WIND_BANDS`, `wind_band`. Tests: every scale name falls in one band; the window sits where the wind comes from and blinks only on a change.
+
 ## 0.61.2 — 2026-12-13: The plate and the wind words agree
 
 - The red plate warned of a gale while the words beside the compass said "Strong breeze" (Roger). The plate read the wind with its gusts and the gale the log had named, while the words read the steady wind. Now both read the steady wind. A gust past a gale's strength no longer turns the plate red, and while a named gale or storm builds, the words say so too: "Strong breeze, gale making up" or "Strong breeze, storm coming", beside the plate's "Gale making up" or "Storm coming".

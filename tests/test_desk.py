@@ -378,3 +378,32 @@ class JobPaintings(unittest.TestCase):
             self.assertIn(kind, desk.icons)
             self.assertIn(kind, desk.large_icons)
             self.assertEqual(desk.large_icons[kind].get_width(), 50)
+
+
+class WindWindow(unittest.TestCase):
+    def test_every_name_on_the_wind_scale_falls_in_one_of_roger_s_five_bands(self):
+        from weather import SCALE
+        named = [name for _band, _colour, names in ui.WIND_BANDS for name in names]
+        self.assertEqual(sorted(named), sorted(name for _limit, name in SCALE))
+        self.assertEqual([ui.wind_band(strength) for strength in (0.1, 1.0, 1.8, GALE + 0.1, STORM + 0.1)],
+                         [0, 1, 2, 3, 4])
+
+    def test_the_window_sits_where_the_wind_blows_from_and_blinks_only_on_a_change(self):
+        from weather import blowing_from
+        pygame.init()
+        if not ui.PaintedDials.present():
+            self.skipTest("Roger's compass art is not here")
+        dials = ui.PaintedDials()
+        centre = (200, 200)
+        sw = blowing_from(225, 1.0)
+        spot = Vector2(centre) + Vector2(0, -0.47 * dials.SIZE / 2).rotate(225)  # inside the window, to the SW
+        canvas = pygame.Surface((400, 400))
+        dials.draw(canvas, centre, 0, sw, None, None, sw, sw)
+        light = canvas.get_at((round(spot.x), round(spot.y)))
+        self.assertGreater(light.b, light.r)  # light blue
+        steady, rising = pygame.Surface((400, 400)), pygame.Surface((400, 400))
+        with unittest.mock.patch("pygame.time.get_ticks", return_value=dials.BLINK_MS // 2):
+            dials.draw(steady, centre, 0, sw, None, None, sw, sw)
+            dials.draw(rising, centre, 0, sw, None, None, sw, blowing_from(225, 2.2))
+        edge = dials.window_points(centre, 225)[0]  # a corner of the outer edge, clear of the inset
+        self.assertNotEqual(steady.get_at((round(edge.x), round(edge.y))), rising.get_at((round(edge.x), round(edge.y))))
