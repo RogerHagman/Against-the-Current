@@ -1,4 +1,5 @@
 import re
+import zlib
 from collections import deque
 from dataclasses import dataclass, field
 from itertools import combinations
@@ -142,6 +143,11 @@ TABLE = LORE["table"]  # who comes to the back room's table, and when (Voyage.at
 def teller(title):
     """Which old seadog tells this tale: always the same man."""
     return SEADOGS[crc32(title.encode()) % len(SEADOGS)]
+SHOALS = load("shoals")  # sandbanks and reefs a ship sailing blind may ground on, and the rules of grounding
+GROUND = SHOALS["grounding"]
+LAND_SIGNS = ("Muddy water and drifting reeds", "Gulls working in toward the land",
+              "Weed torn from the shore and a fisherman's float", "Brown river water spreading over the sea",
+              "Driftwood and a lost oar")  # what tells of a harbour beyond sight
 RUTTER = load("rutter")  # the pilot's rutter: its price and where it is sold, and its pages
 SNOW_BELOW = weather.SKY["snow_below"]  # °C: in air this cold, what falls is snow
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
@@ -377,6 +383,9 @@ class Voyage:
     # come within sight of since. A port only named to you (at the inn, by a passing master) is heard of.
     charted: set[str] | None = None
     heard: set[str] = field(default_factory=set)
+    signs: dict = field(default_factory=dict)  # harbours read in the water, not yet charted: name -> rough [lon, lat]
+    aground: float = 0.0  # hours she lies aground on a shoal before the tide (or time) lifts her off
+    afloat: bool = False  # just floated off: she won't ground again until she is out of the shoal water
     # What the voyage last said (the notice property, below), and everything it has said since the ship's log
     # last read it: two things said in one step, a desertion at dawn and a warning, both reach the log.
     _notice: str = field(default="", repr=False)
@@ -668,6 +677,9 @@ class Voyage:
 
     def toggle_anchor(self):
         if self.docked or self.failed:
+            return
+        if self.aground:
+            self.kedge()
             return
         self.anchored = not self.anchored
         self.begun = self.begun or not self.anchored
@@ -2249,6 +2261,7 @@ class Voyage:
         for name in sighted:
             self.charted.add(name)
             self.heard.discard(name)
+            self.signs.pop(name, None)
             self.tell("news", f"{name} in sight. It's on your charts now.")
         return sighted
 
@@ -2293,6 +2306,147 @@ class Voyage:
             self.notice = "Repeatedly reading the water adds fatigue."
         self.water_read_time = self.read_hours()
         self.skill_recovery = SKILL_RECOVERY_SECONDS
+        if self.docked:
+            return
+        told = [self.tide_words(), self.shoal_words(), self.land_signs()]
+        told = [words for words in told if words]
+        if told:
+            self.notice = " ".join(told)
+
+    # --- what the water tells: the tide, the shoals and signs of land (Roger: reading should pay)
+    def tide_words(self):
+        """The tide's stream where she is, fair or foul for her heading, and when it turns; None without tides."""
+        key = self.sea.key
+        if not waters.tidal(key):
+            return None
+        flow = waters.tide(key, self.hours)
+        turns = waters.turns_in(key, self.hours)
+        when = f"it turns in {turns:.0f} h" if turns >= 1 else "it is near the turn"
+        if flow.length() < 0.15:
+            return f"Slack water; {when}."
+        which = "flood" if waters.stream(self.hours, waters.TIDES[key]["phase"]) > 0 else "ebb"
+        forward = Vector2(1, 0).rotate(self.heading)
+        fair = flow.dot(forward) > 0
+        how = "fair for her, and the helmsman rides it" if fair else "foul, so the helmsman keeps out of the worst"
+        return f"The {which} sets {compass(flow)} at {flow.length() * 1.5:.1f} kn, {how}; {when}."
+
+    def work_the_tide(self):
+        """While the water is read, the helmsman rides a fair stream (its push along her heading); a foul one
+        he keeps out of, so it costs nothing. Without reading, the open sea's tide doesn't move her."""
+        if self.water_read_time <= 0 or self.anchored or self.docked or self.aground:
+            return Vector2()
+        forward = Vector2(1, 0).rotate(self.heading)
+        along = waters.tide(self.sea.key, self.hours).dot(forward)
+        return forward * along if along > 0 else Vector2()
+
+    def degrees_to_tiles(self, degrees_of_longitude):
+        west, _south, east, _north = self.sea.bounds
+        return degrees_of_longitude * self.chart.size[0] / (east - west)
+
+    def shoals(self):
+        """The shoals of the sea she is in, as (name, centre in tiles, radius in tiles): data/shoals.toml and the
+        rutter's (whether or not the book is aboard: the sand is there either way)."""
+        return [(entry["name"], self.sea.tile(entry["lon"], entry["lat"], self.chart.size),
+                 self.degrees_to_tiles(entry["radius"]))
+                for entry in (*SHOALS["shoals"], *RUTTER["shoals"]) if entry["sea"] == self.sea.key]
+
+    def shoal_here(self):
+        """The shoal she is over, by name ("the reef", "the flats" for a tile of "%"), or None; a port's pilots
+        bring her in clear of any shoal within GROUND `harbour` of it."""
+        harbour = self.degrees_to_tiles(GROUND["harbour"])
+        if any(self.position.distance_to(port.position) <= harbour for port in self.chart.ports):
+            return None
+        for name, centre, radius in self.shoals():
+            if self.position.distance_to(centre) <= radius:
+                return name
+        x, y = int(self.position.x), int(self.position.y)
+        width, height = self.chart.size
+        if 0 <= x < width and 0 <= y < height and self.chart.rows[y][x] == "%":
+            return "the reef" if self.sea.key == "red_sea" else "the flats"
+        return None
+
+    def shoal_signs(self):
+        """The shoals the chart shows while the water is read, within sight of the signs: (name, centre, radius)."""
+        if self.water_read_time <= 0:
+            return []
+        reach = GROUND["signs"] * SIGHT
+        return [(name, centre, radius) for name, centre, radius in self.shoals()
+                if self.position.distance_to(centre) <= reach + radius]
+
+    def shoal_words(self):
+        near = sorted(self.shoal_signs(), key=lambda shoal: self.position.distance_to(shoal[1]))
+        if not near:
+            return None
+        name, centre, _ = near[0]
+        miles = self.position.distance_to(centre) * KNOTS_PER_TILE_PER_SECOND
+        where = "under her" if miles < 1 else f"{compass(centre - self.position)}, {miles:.0f} mi off"
+        return f"Shoal water: {name}, {where}. The helmsman keeps her clear while you read."
+
+    def land_signs(self):
+        """Signs in the water of a harbour not on your charts within GROUND `signs` times sight: the nearest is
+        marked on the chart (a rough place, in degrees) until she sights it."""
+        reach = GROUND["signs"] * SIGHT
+        unseen = [port for port in self.chart.ports if not self.on_charts(port.name)
+                  and self.position.distance_to(port.position) <= reach]
+        if not unseen:
+            return None
+        port = min(unseen, key=lambda port: self.position.distance_to(port.position))
+        seed = zlib.crc32(port.name.encode())
+        if port.name not in self.signs:  # the water tells only roughly where: off by up to a fifth of the way
+            off = Vector2(1, 0).rotate(seed % 360) * self.position.distance_to(port.position) * 0.2
+            self.signs[port.name] = list(self.sea.lonlat(port.position + off, self.chart.size))
+        leagues = self.position.distance_to(port.position) * KNOTS_PER_TILE_PER_SECOND / 3
+        clue = LAND_SIGNS[seed % len(LAND_SIGNS)]
+        return (f"{clue}: a harbour lies to the {compass(port.position - self.position)}, some {leagues:.0f} "
+                "leagues off. It's marked on your chart with a query.")
+
+    def sign_marks(self):
+        """Harbours read in the water and not yet sighted, as (centre in tiles, radius in tiles) on this chart."""
+        names = {port.name for port in self.chart.ports}
+        return [(self.sea.tile(lon, lat, self.chart.size), SIGHT * 0.3) for name, (lon, lat) in self.signs.items()
+                if name in names and not self.on_charts(name)]
+
+    def float_hours(self):
+        """How long she lies aground: in a tidal sea until the tide rises past GROUND `low`, otherwise a while."""
+        key = self.sea.key
+        if not waters.tidal(key):
+            return GROUND["float_hours"]
+        for tenth in range(1, 140):
+            if waters.height(key, self.hours + tenth / 10) > GROUND["low"]:
+                return max(0.5, tenth / 10)
+        return GROUND["float_hours"]
+
+    def take_ground(self, seconds):
+        """Sailing blind over a shoal, she may take the ground (Roger: no harm to her hull): likelier at low water.
+        Reading the water, the helmsman keeps her clear. A raft draws too little to ground."""
+        if self.water_read_time > 0 or not self.vessel.sails or self.speed < 0.3:
+            return
+        shoal = self.shoal_here()
+        if shoal is None:
+            self.afloat = False
+            return
+        if self.afloat:
+            return
+        key = self.sea.key
+        low = (1 - waters.height(key, self.hours)) / 2 if waters.tidal(key) else 1.0
+        if self.random.random() >= GROUND["chance"] * low * seconds:
+            return
+        self.aground = self.float_hours()
+        self.velocity = Vector2()
+        self.speed = 0.0
+        self.clear_course()
+        lifts = "the rising tide should lift her off" if waters.tidal(key) else "she should work free"
+        self.tell("news", f"She takes the ground on {shoal}! No harm to her hull: {lifts} in about "
+                          f"{ceil(self.aground)} h, or kedge her off (Space). Reading the water (C) keeps her clear.")
+
+    def kedge(self):
+        """Kedge off a shoal (Space while aground): the crew carries the anchor out in the boat and heaves her off."""
+        if self.aground <= GROUND["kedge_hours"]:
+            self.notice = "She's nearly afloat; the crew is already heaving her off."
+            return
+        tired = self.tire(GROUND["kedge_fatigue"] * (2 if self.alone() else 1), "seamanship")
+        self.aground = GROUND["kedge_hours"]
+        self.notice = f"The crew carries the kedge out in the boat and heaves her off the shoal.{tired}"
 
     def haul_bowlines(self):
         """Haul the bowlines taut (W): for some hours she points higher and makes less leeway, at the cost of
@@ -3465,6 +3619,15 @@ class Voyage:
             # Turning with her sails full, the water along her keel swings most of her way round with her; up in
             # the wind's eye, as a tack by hand takes her, she loses it.
             self.velocity.rotate_ip(helm * SAIL["turn_carry"])
+        if self.aground:  # on the shoal: she lies there until the tide lifts her or the crew heaves her off
+            self.aground = max(0.0, self.aground - seconds)
+            self.velocity = Vector2()
+            self.speed = 0.0
+            self.update_fatigue(seconds, recovery=SAIL["anchor_recovery"])
+            if not self.aground:
+                self.afloat = True
+                self.notice = "She floats off the shoal. Read the water (C) to keep clear of it."
+            return
         if self.anchored:
             # The anchor holds whatever blows; riding out a gale gives the crew no rest, though.
             self.update_fatigue(seconds, recovery=SAIL["anchor_recovery"] if self.wind.length() < GALE else 0)
@@ -3487,12 +3650,14 @@ class Voyage:
         if self.vessel.sails and self.velocity.dot(forward) > force.dot(forward) / drag:
             drag *= SAIL["carry"]  # faster than the wind now drives her, she carries her way and slows gently
         self.velocity = (self.velocity + force * seconds) * exp(-drag * seconds)
-        motion = self.velocity + current_at(self.position, self.sea.currents) + self.in_the_race(seconds)
+        motion = (self.velocity + current_at(self.position, self.sea.currents) + self.in_the_race(seconds)
+                  + self.work_the_tide())
         previous = self.position.copy()
         impact = self.move(motion * seconds, motion)
         if self.cross_edge(motion):
             previous = self.position - motion * seconds
         self.speed = previous.distance_to(self.position) / seconds
+        self.take_ground(seconds)
         if impact > 2.4 and self.collision_cooldown == 0:
             harm = ((impact - 2.4) * 7 + 4) * 100 / self.vessel.strength * self.lessened("hull_harm", "carpentry")
             self.hull = max(0, self.hull - max(1, round(harm)))

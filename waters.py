@@ -21,6 +21,7 @@ from weather import WEATHER, ZONES, corners
 
 FOG = WEATHER["fog"]
 RACES = WEATHER["races"]
+TIDES = WEATHER["tides"]
 # The fog's thickness through the day, as (hour, share) points eased between: thickest from the small hours to
 # mid-morning, burnt off by the afternoon sun, gathering again after dusk.
 DAILY = ((0, 0.85), (FOG["morning"][0], 1.0), (FOG["morning"][1], 1.0), (FOG["burn"][0], 0.55),
@@ -146,3 +147,30 @@ def push(race, centre, position, hours):
     round_it = Vector2(-offset.y, offset.x).normalize() if offset.length_squared() > 1e-6 else Vector2(flow)
     strength = (0.4 + 0.6 * power) * depth
     return (round_it * race.swirl + flow * race.fling) * strength, strength
+
+
+# --- the tide's stream in open water ([tides])
+def tidal(sea):
+    return sea in TIDES
+
+
+def tide(sea, hours):
+    """The tide's stream in a tidal sea, in tiles an hour (y down), or a still Vector2 in a sea without tides."""
+    entry = TIDES.get(sea)
+    if not entry:
+        return Vector2()
+    bearing = entry["bearing"] * pi / 180
+    return Vector2(sin(bearing), -cos(bearing)) * entry["speed"] * stream(hours, entry["phase"])
+
+
+def turns_in(sea, hours):
+    """Hours until the stream next goes slack and turns."""
+    half = RACES["period"] / 2
+    return half - (hours - TIDES[sea]["phase"]) % half
+
+
+def height(sea, hours):
+    """How high the tide stands, -1 at low water to 1 at high; 1 in a sea without tides (nothing ebbs away)."""
+    if sea not in TIDES:
+        return 1.0
+    return -cos(2 * pi * (hours - TIDES[sea]["phase"]) / RACES["period"])
