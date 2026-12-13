@@ -984,7 +984,7 @@ class PortScreen:
                 vessel = offered[focus]
                 return f"{vessel.name}: {vessel.blurb} Stores for {vessel.stores} of each provision."
             if focus == len(offered):
-                return f"Repairs at sea take {voyage.repair_lumber} lumber in a {voyage.ship_name}."
+                return f"Repairs at sea take {voyage.repair_lumber} lumber in {voyage.vessel.with_article}."
             if focus == len(offered) + 1:
                 return "The yard's price rises with the damage and the size of the ship."
             if focus == len(offered) + 3:

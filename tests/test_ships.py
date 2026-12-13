@@ -34,6 +34,41 @@ def sail(voyage, heading, wind, seconds=6.0):
     return start.distance_to(voyage.position)
 
 
+class RegionalShips(unittest.TestCase):
+    def test_buy_crew_sail_and_resume(self):
+        import json
+        import save
+        from seas import SEAS
+        from tests.test_economy import docked as docked_at
+        from vessels import VESSELS
+
+        for key, ports in (("junk", {"Aden"}), ("carrack", {"Lisbon", "Seville", "Genoa"}),
+                           ("galley", {"Barcelona", "Tunis"})):
+            ship = VESSELS[key]
+            yards = {port.name for sea in SEAS for port in sea.ports if ship in port.shipwright}
+            self.assertEqual(yards, ports)
+            for name in sorted(yards):
+                with self.subTest(ship=key, port=name):
+                    voyage = docked_at(name, coins=50000)
+                    voyage.buy_vessel(ship)
+                    self.assertIs(voyage.vessel, ship)
+                    self.assertEqual(voyage.hold.coins, 50000 - ship.price)
+                    voyage.hire(ship.crew_min)
+                    self.assertEqual(voyage.crew, ship.crew_min)
+                    voyage.toggle_dock()
+                    voyage.set_wind(Vector2(1, 0).rotate(voyage.heading))
+                    start = voyage.position.copy()
+                    for _ in range(30):
+                        voyage.update(1 / 30, 0, False, False)
+                    self.assertGreater(voyage.position.distance_to(start), 0.1)
+                    data = json.loads(json.dumps(save.snapshot(voyage, voyage.sea, {})))
+                    resumed = save.restore(data).voyage
+                    self.assertIs(resumed.vessel, ship)
+                    self.assertEqual(resumed.crew, voyage.crew)
+                    self.assertEqual(resumed.hold.cargo_limit, ship.cargo)
+                    self.assertEqual(resumed.hold.supply_limit, ship.stores)
+
+
 class Rigs(unittest.TestCase):
     def test_square_sails_run_and_lateens_point(self):
         self.assertEqual(polar("square", 0), 1.0)

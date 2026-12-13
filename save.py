@@ -500,7 +500,7 @@ def voyage_id(state):
 def summary_of(state):
     """A line for the opening menu: where and how the voyage stands."""
     where = f"docked at {state.docked.name}" if state.docked else f"at sea in {state.sea.called}"
-    ship = "a raft" if not state.vessel.sails else f"a {state.vessel.name.lower()}"
+    ship = state.vessel.with_article
     return (f"Day {int(state.hours // HOURS_PER_DAY) + 1}, {ship}, {where}, "
             f"{state.hold.coins:,} coins")
 

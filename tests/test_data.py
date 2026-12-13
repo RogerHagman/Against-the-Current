@@ -349,13 +349,14 @@ if __name__ == "__main__":
 
 
 class ShipPortraits(unittest.TestCase):
-    def test_every_ship_has_its_painted_card_portrait(self):
+    def test_every_merchant_has_its_painted_card_portrait(self):
         import pygame
         import ship_card
-        from vessels import VESSELS
         pygame.display.init()
         pygame.display.set_mode((1, 1))
-        for key in VESSELS:
+        # Only merchants have cards. Also check the paintings supplied for smaller player boats.
+        merchants = {ship.key for sea in SEAS for _, _, ship, _, _ in sea.merchants}
+        for key in merchants | {"raft", "faering", "pescareza"}:
             painting = ship_card.painted(key)
             self.assertIsNotNone(painting, key)
             self.assertEqual(painting.get_size(), ship_card.PORTRAIT, key)

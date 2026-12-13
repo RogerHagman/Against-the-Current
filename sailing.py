@@ -1377,11 +1377,11 @@ class Voyage:
         allowance = trade_in(self.vessel, self.hull)
         cost = vessel.price - allowance
         if vessel is self.vessel:
-            self.notice = f"You already sail a {vessel.name.lower()}."
+            self.notice = f"You already sail {vessel.with_article}."
         elif vessel not in self.shipwright(port):
-            self.notice = f"No one in {port} builds a {vessel.name.lower()}."
+            self.notice = f"No one in {port} builds {vessel.with_article}."
         elif self.hold.cargo > vessel.cargo:
-            self.notice = f"Your {self.hold.cargo} bales won't fit in a {vessel.name.lower()}'s hold."
+            self.notice = f"Your {self.hold.cargo} bales won't fit in {vessel.with_article}'s hold."
         elif self.hold.coins < cost:
             self.notice = f"The {vessel.name.lower()} costs {cost:,} coins after your trade-in. You're short."
         else:
@@ -1403,9 +1403,9 @@ class Voyage:
             deal = f"for {cost:,} coins" if cost >= 0 else f"and took {-cost:,} coins in change"
             left = (f" Your {' and '.join(officer.job for officer in berthless)} stayed ashore: she has no berth "
                     "for an officer." if berthless else "")
-            self.notice = f"Bought a {vessel.name.lower()} {deal}, with your old ship traded in.{short}{left}"
+            self.notice = f"Bought {vessel.with_article} {deal}, with your old ship traded in.{short}{left}"
             paid = f"{cost:,} coins after your trade-in" if cost >= 0 else f"{-cost:,} coins in change"
-            ledger.mark(self, "ship", f"Bought a {vessel.name.lower()}", f"{paid}, at {port}",
+            ledger.mark(self, "ship", f"Bought {vessel.with_article}", f"{paid}, at {port}",
                         f"A yard would allow {trade_in(vessel, MAX_HULL):,} for her")
 
     def buy_lumber(self, quantity=1):

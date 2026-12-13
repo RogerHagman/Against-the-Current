@@ -225,3 +225,54 @@ strength = 300
 repair_lumber = 3
 full_way = 4.8
 seas = 4
+
+[junk]
+name = "Ocean junk"
+blurb = "An eastern trader brought to Aden. Three battened lugs carry her closer to the wind than a markab."
+price = 16500
+cargo = 96
+stores = 76
+crew = [12, 28]
+officers = 3
+rig = "lug"
+drive = 7.8
+carries = 1.3
+turn = 0.6
+strength = 290
+repair_lumber = 3
+full_way = 4.9
+seas = 3
+
+[carrack]
+name = "Carrack"
+blurb = "Square sails fore and main, a lateen aft. A vast hold for long passages, slow to answer the helm."
+price = 26000
+cargo = 150
+stores = 96
+crew = [22, 46]
+officers = 4
+rig = "square"
+drive = 7.7
+carries = 1.4
+turn = 0.45
+strength = 390
+repair_lumber = 4
+full_way = 4.8
+seas = 4
+
+[galley]
+name = "Galea sottile"
+blurb = "A swift, low galley with a great lateen. Quick to turn in sheltered water, with many mouths to feed."
+price = 11000
+cargo = 48
+stores = 58
+crew = [16, 36]
+officers = 2
+rig = "lateen"
+drive = 9.2
+carries = 1.15
+turn = 0.95
+strength = 190
+repair_lumber = 2
+full_way = 5.8
+seas = 1

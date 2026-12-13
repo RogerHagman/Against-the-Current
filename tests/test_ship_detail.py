@@ -140,7 +140,7 @@ class Portraits(unittest.TestCase):
         ships.next_frame()
 
     def test_she_is_drawn_as_fine_as_the_room_allows_and_fits_it(self):
-        for key in ("faering", "balinger", "hulk", "carrack"):
+        for key in ("faering", "balinger", "hulk", "carrack", "junk", "galley"):
             ship = art(key)
             for room in ((224, 164), (390, 280)):
                 image, _ = ship.portrait(15, WIND, room=room)
