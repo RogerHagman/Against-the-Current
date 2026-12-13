@@ -105,12 +105,19 @@ class ShipViewer:
         try:
             if not pygame.mixer.get_init():
                 pygame.mixer.init()
-            sound = pygame.mixer.Sound(audio.AUDIO / ("ready-about.ogg" if about else "all-hands.ogg"))
-            sound.set_volume(.8 * volume)
-            try:
-                self.channel = sound.play()
-            except IndexError:  # Some mixers report an invalid channel when none is free.
-                self.channel = None
+            # SDL can retain the voyage's reserved channels across a mixer restart,
+            # even when pygame has reset the channel count to eight.
+            first = len(audio.BEDS)
+            if pygame.mixer.get_num_channels() <= first:
+                pygame.mixer.set_num_channels(first + 1)
+            for index in range(first, pygame.mixer.get_num_channels()):
+                channel = pygame.mixer.Channel(index)
+                if not channel.get_busy():
+                    sound = pygame.mixer.Sound(audio.AUDIO / ("ready-about.ogg" if about else "all-hands.ogg"))
+                    sound.set_volume(.8 * volume)
+                    channel.play(sound)
+                    self.channel = channel
+                    break
         except (pygame.error, OSError):
             pass  # The caption and gesture also work without a sound device.
 

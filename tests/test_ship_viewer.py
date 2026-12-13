@@ -43,10 +43,10 @@ class Viewer(unittest.TestCase):
 
     def test_ready_about_continues_without_a_playback_channel(self):
         from unittest.mock import patch
-        with patch("audio.saved_volume", return_value=1), patch("pygame.mixer.Sound") as sound:
-            sound.return_value.play.side_effect = IndexError("invalid channel index")
+        with patch("audio.saved_volume", return_value=1), patch("pygame.mixer.Channel") as channel:
+            channel.return_value.get_busy.return_value = True
             self.key(pygame.K_k)
-            sound.return_value.play.assert_called_once()
+            channel.return_value.play.assert_not_called()
             self.assertIsNone(self.view.channel)
             self.assertEqual(self.view.action, "Ready about")
 
