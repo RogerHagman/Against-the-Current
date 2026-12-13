@@ -107,7 +107,10 @@ class ShipViewer:
                 pygame.mixer.init()
             sound = pygame.mixer.Sound(audio.AUDIO / ("ready-about.ogg" if about else "all-hands.ogg"))
             sound.set_volume(.8 * volume)
-            self.channel = sound.play()
+            try:
+                self.channel = sound.play()
+            except IndexError:  # Some mixers report an invalid channel when none is free.
+                self.channel = None
         except (pygame.error, OSError):
             pass  # The caption and gesture also work without a sound device.
 

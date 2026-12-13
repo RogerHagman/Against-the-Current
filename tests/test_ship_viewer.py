@@ -41,6 +41,15 @@ class Viewer(unittest.TestCase):
         self.assertEqual(sum(m.pose == "row" for m in hands), 32)
         self.assertTrue(any(m.pose == "heave" for m in hands))
 
+    def test_ready_about_continues_without_a_playback_channel(self):
+        from unittest.mock import patch
+        with patch("audio.saved_volume", return_value=1), patch("pygame.mixer.Sound") as sound:
+            sound.return_value.play.side_effect = IndexError("invalid channel index")
+            self.key(pygame.K_k)
+            sound.return_value.play.assert_called_once()
+            self.assertIsNone(self.view.channel)
+            self.assertEqual(self.view.action, "Ready about")
+
     def test_helm_closeup_and_steering_watch(self):
         from deck_watch import helm_angle, steer, watch
         v = self.view
