@@ -42,7 +42,7 @@ def report_dock_hints():
     from seas import SEAS
     from ui import Desk
 
-    desk = SimpleNamespace(footer_y=0, chart_rect=Rect(0, 0, 0, 0), fonts={"small": None})
+    desk = SimpleNamespace(footer_y=0, room_buttons={}, chart_rect=Rect(0, 0, 0, 0), fonts={"small": None})
 
     def hints(voyage):
         with patch("ui.fit_footer", return_value=()) as fit:

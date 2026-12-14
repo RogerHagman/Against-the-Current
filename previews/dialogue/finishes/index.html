@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Against the Current · Ledger finishes</title>
+<style>
+@font-face{font-family:book;src:url(../../../assets/fonts/EBGaramond12-Regular.ttf)}
+@font-face{font-family:sc;src:url(../../../assets/fonts/EBGaramondSC12-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:#171513;color:#ede0c5;font:clamp(17px,1.3vw,23px) book}
+main{width:min(94vw,132vh,1440px);margin:2vh auto}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+h1{font:1.04em sc;letter-spacing:.08em;margin:0}
+button,a{font:inherit;background:none;border:0;color:#cbbea6;cursor:pointer;padding:7px 0;text-decoration:none}
+button[aria-pressed=true],button:hover,a:hover{color:#ffdc94;box-shadow:0 2px #c49149}
+button:focus-visible{outline:2px solid #d59c48}
+figure{margin:2vh auto 1.5vh;position:relative;box-shadow:0 12px 38px #0006}
+img{display:block;width:100%}
+figure button{position:absolute;border:0}
+figure button:hover,figure button:focus-visible{background:#ffcf6840;box-shadow:0 0 0 2px #dca855}
+footer{color:#c6b598}
+#caption{margin:.5em 0;max-width:60ch}
+@media(max-width:850px){header,footer,nav{gap:.42em .8em}main{width:96vw}figure{margin-top:20px}}
+</style>
+<main>
+<header><h1>Against the Current &nbsp; / &nbsp; Ledger</h1>
+<nav id="styles" aria-label="Surface"><button>Current</button><button>Ivory linen</button><button>Worn vellum</button><button>Midnight cloth</button></nav>
+</header>
+<figure><img alt="" id="preview"></figure>
+<footer><nav id="notes" aria-label="Entries"><button>Seadog’s tale</button><button>Trade tip</button><button>Port news</button><button>Full ledger</button></nav>
+<nav><a href="../bindings/index.html">Book bindings →</a><a href="../helm/index.html">Sea and harbour →</a></nav></footer>
+<p id="caption" aria-live="polite"></p>
+<script src="controls.js"></script>
+<script>
+const styles=['current','linen','vellum','cloth']
+const captions=['The original speckled parchment and oak frame.','Pale ivory paper with fine laid lines and a red margin.','Warm vellum with darker, worn edges and a clear centre.','Blue-green cloth with ivory lettering, brass borders and a lighter green for gains.']
+const names=['The Alderney Race','Ale to Brugge','News from Visby','Ledger · News']
+let style=3, note=1
+const figure=document.querySelector('figure'), picture=document.querySelector('img')
+function change(action){
+ if(action==='close')note=3
+ else if(action==='previous')note=Math.max(0,note-1)
+ else if(action==='next')note=Math.min(2,note+1)
+ else note=Number(action)
+ render()
+}
+function render(){
+ const list=note===3, id=list?'list':note
+ picture.src=styles[style]+'-'+id+'.webp'
+ picture.alt=names[note]+' · '+captions[style]
+ document.querySelector('#caption').textContent=captions[style]
+ document.querySelectorAll('#styles button').forEach((b,i)=>b.setAttribute('aria-pressed',i===style))
+ document.querySelectorAll('#notes button').forEach((b,i)=>b.setAttribute('aria-pressed',i===note))
+ figure.querySelectorAll('button').forEach(b=>b.remove())
+ for(const [action,[x,y,w,h]] of controls[id]){
+  const b=document.createElement('button')
+  b.setAttribute('aria-label',list?names[+action]:action+' note')
+  const W=list?2037:1296,H=list?1220:810
+  b.style.cssText='left:'+x/W*100+'%;top:'+y/H*100+'%;width:'+w/W*100+'%;height:'+h/H*100+'%'
+  b.onclick=()=>change(action)
+  figure.append(b)
+ }
+}
+document.querySelectorAll('#styles button').forEach((b,i)=>b.onclick=()=>{style=i;render()})
+document.querySelectorAll('#notes button').forEach((b,i)=>b.onclick=()=>change(i))
+document.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.key==='Escape')change('close')
+ if(note!==3&&['ArrowRight','ArrowLeft'].includes(e.key))change(e.key==='ArrowRight'?'next':'previous')
+ if(['1','2','3','4'].includes(e.key)){style=+e.key-1;render()}
+}
+render()
+</script>
+</main></html>

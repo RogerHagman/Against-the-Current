@@ -561,7 +561,7 @@ class CloseView:
             if perf_counter() - start >= budget:
                 return
 
-    def draw(self, scene, voyage, traffic, fleet, fonts, elapsed, seconds=None, fx=None):
+    def draw(self, scene, voyage, traffic, fleet, fonts, elapsed, seconds=None, fx=None, *, building_labels=True):
         view = self.view_size(scene)
         if self.art is None or self.art.get_size() != view:
             self.art = pygame.Surface(view)
@@ -613,7 +613,7 @@ class CloseView:
         if self.waves:
             self.waves.paint(art, self.offset, CELL)
         self.composite(scene)
-        self.draw_labels(scene, voyage, fonts)
+        self.draw_labels(scene, voyage, fonts, building_labels=building_labels)
 
     def composite(self, scene):
         """The art scaled up onto the scene, cropped at its right and bottom edges, and the ship layer over it.
@@ -650,7 +650,7 @@ class CloseView:
                 else:
                     art.draw(layer, point, heading, voyage.wind, elapsed, way, phase, flag, motion=motion)
 
-    def draw_labels(self, scene, voyage, fonts):
+    def draw_labels(self, scene, voyage, fonts, *, building_labels=True):
         area = scene.get_rect()
         placed = []
         for port in self.chart.ports:
@@ -658,6 +658,8 @@ class CloseView:
                 continue  # port fog: its name isn't on your charts yet
             town = self.towns[port.name]
             for point, text, kind in town.labels:
+                if kind == "amenity" and not building_labels:
+                    continue
                 x, y = self.to_screen(point)
                 if not area.collidepoint(x, y):
                     continue

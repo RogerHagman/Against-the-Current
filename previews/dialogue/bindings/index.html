@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Against the Current · The captain’s desk</title>
+<style>
+@font-face{font-family:book;src:url(../../../assets/fonts/EBGaramond12-Regular.ttf)}
+@font-face{font-family:sc;src:url(../../../assets/fonts/EBGaramondSC12-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:#171411;color:#eee0c7;font:clamp(17px,1.3vw,23px) book}
+main{width:min(96vw,132vh,1680px);margin:2vh auto}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+h1{font:1.04em sc;letter-spacing:.08em;margin:0}
+button,a{font:inherit;background:none;border:0;color:#cbbea6;cursor:pointer;padding:7px 0;text-decoration:none}
+button[aria-pressed=true],button:hover,a:hover{color:#ffdc94;box-shadow:0 2px #c49149}
+button:focus-visible{outline:2px solid #d59c48}
+figure{margin:2vh auto 1.5vh;overflow:hidden;box-shadow:0 12px 38px #0006}
+img{display:block;width:100%;aspect-ratio:8/5;cursor:zoom-in}
+.zoom img{cursor:zoom-out;transform:scale(2)}
+footer{color:#c6b598}
+#caption{margin:.5em 0;max-width:60ch}
+@media(max-width:850px){header,footer,nav{gap:.42em .8em}main{width:96vw}figure{margin-top:20px}}
+</style>
+<main>
+<header><h1>Against the Current &nbsp; / &nbsp; The captain’s desk</h1>
+<nav aria-label="Studies"><button>Oxblood</button><button>Saddle leather</button><button>Marine blue</button><button>Old chart</button></nav>
+</header>
+<figure><img alt="" id="preview" src="oxblood.webp"></figure>
+<footer><span id="caption" aria-live="polite"></span><nav><a href="../finishes/index.html">Ledger finishes</a><a href="../library/index.html">Ship’s library →</a></nav></footer>
+</main>
+<script>
+const files=['oxblood','saddle','marine','chart']
+const descriptions=['Ivory linen with brass corner guards and a red ribbon.','Ivory linen with a hand-sewn spine and plain leather boards.','Ivory linen with brass clasps and a blue ribbon.','The Narrow Seas on folded, hand-coloured vellum.']
+const art=document.querySelector('img'), tabs=document.querySelectorAll('button')
+let index=0
+function show(i){
+ index=(i+files.length)%files.length
+ art.src=files[index]+'.webp'
+ art.alt=descriptions[index]
+ tabs.forEach((b,j)=>b.setAttribute('aria-pressed',j===index))
+ document.querySelector('#caption').textContent=art.alt+' Click the image to zoom.'
+}
+tabs.forEach((b,i)=>b.onclick=()=>show(i))
+art.onpointermove=e=>{
+ const r=art.parentElement.getBoundingClientRect()
+ art.style.transformOrigin=((e.clientX-r.left)/r.width*100)+'% '+((e.clientY-r.top)/r.height*100)+'%'
+}
+art.onclick=e=>{art.onpointermove(e);art.parentElement.classList.toggle('zoom')}
+document.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.key==='ArrowRight')show(index+1)
+ if(e.key==='ArrowLeft')show(index-1)
+ if(e.key==='Escape')art.parentElement.classList.remove('zoom')
+}
+show(0)
+</script></html>

@@ -28,7 +28,6 @@ from nations import NATIONS, flag_image
 from port_ui import PortScreen
 from sailing import PortTraffic, Voyage, chart_for, game_steps
 from job_card import JobCard
-from seadog_card import SeadogCard
 from place_card import PlaceCard, building_at
 from ship_card import ShipCard, picked
 from chart_blocks import Blocks
@@ -352,7 +351,7 @@ def main(sea=None, autopilot=None, saving=None):
     card = ShipCard(desk)  # a merchant ship's card, opened with a click on her
     place = PlaceCard(desk)  # a building's card, opened with a click on it in the close view
     jobs_card = JobCard(desk)  # shown over everything when a guildhall job is done
-    seadog = SeadogCard(desk)  # an old seadog's tale in the back room
+    port.book = book
     clock = pygame.time.Clock()
     log = ui.ShipLog()
     book.log = log
@@ -423,6 +422,8 @@ def main(sea=None, autopilot=None, saving=None):
         """Continue a saved voyage: its ship, its seas' traffic, its log."""
         nonlocal voyage, home, here, table
         voyage, home = saved.voyage, saved.home
+        port.conversation, port.talk = None, (None, [])
+        book.reader = None
         table = fresh_table()
         traffics.clear()
         traffics.update(saved.traffics)
@@ -543,18 +544,25 @@ def main(sea=None, autopilot=None, saving=None):
                             slots.notice = f"Couldn't rename it ({error})."
                         slots.refresh()
                     continue
-                if seadog.open(voyage):  # a seadog's tale: his card takes the first click or key
+                if book.reader and not (event.type == pygame.KEYDOWN and event.key == pygame.K_F11):
                     if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                        seadog.handle_click(voyage)
-                        continue
-                    if event.type == pygame.KEYDOWN and seadog.handle_key(event, voyage):
-                        continue
+                        book.handle_click(event.pos)
+                    elif event.type == pygame.KEYDOWN:
+                        book.handle_key(event, voyage)
+                    continue
                 if jobs_card.open(voyage):  # a job just done: its card takes the first click or key
                     if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                         jobs_card.handle_click(voyage)
                         continue
                     if event.type == pygame.KEYDOWN and jobs_card.handle_key(event, voyage):
                         continue
+                if (event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and desk.helm_box.collidepoint(event.pos)
+                        and not (card.open or place.open or book.open or rations.open or hold.open or below.open
+                                 or port.open or show_overview or voyage.failed)):
+                    command = next((key for key, area in desk.helm_buttons.items() if area.collidepoint(event.pos)), None)
+                    if command is None:
+                        continue
+                    event = pygame.event.Event(pygame.KEYDOWN, key=command, mod=0)
                 if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     point = event.pos
                     if card.open:
@@ -586,6 +594,9 @@ def main(sea=None, autopilot=None, saving=None):
                             rations.open = True
                         elif prop == "goods":
                             hold.open = True
+                    elif (show_close and not (show_overview or port.open or below.open or voyage.failed)
+                          and desk.labels_button.collidepoint(point)):
+                        desk.building_labels = not desk.building_labels
                     elif (room := desk.room_at(point)) and not voyage.failed and (not port.open or voyage.docked):
                         toggle_room(room)
                     elif port.open and voyage.docked:
@@ -624,7 +635,7 @@ def main(sea=None, autopilot=None, saving=None):
                         voyage.clear_course("You let go of your mark and take the helm.")
                 # The chart table open and nothing over it: the wheel zooms the chart, the middle button pans it.
                 on_table = (show_overview and not port.open and table.room == "table" and not busy
-                            and not seadog.open(voyage) and not jobs_card.open(voyage))
+                            and not jobs_card.open(voyage))
                 if event.type == pygame.MOUSEWHEEL and on_table:
                     # pygame-ce gives the wheel's place from 2.5.8; before that, the cursor's.
                     at = event.dict.get("pos") or pygame.mouse.get_pos()
@@ -644,6 +655,9 @@ def main(sea=None, autopilot=None, saving=None):
                     continue
                 if event.key == pygame.K_F11:
                     fullscreen = toggle_fullscreen(fullscreen)
+                elif (port.conversation and port.open and voyage.docked and not (hold.open or rations.open or book.open)
+                      and event.key in (pygame.K_ESCAPE, pygame.K_l)):
+                    port.handle_key(event, voyage, here.traffic.ventures)
                 elif event.key == pygame.K_h and not voyage.failed:
                     hold.open = not hold.open
                     book.open = rations.open = False
@@ -696,6 +710,7 @@ def main(sea=None, autopilot=None, saving=None):
                     else:
                         voyage.notice = f"Back to your saved voyage: {save.summary_of(voyage)}."
                 elif event.key == pygame.K_e:
+                    port.conversation, port.talk = None, (None, [])
                     voyage.toggle_dock()
                     port.open = voyage.docked is not None
                     if voyage.docked:
@@ -711,6 +726,8 @@ def main(sea=None, autopilot=None, saving=None):
                     table.turn_glass(voyage)
                 elif on_table and not voyage.failed and table.pick_tool(pygame.key.name(event.key)):
                     pass
+                elif (event.key == pygame.K_n and show_close and not (busy or below.open or show_overview or voyage.failed)):
+                    desk.building_labels = not desk.building_labels
                 elif event.key == pygame.K_z and not port.open:
                     # The close view: the water round the ship four times nearer, ports drawn in full.
                     show_close = not show_close
@@ -761,11 +778,14 @@ def main(sea=None, autopilot=None, saving=None):
                     log.clear()
 
             port_open = port.open and voyage.docked is not None
+            if not port_open:
+                port.conversation = None
             # Holding a key in the port screen or the hold keeps trading; in the ledger, keeps turning marks.
             trading = slots.open or port_open or hold.open or book.open or card.open or place.open or rations.open
-            if trading != repeating:
-                pygame.key.set_repeat(*((380, 90) if trading else (0, 0)))
-                repeating = trading
+            repeat = trading and not (book.reader or port.conversation)
+            if repeat != repeating:
+                pygame.key.set_repeat(*((380, 90) if repeat else (0, 0)))
+                repeating = repeat
             keys = pygame.key.get_pressed()
             if seconds:
                 steering = not (trading or below.open)
@@ -773,7 +793,10 @@ def main(sea=None, autopilot=None, saving=None):
                 # still but for the hours your business there takes, run a couple at a time so you see them pass.
                 passing = game_steps(seconds)
                 if voyage.docked is not None:
-                    passing = game_steps(voyage.pass_port_time(PORT_HOURS_A_FRAME), speed=1.0)
+                    limit = PORT_HOURS_A_FRAME
+                    if port.conversation:
+                        limit = port.conversation.time_step(voyage, limit)
+                    passing = game_steps(voyage.pass_port_time(limit), speed=1.0)
                 for hours in passing:
                     voyage.update(hours, (int(keys[pygame.K_RIGHT]) - int(keys[pygame.K_LEFT])) * steering,
                                   keys[pygame.K_UP] and steering, keys[pygame.K_DOWN] and steering,
@@ -806,20 +829,28 @@ def main(sea=None, autopilot=None, saving=None):
             # The chart table covers the whole chart, so the sea under it isn't drawn; the chart's blocks are
             # still readied ahead of the ship.
             covered = show_overview and not port_open
+            reading = "reader" if book.reader else "news" if book.open and book.page == "News" else None
+            if book.reader and len(book.reader.notes) > 1:
+                reading = "notes"
+            if port.conversation and not (book.open or book.reader or hold.open or rations.open):
+                reading = "inn"
+            if port_open and port.key == "charthouse" and not (book.open or book.reader or hold.open or rations.open):
+                reading = "charthouse"
             if show_close:
                 close_view = here.close_view(voyage.prosperity, voyage.funded_towns())
                 close_view.update_towns(voyage.prosperity, voyage.funded_towns())
                 close_view.follow(voyage.position, close_view.view_size(scene), seconds)
                 desk.draw(canvas, voyage, log, port_open, fullscreen, close_view.bounds(scene), close=True,
-                          hold_open=hold.open, ledger_open=book.open, rations_open=rations.open)
+                          hold_open=hold.open, ledger_open=book.open, rations_open=rations.open, reading=reading)
             else:
                 desk.draw(canvas, voyage, log, port_open, fullscreen, here.camera.bounds(), hold_open=hold.open,
-                          ledger_open=book.open, rations_open=rations.open)
+                          ledger_open=book.open, rations_open=rations.open, reading=reading)
             if covered:
                 if not show_close and here.terrain.prefetch(here.camera.offset, scene.get_size()) is None:
                     here.water.prefetch(here.camera.offset, scene.get_size())
             elif show_close:
-                close_view.draw(scene, voyage, here.traffic, fleet, fonts, elapsed, seconds, fx)
+                close_view.draw(scene, voyage, here.traffic, fleet, fonts, elapsed, seconds, fx,
+                                building_labels=desk.building_labels)
                 for wreck in voyage.wrecks():
                     if (wreck_at := close_view.screen_of(wreck)) is not None:
                         ui.draw_wreck(scene, wreck_at)
@@ -853,6 +884,9 @@ def main(sea=None, autopilot=None, saving=None):
                 ship_at = here.camera.to_view(chart_point(voyage.position))
                 tile_size = chart_point(Vector2(1, 0))[0] - chart_point(Vector2())[0]
                 weather.draw(scene, voyage, elapsed, ship_at, tile_size)
+            if not (covered or port_open or voyage.failed or below.open or hold.open or rations.open or book.open
+                    or book.reader or card.open or place.open or jobs_card.open(voyage)):
+                desk.draw_helm(canvas, voyage, show_close)
             if covered:
                 table.draw(canvas, desk.chart_rect, here.overview, voyage, here.traffic, fonts, here.camera, cursor)
             if port_open:
@@ -865,7 +899,7 @@ def main(sea=None, autopilot=None, saving=None):
                 hold.draw(canvas, voyage, cursor)
             if rations.open and not voyage.failed:
                 rations.draw(canvas, voyage, cursor)
-            if book.open and not voyage.failed:
+            if (book.open or book.reader) and not voyage.failed:
                 book.draw(canvas, voyage, cursor)
             if card.open and not voyage.failed and not port_open:
                 card.draw(canvas, voyage, fleet, cursor)
@@ -873,8 +907,6 @@ def main(sea=None, autopilot=None, saving=None):
                 place.draw(canvas, voyage, cursor)
             if jobs_card.open(voyage) and not voyage.failed:
                 jobs_card.draw(canvas, voyage)
-            if seadog.open(voyage) and not voyage.failed:
-                seadog.draw(canvas, voyage)
             desk.draw_tips(canvas, cursor)
             slots.draw(canvas, fonts)
             present()

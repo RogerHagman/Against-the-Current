@@ -238,6 +238,33 @@ class Play(unittest.TestCase):
         gaps = sorted(b - a for a, b in zip(frames[10:], frames[11:]))
         self.assertLess(gaps[len(gaps) // 2], 0.06)  # chunks paint a few a frame; the loop keeps going
 
+    def test_building_labels_toggle_by_key_and_footer_across_zoom(self):
+        from unittest.mock import patch
+        states, buttons = {}, {}
+        draw = game.CloseView.draw_labels
+        footer = game.ui.Desk.draw_footer
+
+        def labels(view, *args, **kwargs):
+            states[run.frame] = kwargs["building_labels"]
+            return draw(view, *args, **kwargs)
+
+        def watch(desk, *args, **kwargs):
+            footer(desk, *args, **kwargs)
+            buttons[run.frame] = desk.labels_button.copy()
+
+        def click(script):
+            button = buttons[script.frame - 1]
+            self.assertTrue(button.width)
+            return [pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=button.center)]
+
+        steps = {2: [key(pygame.K_z)], 4: [key(pygame.K_n)], 6: [key(pygame.K_z)],
+                 8: [key(pygame.K_z)], 10: click, 12: []}
+        with Script(steps) as run, patch.object(game.CloseView, "draw_labels", labels), \
+                patch.object(game.ui.Desk, "draw_footer", watch):
+            game.main(NARROW_SEAS)
+        self.assertEqual([states[n] for n in (3, 5, 9, 11)], [True, False, False, True])
+        self.assertFalse(buttons[7].width)
+
     def test_every_port_shows_its_amenities_up_close(self):
         import close
         import terrain

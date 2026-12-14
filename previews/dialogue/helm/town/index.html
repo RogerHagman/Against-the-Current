@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>London · Against the Current</title>
+<style>
+@font-face{font-family:book;src:url(../../../../assets/fonts/EBGaramond12-Regular.ttf)}
+@font-face{font-family:sc;src:url(../../../../assets/fonts/EBGaramondSC12-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:#151411;color:#f1ddba;font:clamp(17px,1.3vw,24px) book}
+main{width:min(97vw,151vh,2240px);margin:1vh auto}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:.45em 1.15em;flex-wrap:wrap}
+header,footer{margin:1vh .3em}
+h1{font:1.04em sc;letter-spacing:.06em;margin:0}
+a,button{font:inherit;background:none;border:0;color:#cbbea6;cursor:pointer;padding:6px 0;text-decoration:none}
+a:hover,button:hover,a[aria-current=page]{color:#ffdc94;box-shadow:0 2px #c49149}
+:focus-visible{outline:2px solid #ffdc94}
+figure{margin:1.5vh auto;position:relative;box-shadow:0 12px 38px #0006}
+img{display:block;width:100%;aspect-ratio:16/9}
+figure a,figure button{position:absolute;padding:0}
+figure a:hover,figure a:focus-visible,figure button:hover,figure button:focus-visible{
+ background:#ffdf8a22;box-shadow:inset 0 0 0 2px #dfaf58;outline:none}
+#weather{left:39.6%;top:.7%;width:7.6%;height:4.9%;cursor:help}
+#tip{display:none;position:absolute;left:43.4%;top:6%;transform:translateX(-50%);width:min(22em,78vw);padding:.7em 1em;color:#392317;background:#f7ecd0;border:3px double #95622f;box-shadow:0 6px 15px #1c100b66;pointer-events:none}
+#weather:is(:hover,:focus-visible)+#tip,#weather[aria-expanded=true]+#tip{display:block}
+footer{color:#c6b598}
+#next,#prev{color:#efcc8d}
+@media(max-width:850px){header,footer,nav{gap:.42em .8em}main{width:96vw}figure{margin-top:20px}}
+</style>
+<main>
+<header>
+<h1>London · <span id="place"></span></h1>
+<nav id="sections" aria-label="Views"></nav>
+<nav aria-label="Town"><a id="prev"></a><a id="next"></a></nav>
+</header>
+<figure>
+<img id="screen" alt="">
+<div id="targets"></div>
+<button id="weather" aria-label="The sky and the air" aria-describedby="tip" aria-expanded="false"></button>
+<span id="tip" role="tooltip"></span>
+</figure>
+<footer>
+<span>Choose a place or section on the image. Use ← → for places and [ ] for sections.</span>
+<nav><a id="full" target="_blank">Full size ↗</a><a href="../index.html#harbour">Return to harbour</a></nav>
+</footer>
+</main>
+<script src="views.js"></script>
+<script>
+const $=s=>document.querySelector(s)
+const {tabs,views}=town
+const route=key=>'#'+key
+const entries=tab=>Object.keys(views).filter(k=>views[k].tab===tab)
+function link(node,href,label){
+ node.href=href
+ node.textContent=label
+ return node
+}
+function target(href,label,[x,y,w,h]){
+ const a=document.createElement('a')
+ a.href=href
+ a.title=label
+ a.setAttribute('aria-label',label)
+ Object.assign(a.style,{left:x/25.6+'%',top:y/14.4+'%',width:w/25.6+'%',height:h/14.4+'%'})
+ $('#targets').append(a)
+}
+let current,group
+function render(){
+ current=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'market-wares'
+ const view=views[current],index=tabs.findIndex(([id])=>id===view.tab)
+ group=entries(view.tab)
+ const name=tabs[index][1]
+ document.title=[name,view.label,'London'].filter((v,i,a)=>a.indexOf(v)===i).join(' · ')
+ $('#place').textContent=name
+ $('#screen').alt=document.title
+ $('#screen').src=current+'.webp'
+ $('#full').href=$('#screen').src
+ $('#tip').textContent=view.weather
+ $('#weather').setAttribute('aria-expanded',false)
+ $('#targets').replaceChildren()
+ for(const [id,title,rect] of tabs)target(route(entries(id)[0]),title,rect)
+ for(const [id,title,rect] of view.links)target(route(id),title,rect)
+ target('../index.html#harbour','Leave town',[1780,120,190,75])
+ $('#sections').replaceChildren()
+ for(const key of group){
+  const a=link(document.createElement('a'),route(key),views[key].label)
+  if(key===current)a.setAttribute('aria-current','page')
+  $('#sections').append(a)
+ }
+ const prev=tabs[(index+tabs.length-1)%tabs.length],next=tabs[(index+1)%tabs.length]
+ link($('#prev'),route(entries(prev[0])[0]),'← '+prev[1])
+ link($('#next'),route(entries(next[0])[0]),next[1]+' →')
+}
+$('#weather').onclick=()=>$('#weather').setAttribute('aria-expanded',$('#weather').getAttribute('aria-expanded')!=='true')
+$('#weather').onblur=()=>$('#weather').setAttribute('aria-expanded',false)
+window.onhashchange=render
+document.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.key==='ArrowRight')$('#next').click()
+ if(e.key==='ArrowLeft')$('#prev').click()
+ if(['[',']','PageDown','PageUp'].includes(e.key)){
+  e.preventDefault()
+  const step=e.key===']'||e.key==='PageDown'?1:-1
+  location.hash=group[(group.indexOf(current)+step+group.length)%group.length]
+ }
+ if(e.key==='Escape'){
+  if(current.startsWith('tale'))location.hash='inn-back'
+  else location.href='../index.html#harbour'
+ }
+}
+render()
+</script>
+</html>

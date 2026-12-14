@@ -243,9 +243,8 @@ class TheInn(unittest.TestCase):
         screen = PortScreen(ui.Desk())
         screen.visit(voyage)
         screen.tab = [key for key, _ in screen.tabs].index("inn")
-        panel = screen.layout()[0]
         canvas = pygame.Surface(ui.CANVAS_SIZE)
-        arch = DOORS["inn-north.png"][0].move(panel.x + 48, panel.y + 48).center
+        arch = screen.door_rect(DOORS["inn-north.png"][0]).center
         screen.handle_click(arch, False, voyage, ())
         self.assertEqual(screen.section, "back")
         name = screen.painting_name(voyage, "London")
@@ -256,7 +255,7 @@ class TheInn(unittest.TestCase):
         names = [row.name for row in screen.rows(voyage, ())]
         self.assertEqual(names[0], ROUNDS[voyage.at_table("London")])  # the round, named for who sits there
         self.assertEqual(len(names), 1 + len(screen.inn_people(voyage)))  # and the officers at the back table
-        back = DOORS[name][0].move(panel.x + 48, panel.y + 48).center
+        back = screen.door_rect(DOORS[name][0]).center
         screen.handle_click(back, False, voyage, ())
         self.assertEqual(screen.section, "crew")
         self.assertFalse(set(ROUNDS.values()) & {row.name for row in screen.rows(voyage, ())})

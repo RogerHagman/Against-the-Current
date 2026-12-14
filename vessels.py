@@ -66,6 +66,7 @@ BALINGER, COG, HULK = VESSELS["balinger"], VESSELS["cog"], VESSELS["hulk"]
 CARAVEL, NEF = VESSELS["caravel"], VESSELS["nef"]
 
 YARD, CREW = ECONOMY["shipyard"], ECONOMY["crew"]
+CANNONBALL_PRICE = YARD["cannonball_price"]
 LUMBER_PRICE = YARD["lumber_price"]
 TRADE_IN = YARD["trade_in"]  # share of a ship's price the yard allows for her when you buy another
 WRECK_TRADE_IN = YARD["wreck_trade_in"]  # share of that allowance a ship with no hull left still earns

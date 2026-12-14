@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Against the Current · Sea and harbour</title>
+<style>
+@font-face{font-family:book;src:url(../../../assets/fonts/EBGaramond12-Regular.ttf)}
+@font-face{font-family:sc;src:url(../../../assets/fonts/EBGaramondSC12-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:#151411;color:#f1ddba;font:clamp(17px,1.35vw,25px) book}
+main{width:min(97vw,151vh,2240px);margin:1vh auto}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+header,footer{margin:1vh .3em}
+h1{font:1.04em sc;letter-spacing:.08em;margin:0}
+button,a{font:inherit;background:none;border:0;color:#cbbea6;cursor:pointer;padding:7px 0;text-decoration:none}
+button[aria-pressed=true],button:hover,a:hover{color:#ffdc94;box-shadow:0 2px #c49149}
+button:focus-visible{outline:2px solid #d59c48}
+figure{margin:1.5vh auto;position:relative;box-shadow:0 12px 38px #0006}
+img{display:block;width:100%;aspect-ratio:16/9;cursor:pointer}
+footer{color:#c6b598}
+#labels{color:#ffdc94}
+#labels kbd{font:inherit;padding:0 .32em;margin-right:.45em;color:#311d0b;background:#e4be76;border:2px ridge #ad8041}
+#labels[hidden]{display:none}
+#townLinks a{position:absolute;padding:0}
+#townLinks a:hover,#townLinks a:focus-visible{background:#ffdf8a22;box-shadow:inset 0 0 0 2px #dfaf58}
+#weather{position:absolute;left:39.6%;top:.7%;width:7.6%;height:4.9%;cursor:help;padding:0}
+#weather:hover,#weather:focus-visible{box-shadow:inset 0 -2px #e0b768}
+#tip{display:none;position:absolute;left:43.4%;top:6%;transform:translateX(-50%);width:min(22em,78vw);padding:.7em 1em;color:#392317;background:#f7ecd0;border:3px double #95622f;box-shadow:0 6px 15px #1c100b66;pointer-events:none}
+#weather:is(:hover,:focus-visible)+#tip,#weather[aria-expanded=true]+#tip{display:block}
+@media(max-width:850px){header,footer,nav{gap:.42em .8em}main{width:96vw}figure{margin-top:20px}}
+</style>
+<main>
+<header>
+<h1>Against the Current</h1>
+<nav id="views" aria-label="Scene"><button>At sea</button><button>Coastal view</button><button>London harbour</button><button>Inside the inn</button></nav>
+<nav id="variant" aria-label="Design"><button>Current</button><button>Midnight cloth</button><button>Ivory</button><button>Walnut</button><button>Golden parchment</button></nav>
+</header>
+<figure><img alt="" title="Click to compare the parchment and walnut headers">
+<div id="townLinks"></div>
+<button id="weather" aria-label="The sky and the air" aria-describedby="tip" aria-expanded="false" hidden></button>
+<span id="tip" role="tooltip"></span></figure>
+<footer><button id="labels" aria-keyshortcuts="N" hidden><kbd>N</kbd><span>Hide building labels</span></button>
+<span>Click to compare headers. ← → change scenes.</span>
+<nav><a href="town/index.html">Explore London →</a><a href="../index.html">Inn dialogue</a><a href="../finishes/index.html">Ledger finishes →</a></nav></footer>
+</main>
+<script src="town/views.js"></script>
+<script src="weather.js"></script>
+<script>
+const weather=document.querySelector('#weather'),tip=document.querySelector('#tip')
+weather.onclick=()=>weather.setAttribute('aria-expanded',weather.getAttribute('aria-expanded')!=='true')
+weather.onblur=()=>weather.setAttribute('aria-expanded',false)
+const labels=document.querySelector('#labels')
+let labelsVisible=true
+labels.onclick=()=>{labelsVisible=!labelsVisible;render()}
+const frames=['sea','coast','harbour','story']
+const picture=document.querySelector('img')
+const scenes=document.querySelectorAll('#views button'), designs=document.querySelectorAll('#variant button')
+const finishes=['-current','','-ivory','-walnut','-parchment']
+let scene=frames.includes(location.hash.slice(1))?frames.indexOf(location.hash.slice(1)):2, variant=4
+function addTownLink(key,title,[x,y,w,h]){
+ const a=document.createElement('a')
+ a.href='town/index.html#'+key
+ a.title=title
+ a.setAttribute('aria-label',title)
+ Object.assign(a.style,{left:x/25.6+'%',top:y/14.4+'%',width:w/25.6+'%',height:h/14.4+'%'})
+ document.querySelector('#townLinks').append(a)
+}
+function render(){
+ document.querySelector('#townLinks').replaceChildren()
+ if(variant>=2&&scene===2)addTownLink('market-wares','Go ashore',[554,1160,210,90])
+ if(variant>=2&&scene===3){
+  for(const [id,title,rect] of town.tabs){
+   addTownLink(Object.keys(town.views).find(key=>town.views[key].tab===id),title,rect)
+  }
+  addTownLink('inn-crew','Common room',[1660,270,285,80])
+ }
+ weather.hidden=variant<2
+ weather.setAttribute('aria-expanded',false)
+ tip.textContent=weatherTips[frames[scene]]
+ const close=frames[scene]==='coast'||frames[scene]==='harbour'
+ labels.hidden=!close
+ document.querySelector('#labels span').textContent=labelsVisible?'Hide building labels':'Show building labels'
+ picture.src=frames[scene]+(close&&!labelsVisible?'-bare':'')+finishes[variant]+'.webp'
+ picture.alt=scenes[scene].textContent+' · '+designs[variant].textContent
+ if(close)picture.alt+=labelsVisible?' · Building labels on':' · Building labels off'
+ if(variant>=3)picture.alt+=' · Money icons from left to right — purse, bank, debt'
+ scenes.forEach((b,i)=>b.setAttribute('aria-pressed',i===scene))
+ designs.forEach((b,i)=>b.setAttribute('aria-pressed',i===variant))
+}
+scenes.forEach((b,i)=>b.onclick=()=>{scene=i;render()})
+designs.forEach((b,i)=>b.onclick=()=>{variant=i;render()})
+picture.onclick=()=>{variant=variant===4?3:4;render()}
+document.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.key.toLowerCase()==='n'&&!e.repeat&&!labels.hidden)labels.click()
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+  scene=(scene+(e.key==='ArrowRight'?1:3))%4
+  render()
+ }
+}
+render()
+</script>
+</html>

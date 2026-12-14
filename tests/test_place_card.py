@@ -27,6 +27,22 @@ class PlaceCards(unittest.TestCase):
                 self.assertIsNotNone(closeup_file(kind, style), (kind, style))
         self.assertNotEqual(closeup_file("market", "north"), closeup_file("market", "levant"))
 
+    def test_hiding_building_labels_keeps_industries_and_port_names(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from close import CloseView
+        voyage = docked("London")
+        port = voyage.docked
+        town = SimpleNamespace(landing=port.position,
+                               labels=[((70, 80), "Market", "amenity"), ((140, 80), "Mill", "industry")])
+        view = SimpleNamespace(chart=SimpleNamespace(ports=[port]), towns={"London": town},
+                               to_screen=lambda point: (160, 120))
+        fonts = {name: Mock(wraps=font) for name, font in ui.load_fonts().items()}
+        CloseView.draw_labels(view, pygame.Surface((320, 240)), voyage, fonts, building_labels=False)
+        fonts["small"].render.assert_not_called()
+        self.assertEqual(fonts["italic"].render.call_args.args[0], "Mill")
+        self.assertEqual(fonts["market_title"].render.call_args.args[0], "London")
+
     def test_a_click_finds_the_building_drawn_there(self):
         import chart_blocks
         from close import CloseView

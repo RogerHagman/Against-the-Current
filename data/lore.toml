@@ -1,6 +1,6 @@
 # What the back room's guests tell you over a round (Voyage.gossip): a merchant talks prices (by code, from the
 # markets); a sailor tells you about the sea round here (`sailors`); an old seadog tells one of his tales
-# (`tales`), the best and most useful talk in the house, shown on a card with his face.
+# (`tales`), the best and most useful talk in the house, told in passages at the near table.
 #
 # A sailor's line or a tale with `seas` is told only in those seas; without, anywhere. A tale is told once per
 # voyage, one a visit; when a sea's tales are all told, the seadog only nods into his ale.
@@ -54,6 +54,8 @@ words = "A sailor says a wise master anchors when the wind dies and the fog come
 [[tales]]
 seas = ["narrow_seas"]
 title = "The Alderney Race"
+passages = [1, 2]  # sentences in the first two passages
+pauses = ["He gives the cup a spin. A little spills over the rim.", "He steadies the cup with both hands and looks you in the eye."]
 words = """I crossed the Alderney Race in a cog with a cargo of wine, and the master would not wait for the \
 slack. The tide had us like a dog has a rat. She spun round twice, and we were three leagues up past the \
 Hague before we had her head again, and half the casks stove in. Cross at slack water, captain, an hour \
@@ -62,6 +64,8 @@ either side of the turn, or go round outside Alderney. At the neaps, the old rac
 [[tales]]
 seas = ["narrow_seas"]
 title = "The fog off the Wight"
+passages = [1, 2]  # sentences in the first two passages
+pauses = ["His finger stops short of the candle.", "For a while the only sound is the scrape of a chair."]
 words = """We were caught in a fog off the Wight one May morning, thick as porridge. Our master kept her going \
 under full sail, and we ran a fisherman down. We never saw him until he was under our bow. In fog, \
 shorten sail and anchor if you can. It burns off by the afternoon, and the land is still where you \
@@ -70,6 +74,8 @@ left it."""
 [[tales]]
 seas = ["narrow_seas", "biscay"]
 title = "The Raz de Sein"
+passages = [2, 1]  # sentences in the first two passages
+pauses = ["He holds his palm flat above the table.", "He reaches across as if to turn the leaves of a book."]
 words = """There's a saying in Brittany: no one passes the Raz without fear or sorrow. I've seen it at \
 springs with the wind against the tide, and it's no sea for a Christian. But at the neaps, at slack \
 water, the Raz is a duck pond. The trick is knowing when. Find a pilot's rutter, captain: the Breton \
@@ -77,6 +83,8 @@ ones mark every race from Ushant to the Wight."""
 
 [[tales]]
 title = "The wreck that waited"
+passages = [2, 2]  # sentences in the first two passages
+pauses = ["He draws the two cups together.", "He leaves his hand on your sleeve a moment."]
 words = """Once I was in a ship that took on a rescue. Our master sailed right past the wreck, waving, as \
 if they could swim to us. You have to anchor by them and put the boats over. It takes hours to bring \
 them all off, and you can't do it in a gale. Wait it out at anchor; they've waited longer."""
@@ -84,6 +92,8 @@ them all off, and you can't do it in a gale. Wait it out at anchor; they've wait
 [[tales]]
 seas = ["narrow_seas", "baltic"]
 title = "The winter of the east wind"
+passages = [1, 2]  # sentences in the first two passages
+pauses = ["He rubs his hands over the flame.", "He taps the table once for luck."]
 words = """I remember a winter when the wind sat in the east for a month, and the cold was so bitter the \
 ships stayed in harbour from Lübeck to Danzig. Grain and furs went dear from Riga to Brugge. A man with a hold of rye and the stomach to \
 sail made his fortune that winter. Watch the autumn, captain: when the geese go early and the rowan \
@@ -92,6 +102,8 @@ hangs heavy, buy grain."""
 [[tales]]
 seas = ["baltic"]
 title = "Bells in the fog"
+passages = [1, 1]  # sentences in the first two passages
+pauses = ["He tilts his head. Somewhere outside a bell is ringing.", "He lets the last stroke die away."]
 words = """Off Gotland in the spring, the fog comes down so fast you can watch it eat the sea. One year we \
 lay at anchor for a whole day, listening to the bells of Visby, and when it lifted we were half a \
 league from the rocks. A ship that keeps her anchor down in the fog keeps her bottom whole."""
@@ -99,6 +111,8 @@ league from the rocks. A ship that keeps her anchor down in the fog keeps her bo
 [[tales]]
 seas = ["biscay", "iberia"]
 title = "The Bay in winter"
+passages = [2, 1]  # sentences in the first two passages
+pauses = ["He traces the sweep of the bay with his thumb.", "He raises his cup to the men of Bordeaux."]
 words = """Never cross the Bay of Biscay in winter if you can help it. Three times the storms of the summer, \
 and nowhere to run. In the years when the north is bitter and still, the storms all come down on the \
 Bay instead. That's when the Bordeaux men stay home and the wine goes dear in London."""
@@ -106,12 +120,16 @@ Bay instead. That's when the Bordeaux men stay home and the wine goes dear in Lo
 [[tales]]
 seas = ["red_sea"]
 title = "The reefs of the Red Sea"
+passages = [1, 1]  # sentences in the first two passages
+pauses = ["He studies the light in his cup.", "He lifts his eyes to yours."]
 words = """The Red Sea is a mouth full of coral teeth. I knew a nakhoda who sailed it forty years and never \
 touched a reef, because he read the water at every dawn: the colour tells you, green over sand, blue \
 over deep, and brown where the reef waits. Read the water, captain, and trust your eyes."""
 
 [[tales]]
 title = "The book of the winds"
+passages = [2, 1]  # sentences in the first two passages
+pauses = ["He turns an imaginary page with a damp thumb.", "His eyes crinkle at the corners."]
 words = """There's an old book, Aristotle's, on the winds and the weather. One chart house a year has a \
 copy, and they want a fortune for it. Only a master navigator can make head or tail of it, but one who \
 has can tell you the winter before it comes. A captain who knows the winter knows the price of grain."""

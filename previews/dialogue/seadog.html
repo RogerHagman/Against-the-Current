@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Against the Current · The Alderney Race</title>
+<link rel="stylesheet" href="dialogue.css">
+<style>
+#stage.mode2{background-image:url(seadog-inn.jpg)!important}
+#stage.empty{background-image:url(empty-inn.jpg)!important}
+.insert{background:linear-gradient(100deg,#e1c592,#f1deb7);outline:1px solid #b69259;outline-offset:-6px;padding:18px 30px}
+#stage .insert:before{display:none}
+.insert h1{font-size:37px;margin:0}
+.insert .line{border-bottom:1px solid #b3915c;padding-bottom:8px}
+.insert .quote{font-size:28px;line-height:1.13;margin:10px 0}
+.insert .narration{margin:11px 0 8px;line-height:1.1}
+.insert .choices{bottom:20px;align-items:center;left:30px;right:30px}
+.choices i{margin-left:auto;color:#6b4828;font-size:21px}
+#stage .sheet{padding:42px 62px}
+.sheet .quote{font-size:28px;line-height:1.18;margin-bottom:16px}
+.sheet .choices{display:flex;gap:22px}
+.sheet .choice{width:auto;border:1px solid #af874c}
+#cup{position:absolute;left:765px;top:221px;width:116px;height:40px}
+#cup:hover,#cup:focus-visible{outline:3px solid #8e321e}
+</style>
+<div id="wrap"><main>
+<header><small>Against the Current &nbsp; / &nbsp; B · At the inn</small>
+<nav><a href="index.html">← Merchant</a><button id="restart">Replay from the start</button></nav></header>
+<div id="stage" class="mode2" aria-live="polite"></div>
+<footer><span id="hint"></span><span>London &nbsp; · &nbsp; Day 1 &nbsp; · &nbsp; <span id="time"></span></span></footer>
+</main></div>
+<script>
+const $=s=>document.querySelector(s)
+const tale=[
+ ['He sets down his cup and leans in.',
+  'I crossed the Alderney Race in a cog with a cargo of wine, and the master would not wait for the slack.'],
+ ['He gives the cup a spin. A little ale slops over the rim.',
+  'The tide had us like a dog has a rat. She spun round twice, and we were three leagues up past the Hague before we had her head again, and half the casks stove in.'],
+ ['He steadies the cup with both hands and looks you in the eye.',
+  'Cross at slack water, captain, an hour either side of the turn, or go round outside Alderney. At the neaps, the old race only grumbles.']
+]
+let page=0, ledger=false, furthest=0
+function render(){
+ furthest=Math.max(furthest,page)
+ const stage=$('#stage')
+ const finished=page>tale.length
+ const reading=page>0&&!finished
+ const [action,previous]=ledger?['Back to the inn','']:finished?['Read in the ledger','']:!page?['Stand him a cup · 8 coins','']:page===3?['Thank him','Previous passage']:['Listen on',page>1?'Previous passage':'']
+ const button=(label,key,dir)=>'<button class="choice" data-dir="'+dir+'"><span class="key">'+key+'</span>'+label+'</button>'
+ const controls='<div class="choices">'+button(action,'1',1)+(previous?button(previous,'2',-1):'')+
+ (reading?'<i>An old seadog’s tale &nbsp; · &nbsp; '+page+' of 3</i>':ledger?'':'<i>'+(finished?'992 coins':'Allow two or three hours')+'</i>')+'</div>'
+ $('#time').textContent=['20:00','20:00','21:00','22:00','22:30'][furthest]
+ $('#hint').textContent=ledger?'Esc returns to the inn.':reading?'Enter or → to continue'+(previous?'   ·   ← to go back':'')+'   ·   L to read the whole tale':'Enter to '+(finished?'open the ledger.':'buy a round.')
+ stage.className=ledger?'mode4':finished?'mode2 empty':'mode2'
+ if(ledger){
+  stage.innerHTML='<div class="sheet"><div class="line label">Ledger &nbsp; / &nbsp; News <span>London · Day 1</span></div><h1>The Alderney Race</h1><p class="note">Heard 1 April at 20:00 from an old seadog at the inn.</p><div class="rule">◆</div>'+
+   tale.map(([,text])=>'<p class="quote">'+text+'</p>').join('')+controls+'</div>'
+  return
+ }
+ const [beat,words]=reading?tale[page-1]:finished?
+  ['He drains his cup and takes his leave. From the far table comes the rattle of dice in a wooden bowl.',
+   'You write down his tale by the last of the candlelight. You can read it again in the ledger under News.']:
+  ['The old man draws a crooked line through the crumbs on the table.',
+   '“There’s Alderney. And here’s where we lost half a cargo of good wine. Sit down, captain. My throat’s a little dry.”']
+ stage.innerHTML=(!page?'<button id="cup" data-dir="1" aria-label="Stand him a cup for 8 coins"></button>':'')+
+  '<div class="insert"><div class="line"><h1>'+(reading?'The Alderney Race':finished?'The near table stands empty':'An old seadog')+'</h1><span class="label">'+(reading?'The old seadog':finished?'Ledger · News':'The near table')+'</span></div>'+
+  '<p class="narration">'+beat+'</p><p class="quote">'+(reading?'“'+words+'”':words)+'</p>'+controls+'</div>'
+}
+function move(dir){
+ if(ledger)ledger=false
+ else if(page===4)ledger=true
+ else if(dir>0||page>1)page+=dir
+ render()
+}
+document.onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ if(b.id==='restart'){page=furthest=0;ledger=false;render()}
+ else move(+b.dataset.dir)
+}
+document.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||e.repeat)return
+ if(e.key==='Enter'&&e.target.matches('a,button'))return
+ if(['Enter',' ','1','ArrowRight'].includes(e.key))move(1)
+ else if(ledger&&e.key==='Escape')move(-1)
+ else if(['2','ArrowLeft'].includes(e.key)&&page>1&&page<4&&!ledger)move(-1)
+ else if(e.key.toLowerCase()==='l'&&page){ledger=!ledger;render()}
+ else return
+ e.preventDefault()
+}
+function fit(){
+ const scale=Math.min(innerWidth/1200,innerHeight/936,1.3)
+ $('main').style.transform='scale('+scale+')'
+ $('#wrap').style.cssText='width:'+1200*scale+'px;height:'+936*scale+'px'
+}
+onresize=fit;fit();render()
+</script></html>
