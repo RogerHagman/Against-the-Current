@@ -13,7 +13,7 @@ import ui
 from market import FOOD, WATER
 from port_ui import PortScreen
 from rations_ui import RationsPanel, easing, lasting
-from vessels import GOING_RATE
+from vessels import CANNONBALL_PRICE, GOING_RATE
 from sailing import AWNING, RATIONS, STORES, SUPPLY_RULES
 from seas import NARROW_SEAS
 from tests.test_data import docked_at
@@ -235,6 +235,35 @@ class Screens(unittest.TestCase):
                                 pygame.image.tobytes(SCENES[look]["market"](SCENE_SIZE, port), "RGB"))
         self.assertEqual(pygame.image.tobytes(chandlery(SCENE_SIZE, "London"), "RGB"),
                          pygame.image.tobytes(chandlery(SCENE_SIZE, "London"), "RGB"))  # the same each time
+
+    def test_cannonball_lots_and_old_saves(self):
+        voyage = in_london()
+        port = PortScreen(ui.Desk())
+        port.visit(voyage)
+        port.tab = [key for key, _ in port.tabs].index("shipwright")
+        port.switch_section(1)
+        index = [row.name for row in port.rows(voyage, ())].index("Cannonballs")
+        voyage.hold.coins = 13 * CANNONBALL_PRICE + 1
+        self.assertEqual(voyage.cannonballs, 0)
+        _, _, _, rows, lots = port.layout()
+        port.handle_click(lots[1].center, False, voyage, ())
+        port.handle_click(port.buttons(rows[index])[0].center, False, voyage, ())
+        self.assertEqual(voyage.cannonballs, 5)
+        port.handle_key(SimpleNamespace(key=pygame.K_b, mod=0), voyage, ())
+        self.assertEqual(voyage.cannonballs, 10)
+        port.handle_key(SimpleNamespace(key=pygame.K_b, mod=pygame.KMOD_SHIFT), voyage, ())
+        self.assertEqual((voyage.cannonballs, voyage.hold.coins), (13, 1))
+        self.assertFalse(port.rows(voyage, ())[index].buttons[0].enabled)
+        voyage.buy_cannonballs()
+        self.assertEqual((voyage.cannonballs, voyage.hold.coins), (13, 1))
+        data = save.voyage(voyage)
+        self.assertEqual(save.to_voyage(data).cannonballs, 13)
+        del data["cannonballs"]
+        self.assertEqual(save.to_voyage(data).cannonballs, 0)
+        voyage.docked = None
+        voyage.hold.coins = 100
+        voyage.buy_cannonballs()
+        self.assertEqual((voyage.cannonballs, voyage.hold.coins), (13, 100))
 
     def test_the_shipyard_rigs_the_awning(self):
         voyage = in_london()

@@ -81,15 +81,15 @@ class PaintedScenes(unittest.TestCase):
             voyage = docked(port)
             screen.visit(voyage)
             screen.tab = [key for key, _ in screen.tabs].index("charthouse")
-            panel = screen.layout()[0]
-            rect = pygame.Rect((panel.x + 48, panel.y + 48), SCENE_SIZE)
+            rect = screen.scene_rect.inflate(-140, -140)
             for level, grade in grades:
                 with self.subTest(port=port, level=level):
                     voyage.level = lambda _port: level
                     screen.draw(canvas, voyage, (), (0, 0))
                     asset = pygame.image.load(PAINTINGS / f"charthouse-{style}-{grade}.png")
                     self.assertEqual(asset.get_size(), SCENE_SIZE)
-                    expected = pygame.image.tobytes(asset, "RGB")
+                    scaled = pygame.transform.smoothscale(asset, screen.scene_rect.size)
+                    expected = pygame.image.tobytes(scaled.subsurface((70, 70, *rect.size)), "RGB")
                     self.assertEqual(pygame.image.tobytes(canvas.subsurface(rect), "RGB"), expected)
                     pictures.add(expected)
         self.assertEqual(len(pictures), 9)

@@ -43,7 +43,7 @@ import weather
 from weather import (CLIMATES, climate_for, STRONG, ZONES, Zone, blend, cohere, corners, neighbours, zone_centre, zone_of, GALE, HARBOUR, SAIL, STORM, WORN, compass, ease, gust, keel_grip, name_for, new_spell,
                      WARMTH, Sky, air, exposure, overpressed_drive, press, severity, sky, strength_band, windage,
                      windward)
-from vessels import (JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
+from vessels import (CANNONBALL_PRICE, JALBA, LUMBER_PRICE, MESS, RAFT, SAIL_HANDLING, SAIL_SETTINGS, SAIL_SPREAD, SAILOR_WAGE,
                      GOING_RATE, PAY_RANGE, PAYDAY, SIGNING_DAY, WEEKDAYS, VesselClass, crew_factor, polar, trade_in)
 
 
@@ -149,6 +149,7 @@ GROUND = SHOALS["grounding"]
 LAND_SIGNS = ("Muddy water and drifting reeds", "Gulls working in toward the land",
               "Weed torn from the shore and a fisherman's float", "Brown river water spreading over the sea",
               "Driftwood and a lost oar")  # what tells of a harbour beyond sight
+BINDINGS = load("bindings")
 RUTTER = load("rutter")  # the pilot's rutter: its price and where it is sold, and its pages
 SNOW_BELOW = weather.SKY["snow_below"]  # °C: in air this cold, what falls is snow
 KEEL_GRIP = 4.0  # how quickly a keel kills sideways drift
@@ -358,6 +359,8 @@ class Voyage:
     atlantic: Random | None = None
     # Meteorology ([nao.book]): whether the book is aboard, who has read it (by name), and the hours its reader
     # has studied it so far.
+    bindings: dict[str, str] = field(default_factory=dict)
+    bought_bindings: set[str] = field(default_factory=set)
     book: bool = False
     meteorologist: str | None = None
     studied: float = 0.0
@@ -378,6 +381,7 @@ class Voyage:
     health: float = MAX_HEALTH
     fatigue: float = 0.0
     worn: float = 0.0  # long-term fatigue, built by driving the crew at the end of their strength; fatigue rests no lower
+    cannonballs: int = 0
     lumber: int = 2
     docked: Port | None = None
     visited: set[Port] = field(default_factory=set)
@@ -400,7 +404,7 @@ class Voyage:
     supply_time: dict[Product, float] = field(default_factory=lambda: dict.fromkeys(SUPPLY_RULES, 0.0))
     water_read_time: float = 0.0
     tales: list = field(default_factory=list)  # the seadogs' tales heard (data/lore.toml), by title
-    seadog: tuple | None = None  # a tale just told, (title, words), for its card; not saved
+    seadog: tuple | None = None  # a tale just told, (title, words), for the back room; not saved
     tale_told: tuple | None = None  # (port, day, seadog) of the last tale told: he has left for the day
     rutter: bool = False  # the pilot's rutter is aboard (data/rutter.toml): it marks the races on the chart
     race: str = ""  # the tidal race she is caught in, by name, or "" (not saved: a reload sets it again)
@@ -1411,16 +1415,23 @@ class Voyage:
                         f"A yard would allow {trade_in(vessel, MAX_HULL):,} for her")
 
     def buy_lumber(self, quantity=1):
+        self.buy_yard_stock("lumber", LUMBER_PRICE, quantity)
+
+    def buy_cannonballs(self, quantity=1):
+        self.buy_yard_stock("cannonballs", CANNONBALL_PRICE, quantity)
+
+    def buy_yard_stock(self, stock, price, quantity):
         if self.ashore("shipwright") is None:
             return
-        affordable = self.hold.coins // LUMBER_PRICE
+        affordable = self.hold.coins // price
         count = affordable if quantity is None else min(quantity, affordable)
-        if not count:
+        if count <= 0:
             self.notice = "You don't have enough coins."
             return
-        self.hold.coins -= count * LUMBER_PRICE
-        self.lumber += count
-        self.notice = f"Bought {count} lumber for {count * LUMBER_PRICE} coins."
+        self.hold.coins -= count * price
+        setattr(self, stock, getattr(self, stock) + count)
+        label = "cannonball" if count == 1 and stock == "cannonballs" else stock
+        self.notice = f"Bought {count} {label} for {count * price} coins."
 
     def yard_repair(self):
         if self.ashore("shipwright") is None:
@@ -1666,7 +1677,9 @@ class Voyage:
     def gossip(self):
         """Buy a round in the inn's back room for whoever sits at the table (at_table), and hear only from them: a
         merchant tells what another port is paying (and now and then of a book for sale), a sailor the
-        weather, the sea's news and its lore, an old seadog one of his tales."""
+        weather, the sea's news and its lore, an old seadog one of his tales.
+        Return (ledger entry, spoken words) pairs in telling order.
+        A forecast read by your own navigator stays in the narrator's voice."""
         port = self.ashore("inn")
         if port is None:
             return
@@ -1678,6 +1691,7 @@ class Voyage:
             self.notice = "The back room's table stands empty. Nobody to stand a round for; come back in a while."
             return
         self.hold.coins -= GOSSIP_PRICE
+        lines = []
         if guest == "merchant":
             here = self.on_offer(port)
             elsewhere = [name for name in self.markets if name != port]
@@ -1687,14 +1701,20 @@ class Voyage:
                 _, sell = self.markets[other][product].prices(product)
                 self.tell("rumour", f"A merchant from {other} says {product.name.lower()} sells there for {sell}, "
                                     f"{gap} more than it costs in {port}.")
+                words = (f"Take {product.name.lower()} to {other}. They pay {sell} there, "
+                         f"{gap} more than you pay here in {port}.")
             else:
+                words = f"I came from {other}. Nothing you can buy in {port} pays there this week."
                 self.tell("rumour", f"A merchant from {other} grumbles that nothing from {port} pays there this week.")
+            lines.append((self.news[0], words))
             where = self.book_port()
             if where and where != port and self.atlantic.random() < BOOK["rumour"]:
                 clerk = (f"The merchant adds that the {CHART_HOUSE_OF.get(where, 'chart house')} at "
                          f"{where} has a copy of {BOOK['title']} to sell: the learning of the weather, for a "
                          f"navigator who can read it.")
                 self.tell("rumour", clerk, show=False)
+                lines.append((self.news[0], f"Ask at the {CHART_HOUSE_OF.get(where, 'chart house')} at {where}. "
+                              f"They have a copy of {BOOK['title']} for sale. A navigator can read the weather in it."))
                 self.notice = f"{self.notice} {clerk}"
         else:
             self.notice = ""
@@ -1702,12 +1722,17 @@ class Voyage:
             weather = self.weather_wise()
             if weather:
                 self.tell("rumour", weather, show=False)
+                lines.append((self.news[0], None))
                 self.notice = f"{self.notice} {weather}"
             heard = self.hearsay("A sailor at the inn")
             if heard:
                 self.notice = f"{self.notice} {heard}"
-        self.sea_talk(port, guest)
+                lines.append((self.news[0], heard.removeprefix("A sailor at the inn brings word: ")))
+        lore = self.sea_talk(port, guest)
+        if lore:
+            lines.append(lore)
         self.notice = self.notice.strip()
+        return lines
 
     def table_day(self, hours=None):
         """The back room's day and the hour in it: a day runs from 2 in the morning to 2 the next, so a late
@@ -1752,8 +1777,8 @@ class Voyage:
 
     def sea_talk(self, port, guest):
         """What the guest at the table tells with your round, besides the merchant's prices: a sailor's word on
-        the sea round here (data/lore.toml), or an old seadog's tale, each once a voyage, shown on his card
-        (seadog_card.py). A tale takes him two or three hours to tell, and then he leaves for the day."""
+        the sea round here (data/lore.toml), or an old seadog's tale, each once a voyage, told at the
+        near table. A tale takes him two or three hours to tell, and then he leaves for the day."""
         chances = Random(int(self.hours * 3600) + 7919 * len(port))
         sea = self.sea.key
         if guest == "sailor":
@@ -1762,6 +1787,8 @@ class Voyage:
                 words = chances.choice(lines)
                 self.tell("rumour", words, show=False)
                 self.notice = f"{self.notice} {words}"
+                _, _, spoken = words.partition(" says ")
+                return self.news[0], spoken[:1].upper() + spoken[1:] or None
             return
         if guest not in SEADOGS:
             return
@@ -1775,6 +1802,7 @@ class Voyage:
         self.spend(chances.uniform(*TABLE["tale_hours"]))  # a tale takes its time, and then he takes his leave
         self.seadog = (tale["title"], " ".join(tale["words"].split()), guest)
         self.tell("rumour", f"An old seadog's tale, {tale['title']}: {self.seadog[1]}", show=False)
+        return self.news[0], self.seadog[1]
 
     def deposit(self, quantity):
         if self.ashore("bank") is None:
@@ -2021,6 +2049,30 @@ class Voyage:
         sign = chance.choice(SIGNS["hard" if hard else "soft"])
         return (f"An old sailor swears {sign}: "
                 f"{'a hard winter is coming, mark him' if hard else 'a soft winter this year, he says'}.")
+
+    def binding(self, volume):
+        editions = BINDINGS[volume]
+        key = self.bindings.get(volume)
+        return key if key in editions and key in self.bought_bindings else next(iter(editions))
+
+    def bind_book(self, volume, key):
+        """Keep the text and all study progress when changing the boards."""
+        shop = "chandler" if volume == "ledger" else "charthouse"
+        if key not in BINDINGS.get(volume, {}) or not self.ashore(shop):
+            return
+        if volume != "ledger" and not getattr(self, volume):
+            return
+        edition = BINDINGS[volume][key]
+        price = 0 if key in self.bought_bindings else edition["price"]
+        if self.hold.coins < price:
+            self.notice = f"You need {price:,} coins for this binding."
+            return
+        self.hold.coins -= price
+        if price:
+            self.bought_bindings.add(key)
+        self.bindings[volume] = key
+        title = {"ledger": "ledger", "book": "Meteorologica", "rutter": "rutter"}[volume]
+        self.notice = f"{edition['name']} now binds your {title}."
 
     def book_port(self):
         """Where this Atlantic year's copy of the Meteorologica is for sale, or None once it is yours."""

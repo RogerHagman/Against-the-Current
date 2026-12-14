@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Against the Current · Ship’s library</title>
+<style>
+@font-face{font-family:book;src:url(../../../assets/fonts/EBGaramond12-Regular.ttf)}
+@font-face{font-family:sc;src:url(../../../assets/fonts/EBGaramondSC12-Regular.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:#14110f;color:#f2dfbe;font:clamp(17px,1.35vw,23px) book}
+main{width:min(96vw,122vh,1640px);margin:2vh auto}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+h1{font:1.04em sc;letter-spacing:.08em;margin:0}
+button,a{font:inherit;background:none;border:0;color:#cbbea6;cursor:pointer;padding:7px 0;text-decoration:none}
+button[aria-pressed=true],button:hover,a:hover{color:#ffdc94;box-shadow:0 2px #c49149}
+button:focus-visible{outline:2px solid #d59c48}
+figure{margin:1.5vh auto;position:relative;box-shadow:0 12px 38px #0006;overflow:hidden}
+img{display:block;width:100%}
+#shelf{display:grid;grid-template-columns:repeat(4,1fr);gap:1.5vh 1vw;background:#201812;padding:1.5vh}
+#shelf button{padding:0 0 .4em;color:#e5cfab}
+#shelf img{max-height:34vh;object-fit:contain;margin-bottom:.3em}
+#shelf button:hover,#shelf button:focus-visible{box-shadow:0 0 0 2px #d5a659;color:#ffda8c}
+#shelf[hidden]{display:none}
+@media(max-width:680px){#shelf{grid-template-columns:repeat(2,1fr)}}
+#spread img{cursor:zoom-in}
+#spread.zoom img{cursor:zoom-out;transform:scale(1.9)}
+#state{color:#ecbf79}
+footer{color:#c6b598}
+[hidden]{display:none}
+@media(max-width:850px){header,footer,nav{gap:.42em .8em}main{width:96vw}figure{margin-top:20px}}
+</style>
+<main>
+<header><h1>Ship’s library</h1>
+<nav id="titles" aria-label="Books"><button>All covers</button><button>Rutter</button><button>Meteorologica</button><button>Ledger</button></nav>
+<nav id="editions" aria-label="Edition" hidden></nav>
+<span id="intro">Choose a book to open</span></header>
+<figure id="shelf"></figure>
+<figure id="spread" hidden><img alt=""></figure>
+<footer><span id="state" aria-live="polite"></span><a id="full" target="_blank">Full size ↗</a><a href="../../../assets/books/covers/crimson.png">Spare crimson cover ↗</a><a href="../bindings/index.html">Earlier bindings →</a></footer>
+</main>
+<script>
+const $=s=>document.querySelector(s)
+const shelf=$('#shelf'),spread=$('#spread'),art=$('#spread img')
+const names=['The Rutter of the Narrow Seas','Aristotle’s Meteorologica','Captain’s ledger']
+const volumes=[
+ [['rutter-work','Rawhide'],['rutter-fine','Emerald and gold']],
+ [['weather-work','Sailcloth'],['weather-fine','Lapis and gold']],
+ [['ledger-work','Buckled'],['saddle','Saddle stitch'],['marine','Marine blue'],['ledger-fine','Oxblood']]
+]
+let index=-1,edition=0
+function show(i,j=0){
+ index=i;edition=j
+ shelf.hidden=i!==-1;spread.hidden=i===-1
+ $('#editions').hidden=i===-1
+ $('#intro').hidden=i!==-1
+ $('#full').hidden=i===-1
+ spread.classList.remove('zoom')
+ document.querySelectorAll('#titles button').forEach((b,k)=>b.setAttribute('aria-pressed',k===i+1))
+ if(i<0){
+  $('#state').textContent='Reference books above · Ledgers below'
+  return
+ }
+ const [key,title]=volumes[i][j]
+ art.src=key+'.webp'
+ art.alt=names[i]+' · '+title
+ $('#full').href=art.src
+ $('#state').textContent=art.alt+' · Click to zoom'
+ $('#editions').replaceChildren(...volumes[i].map(([,label],k)=>{
+  const b=document.createElement('button')
+  b.textContent=label
+  b.setAttribute('aria-pressed',j===k)
+  b.onclick=()=>show(i,k)
+  return b
+ }))
+}
+volumes.forEach((list,i)=>list.forEach(([key,label],j)=>{
+ const b=document.createElement('button'),img=document.createElement('img')
+ img.src='../../../assets/books/covers/'+key+'.png'
+ img.alt=names[i]
+ b.append(img,label)
+ b.onclick=()=>show(i,j)
+ shelf.append(b)
+}))
+document.querySelectorAll('#titles button').forEach((b,j)=>b.onclick=()=>show(j-1))
+art.onpointermove=e=>{
+ const r=spread.getBoundingClientRect()
+ art.style.transformOrigin=((e.clientX-r.left)/r.width*100)+'% '+((e.clientY-r.top)/r.height*100)+'%'
+}
+art.onclick=e=>{art.onpointermove(e);spread.classList.toggle('zoom')}
+document.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.key==='Escape')show(-1)
+ if(e.key==='ArrowRight')show((index+1)%3)
+ if(e.key==='ArrowLeft')show(index<0?2:(index+2)%3)
+ if(index>=0&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();show(index,(edition+(e.key==='ArrowDown'?1:-1)+volumes[index].length)%volumes[index].length)}
+}
+if(location.hash==='#oxblood')show(2,3);else show(-1)
+</script></html>

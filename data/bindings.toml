@@ -1,0 +1,36 @@
+# A price buys the binding once. Switching between owned bindings is free.
+[ledger.ledger-work]
+name = "Buckled"
+paper = "Worn vellum"
+price = 0
+
+[ledger.saddle]
+name = "Saddle stitch"
+paper = "Worn vellum"
+price = 60
+
+[ledger.marine]
+name = "Marine blue"
+paper = "Ivory linen"
+price = 180
+
+[ledger.ledger-fine]
+name = "Oxblood"
+paper = "Ivory linen"
+price = 320
+
+[book.weather-work]
+name = "Sailcloth"
+price = 0
+
+[book.weather-fine]
+name = "Lapis and gold"
+price = 150
+
+[rutter.rutter-work]
+name = "Rawhide"
+price = 0
+
+[rutter.rutter-fine]
+name = "Emerald and gold"
+price = 150

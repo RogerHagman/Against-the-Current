@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Against the Current · A round in London</title>
+<link rel="stylesheet" href="dialogue.css">
+<div id="wrap"><main>
+<header><small>Against the Current</small><nav></nav></header>
+<div id="stage" aria-live="polite"></div>
+<footer><span id="hint"></span><button id="restart">Replay from the start</button></footer>
+</main></div>
+<script>
+const $=s=>document.querySelector(s), art='../../assets/goods/'
+const titles=['Current','A · Face to face','B · At the inn','C · Captain’s notes']
+const hints=['Current game capture after buying wine · Select a concept above.','A dedicated scene gives the merchant room to speak.','Keep the inn open and place the reply beneath the roster.','Record the useful figures alongside the conversation.']
+let mode=2, step=0, journal=false
+const divider='<div class="rule">◆</div>'
+const lines=[
+ '“I’ve come from Brugge. A cup of wine and I’ll tell you what they’re paying back home.”',
+ '“Take <em>ale</em> to Brugge. I saw a brewer’s lad get <em>eighteen coins</em> a bale for it on the quay.”',
+ '“Twelve here in London, isn’t it? That leaves you <em>six coins a bale</em>, before you pay for the voyage.”',
+ '“Fair wind to you, captain.”'
+]
+const room='Through the arch it’s quieter. A merchant has the near table, his purse on it.'
+const beats=[
+ 'He nudges the bench out with his boot.',
+ 'The wine comes. He waits until the serving girl is out of earshot, then leans across the table.',
+ 'He dips a finger in the wine and draws two neat rows of marks on the wood.',
+ 'As you pass through the arch, the fiddler strikes up again. By the second bar the whole room is singing.'
+]
+const actions=[
+ [['Buy him wine · 8 coins',1],['Leave the table',3]],
+ [['How much would I make?',2],['Read the ledger','log'],['Leave the table',3]],
+ [['Read the ledger','log'],['Go back to his tip',1],['Leave the table',3]],
+ [['Return to the table','back']]
+]
+let paid=false
+function render(){
+ $('nav').innerHTML=titles.map((t,i)=>'<button data-mode="'+i+'" class="'+(mode===i?'active':'')+'">'+t+'</button>').join('')+'<a href="seadog.html">Old seadog</a><a href="finishes/index.html">Ledger finishes →</a>'
+ $('#hint').textContent=hints[mode]
+ $('#restart').hidden=!mode
+ const stage=$('#stage')
+ stage.className='mode'+(journal?4:mode)
+ const speech=mode===3&&step===2?'“Yesterday morning. I was waiting for the tide when the lad rolled his last barrel down the plank.”':lines[step]
+ const beat=step===0&&mode!==2?room:step===2&&mode===3?'He glances up at the rafters, counting back the tides.':beats[step]
+ const narration='<p class="narration">'+beat+'</p>'
+ const words='<p class="quote">'+speech+'</p>'
+ const quote=step===3?words+narration:narration+words
+ const menu=journal?[['Return to the inn','log']]:actions[step].map(([label,a])=>[mode===3&&a===2?'When did you see that?':label,a])
+ const choices='<div class="choices">'+menu.map(([label,action],i)=>'<button class="choice" data-action="'+action+'"><span class="key">'+(i+1)+'</span>'+label+'</button>').join('')+'</div>'
+ const purse=(paid?'992':'1,000')+' coins'
+ const status=step===3?'':paid?'Entered in the ledger · News':'A round costs 8 coins'
+ const name='Merchant of Brugge'
+ const entry=paid?'<div class="row"><img alt="" src="'+art+'ale.png"><div><h2>Ale to Brugge</h2><p>Heard 1 April at 20:00 from a visiting merchant</p></div></div><table><tr><td>Buy in London</td><td>12 coins</td></tr><tr><td>Reported sale in Brugge</td><td>18 coins</td></tr><tr><td>Difference per bale</td><td>+6 coins</td></tr></table><p class="note">Prices may change before we arrive.</p>':'<p class="quote">No word from Brugge yet.</p>'
+ const sheet='<div class="sheet"><div class="line label"><span>London &nbsp; · &nbsp; Day 1</span>'+purse+'</div><h1>'+(journal?'Ledger · News':'Captain’s notes')+'</h1>'+divider+entry+choices+'</div>'
+ if(journal){stage.innerHTML=sheet;return}
+ stage.innerHTML=['',
+ '<div class="scene"></div><div class="page"><div class="line label">London &nbsp; / &nbsp; The inn <span>'+purse+'</span></div><h1>'+name+'</h1>'+divider+quote+'<p class="aside">'+status+'</p>'+choices+'</div>',
+ '<div class="desc"><p>'+room+'</p><p>Merchants and sailors come and go all day. Of an evening, an old seadog may have a tale worth the hearing.</p></div><div class="insert"><div class="line label">'+name+'<span>'+purse+'</span></div>'+quote+'<p class="aside">'+status+'</p>'+choices+'</div>',
+ '<div class="side"><div class="label">The inn &nbsp; / &nbsp; Back room</div><div class="scene"></div><h2>'+name+'</h2>'+divider+quote+'<p class="aside">'+status+'</p></div>'+sheet][mode]
+}
+document.onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ if(b.id==='restart'){step=0;paid=false;journal=false}
+ else if(b.dataset.mode){mode=+b.dataset.mode;journal=false}
+ else {
+  let a=b.dataset.action
+  if(a==='log')journal=!journal
+  else if(a==='back')step=paid?1:0
+  else{step=+a;if(step===1)paid=true}
+ }
+ render()
+}
+document.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return
+ if(['1','2','3'].includes(e.key))document.querySelectorAll('.choice')[+e.key-1]?.click()
+ if(e.key==='Escape'&&journal){journal=false;render()}
+}
+function fit(){
+ let scale=Math.min(innerWidth/1200,innerHeight/936,1.3)
+ $('main').style.transform='scale('+scale+')'
+ $('#wrap').style.cssText='width:'+1200*scale+'px;height:'+936*scale+'px'
+}
+onresize=fit;fit();render()
+</script></html>

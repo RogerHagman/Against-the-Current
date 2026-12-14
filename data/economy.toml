@@ -154,6 +154,7 @@ luxuries = { ruined = -0.15, poor = -0.08, steady = 0.0, thriving = 0.08, rich =
 # ---------------------------------------------------------------- the shipwright
 
 [shipyard]
+cannonball_price = 5
 lumber_price = 30     # coins for one lumber, for repairs at sea (ships.toml, repair_lumber)
 trade_in = 0.5        # share of your old ship's price the yard allows when you buy another...
 wreck_trade_in = 0.4  # ...of which a ship with no hull left still earns this share; a sound
