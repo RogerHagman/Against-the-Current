@@ -4,6 +4,13 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.67.0 — 2026-12-14: At the helm and ashore
+
+- **Helm and harbour.** A golden header and brass fittings frame the chart. The header shows the sea, weather, stores and accounts. Press **N** in close view to hide or show building names.
+- **At the inn.** Merchants and sailors share news one item at a time. The old seadog tells his longer tales in passages. Revisit dated entries in the ledger and turn between notes without closing the reader.
+- **Books ashore.** The chandler sells ledger bindings. At the chart house, browse three titles per page, read an illustrated excerpt from the first leaf and preview each binding before buying.
+- **The shipyard.** The yard sells cannonballs for 5 coins each. The header shows the count beside lumber. Older saves start with zero.
+
 ## 0.66.1 — 2026-12-13: Steadier water under way
 
 - **Close-view flicker.** Fast ships could outrun the painted water and make the whole sea flash between frames. The Z view now prepares waves ahead of the ship and keeps the visible water in place while the next patch arrives.
