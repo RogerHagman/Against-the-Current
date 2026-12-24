@@ -271,7 +271,7 @@ class Soundscape:
 
 def saved_volume(folder):
     try:
-        return float(json.loads((folder / SETTINGS).read_text())["volume"])
+        return float(json.loads((folder / SETTINGS).read_text(encoding="utf-8"))["volume"])
     except (TypeError, OSError, ValueError, KeyError):
         return 1.0
 
@@ -312,7 +312,7 @@ class Soundboard:
         if self.folder is not None:
             try:
                 self.folder.mkdir(parents=True, exist_ok=True)
-                (self.folder / SETTINGS).write_text(json.dumps({"volume": self.volume}))
+                (self.folder / SETTINGS).write_text(json.dumps({"volume": self.volume}), encoding="utf-8")
             except OSError:
                 pass
         return notice

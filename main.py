@@ -1,8 +1,11 @@
 import os
 import sys
 import warnings
+from pathlib import Path
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+# Windows stretches a program that doesn't say it knows the screen's scaling, which blurs every pixel.
+os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
 if __name__ == "__main__" and "--test-4x" in sys.argv:
     # The 4x test: read before the seas are built (seas.py), so the Red Sea is the one on tiles a quarter the size.
     os.environ["AGAINST_THE_CURRENT_TEST_4X"] = "1"
@@ -37,6 +40,7 @@ from terrain import FINE, TILE, Camera, WaterMotion, chart_point
 PORT_HOURS_A_FRAME = 2.0  # how fast the hours your business in port takes run by, a frame at a time
 
 TITLE = "Against the Current"
+ICON = Path(__file__).resolve().parent / "assets" / "icon.png"  # from Roger's painting of the cog
 LABEL_FLAGS = {}  # each nation's flag at the size port labels show it
 
 
@@ -189,12 +193,14 @@ def choose_renderer():
     """Work round a graphics driver that can't open the game's window through GLX (as when a driver was updated
     and the machine not yet restarted): try EGL instead, and failing that draw in software. Returns what was
     chosen, or None when the window opens as usual. SDL_RENDER_DRIVER or SDL_VIDEO_X11_FORCE_EGL, if set,
-    are left alone, so either can still be chosen by hand."""
+    are left alone, so either can still be chosen by hand. Only Linux has GLX, and a packaged game has no
+    Python to ask with: its sys.executable is the game itself."""
+    if not sys.platform.startswith("linux") or getattr(sys, "frozen", False):
+        return None
     if (os.environ.get("SDL_RENDER_DRIVER") or os.environ.get("SDL_VIDEO_X11_FORCE_EGL")
             or os.environ.get("SDL_VIDEODRIVER") == "dummy"):
         return None
     import subprocess
-    import sys
 
     def opens(**settings):
         try:
@@ -321,6 +327,7 @@ def main(sea=None, autopilot=None, saving=None):
     pygame.display.init()
     pygame.font.init()
     canvas_size = ui.CANVAS_SIZE
+    pygame.display.set_icon(pygame.image.load(ICON))  # before the window opens, or Windows keeps pygame's own
     canvas = open_window(canvas_size, autopilot and autopilot.window)
     pygame.display.set_caption(TITLE)
     fps = frame_rate()
@@ -916,6 +923,21 @@ def main(sea=None, autopilot=None, saving=None):
         pygame.quit()
 
 
+def note_crash():
+    """Write the error that is stopping the game to crash.txt beside the saves, so a player without a console
+    has something to send. Each crash replaces the last. Never raises: the real error must still come out."""
+    import traceback
+    from datetime import datetime
+    from __version__ import __version__
+    try:
+        folder = save.folder()
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "crash.txt").write_text(f"{TITLE} {__version__} on {sys.platform}, {datetime.now():%Y-%m-%d %H:%M}"
+                                          f"\n\n{traceback.format_exc()}", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def keep_test_apart():
     """The 4x test saves and paints in folders of its own, inside the usual ones, so the player's own voyage
     and painted charts are never read or written by it."""
@@ -932,6 +954,7 @@ if __name__ == "__main__":
     parser.add_argument("--frames", type=int, default=1700, help="benchmark length in frames")
     parser.add_argument("--headless", action="store_true", help="benchmark without opening a window")
     parser.add_argument("--window", help="benchmark in a window of this size, such as 1920x1080")
+    parser.add_argument("--report", metavar="FOLDER", help="write the benchmark's report here, not beside the game")
     parser.add_argument("--sea", help="benchmark on this sea (its key, such as baltic), from its launch point")
     parser.add_argument("--test-4x", action="store_true",
                         help="play the 4x test: the Red Sea on tiles a quarter the size, with its own saves "
@@ -939,9 +962,13 @@ if __name__ == "__main__":
     options = parser.parse_args()
     if options.test_4x:
         keep_test_apart()
-    if options.benchmark:
-        import benchmark
-        window = tuple(int(side) for side in options.window.split("x")) if options.window else None
-        benchmark.run(options.frames, options.headless, window, sea=options.sea)
-    else:
-        main()
+    try:
+        if options.benchmark:
+            import benchmark
+            window = tuple(int(side) for side in options.window.split("x")) if options.window else None
+            benchmark.run(options.frames, options.headless, window, options.report, options.sea)
+        else:
+            main()
+    except Exception:
+        note_crash()
+        raise

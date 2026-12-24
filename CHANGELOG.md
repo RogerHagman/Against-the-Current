@@ -4,6 +4,16 @@ Every version of Against the Current, newest first. Each versioned commit adds i
 
 A new feature or mechanic raises the middle number (0.18, 0.19); a fix to a released version raises the last (0.18.1, 0.18.2).
 
+## 0.68.0 — 2026-12-24: A Windows version
+
+- **A program of its own.** `tools/package_game.py` packages the game with its art and libraries as a folder that runs without Python. GitHub builds the Windows version for every pull request and every change to `main`, runs the tests on Windows and sails the finished game before keeping it. See [README.md](README.md#the-windows-version).
+- **Packaged games paint their charts.** The chart cache was keyed on the painter's source file, which a packaged game doesn't carry, so it would have stopped at the first chart. It now goes by the version there.
+- **The renderer check is Linux's alone.** It asks Python whether the graphics driver works. A packaged game has no Python to ask, so it would have started itself instead and then drawn in software.
+- **Sharp on scaled screens.** The game tells Windows it handles the screen's scaling, so Windows no longer stretches and blurs the window.
+- **An icon.** The window and the program carry the cog from Roger's ship painting.
+- **Crash reports.** An error that stops the game is written to `crash.txt` beside the saves.
+- `--benchmark --report FOLDER` writes the benchmark's report to a folder of your choice. Tests: `tests/test_packaging.py`, `tests/test_window.py`.
+
 ## 0.67.0 — 2026-12-14: At the helm and ashore
 
 - **Helm and harbour.** A golden header and brass fittings frame the chart. The header shows the sea, weather, stores and accounts. Press **N** in close view to hide or show building names.

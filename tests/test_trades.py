@@ -305,7 +305,7 @@ class WarGoods(unittest.TestCase):
     def test_a_war_lifts_the_arms_trade(self):
         import tomllib
         from pathlib import Path
-        rules = tomllib.loads((Path(__file__).resolve().parent.parent / "data" / "economy.toml").read_text())["wars"]
+        rules = tomllib.loads((Path(__file__).resolve().parent.parent / "data" / "economy.toml").read_text(encoding="utf-8"))["wars"]
         self.assertGreater(rules["trades"]["arms"], 0)
         self.assertGreater(rules["rest"]["arms"], 0)
         self.assertIn("arms", trades.TRADES)

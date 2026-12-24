@@ -218,8 +218,9 @@ def run(frames=1700, headless=False, window=None, folder=None, sea=None):
         restore()
     text = autopilot.summary
     print(text)
-    path = Path(folder or Path(__file__).parent) / f"benchmark-{__version__}{'-4x' if TEST_4X else ''}{'-' + sea if sea else ''}-{datetime.now():%Y%m%d-%H%M%S}.txt"
-    path.write_text(text + "\n")
-    path.with_suffix(".csv").write_text(autopilot.frame_table())
+    beside = Path(sys.executable if getattr(sys, "frozen", False) else __file__).parent
+    path = Path(folder or beside) / f"benchmark-{__version__}{'-4x' if TEST_4X else ''}{'-' + sea if sea else ''}-{datetime.now():%Y%m%d-%H%M%S}.txt"
+    path.write_text(text + "\n", encoding="utf-8")
+    path.with_suffix(".csv").write_text(autopilot.frame_table(), encoding="utf-8")
     print(f"\nSaved to {path}, and every frame's times to {path.with_suffix('.csv').name}")
     return path
