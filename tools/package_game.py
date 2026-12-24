@@ -13,7 +13,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from importlib import metadata
 from pathlib import Path
 
@@ -83,34 +82,27 @@ def build():
     return folder
 
 
-def check(folder, frames=400, windowed=False, picture=None, patience=420):
+def check(folder, frames=400, windowed=False, patience=420):
     """Sail the finished program on the benchmark's scripted voyage, with its saves and painted charts in a
-    folder of their own. Raises SystemExit with the crash report unless it runs to the end. With picture, a
-    path, the whole screen is photographed while the game is in its window."""
+    folder of their own. Raises SystemExit with the crash report unless it runs to the end."""
     with tempfile.TemporaryDirectory(prefix="atc-check-") as scratch:
         scratch = Path(scratch)
         env = {**os.environ, "AGAINST_THE_CURRENT_SAVES": str(scratch / "saves"),
                "AGAINST_THE_CURRENT_CACHE": str(scratch / "cache")}
         command = [str(program(folder)), "--benchmark", "--frames", str(frames), "--report", str(scratch)]
         command += ["--window", "1280x720"] if windowed else ["--headless"]
-        game = subprocess.Popen(command, env=env, cwd=scratch)
-        started, pictured = time.monotonic(), picture is None
-        while game.poll() is None and time.monotonic() - started < patience:
-            time.sleep(0.5)
-            if not pictured and time.monotonic() - started > 25:
-                from PIL import ImageGrab
-                ImageGrab.grab().save(picture)
-                pictured = True
-        hung = game.poll() is None  # a crash in a windowed program waits behind its error box
-        if hung:
-            game.kill()
-            game.wait()
+        try:
+            code = subprocess.run(command, env=env, cwd=scratch, timeout=patience).returncode
+        except subprocess.TimeoutExpired:  # a crash in a windowed program waits behind its error box
+            code = None
         crash = scratch / "saves" / "crash.txt"
         reports = list(scratch.glob("benchmark-*.txt"))
         if crash.exists():
             raise SystemExit(f"The packaged game crashed.\n{crash.read_text(encoding='utf-8')}")
-        if hung or game.returncode or not reports:
-            raise SystemExit(f"The packaged game {'hung' if hung else f'stopped with code {game.returncode}'}.")
+        if code is None:
+            raise SystemExit(f"The packaged game was still going after {patience} seconds.")
+        if code or not reports:
+            raise SystemExit(f"The packaged game stopped with code {code} and {len(reports)} reports.")
         report = reports[0].read_text(encoding="utf-8")
         if "frames; target" not in report:
             raise SystemExit(f"The packaged game timed no frames.\n{report}")
@@ -121,7 +113,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--check", action="store_true", help="sail the finished program without a window")
     parser.add_argument("--check-window", action="store_true", help="sail it in a window too")
-    parser.add_argument("--picture", metavar="FILE", help="with --check-window, photograph the screen to this PNG")
     parser.add_argument("--no-build", action="store_true", help="check the folder built last time")
     options = parser.parse_args()
     folder = DIST / NAME if options.no_build else build()
@@ -130,7 +121,7 @@ def main():
     if options.check:
         check(folder)
     if options.check_window:
-        check(folder, windowed=True, picture=options.picture)
+        check(folder, windowed=True)
     size = sum(file.stat().st_size for file in folder.rglob("*") if file.is_file())
     print(f"{NAME} {__version__} is in {folder} ({size / 1e6:.0f} MB).")
 

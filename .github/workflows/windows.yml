@@ -51,17 +51,10 @@ jobs:
       - run: python -m pip install -r requirements-package.txt
       - run: python tools/package_game.py --check
       - name: Sail it in a window
-        run: python tools/package_game.py --no-build --check-window --picture window.png
+        run: python tools/package_game.py --no-build --check-window
       - uses: actions/upload-artifact@v7
         with:
           name: Against-the-Current-windows
           path: dist/Against the Current
           if-no-files-found: error
-          retention-days: 30
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: window-picture
-          path: window.png
-          if-no-files-found: ignore
           retention-days: 30
