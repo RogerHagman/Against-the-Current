@@ -1,0 +1,60 @@
+# The Windows version: the tests on Windows, then the packaged game, sailed with and without a window before it is
+# kept. The finished folder is under Artifacts on the run's page, for anyone signed in to GitHub.
+name: Windows
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.13"
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-tools.txt pytest pytest-xdist pytest-github-actions-annotate-failures
+      - run: python -m pytest -q -n auto --ignore tests/test_performance.py
+      - name: The tests that time the drawing, with the machine to themselves
+        if: always()
+        run: python -m pytest -q tests/test_performance.py
+
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-package.txt
+      - run: python tools/package_game.py --check
+      - name: Sail it in a window
+        run: python tools/package_game.py --no-build --check-window
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Against-the-Current-windows
+          path: dist/Against the Current
+          if-no-files-found: error
+          retention-days: 30

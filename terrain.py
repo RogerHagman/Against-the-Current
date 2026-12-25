@@ -22,6 +22,7 @@ import numpy
 import pygame
 from pygame import Vector2
 
+from __version__ import __version__
 from sailing import CALM_CURRENT_SPEED, LAND_TILES, current_at
 
 TILE = 21
@@ -193,6 +194,14 @@ def cache_dir():
     return base / "against-the-current" / "charts"
 
 
+def painter():
+    """What identifies the painter's code: its source, or in a packaged game, which carries none, the version."""
+    try:
+        return Path(__file__).read_bytes()
+    except OSError:
+        return __version__.encode()
+
+
 def chart_key(chart):
     """A digest of everything a chart's painting depends on: its tiles, its sea's colours and towns, and the
     painter's own code. Change any of them and the cached painting is no longer used."""
@@ -200,7 +209,7 @@ def chart_key(chart):
     digest = hashlib.sha1()
     for part in ("\n".join(chart.rows), sea.key, repr(sorted(sea.water.items())), sea.warm,
                  repr([(port.name, port.x, port.y, sea.port(port.name).town) for port in chart.ports]),
-                 Path(__file__).read_bytes()):
+                 painter()):
         digest.update(part if isinstance(part, bytes) else str(part).encode())
         digest.update(b"\0")
     return f"{sea.key}-{digest.hexdigest()[:16]}"

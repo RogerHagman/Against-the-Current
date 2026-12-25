@@ -1,0 +1,4 @@
+# For packaging the game as a program (tools/package_game.py), not needed to play.
+-r requirements.txt
+pyinstaller>=6.11,<7
+pillow>=10

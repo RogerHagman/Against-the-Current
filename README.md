@@ -465,6 +465,22 @@ Run the rule checks and the headless play-throughs (they drive the real game loo
 
 The chart and interface are designed at 2560 × 1440. The game always draws at that size, and the graphics card scales it to the window, with vsync. Resize the window to fit your desktop or press F11 for full screen.
 
+### The Windows version
+
+GitHub builds the Windows version for every pull request and every change to `main` (`.github/workflows/windows.yml`). It runs the tests on Windows, packages the game, and sails the finished program on a scripted voyage, first without a window and then in one. To try it on a Windows machine:
+
+1. Open the run under **Actions > Windows** on GitHub, signed in, and download **Against-the-Current-windows** under Artifacts. It is kept for 30 days.
+2. Unpack the zip and open `Against the Current.exe`. The program isn't signed, so Windows may warn you the first time: choose **More info**, then **Run anyway**.
+
+Saves are in `%APPDATA%\Against the Current`, and painted charts in `%LOCALAPPDATA%\against-the-current`. If the game stops with an error, `crash.txt` beside the saves says why. For the 4x charts, run `"Against the Current.exe" --test-4x`.
+
+To package the game for the system you are on, into `dist/Against the Current`:
+
+```sh
+.venv/bin/python -m pip install -r requirements-package.txt
+.venv/bin/python tools/package_game.py --check
+```
+
 ### Benchmark
 
 To measure how smoothly the game runs on a machine, install it as above and run:
@@ -482,11 +498,12 @@ The game sails a scripted voyage for about half a minute, then prints a report:
 
 It saves the report as `benchmark-<version>-<time>.txt` beside the game, and every frame's times to a `.csv` of the same name. Nothing personal is recorded, so the two files can be sent back to compare machines.
 
-The benchmark has three options:
+The benchmark has four options:
 
 - `--headless` runs without a window, which is best for comparing code changes on one machine;
 - `--window 1920x1080` fixes the window size;
-- `--frames 3000` makes the run longer.
+- `--frames 3000` makes the run longer;
+- `--report FOLDER` writes the report there instead of beside the game.
 
 `tools/benchmark_charts.py docs/benchmarks/<version>` draws before-and-after graphs from a folder of `before-*.csv` and `after-*.csv` files. Each version's results are in [CHANGELOG.md](CHANGELOG.md).
 
